@@ -655,6 +655,10 @@ export async function codexAccountQuota(home, fetchImpl = fetch, now = Date.now(
 /**
  * Usage for any account, routed by what its vendor actually exposes. A provider with
  * no usable source says so once, here, instead of every caller inventing an answer.
+ *
+ * `renewLogin`, when given, is asked to renew a Claude sign-in the check was refused
+ * for (see core/claude-renew.js), and the check runs once more only if it says it did.
+ * The caller decides whether renewing is allowed at all, because it starts a process.
  */
 export async function providerQuota(provider, home, {
   fetchImpl = fetch,
@@ -664,8 +668,21 @@ export async function providerQuota(provider, home, {
   allowDesktopFallback = true,
   antigravityQuotaFn = fetchAntigravityQuota,
   copilotQuotaFn = copilotAccountQuota,
+  renewLogin = null,
 } = {}) {
-  if (provider === 'claude') return accountQuota(home, fetchImpl, usageSource, now, desktopProfile, allowDesktopFallback);
+  if (provider === 'claude') {
+    const read = () => accountQuota(home, fetchImpl, usageSource, now, desktopProfile, allowDesktopFallback);
+    const first = await read();
+    const refused = first.error === 'auth' || first.fallbackReason === 'auth';
+    if (!refused || typeof renewLogin !== 'function') return first;
+    let renewed = false;
+    try {
+      renewed = (await renewLogin()) === true;
+    } catch {
+      renewed = false;
+    }
+    return renewed ? read() : first;
+  }
   if (provider === 'codex') return codexAccountQuota(home, fetchImpl, now);
   if (provider === 'antigravity') return antigravityQuotaFn({ now });
   if (provider === 'copilot') return copilotQuotaFn(home, fetchImpl, now);

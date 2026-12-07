@@ -8,6 +8,7 @@ import { detectAll, detectInstalled, detectToolById, checkAllUpdates, uninstallC
 import { runChecks, accountLoginState, verifiedAccountLoginState, claudePlanName, readClaudeRateLimitTier } from '../core/doctor.js';
 import { DESKTOP_STALE_MS, heldReadingIsNewer, inheritResetTimes, providerQuota, readClaudeAccountIdentity, readDesktopUsage, fetchAntigravityQuota } from '../core/quota.js';
 import { lastSharedQuota, readSharedQuota, shareAntigravityQuota, sharedQuotaKey, writeSharedQuota } from '../core/quota-cache.js';
+import { createLoginRenewer } from '../core/claude-renew.js';
 import { fetchAllProviderStatus } from '../core/provider-status.js';
 import { applyFix } from '../core/fixes.js';
 import { signinTerminal, laneTokenTerminal } from '../core/signin.js';
@@ -2470,6 +2471,16 @@ const RATE_LIMIT_BACKOFF_MS = 30 * 60 * 1000;
 const AUTH_FAILURE_BACKOFF_MS = 60 * 60 * 1000;
 const quotaCache = new Map(); // accountId -> { key, at, lastAttemptAt, result }
 const quotaInflight = new Map(); // accountId -> { key, pending }
+// Renews an idle Claude account's expired sign-in through Claude Code's own `/usage`, so
+// its card can show the week turning over instead of the last figure from before it. See
+// core/claude-renew.js. The app is the one caller that renews: the CLI answers automation
+// within a few seconds and reads the reading this one shares.
+const loginRenewer = createLoginRenewer({
+  executable: () => {
+    if (!claudeExecutablePromise) claudeExecutablePromise = toolExecutable('claude');
+    return claudeExecutablePromise;
+  },
+});
 
 /** A current quota reading already paid for by another surface, without any I/O to a vendor. */
 function cachedQuotaIfPresent(account, now = Date.now()) {
@@ -2528,10 +2539,16 @@ async function cachedQuota(account, force = false) {
   const pending = (async () => {
     const settings = loadSettings();
     const reg = registry();
+    let renewedLogin = false;
     const fetched = await providerQuota(account.provider, account.home, {
       usageSource: settings.usageSources[account.id] ?? null,
       allowDesktopFallback: desktopFallbackIsUnambiguous(account, reg.accounts),
+      renewLogin: async () => (renewedLogin = await loginRenewer.renew(account)),
     });
+    // A renewal rewrote the credential file, and the cache key is stamped from that file.
+    // The reading was taken with the renewed login, so it is filed under the new stamp;
+    // under the old one the very next look would miss it and ask the vendor again.
+    const settledKey = renewedLogin ? quotaAccountCacheKey(account) : key;
     const completedAt = Date.now();
     // The reading already on show and when it arrived: the one in memory, or the shared
     // file's when the app restarted and the in-memory cache is empty.
@@ -2550,7 +2567,7 @@ async function cachedQuota(account, force = false) {
     const olderSnapshot = heldReadingIsNewer(result, held?.result, held?.at);
     if (!result.error && !olderSnapshot) {
       if (isCurrent) quotaCache.set(account.id, {
-        key,
+        key: settledKey,
         at: completedAt,
         lastAttemptAt: completedAt,
         lastError: result.fallbackReason ?? null,
@@ -2574,11 +2591,11 @@ async function cachedQuota(account, force = false) {
     const keep = result.error ? (hit?.result ? held : null) : held;
     if (keep) {
       const refreshError = result.error ?? result.fallbackReason ?? 'unavailable';
-      if (isCurrent) quotaCache.set(account.id, { key, at: keep.at, lastAttemptAt: completedAt, lastError: refreshError, result: keep.result });
+      if (isCurrent) quotaCache.set(account.id, { key: settledKey, at: keep.at, lastAttemptAt: completedAt, lastError: refreshError, result: keep.result });
       const aged = completedAt - keep.at > DESKTOP_STALE_MS;
       return { ...keep.result, observedAt: keep.at, cached: true, refreshError, ...(aged ? { stale: true } : {}) };
     }
-    if (isCurrent) quotaCache.set(account.id, { key, at: null, lastAttemptAt: completedAt, lastError: result.error, result: null });
+    if (isCurrent) quotaCache.set(account.id, { key: settledKey, at: null, lastAttemptAt: completedAt, lastError: result.error, result: null });
     return result;
   })();
   flight = { key, pending };

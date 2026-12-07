@@ -79,8 +79,9 @@ For deep-dives into architecture, guides, and full command references, see the *
   in place when a refresh is rejected and leaves a login expiry still in the future. The
   usual cause is another program on the machine renewing the same login and keeping what it
   got back: a refresh token works exactly once, so the one left in the folder is already
-  dead. Switchboard's own readers never renew anything, and its sign-in check
-  (`claude auth status`) makes no network call at all. Those same marks are also left by a
+  dead. Switchboard's own readers never renew anything themselves (the one renewal it
+  starts is Claude Code's own, below), and its sign-in check (`claude auth status`) makes
+  no network call at all. Those same marks are also left by a
   login that moved to the system credential store, and that account is signed in and at
   fault for nothing, so the sentence is only ever said where Claude itself has just
   confirmed the account is signed out. A terminal `switchboard status` or `doctor`, which
@@ -108,6 +109,18 @@ For deep-dives into architecture, guides, and full command references, see the *
   the rate-limit reply its CLI recorded in that account's session log (usually the cause
   is a token that CLI has not refreshed in a while). It says why the fallback is standing
   in, and always shows when the snapshot was taken rather than passing it off as live.
+  A Claude account nobody has used for a few hours holds an expired access token, because
+  Claude Code renews it only while it runs, so its usage could not be read and the card
+  kept showing the figure from before the week turned over. When the app's check is
+  refused for that reason, it runs Claude Code's own `/usage` command for that account
+  (`claude -p /usage` with plugins, hooks, MCP servers and session saving switched off),
+  which makes Claude Code renew its login in its own folder, and then reads the usage
+  again. It does this only when the folder's token has actually expired and its login can
+  still renew it, at most once an hour per account after a failure, and it confirms the
+  renewal from the credential file rather than the exit code. The command is answered
+  without a model; if a run ever reports a model turn or a cost, renewing is switched off
+  until the app restarts, so it can never spend an account's quota. The CLI does not
+  renew: it answers automation within seconds and reads the reading the app shares.
   Antigravity's usage is read by asking its own CLI. After each reading, Switchboard stops
   helper processes that it can prove were started by that reading, including when the
   reading fails or times out. It leaves existing sessions and the CLI's updater alone.
