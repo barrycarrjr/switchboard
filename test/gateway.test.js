@@ -553,6 +553,55 @@ test('the broker lends a lane again once a reading taken after its cooldown show
   }
 });
 
+// Seen 2026-12-10: on "Switch automatically" the broker lent an account at 96% of its week,
+// and later at 98%, to long-running T3 Code sessions because its week reset soonest, while
+// another account was at 3%. Both sessions hit the weekly limit mid-build.
+test('the broker lends an account under 95% of its week before a fuller one that resets sooner', async () => {
+  const prevAppData = process.env.APPDATA;
+  process.env.APPDATA = tempDir('sb-gw-');
+  const fx = makeFixture();
+  fx.setSettings({ ...fx.getSettings(), quotaWatch: 'auto' });
+  const broker = createGatewayServer({
+    getSettings: fx.getSettings,
+    setSettings: fx.setSettings,
+    getRegistry: fx.getRegistry,
+    fetchImpl: fx.mockFetch,
+    nowFn: () => fx.now,
+  });
+  const started = await broker.start({ port: 0, scope: 'localhost' });
+  const lease = async () => {
+    const res = await fetch(`http://127.0.0.1:${started.port}/v1/lease`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${fx.clientSecret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'claude', harness: 'claude' }),
+    });
+    assert.equal(res.status, 200);
+    return (await res.json()).laneId;
+  };
+  const reading = (accountId, week, resetInDays) => writeSharedQuota(accountId, 'k', {
+    windows: [{ key: 'week', label: 'Week (all models)', usedPercent: week, resetsAt: fx.now + resetInDays * 86400_000 }],
+    source: 'token',
+    vendor: 'Anthropic',
+  }, fx.now - 60_000);
+
+  try {
+    reading('claude-a', 96, 1);
+    reading('claude-b', 3, 6);
+    assert.equal(await lease(), 'lane-claude-2', 'the 3% account, though the 96% one resets five days sooner');
+
+    reading('claude-b', 97, 6);
+    assert.equal(await lease(), 'lane-claude-1', 'both past the mark: soonest reset first, as before');
+
+    reading('claude-a', 96, 1);
+    reading('claude-b', 3, 6);
+    fx.setSettings({ ...fx.getSettings(), quotaWatch: 'notify' });
+    assert.equal(await lease(), 'lane-claude-1', 'off "Switch automatically" the lane order is followed as set');
+  } finally {
+    await broker.stop();
+    process.env.APPDATA = prevAppData;
+  }
+});
+
 test('provisionLocalAndWslClient writes local client-key and pipes key + wrapper to WSL distros without exposing secrets on argv', async () => {
   const dir = tempDir('sb-gw-');
   const fakeScript = path.join(dir, 'switchboard-lease');

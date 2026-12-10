@@ -1037,6 +1037,75 @@ test('an account that has hit a limit waits behind every account that can still 
   assert.deepEqual(ids(soonestResetOrder(lanes, ranking(quotas))), ['l1', 'l2']);
 });
 
+// Seen 2026-12-10: the broker lent the account at 96% of its week, then again at 98%, to
+// long-running T3 Code sessions, because its week reset soonest, while another account sat
+// at 3% and the default at 36%. Both sessions hit the weekly limit mid-build. An account
+// whose week is at HEADROOM_AT.week (95) or more now waits behind every account under it.
+test('an account under 95% of its week is lent before one past it, however much sooner the fuller one resets', () => {
+  const lanes = [makeLane('l-default', 'default'), makeLane('l-two', 'two'), makeLane('l-three', 'three')];
+  const quotas = {
+    default: weekEnding(NOW + 4 * DAY, 36),
+    two: weekEnding(NOW + 6 * DAY, 3),
+    three: weekEnding(NOW + 1 * DAY, 96),
+  };
+  const context = ranking(quotas);
+  const order = soonestResetOrder(lanes, context);
+  assert.deepEqual(ids(order), ['l-default', 'l-two', 'l-three'], 'those under the mark soonest reset first, then the one past it');
+  assert.equal(selectLane(order, context).lane.id, 'l-default');
+  const twoAccounts = soonestResetOrder([makeLane('l-three', 'three'), makeLane('l-two', 'two')], context);
+  assert.deepEqual(ids(twoAccounts), ['l-two', 'l-three'], 'the 3% account with the later reset beats the 96% one');
+});
+
+test('when every account is at 95% or more of its week, the one that resets soonest is still lent, up to the limit', () => {
+  const lanes = [makeLane('l1', 'a'), makeLane('l2', 'b'), makeLane('l3', 'c')];
+  const quotas = { a: weekEnding(NOW + 5 * DAY, 95), b: weekEnding(NOW + 1 * DAY, 99), c: weekEnding(NOW + 3 * DAY, 97) };
+  const context = ranking(quotas);
+  const order = soonestResetOrder(lanes, context);
+  assert.deepEqual(ids(order), ['l2', 'l3', 'l1']);
+  assert.equal(selectLane(order, context).lane.id, 'l2', '99% still runs, so it is lent rather than nothing');
+});
+
+test('exactly 95% of the week counts as past the mark, as it does for hasHeadroom', () => {
+  const lanes = [makeLane('l1', 'at-mark'), makeLane('l2', 'under')];
+  const atMark = weekEnding(NOW + 1 * DAY, 95);
+  const justUnder = weekEnding(NOW + 1 * DAY, 94.9);
+  assert.equal(hasHeadroom(atMark, { holdsDefault: true }), false, 'hasHeadroom draws the same line: under 95 is room');
+  assert.deepEqual(ids(soonestResetOrder(lanes, ranking({ 'at-mark': atMark, under: weekEnding(NOW + 6 * DAY, 10) }))), ['l2', 'l1']);
+  assert.deepEqual(ids(soonestResetOrder(lanes, ranking({ 'at-mark': justUnder, under: weekEnding(NOW + 6 * DAY, 10) }))), ['l1', 'l2'],
+    'at 94.9 it still has room, so its sooner reset wins as before');
+});
+
+test('only the weekly window decides the mark; a full five-hour window does not move an account back', () => {
+  const sessionFull = { windows: [
+    { key: 'session', usedPercent: 96, resetsAt: NOW + HOUR },
+    { key: 'week', usedPercent: 40, resetsAt: NOW + 1 * DAY },
+  ] };
+  const lanes = [makeLane('l1', 'later'), makeLane('l2', 'busy')];
+  assert.deepEqual(ids(soonestResetOrder(lanes, ranking({ later: weekEnding(NOW + 5 * DAY, 10), busy: sessionFull }))), ['l2', 'l1']);
+});
+
+test('an account whose week cannot be read, or has turned over, keeps the place it has today', () => {
+  const lanes = [makeLane('l1', 'unread'), makeLane('l2', 'full'), makeLane('l3', 'turned'), makeLane('l4', 'roomy')];
+  const quotas = {
+    unread: { windows: [{ key: 'session', usedPercent: 5 }, { key: 'week', usedPercent: null, resetsAt: NOW + HOUR }] },
+    full: weekEnding(NOW + 1 * DAY, 97),
+    // A reading taken before its week turned over: 98% then, nothing now.
+    turned: weekEnding(NOW - HOUR, 98),
+    roomy: weekEnding(NOW + 5 * DAY, 20),
+  };
+  // Today the order is full (1 day), roomy (5 days), turned (a whole week from now), then
+  // unread, unranked, last. Only the full account moves: behind the two with room, still
+  // ahead of the unranked one. The turned week is judged on the week it is now in.
+  assert.deepEqual(ids(soonestResetOrder(lanes, ranking(quotas))), ['l4', 'l3', 'l2', 'l1']);
+});
+
+test('the mark leaves the order alone when nothing is past it, and never moves a metered lane', () => {
+  const lanes = [makeLane('l1', 'a'), makeLane('m', 'm', 'metered'), makeLane('l2', 'b'), makeLane('l3', 'c')];
+  const quotas = { a: weekEnding(NOW + 5 * DAY, 10), b: weekEnding(NOW + 1 * DAY, 97), c: weekEnding(NOW + 3 * DAY, 50) };
+  assert.deepEqual(ids(soonestResetOrder(lanes, ranking(quotas))), ['l3', 'm', 'l1', 'l2'],
+    'the metered lane keeps its second place; the 97% account takes the last subscription place');
+});
+
 // Found in review: a signed-out account still has a usage reading (a session log, or a
 // Claude Desktop sample with the reset carried over), so ranked on that alone it took its
 // tool's first place, was skipped there, and work went to the metered lane in the next
@@ -1161,6 +1230,7 @@ test('ranked by reset, reading as needed always gives the answer that reading ev
     LATE: { login: { signedIn: true }, quota: weekEnding(NOW + 5 * DAY) },
     NO_RESET: { login: { signedIn: true }, quota: weekEnding(null) },
     SPENT: { login: { signedIn: true }, quota: weekEnding(NOW + 1 * DAY, 100) },
+    NEARLY_FULL: { login: { signedIn: true }, quota: weekEnding(NOW + 1 * HOUR, 96) },
     OUT_WITH_READING: { login: { signedIn: false }, quota: weekEnding(NOW + 1 * HOUR) },
     UNREADABLE,
   };
@@ -1253,6 +1323,26 @@ test('a look whose limit has since lifted is ranked on its week, and the full re
   const again = recordingReader(facts);
   const meanwhile = await selectLaneAsNeeded([makeLane('l-main', 'main'), makeLane('l-second', 'second')], { now: NOW }, again.read, { bySoonestReset: true, peekAccount: (id) => stillOut[id] });
   assert.equal(meanwhile.lane.id, 'l-second', 'a limit still in force keeps it out of the ranking');
+});
+
+test('run and dry-run take an account under 95% of its week before a fuller one that resets sooner', async () => {
+  const facts = {
+    full: { login: { signedIn: true }, quota: weekEnding(NOW + 1 * DAY, 98) },
+    roomy: { login: { signedIn: true }, quota: weekEnding(NOW + 6 * DAY, 3) },
+  };
+  const pool = [makeLane('l-full', 'full'), makeLane('l-roomy', 'roomy')];
+  const full = recordingReader(facts);
+  const selected = await selectLaneAsNeeded(pool, { now: NOW }, full.read, { bySoonestReset: true, peekAccount: (id) => facts[id] });
+  assert.equal(selected.lane.id, 'l-roomy');
+  assert.deepEqual(full.asked, ['roomy'], 'the full account is not read in full when one under the mark answers');
+
+  // When the look said there was room and the full reading says otherwise, the tool is
+  // ranked again on the full reading, and the account under the mark takes the place.
+  const looked = { ...facts, full: { login: { signedIn: true }, quota: weekEnding(NOW + 1 * DAY, 60) } };
+  const again = recordingReader(facts);
+  const reranked = await selectLaneAsNeeded(pool, { now: NOW }, again.read, { bySoonestReset: true, peekAccount: (id) => looked[id] });
+  assert.equal(reranked.lane.id, 'l-roomy');
+  assert.deepEqual(again.asked, ['full', 'roomy']);
 });
 
 test('only registered accounts count towards ranking a tool', () => {

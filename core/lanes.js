@@ -1,5 +1,5 @@
 import { PROVIDERS } from './accounts.js';
-import { hasHeadroom, limitLifted, readable, spentEvidence, turnoverRank } from './lanes-util.js';
+import { hasHeadroom, limitLifted, readable, spentEvidence, turnoverRank, weekPastHeadroom } from './lanes-util.js';
 
 /**
  * When a lane's cooldown ends, or null when the lane is not on one.
@@ -234,12 +234,22 @@ function toolOf(lane) {
  * went to a metered lane or another tool while an account of the same tool had room.
  * Lanes that turn over together keep their order as set, so the order still breaks ties.
  *
+ * Among the ranked lanes, one whose week is at 95% or more (`weekPastHeadroom`) goes after
+ * every one under that, and each group keeps soonest reset first. So a lane is taken at
+ * 95% or more only when no account of its tool under the mark can run, and still up to the
+ * limit itself (`SPENT_AT`) then. Lanes that are not ranked stay where they were, after both
+ * groups. An account whose week was nearly spent kept heading the list on its soonest reset
+ * alone, and was lent at 96% and 98% to sessions that then hit the weekly limit, while
+ * another account had 97% of its week left (seen 2026-12-10).
+ *
  * `canRank` replaces "can take work right now" with a stricter test. The watch passes "has
  * room to take the machine default", so that the places ahead of a metered lane go to
  * accounts that can actually take the default, and the metered lane is never reached past
- * a subscription that could. `rankOf` replaces how a ranked lane's turnover is read.
+ * a subscription that could. `rankOf` replaces how a ranked lane's turnover is read, and
+ * `readingOf` which reading says whether its week is past the mark; both default to the
+ * account's reading in `context`.
  */
-export function soonestResetOrder(lanes = [], context = {}, { canRank = null, rankOf = null } = {}) {
+export function soonestResetOrder(lanes = [], context = {}, { canRank = null, rankOf = null, readingOf = null } = {}) {
   const { quotas = {}, now } = context;
   const slotsByTool = new Map();
   lanes.forEach((lane, index) => {
@@ -254,14 +264,20 @@ export function soonestResetOrder(lanes = [], context = {}, { canRank = null, ra
     return rankOf ? rankOf(lane) : turnoverRank(quotas[lane.accountId], now);
   };
 
+  const pastMark = (lane) => weekPastHeadroom(readingOf ? readingOf(lane) : quotas[lane.accountId], now);
+
   const ordered = [...lanes];
   for (const slots of slotsByTool.values()) {
     const ranked = slots
-      .map((index) => ({ lane: lanes[index], index, at: rank(lanes[index]) }))
-      // Unranked last, then soonest first, then the order as set. Three keys compared in
-      // turn, so the comparison is consistent and the sort cannot come out differently
-      // for the same readings.
+      .map((index) => {
+        const at = rank(lanes[index]);
+        return { lane: lanes[index], index, at, full: at != null && pastMark(lanes[index]) };
+      })
+      // Unranked last, then those under the mark before those past it, then soonest
+      // first, then the order as set. Four keys compared in turn, so the comparison is
+      // consistent and the sort cannot come out differently for the same readings.
       .sort((x, y) => (Number(x.at == null) - Number(y.at == null))
+        || (Number(x.full) - Number(y.full))
         || ((x.at ?? 0) - (y.at ?? 0))
         || (x.index - y.index));
     slots.forEach((slot, k) => { ordered[slot] = ranked[k].lane; });
@@ -504,6 +520,7 @@ export async function selectLaneAsNeeded(pool = [], context = {}, readAccount = 
   // the limit had lifted, and the full reading the walk takes before using it settles it.
   // A limit still in force, a sign-out or a cooldown still keep it out of the ranking.
   const lookRanking = {
+    readingOf: (lane) => peeked.quotas[lane.accountId],
     canRank: (lane) => {
       const status = laneStatus(lane, peeked).status;
       if (status === 'available') return true;
@@ -534,9 +551,12 @@ export async function selectLaneAsNeeded(pool = [], context = {}, readAccount = 
     // falls behind the rest of its tool, so the tool's later places are ranked again from
     // here and this place is looked at once more with whoever now holds it. Moving straight
     // on would hand the place after it to whatever sits there, a metered lane or another
-    // tool, while an account of this tool had room.
+    // tool, while an account of this tool had room. The same goes for a full reading that
+    // puts its week at the mark or past it (see `soonestResetOrder`): it may still run, but
+    // an account under the mark comes first.
     if (bySoonestReset && peekAccount && walk[i].billing !== 'metered'
-      && laneStatus(walk[i], known).status !== 'available' && !examined.has(walk[i])) {
+      && (laneStatus(walk[i], known).status !== 'available' || weekPastHeadroom(known.quotas[walk[i].accountId], known.now))
+      && !examined.has(walk[i])) {
       examined.add(walk[i]);
       const tool = toolOf(walk[i]);
       const places = candidates.map((_, j) => j).filter((j) => j >= i && subscriptionOf(tool)(candidates[j]));
@@ -546,6 +566,7 @@ export async function selectLaneAsNeeded(pool = [], context = {}, readAccount = 
       const reranked = soonestResetOrder(asSet, known, {
         canRank: (lane) => (fullyRead(lane) ? laneStatus(lane, known).status === 'available' : lookRanking.canRank(lane)),
         rankOf: (lane) => (fullyRead(lane) ? turnoverRank(known.quotas[lane.accountId], known.now) : lookRanking.rankOf(lane)),
+        readingOf: (lane) => (fullyRead(lane) ? known.quotas[lane.accountId] : lookRanking.readingOf(lane)),
       });
       places.forEach((j, k) => { walk[j] = reranked[k]; });
       if (!examined.has(walk[i])) { i -= 1; continue; }

@@ -757,6 +757,16 @@ was skipped there, and the work went to whatever came next, a metered lane inclu
 the machine default the bar is higher: only an account with room to take the default is
 ranked, so the places ahead of a metered lane go to accounts that could actually take it.
 
+An account whose week is at 95 percent or more goes after every account of its tool that is
+under 95 percent, even one whose week resets later, and each group keeps soonest reset first.
+So a run, `dry-run` and a lease from the broker take an account at 95 percent or more only
+when no account of that tool under 95 percent can run, and then still up to the limit itself.
+Before this, an account at 96 and then 98 percent was lent to long sessions only because its
+week reset soonest, while another account was at 3 percent, and both sessions hit the weekly
+limit part way through. Only the weekly window counts here, and exactly 95 counts as past it.
+A week that has turned over since the reading, or whose percentage cannot be read, is not
+held back by this.
+
 A week that has not started yet (nothing used, so the vendor states no reset) or that has
 turned over since the reading was taken counts as a whole week from its next reset, the
 latest of all, so the account whose week was just used up hands over to the next soonest
