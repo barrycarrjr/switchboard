@@ -353,6 +353,35 @@ export function hasHeadroom(snapshot, { holdsDefault = false } = {}) {
 }
 
 /**
+ * Whether a current reading puts an account's week at `HEADROOM_AT.week` or past it, so
+ * that accounts ranked soonest reset first take it only after every account under the
+ * mark (see `soonestResetOrder`).
+ *
+ * Seen 2026-12-10: the broker lent an account at 96% of its week, then at 98%, to
+ * long-running sessions only because its week reset soonest, while another account sat at
+ * 3%. Both sessions hit the weekly limit part way through. A lane is lent for a whole
+ * session, not one short run, so a week nearly spent is a poor place to start one when
+ * another account has room.
+ *
+ * `HEADROOM_AT`, not `HEADROOM_RETURNS_AT`: the dead band exists because the machine
+ * default stays put once moved, and a reading wobbling about one mark would move it back
+ * and forth. Each lease is a fresh choice that nothing holds on to, so there is nothing to
+ * steady, and the owner's rule names 95. At exactly 95 the account is past the mark, as
+ * `hasHeadroom` and `isRunningOut` judge it.
+ *
+ * Only the weekly window counts, as the rule was set. A week the reading cannot state, or
+ * one that has turned over since the reading was taken, is not past the mark: the first
+ * proves nothing, and the second is a new week (see `weekTurnover`).
+ */
+export function weekPastHeadroom(snapshot, now) {
+  if (!readable(snapshot)) return false;
+  const week = snapshot.windows?.find((w) => w.key === 'week');
+  if (week?.usedPercent == null) return false;
+  if (week.resetsAt && week.resetsAt <= now) return false;
+  return week.usedPercent >= HEADROOM_AT.week;
+}
+
+/**
  * Whether an account is close enough to a limit that new work should go elsewhere. Null
  * when there is nothing readable to say so, so an unreadable account is never pushed off
  * the default on a guess.
