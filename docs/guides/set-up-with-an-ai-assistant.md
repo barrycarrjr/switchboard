@@ -16,8 +16,9 @@ How to use it:
 1. Install Switchboard from the [latest release](../../../../releases/latest) (see
    "Install" in the [README](../../README.md)).
 2. Open your AI coding assistant on Windows itself, not inside WSL.
-3. Paste everything below the line into it. It takes about 20 minutes, most of it waiting
-   for you to sign in.
+3. Copy everything from the words "You are going to set up Switchboard" to the end of this
+   page, and paste it into the assistant. It takes about 20 minutes, most of it waiting for
+   you to sign in.
 
 Checked against Switchboard 0.36.9. Three things in that version shape the prompt, and each
 can be dropped from it once the app changes:

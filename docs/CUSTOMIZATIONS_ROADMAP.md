@@ -19,7 +19,7 @@ Switchboard sits in a multi-layer local AI stack. Keeping clear boundaries betwe
 |                        Switchboard (Local Control Plane)                          |
 |  1. Accounts & Quotas  2. Execution Lanes (`switchboard run`)                     |
 |  3. Customizations Hub (Plugins, Skills & Rules, Custom Agents, MCP Registration) |
-|  4. Low-Level Scheduled Automations (Cron -> `switchboard run <lane>`)            |
+|  4. Low-Level Scheduled Automations (Cron -> `switchboard run`)                   |
 +----------+------------------------+------------------------+----------------------+
            |                        |                        |
            v                        v                        v
@@ -35,7 +35,7 @@ Switchboard sits in a multi-layer local AI stack. Keeping clear boundaries betwe
 ### Layer Responsibilities
 
 1. **Switchboard (Provider Gateway & Customizations Control Plane)**
-   - **Accounts & Lanes**: Manages provider accounts, isolated config directories, quota telemetry, and ToS-compliant failover via `switchboard run <lane> -- <cmd>`.
+   - **Accounts & Lanes**: Manages provider accounts, isolated config directories, quota telemetry, and ToS-compliant failover via `switchboard run -- <tool arguments>`.
    - **Customizations Hub**: Single point of registration and synchronization for **Plugins**, **Skills & Rules**, **Custom Agents**, and **MCP Servers** across all detected AI clients (`claude`, `codex`, `antigravity`, `junie`, `vscode`, `vscodeInsiders`) and every isolated account profile (`~/.claude-<id>`).
    - **Low-Level Scheduled Automations**: Runs general-purpose scheduled prompts and maintenance tasks through `switchboard run`, decoupling scheduled work from any single vendor daemon or domain-specific bot.
 

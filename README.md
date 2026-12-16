@@ -590,10 +590,14 @@ rather than leaving it to be discovered by a run that skips it.
 
 `switchboard lane-token <laneId>` mints a token a Claude lane can hand to automation, so
 fleets authenticate with the token instead of opening the account folder's credential
-file. Minting runs `claude setup-token` interactively in your terminal, inside the
-lane's own account folder with any inherited token stripped, so it can never bind the
-wrong account. Claude's own tool prints the minted token on screen, exactly as it does
-when run by hand; copy it and paste it at the prompt Switchboard shows next. The token
+file. Run through the installed app (`switchboard.cmd`), the command has no terminal for
+its input, so it mints nothing and names the route that works: the **Get new token** button
+on that lane's line in Health, which opens a window that can take the paste. Run from a
+checkout with plain `node`, minting runs `claude setup-token` interactively in your
+terminal, inside the lane's own account folder with any inherited token stripped, so it
+can never bind the wrong account. Claude's own tool prints the minted token on screen,
+exactly as it does when run by hand; copy it and paste it at the prompt Switchboard shows
+next. The token
 is validated by a small real Claude run using it before it is stored, and a refused one
 is not stored at all; a check that cannot reach the vendor stores the token anyway and
 says it is unverified, so you can confirm it later with `--check`. It is kept in
