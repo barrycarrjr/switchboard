@@ -1,0 +1,178 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * The window's six tabs: their order and names, the line under the strip that says what
+ * each is for, the sub-pages each holds, and where every name a page is opened by lands.
+ * The tab table and the two decisions are lifted out of index.html by text and run here.
+ */
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const HTML = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
+
+function lift(name) {
+  const lines = HTML.split('\n');
+  const fn = lines.findIndex((l) => l.startsWith(`function ${name}(`) || l.startsWith(`async function ${name}(`));
+  if (fn >= 0) {
+    const end = lines.findIndex((l, i) => i > fn && l === '}');
+    assert.ok(end > fn, `found the end of ${name}`);
+    return lines.slice(fn, end + 1).join('\n');
+  }
+  const start = lines.findIndex((l) => l.startsWith(`const ${name} = `));
+  assert.ok(start >= 0, `found ${name} in index.html`);
+  const end = lines.findIndex((l, i) => i > start && l === '];');
+  assert.ok(end > start, `found the end of ${name}`);
+  return lines.slice(start, end + 1).join('\n');
+}
+
+const TOP_TABS = new Function(`${lift('TOP_TABS')}\nreturn TOP_TABS;`)();
+const resolveTab = new Function(`${lift('resolveTab')}\nreturn resolveTab;`)();
+const healthDotView = new Function(`${lift('healthDotView')}\nreturn healthDotView;`)();
+
+const PANELS = new Set([...HTML.matchAll(/<div class="panel[^"]*" id="tab-([a-z-]+)"/g)].map((m) => m[1]));
+
+test('the strip shows six tabs, in this order, with these names', () => {
+  assert.deepEqual(TOP_TABS.map((t) => t.label), ['Accounts', 'Tools', 'Add-ons', 'Other places', 'Health', 'Settings']);
+  const buttons = [...HTML.matchAll(/<button class="tab[^"]*" data-tab="([a-z-]+)">([^<]+)/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(buttons, TOP_TABS.map((t) => [t.id, t.label]), 'the markup follows the tab table');
+});
+
+test('every tab has its one line under the strip, word for word', () => {
+  assert.deepEqual(Object.fromEntries(TOP_TABS.map((t) => [t.label, t.purpose])), {
+    Accounts: 'Your AI subscriptions. See how much each has left and choose which one new terminals use.',
+    Tools: 'Install, update and open the AI coding tools on this computer.',
+    'Add-ons': 'Rules, skills and MCP servers. Set them up once here and switch them on for the tools you choose.',
+    'Other places': 'Lend the Claude Code accounts signed in here to your own WSL, T3 Code or another computer. Skip this unless you use one of those.',
+    Health: 'Checks for sign-in and billing problems on this computer, and whether each AI service is up.',
+    Settings: 'How Switchboard starts, alerts you and backs up its own records.',
+  });
+  // The first paint, before any script runs, already says what Accounts is for.
+  assert.match(HTML, new RegExp(`<p class="purpose" id="purpose">${TOP_TABS[0].purpose.replace(/\./g, '\\.')}</p>`));
+});
+
+test('each tab holds these sub-pages, in this order', () => {
+  assert.deepEqual(Object.fromEntries(TOP_TABS.map((t) => [t.label, t.pages.map(([, label]) => label)])), {
+    Accounts: ['Accounts', 'Switching list'],
+    Tools: ['Command-line tools', 'Desktop apps'],
+    'Add-ons': ['Rules', 'Skills & plugins', 'MCP servers', 'Browse', 'Scheduled'],
+    'Other places': [],
+    Health: ['Checks', 'Service status'],
+    Settings: ['General', 'Alerts', 'Backup', 'About'],
+  });
+});
+
+test('every sub-page button opens a page of its own tab that exists in the window', () => {
+  for (const tab of TOP_TABS) {
+    assert.ok(PANELS.has(tab.id), `${tab.label} opens a real panel`);
+    for (const [id, label] of tab.pages) {
+      const dest = resolveTab(id);
+      assert.equal(dest.top, tab.id, `${label} lights ${tab.label}`);
+      assert.ok(PANELS.has(dest.panel), `${label} shows a real panel`);
+    }
+  }
+  const addOns = TOP_TABS.find((t) => t.label === 'Add-ons');
+  assert.deepEqual(addOns.pages.map(([id]) => resolveTab(id).view), ['rules', 'skills', 'mcp', 'browse', 'automations']);
+});
+
+test('Health opens on Checks and Settings opens on General', () => {
+  assert.deepEqual(resolveTab('health'), { top: 'health', panel: 'health', view: null, browse: null });
+  assert.equal(TOP_TABS.find((t) => t.label === 'Health').pages[0][1], 'Checks');
+  assert.deepEqual(resolveTab('settings'), { top: 'settings', panel: 'settings', view: null, browse: null });
+});
+
+test('the old names of moved and renamed pages land on their new homes', () => {
+  const where = (name) => { const d = resolveTab(name); return [d.top, d.panel]; };
+  assert.deepEqual(where('lanes'), ['accounts', 'lanes'], 'Failover Lanes is the Switching list');
+  assert.deepEqual(where('providers'), ['providers', 'providers'], 'CLI Providers is Command-line tools');
+  assert.deepEqual(where('apps'), ['providers', 'apps'], 'Apps & Bridges is Desktop apps');
+  assert.deepEqual(where('gateway'), ['gateway', 'gateway'], 'Gateway is Other places');
+  assert.deepEqual(where('mcp'), ['mcp', 'mcp'], 'Customizations is Add-ons');
+  assert.deepEqual(where('doctor'), ['health', 'health'], 'Doctor is Checks');
+  assert.deepEqual(where('provider-status'), ['health', 'provider-status'], 'Provider Status is Service status');
+  assert.deepEqual(where('settings'), ['settings', 'settings'], 'Settings left Health & Settings for its own tab');
+  assert.deepEqual(where('about'), ['settings', 'about'], 'About moved with Settings');
+  assert.deepEqual(where('#health'), ['health', 'health'], 'a hash in front changes nothing');
+  assert.equal(resolveTab('mcp:active').view, 'rules', 'Installed opens on the first of its parts');
+  assert.deepEqual([resolveTab('mcp:marketplace').view, resolveTab('mcp:marketplace').browse], ['browse', 'market']);
+  assert.deepEqual([resolveTab('mcp:catalog').view, resolveTab('mcp:catalog').browse], ['browse', 'catalog']);
+  assert.equal(resolveTab('mcp').view, null, 'with no sub-page named, Add-ons keeps the last one open');
+});
+
+test('a name nobody knows opens Accounts, never a blank page', () => {
+  for (const name of ['', null, undefined, 'nowhere', 'health & settings', 'tab-health']) {
+    const d = resolveTab(name);
+    assert.deepEqual([d.top, d.panel], ['accounts', 'accounts'], String(name));
+  }
+  assert.equal(resolveTab('mcp:nowhere').view, null, 'an unknown Add-ons sub-page keeps the current one');
+});
+
+test('every page the tray, the notices, the Usage Monitor and the window ask for exists', () => {
+  const tray = fs.readFileSync(path.join(root, 'core', 'tray.js'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  const monitor = fs.readFileSync(path.join(root, 'src', 'ui', 'usage-monitor.html'), 'utf8');
+  const asked = new Set([
+    ...[...tray.matchAll(/action: 'open:([a-z-]+)'/g)].map((m) => m[1]),
+    ...[...monitor.matchAll(/'open:([a-z-]+)'/g)].map((m) => m[1]),
+    ...[...main.matchAll(/showWindow\('([a-z-]+)'\)/g)].map((m) => m[1]),
+    ...[...HTML.matchAll(/openTab\('([a-z:-]+)'\)/g)].map((m) => m[1]),
+  ]);
+  // The Usage Monitor is its own window, opened by main.js rather than by a tab.
+  asked.delete('flyout');
+  assert.ok(asked.has('health') && asked.has('about') && asked.has('lanes'), 'the tray and notices were read');
+  for (const name of asked) {
+    const d = resolveTab(name);
+    assert.ok(PANELS.has(d.panel), `${name} shows a real panel`);
+    if (name !== 'accounts') assert.notEqual(d.panel, 'accounts', `${name} is not sent to Accounts by default`);
+  }
+});
+
+test('the strip wraps rather than scrolls, and the title bar no longer holds the theme switch', () => {
+  const rule = HTML.match(/\n\s*\.tabs\{([^}]*)\}/)[1];
+  assert.match(rule, /flex-wrap:wrap/);
+  assert.match(rule, /overflow:hidden/);
+  assert.doesNotMatch(rule, /overflow-x:auto/);
+  const titlebar = HTML.slice(HTML.indexOf('<div class="titlebar">'), HTML.indexOf('<div class="tabs">'));
+  assert.doesNotMatch(titlebar, /data-theme-mode|Light|Dark/);
+});
+
+test('the Health tab shows its dot only while something needs the person, and says how many', () => {
+  assert.deepEqual(healthDotView(null), { show: false, label: '' });
+  assert.deepEqual(healthDotView({ needed: false, count: 0, items: [] }), { show: false, label: '' });
+  assert.deepEqual(healthDotView({ needed: true, count: 1 }), { show: true, label: 'Health: 1 check needs you' });
+  assert.deepEqual(healthDotView({ needed: true, count: 3 }), { show: true, label: 'Health: 3 checks need you' });
+  assert.match(HTML, /data-tab="health">Health<span class="tab-dot" id="healthDot" hidden><\/span>/);
+});
+
+test('the window asks core whether anything needs the person, over the bridge', () => {
+  const preload = fs.readFileSync(path.join(root, 'src', 'preload.cjs'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  assert.match(preload, /attention: \(\) => ipcRenderer\.invoke\('sb:attention'\)/);
+  const handler = main.slice(main.indexOf("ipcMain.handle('sb:attention'"));
+  assert.match(handler.slice(0, 400), /attentionSummary\(/);
+  assert.match(main, /import \{ attentionSummary \} from '\.\.\/core\/attention\.js';/);
+});
+
+test('background programs are watched from Health, Checks, and the desktop apps page no longer lists them', () => {
+  const health = lift('renderHealth');
+  const apps = lift('renderApps');
+  assert.match(health, /'Background programs'/);
+  assert.match(health, /fillBackgroundPrograms\(/);
+  assert.match(health, /watchRunning\('health', seq\)/);
+  assert.doesNotMatch(apps, /Bridges|sb\.bridges\(/);
+  assert.match(lift('fillBackgroundPrograms'), /\+ Watch a background process/);
+  assert.match(lift('fillBackgroundPrograms'), /openRenameBridgeModal\(b\)/);
+});
+
+test('the shared AI folder is chosen on Add-ons, Rules, and Backup links there for its ticks', () => {
+  const backup = lift('backupFoldersSection');
+  assert.match(backup, /openTab\('mcp:rules'\)/);
+  assert.match(backup, /sharedFolderSetBackups/);
+  assert.doesNotMatch(backup, /sharedFolderChoose|sharedFolderSet\(/);
+  const rules = lift('sharedFolderSection');
+  assert.match(rules, /sharedFolderChoose/);
+  assert.doesNotMatch(rules, /sharedFolderSetBackups/);
+  assert.match(lift('renderMcp'), /sharedFolderSection\(sharedState\)/);
+  assert.match(lift('renderBackup'), /backupFoldersSection\(sharedState\)/);
+});

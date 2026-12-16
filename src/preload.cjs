@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('sb', {
   providers: () => ipcRenderer.invoke('sb:providers'),
   install: (toolId, mode) => ipcRenderer.invoke('sb:install', toolId, mode),
   doctor: () => ipcRenderer.invoke('sb:doctor'),
+  attention: () => ipcRenderer.invoke('sb:attention'),
   providerHealth: (force = false) => ipcRenderer.invoke('sb:providerHealth', force),
   updates: () => ipcRenderer.invoke('sb:updates'),
   detectOne: (toolId) => ipcRenderer.invoke('sb:detectOne', toolId),

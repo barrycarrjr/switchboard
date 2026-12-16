@@ -52,9 +52,9 @@ For deep-dives into architecture, guides, and full command references, see the *
   folder is left out, and prints the sign-in command to run in it.
 - An account can have a color, so it is easy to tell at a glance which one you are using,
   and so it can match the color T3 Code shows it in. Click the dot after an account's name
-  on the Accounts or Lanes tab to pick one, type a hex value, or clear it. The card gets a
+  on the Accounts page or the Switching list to pick one, type a hex value, or clear it. The card gets a
   thin bar of that color along its top, and the same color appears as a dot beside the
-  account on the terminal buttons, the Apps tab menus and the tray menu. None of it moves a
+  account on the terminal buttons, the Desktop apps menus and the tray menu. None of it moves a
   name: the bar is drawn inside the card's edge, the dot sits after the name, and in a list
   where only some accounts have a color the others keep an empty space the same size.
   Where T3 Code has a color for an account folder Switchboard also knows, the tool's
@@ -88,7 +88,7 @@ For deep-dives into architecture, guides, and full command references, see the *
   does not run that check, keeps the plain line rather than naming a cause it cannot stand
   behind.
 - A desktop app follows the same switch where the app can. Claude Desktop keeps each
-  account in its own data folder, so the Apps tab names the account its Launch button
+  account in its own data folder, so the Desktop apps page names the account its Launch button
   will open (the one that is the machine default right now) and puts the others behind
   the arrow, exactly as the terminal buttons do. Switchboard finds the standard folder
   and any `~/.claude-desktop*` folder the app has run in, names each one after the
@@ -152,10 +152,11 @@ For deep-dives into architecture, guides, and full command references, see the *
   the newer check failed, and marks it stale once it is old enough to be. A snapshot is
   also never given the reset time of a window that began after it was taken, so last
   week's usage cannot pass for this week's.
-- The Apps tab shows what is actually running. An app card gets a green corner dot while
+- The Desktop apps page (Tools tab) shows what is actually running. An app card gets a green corner dot while
   a process of that app is alive, matched by its program file (or, for a Store app, the
   package folder its processes run from) so a same-named file elsewhere never counts. A
-  background worker with no window, such as a Slack bridge, can be watched too: give it a
+  background worker with no window, such as a Slack bridge, can be watched too, under
+  Background programs on the Health tab's Checks page: give it a
   name and a piece of its command line (or pick it from a searchable list of what is
   running now), and its card says Running or Not running. The
   check is a local process listing taken only while the window is open; nothing is ever
@@ -169,7 +170,7 @@ For deep-dives into architecture, guides, and full command references, see the *
   several times an hour. Nothing the program starting it can do will hide that window.
   While Switchboard is running it keeps the CLI's own record of that check current, which
   stops the CLI starting one, and runs `agy update` itself once a day with no window. That
-  is also the only thing the Providers tab will say about Antigravity: the vendor has no
+  is also the only thing the Command-line tools page will say about Antigravity: the vendor has no
   command that reports an available update without installing it, so the row reports the
   result of the last update Switchboard ran, and says it does not know once that result is
   more than two days old.
@@ -189,6 +190,26 @@ For deep-dives into architecture, guides, and full command references, see the *
   `--yes`. A handoff you
   wrote yourself is used as it is and never overwritten.
 
+## The window
+
+Six tabs, each with one line under the strip that says what it is for:
+
+- Accounts: your AI subscriptions, with the sub-pages Accounts and Switching list (the
+  accounts Switchboard may move work between or lend; the command line calls each row a
+  lane, `switchboard lanes`).
+- Tools: Command-line tools (install, update, terminals) and Desktop apps (the launchers).
+- Add-ons: Rules (shared rules, the shared AI folder and its rule files, each tool's rules
+  file, custom agents), Skills & plugins, MCP servers, Browse (ready-made skills, plugins
+  and MCP servers, picked with a Type list) and Scheduled.
+- Other places: lending the Claude Code accounts signed in here to WSL, T3 Code or another
+  computer (`switchboard gateway`, `switchboard t3`).
+- Health: Checks (sign-in, billing and setup problems, plus the background programs being
+  watched) and Service status (each AI service's public status page). The tab shows a small
+  amber dot while a check is a warning or a failure; the tray's "Run health checks" and the
+  notices that point at problems open Checks.
+- Settings: General (the tray icon clicks and Appearance: Light, Dark or Match Windows),
+  Alerts, Backup (export, import, and which shared folders travel with a backup) and About.
+
 ## MCP servers
 
 An MCP server connects an AI client to an outside service such as an issue tracker or an
@@ -196,7 +217,7 @@ error reporter, or to a program on your own machine. Every client keeps its own 
 list, so connecting one service to five clients means doing the same job five times, and a
 new machine repeats all of it.
 
-The MCP tab keeps the list in one place and registers it with each client you have. Claude
+The MCP servers page (Add-ons tab) keeps the list in one place and registers it with each client you have. Claude
 Code, Codex, Antigravity, Junie and VS Code are supported today. "Active servers" shows what
 is switched on right now, with a chip per client, including anything a client was given
 outside Switchboard; "Browse" is a catalogue of public servers with search and categories,
@@ -204,7 +225,7 @@ and a short suggested list at the top of it.
 
 - A server is either remote (an https address) or local (a program the client starts
   itself, with optional arguments and environment values, for example `node` and the path
-  to a script). The add form at the foot of the tab takes either: an address starting
+  to a script). The add form at the foot of the page takes either: an address starting
   `https://`, or a command with its arguments in the box beside it. Environment values, and
   an argument with a space in it, need the terminal (see below).
 - For a remote server, Switchboard stores a name and an https address, nothing more. **No
@@ -231,7 +252,7 @@ and a short suggested list at the top of it.
   account's folder registered here. For Antigravity they are `~/.gemini/config`,
   `~/.gemini/antigravity-ide`, and each profile T3 Code keeps under
   `~/.t3/userdata/providers/antigravity`, each holding an `mcp_config.json`.
-- That sharing runs whenever the MCP tab opens and on `switchboard mcp list`, `register`
+- That sharing runs whenever the Add-ons tab opens and on `switchboard mcp list`, `register`
   and `sync`. It only ever adds: an entry already in a list is left exactly as it is, even
   where another list describes the same name differently, and the one change it makes to an
   existing Antigravity entry is to add the second address key Antigravity's two readers use,
@@ -290,7 +311,7 @@ alone goes to standard error, so standard output is only the JSON.
 
 ## Customizations and automations
 
-The Customizations tab extends that same single-source-of-truth model beyond MCP servers to
+The Add-ons tab (once called Customizations) extends that same single-source-of-truth model beyond MCP servers to
 plugins, skills (`SKILL.md`), global rules (`CLAUDE.md`, `GEMINI.md`, `AGENTS.md`), custom
 agents, a multi-source marketplace, and provider-agnostic scheduled automations.
 
@@ -300,7 +321,7 @@ agents, a multi-source marketplace, and provider-agnostic scheduled automations.
 - Skills, rules, and custom agents are stored in `%APPDATA%\Switchboard\customizations` and
   propagated across every registered account folder of each enabled provider, with
   timestamped backups before any existing file is updated.
-- The Marketplace view aggregates trusted catalogs from Google Antigravity, Anthropic
+- Browse (Add-ons, with Type set to "Skills & plugins") aggregates trusted catalogs from Google Antigravity, Anthropic
   Claude Code, OpenAI Codex, and the official MCP catalogue, and can also install skills or
   plugins directly from any GitHub `owner/repo`.
 - Low-level machine automations run scheduled prompts through Switchboard's lane pool so
@@ -331,7 +352,7 @@ switchboard rules sync [--dry-run] [--json]   build every tool's rules file from
 ```
 
 - Switchboard joins the files in that order and writes the result into every account folder
-  it knows about, under the same file name the Customizations tab uses for each tool
+  it knows about, under the same file name the Add-ons tab uses for each tool
   (`CLAUDE.md` for Claude Code, `GEMINI.md` for Gemini and Antigravity, `AGENTS.md` for
   Codex, Junie and the rest). Some tools in that list may read their global rules from
   somewhere else; for those the file is harmless but not used. The top of each generated
@@ -365,7 +386,7 @@ sync sees a rule file's text change (the tray's watcher, its ten-minute timer, o
 `switchboard rules sync`), a dated copy is kept in `%APPDATA%\Switchboard\rules-history`,
 one folder per rule file. The first version is kept too, a copy equal to the newest one is
 not, and only the newest 20 per file are kept. A dry run (`switchboard rules`, or opening
-the Customizations tab) keeps nothing.
+the Add-ons tab) keeps nothing.
 
 ```
 switchboard rules history <file> [--json]        the saved copies, newest first, with date and size
@@ -387,7 +408,7 @@ switchboard skills sync [--dry-run] [--json]   copy the shared skills out now (-
 ```
 
 - The tray app syncs at start, a moment after anything in the shared `skills` folder
-  changes, and every ten minutes, as it does for rules. The Customizations tab shows one
+  changes, and every ten minutes, as it does for rules. The Add-ons tab shows one
   line about it above the skills list, with a Sync now button.
 - If the shared folder or its `skills` folder does not exist, nothing happens at all:
   nothing is written and nothing already copied is removed.
@@ -410,7 +431,7 @@ switchboard skills sync [--dry-run] [--json]   copy the shared skills out now (-
 - A same-name entry that is a link (a symbolic link or junction) to any folder other than
   its shared one is skipped and reported, even when the content matches: Switchboard never
   writes through a link.
-- Switching a skill off for one tool in the Customizations tab (or with
+- Switching a skill off for one tool in the Add-ons tab (or with
   `switchboard customizations disable-skill <name> <client>`) is remembered, so the sync
   does not copy it back there, and removes the copy it wrote. Switching it on copies it
   back.
@@ -426,7 +447,8 @@ switchboard skills sync [--dry-run] [--json]   copy the shared skills out now (-
 ### Shared AI folder
 
 Rule files, skills and scripts meant for every AI tool on the machine belong in one folder,
-`~/.ai` unless you choose another (Health & Settings, Settings, "Shared AI folder"). The
+`~/.ai` unless you choose another (Add-ons, Rules, "Shared AI folder"; Settings, Backup holds
+its "Back up these folders" ticks and links there). The
 setting is stored as typed, with `~` meaning your home folder, so it never spells out a
 user name and still means your own folder on another machine.
 
@@ -451,7 +473,7 @@ switchboard settings backup-folders <name> [name ...]  which of its top-level fo
   shared AI folder" above).
 - Once the folder exists, a rule file added to the list must be inside it, and anything
   else is refused with its name. A rule file listed before then keeps working;
-  `switchboard rules` and the Customizations tab mark it as outside the shared folder.
+  `switchboard rules` and the Add-ons tab mark it as outside the shared folder.
 - The Settings card also holds the rule file list: add (the file chooser starts in the
   folder's `rules`), remove, and move up or down. It saves through the same code as
   `switchboard rules sources`, and syncs straight away.
@@ -475,7 +497,7 @@ It installs per-user to `%LOCALAPPDATA%\Programs\Switchboard`, registers an unin
 Apps & Features, and running a newer setup upgrades in place. App data lives in
 `%APPDATA%\Switchboard` and is kept on uninstall.
 
-The About panel can export the portable part of Switchboard's own configuration to a
+Settings, Backup can export the portable part of Switchboard's own configuration to a
 versioned JSON file and import it later: account registrations and active choices,
 preferences, custom app launchers, and custom MCP server definitions. It does not contain
 tokens, vendor credential files, MCP client sign-ins, or the environment values of a local
@@ -571,7 +593,7 @@ prints the same list with a line each.
 
 Everything the tray decides, the CLI decides the same way, because both call the same code
 in `core/`. That is what makes a machine with no desktop usable: `switchboard lanes` edits
-the same pool the Lanes tab edits, and `switchboard watch` runs the same quota watch the
+the same pool the Switching list (Accounts tab) edits, and `switchboard watch` runs the same quota watch the
 tray runs on its five-minute timer.
 
 `switchboard status` is the whole picture in one screen, and the only way to read the
@@ -630,7 +652,7 @@ Switchboard leaves `settings.json` behind in `%APPDATA%\Switchboard`, so remove 
 tokens first if the machine is being retired.
 
 `switchboard gateway provision-client [--label <text>] [--replace-symlink] [--yes] [--json]`
-does in one command what the Gateway tab does in clicks. It turns the lease broker on (a
+does in one command what the Other places tab does in clicks. It turns the lease broker on (a
 gateway configured before keeps its scope and port exactly as they were, in either
 direction; one never configured gets `localhost-wsl`), reuses the stored client key or
 creates one, and gives that key the gateway's scope, because a key is checked against its
@@ -647,11 +669,11 @@ both. It ends with the lanes that hold no setup token, which `lane-token --missi
 The tray watches `settings.json`, so `gateway enable`, `disable`, `scope`, `port` and
 `provision-client` take effect within a second while it runs; and at every start the tray
 refreshes the wrapper in each distro when the file differs from this version's, leaving
-symlinks alone. A key created in the Gateway tab is installed the same way whatever its
+symlinks alone. A key created on the Other places tab is installed the same way whatever its
 scope, `lan` included.
 
 `switchboard t3 setup [local|wsl:<distro>|ssh:<host> ...]` (or the T3 Code Environments card on
-the Gateway tab) points T3 Code on a WSL distro or another machine at the Claude accounts
+the Other places tab) points T3 Code on a WSL distro or another machine at the Claude accounts
 the broker lends, so T3 there needs no Claude sign-in. It installs the key and wrapper as
 above, writes one small wrapper per Claude account, and adds one T3 provider per account,
 an "any account" provider, and the Switchboard quota hub to T3's settings on that machine.
@@ -688,7 +710,7 @@ written, and an old one is removed. Every setup, and the tray at start while the
 on, moves anything else found in those folders to `~/.local/share/switchboard/t3-set-aside`
 (moved, not deleted: it may be a program that is running, and it is yours to delete). When a
 real Claude was moved out, restart T3 Code: it keeps looking for the copy it found when it
-started, so those entries do not start until then. `switchboard t3 status`, the Gateway tab
+started, so those entries do not start until then. `switchboard t3 status`, the Other places tab
 and Health say so when T3 would start something other than the wrapper, and for a day after
 such a copy was moved out they carry the advice to restart T3 Code. The setup's proof fails
 for an entry T3 would not run the wrapper for.
@@ -862,7 +884,7 @@ tray also shows it as a desktop notification, with or without hooks. Account swi
 made on "Tell me" do not. Payloads include standard `text` (Slack) and `content`
 (Discord) fields, along with structured JSON delivered to command hooks via stdin and the
 `SWITCHBOARD_EVENT` environment variable. The same settings can also be configured from
-the Notification hooks section under the About tab in the desktop app.
+Settings, Alerts in the desktop app.
 
 `switchboard run` is the execution broker. It walks the lanes in order (soonest weekly reset
 first within each tool on "Switch automatically", as described above), takes the first

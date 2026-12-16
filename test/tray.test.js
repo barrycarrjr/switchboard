@@ -747,22 +747,20 @@ test('the Usage Monitor window is resizable, movable, maximizable, pinnable acro
   assert.equal(monitorItem.action, 'open:flyout');
 });
 
-test('main window and Usage Monitor share Light / Dark / System theme and green/amber/red usage bars, and Health & Settings has 4 nested subtabs', () => {
+test('main window and Usage Monitor share Light / Dark / System theme and green/amber/red usage bars, and Health and Settings keep their sub-pages', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const settings = fs.readFileSync(path.join(root, 'core', 'settings.js'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
   const usageMonitorHtml = fs.readFileSync(path.join(root, 'src', 'ui', 'usage-monitor.html'), 'utf8');
 
+  // The theme choice lives on Settings, General now; its three saved values are unchanged.
   assert.match(settings, /THEME_MODES = \['system', 'light', 'dark'\]/);
-  assert.match(indexHtml, /id="themeSwitcher"/);
-  assert.match(indexHtml, /data-theme-mode="light"/);
-  assert.match(indexHtml, /data-theme-mode="dark"/);
-  assert.match(indexHtml, /data-theme-mode="system"/);
+  assert.match(indexHtml, /\['light', 'Light',/);
+  assert.match(indexHtml, /\['dark', 'Dark',/);
+  assert.match(indexHtml, /\['system', 'Match Windows',/);
 
-  assert.match(
-    indexHtml,
-    /const HEALTH_SUBTABS = \[\s*\['health', 'Doctor'\],\s*\['provider-status', 'Provider Status'\],\s*\['settings', 'Settings'\],\s*\['about', 'About'\],\s*\];/,
-  );
+  assert.match(indexHtml, /pages: \[\['health', 'Checks'\], \['provider-status', 'Service status'\]\]/);
+  assert.match(indexHtml, /pages: \[\['settings', 'General'\], \['alerts', 'Alerts'\], \['backup', 'Backup'\], \['about', 'About'\]\]/);
   assert.match(indexHtml, /id="tab-health"/);
   assert.match(indexHtml, /id="tab-provider-status"/);
   assert.match(indexHtml, /id="tab-settings"/);

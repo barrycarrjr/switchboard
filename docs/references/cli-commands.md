@@ -197,7 +197,7 @@ switchboard t3 forget <local|wsl:<distro>|ssh:<host>>
   setup or proof failed, its key was revoked, the start-up refresh failed, or, on this machine,
   T3 would start a real Claude found in a wrapper folder), each with its age. It asks
   every machine at once which Codex and Antigravity sign-ins are done (read-only) and saves the
-  answer with its time, so `--saved` and the Gateway tab show it afterwards with its age; a
+  answer with its time, so `--saved` and the Other places tab show it afterwards with its age; a
   machine that does not answer keeps its last reading and is marked as not reached, with the
   reason. A Codex state it cannot read keeps what was known before. When there is nothing to
   ask (no Codex account, Antigravity not in use) no machine is contacted. `--saved` skips the
@@ -211,7 +211,7 @@ switchboard t3 forget <local|wsl:<distro>|ssh:<host>>
   settings and never proves. Because it proves nothing and adds no account, it leaves the result
   of the last full setup as it was; if the refresh itself fails, the environment shows as not
   working with that reason until the next run. `t3 forget` stops listing one;
-  nothing on the machine is changed. The Gateway tab's T3 Code Environments card does all of
+  nothing on the machine is changed. The Other places tab's T3 Code Environments card does all of
   this in clicks.
 - The lease wrapper itself passes `--version` and `--help` straight to claude without
   borrowing (T3 checks each provider with `--version` every few minutes), refuses to run

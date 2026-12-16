@@ -39,16 +39,28 @@
   .appicon{width:24px;height:24px;border-radius:6px;background:#0067c0;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
   .titlebar .name{font-weight:600;font-size:.98rem}
   .titlebar-spacer{flex:1}
-  .theme-switcher{display:inline-flex;align-items:center;background:var(--seg-bg);border:1px solid var(--btn-border);border-radius:6px;padding:2px;gap:2px}
-  .theme-btn{border:0;background:transparent;color:var(--muted);font:inherit;font-size:.73rem;font-weight:600;padding:3px 8px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;line-height:1.2}
-  .theme-btn:hover{color:var(--ink)}
-  .theme-btn.on{background:var(--seg-active);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.14)}
-  .theme-btn svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  /* Pick one of a few, side by side (Settings, General, Appearance). */
+  .choices{display:inline-flex;align-items:center;gap:2px;padding:2px;background:var(--seg-bg);border:1px solid var(--btn-border);border-radius:7px;flex-wrap:wrap}
+  .choice{font:inherit;font-size:.78rem;font-weight:500;line-height:1.3;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--muted);padding:4px 10px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+  .choice:hover{color:var(--ink)}
+  .choice.on{background:var(--seg-active);border-color:var(--btn-border);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .choice svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .setting-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 12px;flex-wrap:wrap}
   .titlebar .ver{color:var(--muted);font-size:.75rem;background:var(--card);border:1px solid var(--line);padding:2px 7px;border-radius:5px}
-  .tabs{display:flex;gap:4px;padding:0 12px;background:var(--card);border-bottom:1px solid var(--line);overflow-x:auto;flex:0 0 auto}
-  .tab{border:none;background:none;font:inherit;font-size:.9rem;padding:8px 12px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;flex:0 0 auto}
+  /* The strip never scrolls. Six labels need about 510 px of the 544 px the window has, so
+     they sit on one line at the real size. A narrower window first takes the side space
+     off every tab (the clamp below: 12 px at full size, down to 4 px), and only past that
+     do the tabs wrap onto a second line. The 370 px is the labels, gaps and strip ends
+     added up, and 12 is the number of tab sides sharing what is left. */
+  .tabs{display:flex;flex-wrap:wrap;gap:4px;padding:0 12px;background:var(--card);border-bottom:1px solid var(--line);overflow:hidden;flex:0 0 auto}
+  .tab{border:none;background:none;font:inherit;font-size:.9rem;padding:8px clamp(4px,calc((100vw - 370px) / 12),12px);cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;flex:0 0 auto;white-space:nowrap}
   .tab:hover{color:var(--ink)}
   .tab.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+  /* Lit while a health check needs the person; the count is in its label. */
+  .tab-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bar-warn);margin-left:5px;vertical-align:middle;position:relative;top:-1px}
+  .tab-dot[hidden]{display:none}
+  /* The line under the strip that says what the tab is for, the same place on every tab. */
+  .purpose{color:var(--ink);font-size:.84rem;line-height:1.45;margin:0;padding:12px 14px 0;text-wrap:pretty;flex:0 0 auto}
   .panel{display:none;padding:12px;overflow-y:auto;overflow-x:hidden;flex:1;min-width:0;max-width:100%;box-sizing:border-box}
   .panel.on{display:block}
   .grouphead{font-size:.78rem;font-weight:600;letter-spacing:.04em;color:var(--muted);text-transform:uppercase;margin:10px 2px 6px}
@@ -336,7 +348,7 @@
   .cust-pill{font:inherit;font-size:.78rem;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:4px 11px;cursor:pointer;transition:all .12s}
   .cust-pill:hover{border-color:var(--accent);color:var(--accent)}
   .cust-pill.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
-  .cust-search{font:inherit;font-size:.82rem;padding:5px 10px;border:1px solid var(--line);border-radius:6px;min-width:210px;background:var(--card);color:var(--ink)}
+  .cust-search{font:inherit;font-size:.82rem;padding:5px 10px;border:1px solid var(--line);border-radius:6px;min-width:210px;background:var(--card);color:var(--ink);flex:1 1 210px}
   .cust-targets{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-left:auto;position:relative}
   .cust-badge{display:inline-flex;align-items:center;gap:4px;font-size:.73rem;font-weight:600;border-radius:99px;padding:2px 9px;background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent);cursor:pointer;white-space:nowrap}
   .cust-badge:hover{filter:brightness(1.06)}
@@ -434,7 +446,6 @@
     .signin-actions{margin-left:15px}
   }
   @media (max-width:500px){
-    .tab{padding-left:8px;padding-right:8px}
     .usage-grid{grid-template-columns:minmax(0,1fr)}
   }
 </style>
@@ -444,20 +455,6 @@
     <div class="appicon">S</div>
     <div class="name">Switchboard</div>
     <div class="titlebar-spacer"></div>
-    <div class="theme-switcher" id="themeSwitcher" role="group" aria-label="Theme preference">
-      <button type="button" class="theme-btn" data-theme-mode="light" title="Light mode">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
-        Light
-      </button>
-      <button type="button" class="theme-btn" data-theme-mode="dark" title="Dark mode">
-        <svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-        Dark
-      </button>
-      <button type="button" class="theme-btn on" data-theme-mode="system" title="Follow system theme">
-        <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-        System
-      </button>
-    </div>
     <div class="ver" id="ver" title="Check for updates" style="cursor:pointer"></div>
   </div>
   <div id="updateOverlay" style="display:none;position:fixed;inset:0;background:rgba(20,25,35,.55);z-index:8">
@@ -481,11 +478,13 @@
   </div>
   <div class="tabs">
     <button class="tab on" data-tab="accounts">Accounts</button>
-    <button class="tab" data-tab="gateway">Gateway</button>
-    <button class="tab" data-tab="providers">Tools &amp; Apps</button>
-    <button class="tab" data-tab="mcp">Customizations</button>
-    <button class="tab" data-tab="health">Health &amp; Settings</button>
+    <button class="tab" data-tab="providers">Tools</button>
+    <button class="tab" data-tab="mcp">Add-ons</button>
+    <button class="tab" data-tab="gateway">Other places</button>
+    <button class="tab" data-tab="health">Health<span class="tab-dot" id="healthDot" hidden></span></button>
+    <button class="tab" data-tab="settings">Settings</button>
   </div>
+  <p class="purpose" id="purpose">Your AI subscriptions. See how much each has left and choose which one new terminals use.</p>
   <div class="panel on" id="tab-accounts"><div class="empty">Loading&hellip;</div></div>
   <div class="panel" id="tab-providers"><div class="empty">Detecting installed tools&hellip;</div></div>
   <div class="panel" id="tab-lanes"><div class="empty">Loading execution lanes&hellip;</div></div>
@@ -495,6 +494,8 @@
   <div class="panel" id="tab-health"><div class="empty">Run checks to see the state of this machine.</div></div>
   <div class="panel" id="tab-provider-status"><div class="empty">Checking provider status&hellip;</div></div>
   <div class="panel" id="tab-settings"></div>
+  <div class="panel" id="tab-alerts"></div>
+  <div class="panel" id="tab-backup"></div>
   <div class="panel" id="tab-about"></div>
   <div id="picker" style="display:none;position:fixed;inset:0;background:rgba(20,25,35,.45);z-index:5">
     <div style="background:var(--card);border-radius:10px;max-width:360px;margin:60px auto;padding:14px;max-height:70vh;display:flex;flex-direction:column;gap:8px">
@@ -555,20 +556,20 @@ function applyThemeInfo(info) {
   const mode = ['light', 'dark', 'system'].includes(info.theme) ? info.theme : 'system';
   document.documentElement.setAttribute('data-theme', effective);
   document.documentElement.setAttribute('data-theme-mode', mode);
-  document.querySelectorAll('#themeSwitcher .theme-btn').forEach((btn) => {
-    btn.classList.toggle('on', btn.dataset.themeMode === mode);
+  // The Appearance row on Settings, General, when it is on the page.
+  document.querySelectorAll('.choice[data-theme-mode]').forEach((btn) => {
+    const on = btn.dataset.themeMode === mode;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
   });
 }
 
-document.querySelectorAll('#themeSwitcher .theme-btn').forEach((btn) => {
-  btn.addEventListener('click', async () => {
-    const mode = btn.dataset.themeMode;
-    if (typeof sb !== 'undefined' && sb.setTheme) {
-      const res = await sb.setTheme(mode);
-      applyThemeInfo(res);
-    }
-  });
-});
+async function chooseTheme(mode) {
+  if (typeof sb !== 'undefined' && sb.setTheme) {
+    const res = await sb.setTheme(mode);
+    applyThemeInfo(res);
+  }
+}
 
 if (typeof sb !== 'undefined') {
   if (sb.getTheme) sb.getTheme().then(applyThemeInfo).catch(() => {});
@@ -579,40 +580,151 @@ document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () 
 let gatewayTimer = null;
 let lastCreatedGatewaySecret = null;
 
-const HEALTH_SUBTABS = [
-  ['health', 'Doctor'],
-  ['provider-status', 'Provider Status'],
-  ['settings', 'Settings'],
-  ['about', 'About'],
+// The six top tabs, in the order the strip shows them. `id` is the panel the tab opens
+// first (today's internal names, kept so nothing that opens a page by name breaks),
+// `purpose` is the one line under the strip, and `pages` are the sub-page buttons, each
+// naming what openTab takes for it. The strip's buttons in the markup follow this list.
+const TOP_TABS = [
+  {
+    id: 'accounts',
+    label: 'Accounts',
+    purpose: 'Your AI subscriptions. See how much each has left and choose which one new terminals use.',
+    pages: [['accounts', 'Accounts'], ['lanes', 'Switching list']],
+  },
+  {
+    id: 'providers',
+    label: 'Tools',
+    purpose: 'Install, update and open the AI coding tools on this computer.',
+    pages: [['providers', 'Command-line tools'], ['apps', 'Desktop apps']],
+  },
+  {
+    id: 'mcp',
+    label: 'Add-ons',
+    purpose: 'Rules, skills and MCP servers. Set them up once here and switch them on for the tools you choose.',
+    pages: [['mcp:rules', 'Rules'], ['mcp:skills', 'Skills & plugins'], ['mcp:mcp', 'MCP servers'], ['mcp:browse', 'Browse'], ['mcp:automations', 'Scheduled']],
+  },
+  {
+    id: 'gateway',
+    label: 'Other places',
+    purpose: 'Lend the Claude Code accounts signed in here to your own WSL, T3 Code or another computer. Skip this unless you use one of those.',
+    pages: [],
+  },
+  {
+    id: 'health',
+    label: 'Health',
+    purpose: 'Checks for sign-in and billing problems on this computer, and whether each AI service is up.',
+    pages: [['health', 'Checks'], ['provider-status', 'Service status']],
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    purpose: 'How Switchboard starts, alerts you and backs up its own records.',
+    pages: [['settings', 'General'], ['alerts', 'Alerts'], ['backup', 'Backup'], ['about', 'About']],
+  },
 ];
 
+/**
+ * Where a name asks to go: the top tab to light, the panel to show and, on Add-ons, the
+ * sub-page. Every name a page has been opened by lands somewhere real: today's panel names
+ * (the tray sends 'health', 'about', 'lanes'), the sub-page names from before the tabs were
+ * regrouped (Installed, Marketplace, MCP Catalog), and the new words. A name this does not
+ * know opens Accounts, never a blank page.
+ */
+function resolveTab(name) {
+  const raw = String(name ?? '').trim().replace(/^#/, '').toLowerCase();
+  const cut = raw.indexOf(':');
+  const head = cut < 0 ? raw : raw.slice(0, cut);
+  const sub = cut < 0 ? '' : raw.slice(cut + 1);
+  const ALIASES = {
+    tools: 'providers', 'command-line-tools': 'providers', 'cli-providers': 'providers', 'desktop-apps': 'apps',
+    'add-ons': 'mcp', addons: 'mcp', customizations: 'mcp', 'other-places': 'gateway',
+    doctor: 'health', checks: 'health', 'service-status': 'provider-status',
+    general: 'settings', 'notification-hooks': 'alerts', 'switching-list': 'lanes',
+  };
+  const TOP = {
+    accounts: 'accounts', lanes: 'accounts', providers: 'providers', apps: 'providers', mcp: 'mcp', gateway: 'gateway',
+    health: 'health', 'provider-status': 'health', settings: 'settings', alerts: 'settings', backup: 'settings', about: 'settings',
+  };
+  const panel = ALIASES[head] || head;
+  if (!TOP[panel]) return { top: 'accounts', panel: 'accounts', view: null, browse: null };
+  if (panel !== 'mcp') return { top: TOP[panel], panel, view: null, browse: null };
+  // Add-ons sub-pages. With none named, the tab shows whichever was last open. The old
+  // "Installed" opened on everything installed; its first part, rules, is now first.
+  const VIEWS = {
+    rules: ['rules', null], skills: ['skills', null], mcp: ['mcp', null], browse: ['browse', null],
+    automations: ['automations', null], scheduled: ['automations', null],
+    active: ['rules', null], installed: ['rules', null],
+    marketplace: ['browse', 'market'], catalog: ['browse', 'catalog'], 'browse-mcp': ['browse', 'catalog'],
+  };
+  const [view, browse] = VIEWS[sub] || [null, null];
+  return { top: 'mcp', panel: 'mcp', view, browse };
+}
+
 function openTab(name) {
-  if (name !== 'apps' && runningTimer) {
+  const dest = resolveTab(name);
+  // Background programs on Health, Checks share the running poll with the Desktop apps.
+  if (dest.panel !== 'apps' && dest.panel !== 'health' && runningTimer) {
     clearInterval(runningTimer);
     runningTimer = null;
   }
-  if (name !== 'gateway' && gatewayTimer) {
+  if (dest.panel !== 'gateway' && gatewayTimer) {
     clearInterval(gatewayTimer);
     gatewayTimer = null;
   }
-  const topTab = name === 'lanes' ? 'accounts'
-    : name === 'apps' ? 'providers'
-    : (name === 'about' || name === 'provider-status' || name === 'settings') ? 'health'
-    : name;
-  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === topTab));
-  document.querySelectorAll('.panel').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + name));
+  if (dest.view) mcpView = dest.view;
+  if (dest.browse) mcpBrowseKind = dest.browse;
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === dest.top));
+  document.querySelectorAll('.panel').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + dest.panel));
+  const top = TOP_TABS.find((t) => t.id === dest.top);
+  const purpose = $('#purpose');
+  if (purpose && top) purpose.textContent = top.purpose;
+  const panel = dest.panel;
   // Accounts is the one panel that is not rebuilt on return, so its figures are the
   // one thing that could still be from whenever the tab was last left.
-  if (name === 'accounts') refreshVisibleUsage();
-  if (name === 'providers') renderProviders();
-  if (name === 'lanes') renderLanes();
-  if (name === 'gateway') renderGateway();
-  if (name === 'apps') renderApps();
-  if (name === 'mcp') renderMcp();
-  if (name === 'health') renderHealth();
-  if (name === 'provider-status') renderProviderStatus();
-  if (name === 'settings') renderSettings();
-  if (name === 'about') renderAbout();
+  if (panel === 'accounts') refreshVisibleUsage();
+  if (panel === 'providers') renderProviders();
+  if (panel === 'lanes') renderLanes();
+  if (panel === 'gateway') renderGateway();
+  if (panel === 'apps') renderApps();
+  if (panel === 'mcp') renderMcp();
+  if (panel === 'health') renderHealth();
+  if (panel === 'provider-status') renderProviderStatus();
+  if (panel === 'settings') renderSettings();
+  if (panel === 'alerts') renderAlerts();
+  if (panel === 'backup') renderBackup();
+  if (panel === 'about') renderAbout();
+}
+
+/** The sub-page buttons of one top tab, with one of them lit. */
+function tabSubtabs(topId, activeId) {
+  const top = TOP_TABS.find((t) => t.id === topId);
+  return sectionSubtabs(top ? top.pages : [], activeId);
+}
+
+/**
+ * The amber dot on the Health tab. Whether anything needs the person is decided in
+ * core/attention.js from the health checks; the page only shows the answer.
+ */
+async function refreshHealthDot() {
+  const dot = $('#healthDot');
+  if (!dot || typeof sb === 'undefined' || !sb.attention) return;
+  let r = null;
+  try { r = await sb.attention(); } catch { return; }
+  const view = healthDotView(r);
+  dot.hidden = !view.show;
+  const tab = dot.closest('.tab');
+  if (tab) {
+    if (view.label) tab.setAttribute('aria-label', view.label);
+    else tab.removeAttribute('aria-label');
+    tab.title = view.label;
+  }
+}
+
+/** What the Health tab says for one answer from core/attention.js. Pure for tests. */
+function healthDotView(r) {
+  const count = r && r.needed ? Number(r.count) || 0 : 0;
+  if (!count) return { show: false, label: '' };
+  return { show: true, label: count === 1 ? 'Health: 1 check needs you' : `Health: ${count} checks need you` };
 }
 
 function sectionSubtabs(items, activeId) {
@@ -1950,10 +2062,7 @@ async function renderAccounts() {
   const realPanel = $('#tab-accounts');
   const panel = el('div');
 
-  panel.appendChild(sectionSubtabs([
-    ['accounts', 'Accounts'],
-    ['lanes', 'Failover Lanes'],
-  ], 'accounts'));
+  panel.appendChild(tabSubtabs('accounts', 'accounts'));
 
   let isCompact = localStorage.getItem('sb-compact-cards') !== 'false';
   const toolbar = el('div', 'accounts-toolbar');
@@ -2152,10 +2261,7 @@ async function renderProviders() {
   }
   if (!isCurrentRender('providers', seq)) return;
   const panel = el('div');
-  panel.appendChild(sectionSubtabs([
-    ['providers', 'CLI Providers'],
-    ['apps', 'Apps & Bridges'],
-  ], 'providers'));
+  panel.appendChild(tabSubtabs('providers', 'providers'));
   const provGrid = el('div', 'prov-grid');
   const rows = {};
   for (const t of tools) {
@@ -2329,14 +2435,11 @@ async function renderLanes() {
   t3Colors = state.t3Colors ?? {};
   const panel = el('div');
 
-  panel.appendChild(sectionSubtabs([
-    ['accounts', 'Accounts'],
-    ['lanes', 'Failover Lanes'],
-  ], 'lanes'));
+  panel.appendChild(tabSubtabs('accounts', 'lanes'));
 
   // Reordering takes two lanes, so a single lane gets neither the grip nor the hint.
   const reorderable = data.lanes.length > 1;
-  const section = toolSection('lanes', 'Execution Lanes', data.lanes.length
+  const section = toolSection('lanes', 'Switching list', data.lanes.length
     ? `${data.lanes.length} lane${data.lanes.length === 1 ? '' : 's'}${reorderable ? ' · drag to reorder' : ''}`
     : 'No lanes yet');
   let isLanesCompact = localStorage.getItem('sb-compact-lanes') === 'true';
@@ -3121,10 +3224,7 @@ async function renderApps() {
   if (!isCurrentRender('apps', seq)) return;
   const panel = el('div');
 
-  panel.appendChild(sectionSubtabs([
-    ['providers', 'CLI Providers'],
-    ['apps', 'Apps & Bridges'],
-  ], 'apps'));
+  panel.appendChild(tabSubtabs('providers', 'apps'));
 
   panel.appendChild(el('div', 'grouphead', 'Terminals'));
   const terminals = el('div');
@@ -3234,12 +3334,24 @@ async function renderApps() {
   add.addEventListener('click', openPicker);
   panel.appendChild(add);
 
-  panel.appendChild(el('div', 'grouphead', 'Bridges'));
+  panel.appendChild(el('p', 'panelnote', 'A terminal button opens that CLI on the account named on it, and sets the account for that window only: the current account and every other running terminal stay as they are. Where a CLI has more than one account, the arrow opens on one of the others. An app that keeps each account in its own data folder works the same way, and its arrow can add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now.'));
+  realPanel.replaceChildren(...panel.childNodes);
+  fillTerminals(terminals, seq);
+  watchRunning('apps', seq);
+}
+
+/**
+ * Background programs: bots and scripts with no window, watched by a piece of their
+ * command line. They live on Health, Checks, because "is it still running" is a health
+ * question; they were once a list on the desktop apps page. Draws into `host`, so adding,
+ * renaming or removing one redraws only this list, not every health check.
+ */
+async function fillBackgroundPrograms(host) {
   let bridges = [];
-  try { bridges = await sb.bridges(); } catch { /* drawn empty; the poll below fills states in */ }
-  if (!isCurrentRender('apps', seq)) return;
+  try { bridges = await sb.bridges(); } catch { /* drawn empty; the poll fills states in */ }
+  const rows = [];
   if (!bridges.length) {
-    panel.appendChild(el('div', 'empty', 'Nothing watched yet. A bridge or bot that works in the background has no window to look for, so watch it here to see at a glance whether it is alive.'));
+    rows.push(el('div', 'empty', 'Nothing watched yet. A bridge or bot that works in the background has no window to look for, so watch it here to see at a glance whether it is alive.'));
   }
   for (const b of bridges) {
     const row = el('div', 'prov');
@@ -3250,18 +3362,22 @@ async function renderApps() {
     row.appendChild(el('div', 'pm', `<b>${esc(b.label)}</b><span class="runstate">Checking&hellip;</span>`));
     attachMenu(row, [
       { label: 'Rename…', onClick: () => openRenameBridgeModal(b) },
-      { label: 'Stop watching', danger: true, onClick: async () => { await sb.removeBridge(b.id); renderApps(); } },
+      { label: 'Stop watching', danger: true, onClick: async () => { await sb.removeBridge(b.id); refreshBackgroundPrograms(); } },
     ]);
-    panel.appendChild(row);
+    rows.push(row);
   }
   const addBridge = el('button', 'addbtn', '+ Watch a background process');
   addBridge.addEventListener('click', openBridgeModal);
-  panel.appendChild(addBridge);
+  rows.push(addBridge);
+  host.replaceChildren(...rows);
+}
 
-  panel.appendChild(el('p', 'panelnote', 'A terminal button opens that CLI on the account named on it, and sets the account for that window only: the current account and every other running terminal stay as they are. Where a CLI has more than one account, the arrow opens on one of the others. An app that keeps each account in its own data folder works the same way, and its arrow can add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now.'));
-  realPanel.replaceChildren(...panel.childNodes);
-  fillTerminals(terminals, seq);
-  watchRunning(seq);
+/** Redraw the background programs list, then ask straight away whether each is running. */
+async function refreshBackgroundPrograms() {
+  const host = document.querySelector('#tab-health .bg-programs');
+  if (!host) return;
+  await fillBackgroundPrograms(host);
+  if ($('#tab-health').classList.contains('on')) watchRunning('health', renderSeqs['health'] || 0);
 }
 
 /** What a bridge row says for each answer the poll can give. Pure for tests. */
@@ -3274,15 +3390,17 @@ function bridgeStateView(running) {
 /**
  * Keep the running dots honest while the panel is on screen. One timer at a time;
  * it stops itself as soon as another render begins or the person leaves the tab.
+ * `key` is the panel being watched: the desktop apps, or Health, Checks for the
+ * background programs. One poll answers both, so each page reads only its own rows.
  */
 let runningTimer = null;
-function watchRunning(seq) {
+function watchRunning(key, seq) {
   clearInterval(runningTimer);
   const tick = async () => {
-    if (!isCurrentRender('apps', seq) || !$('#tab-apps').classList.contains('on')) { clearInterval(runningTimer); return; }
+    if (!isCurrentRender(key, seq) || !$('#tab-' + key).classList.contains('on')) { clearInterval(runningTimer); return; }
     let r;
     try { r = await sb.running(); } catch { return; }
-    if (!isCurrentRender('apps', seq)) return;
+    if (!isCurrentRender(key, seq)) return;
     for (const row of document.querySelectorAll('#tab-apps .prov[data-app-id]')) {
       const on = r.apps[row.dataset.appId] === true;
       row.classList.toggle('running', on);
@@ -3292,7 +3410,7 @@ function watchRunning(seq) {
       else if (row.title === 'Running') row.title = '';
     }
     for (const b of r.bridges) {
-      const state = document.querySelector(`#tab-apps .prov[data-bridge-id="${b.id}"] .runstate`);
+      const state = document.querySelector(`#tab-health .prov[data-bridge-id="${b.id}"] .runstate`);
       if (!state) continue;
       const view = bridgeStateView(r.known ? b.running : null);
       state.textContent = view.text;
@@ -3461,7 +3579,7 @@ function openBridgeModal() {
     overlay.style.display = 'none';
     list.style.display = 'none';
     document.removeEventListener('click', closeDropdown);
-    renderApps();
+    refreshBackgroundPrograms();
   };
 }
 
@@ -3477,7 +3595,7 @@ function openRenameBridgeModal(bridge) {
     const r = await sb.renameBridge(bridge.id, name.value);
     if (!r.ok) { toast(r.error); return; }
     overlay.style.display = 'none';
-    renderApps();
+    refreshBackgroundPrograms();
   };
 }
 
@@ -3683,7 +3801,7 @@ async function renderAbout() {
   ]);
   if (!isCurrentRender('about', seq)) return;
   const panel = el('div');
-  panel.appendChild(sectionSubtabs(HEALTH_SUBTABS, 'about'));
+  panel.appendChild(tabSubtabs('settings', 'about'));
 
   const install = toolSection('about-install', 'This Install', repo ? `Updates come from ${repo}` : 'No update source configured');
   const verNote = el('div', 'qnote', 'Not checked yet in this session.');
@@ -3737,22 +3855,20 @@ async function renderAbout() {
   realPanel.replaceChildren(...panel.childNodes);
 }
 
+/**
+ * Settings, General. A column of cards; a later card for everyday settings goes first,
+ * at the top of `cards`, so keep the tray icon card and Appearance below it.
+ */
 async function renderSettings() {
   const seq = beginRender('settings');
   const realPanel = $('#tab-settings');
-  const [flyoutSettings, notifyState, sharedState] = await Promise.all([
-    sb.trayFlyoutSettings ? sb.trayFlyoutSettings() : Promise.resolve({ trayHoverFlyout: false }),
-    sb.notifySettings(),
-    sb.sharedFolderState ? sb.sharedFolderState().catch(() => null) : Promise.resolve(null),
-  ]);
+  const flyoutSettings = await (sb.trayFlyoutSettings ? sb.trayFlyoutSettings() : Promise.resolve({ trayHoverFlyout: false }));
   if (!isCurrentRender('settings', seq)) return;
   const panel = el('div');
-  panel.appendChild(sectionSubtabs(HEALTH_SUBTABS, 'settings'));
+  panel.appendChild(tabSubtabs('settings', 'settings'));
 
-  const topGrid = el('div', 'about-grid');
-  const leftCol = el('div');
+  const cards = el('div', 'account-grid one-column');
 
-  const flyoutSec = toolSection('about-flyout', 'Usage Monitor', 'Read-only usage progress bars and failover order from the system tray');
   const { card: flyoutCard } = cardShell({
     titleId: 'about-flyout-card',
     title: 'Tray icon interaction',
@@ -3785,10 +3901,56 @@ async function renderSettings() {
   hoverLabel.appendChild(el('span', null, '<b>Open Usage Monitor on 600ms dwell hover</b> over the tray icon'));
   flyoutArea.appendChild(hoverLabel);
   cardNote(flyoutCard, 'Strictly read-only', 'The Usage Monitor displays accounts in exact automatic failover order with live usage bars, and never overrides automatic lane switching.');
-  flyoutSec.appendChild(oneColumn(flyoutCard));
-  leftCol.appendChild(flyoutSec);
+  cards.appendChild(flyoutCard);
+  cards.appendChild(appearanceCard());
+  panel.appendChild(cards);
 
-  const rightCol = el('div');
+  realPanel.replaceChildren(...panel.childNodes);
+}
+
+/**
+ * Light, Dark or Match Windows. It was a switch in the title bar; the saved setting and
+ * its three values (light, dark, system) are the same as before.
+ */
+function appearanceCard() {
+  const card = el('article', 'acct account-card');
+  card.setAttribute('aria-labelledby', 'settings-appearance');
+  const row = el('div', 'setting-row');
+  const title = el('h3', 'account-name', 'Appearance');
+  title.id = 'settings-appearance';
+  row.appendChild(title);
+  const group = el('div', 'choices');
+  group.setAttribute('role', 'radiogroup');
+  group.setAttribute('aria-labelledby', 'settings-appearance');
+  const current = document.documentElement.getAttribute('data-theme-mode') || 'system';
+  for (const [mode, label, icon] of [
+    ['light', 'Light', '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>'],
+    ['dark', 'Dark', '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'],
+    ['system', 'Match Windows', '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>'],
+  ]) {
+    const on = mode === current;
+    const btn = el('button', 'choice' + (on ? ' on' : ''), `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${label}`);
+    btn.type = 'button';
+    btn.dataset.themeMode = mode;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    btn.addEventListener('click', () => chooseTheme(mode));
+    group.appendChild(btn);
+  }
+  row.appendChild(group);
+  card.appendChild(row);
+  return card;
+}
+
+/** Settings, Backup: export, import, and which shared folders travel with a backup. */
+async function renderBackup() {
+  const seq = beginRender('backup');
+  const realPanel = $('#tab-backup');
+  const sharedState = await (sb.sharedFolderState ? sb.sharedFolderState().catch(() => null) : Promise.resolve(null));
+  if (!isCurrentRender('backup', seq)) return;
+  const panel = el('div');
+  panel.appendChild(tabSubtabs('settings', 'backup'));
+
   const backup = toolSection('about-backup', 'Backup and restore', 'Records only, never credentials');
   const exportBtn = cardButton('Export...', async () => {
     exportBtn.disabled = true;
@@ -3809,7 +3971,7 @@ async function renderSettings() {
         const warning = r.warnings?.length ? ` ${r.warnings.join(' ')}` : '';
         const files = r.files ? ` Files: ${r.files.created} created, ${r.files.replaced} replaced, ${r.files.same} already the same.` : '';
         toast(`Imported ${r.summary.accounts} account registration(s). A pre-import backup was saved.${files}${warning}`);
-        renderSettings();
+        renderBackup();
       }
     } catch (e) {
       toast('Import failed: ' + (e.message || e));
@@ -3825,12 +3987,21 @@ async function renderSettings() {
   });
   cardNote(configCard, 'What is included', 'Exports contain folder paths, but no tokens or vendor credential files. On another machine, those folders and sign-ins must be set up separately. Import replaces Switchboard\'s current records after validation and saves a recovery backup first. The files of the ticked shared folders and Switchboard\'s own skills travel as text; a file here with different text is kept beside it before it is replaced.');
   backup.appendChild(oneColumn(configCard));
-  rightCol.appendChild(backup);
+  panel.appendChild(backup);
 
-  topGrid.append(leftCol, rightCol);
-  panel.appendChild(topGrid);
+  if (sharedState) panel.appendChild(backupFoldersSection(sharedState));
 
-  if (sharedState) panel.appendChild(sharedFolderSection(sharedState));
+  realPanel.replaceChildren(...panel.childNodes);
+}
+
+/** Settings, Alerts: the Slack and command alerts and the levels they fire at. */
+async function renderAlerts() {
+  const seq = beginRender('alerts');
+  const realPanel = $('#tab-alerts');
+  const notifyState = await sb.notifySettings();
+  if (!isCurrentRender('alerts', seq)) return;
+  const panel = el('div');
+  panel.appendChild(tabSubtabs('settings', 'alerts'));
 
   const notif = toolSection('about-notifications', 'Notification hooks', 'Slack webhooks, scripts, and threshold alerts');
 
@@ -3868,7 +4039,7 @@ async function renderSettings() {
         thresholds,
       });
       toast('Notification hooks saved.');
-      renderSettings();
+      renderAlerts();
     } catch (e) {
       toast('Save failed: ' + (e.message || e));
     } finally {
@@ -4016,9 +4187,13 @@ function toggledBackupFolders(stored, name, on) {
   return on ? rest.concat([name]) : rest;
 }
 
-function sharedFolderSection(st) {
-  const section = toolSection('settings-shared', 'Shared AI folder', 'Rules and skills every AI tool shares, and what a backup carries');
-  const run = async (button, work, done) => {
+/**
+ * Run one shared-folder action, say how it went, then redraw the page it was on. The
+ * folder is chosen on Add-ons, Rules and its backup ticks are on Settings, Backup, so
+ * each caller passes its own redraw.
+ */
+function sharedFolderAction(redraw) {
+  return async (button, work, done) => {
     if (button) button.disabled = true;
     try {
       const r = await work();
@@ -4027,21 +4202,27 @@ function sharedFolderSection(st) {
     } catch (e) {
       toast(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
     } finally {
-      renderSettings();
+      redraw();
     }
   };
-  const choose = cardButton('Choose...', () => run(choose, () => sb.sharedFolderChoose()));
-  const off = st.path
-    ? cardButton('Turn off', () => run(off, () => sb.sharedFolderSet(''), () => 'Shared AI folder turned off.'), { ghost: true })
-    : cardButton('Use ~/.ai', () => run(off, () => sb.sharedFolderSet('~/.ai')), { ghost: true });
-  const { card } = cardShell({
-    titleId: 'settings-shared-card',
-    title: 'Shared AI folder',
-    person: sharedFolderLine(st),
-    actions: [choose, off],
-  });
+}
 
-  const { area: ticks } = cardArea(card, 'Back up these folders', 'note-area');
+/**
+ * Settings, Backup: which folders of the shared AI folder travel with a backup. The
+ * folder itself is chosen in one place, Add-ons, Rules, and this links there.
+ */
+function backupFoldersSection(st) {
+  const section = toolSection('settings-backup-folders', 'Shared AI folder', 'Which of its folders travel with a backup');
+  const run = sharedFolderAction(() => renderBackup());
+  const where = cardButton('Choose the folder in Add-ons, Rules', () => openTab('mcp:rules'), { link: true });
+  const { card } = cardShell({
+    titleId: 'settings-backup-folders-card',
+    title: 'Back up these folders',
+    person: sharedFolderLine(st),
+    actions: [where],
+  });
+  const ticks = el('section', 'account-area note-area');
+  card.appendChild(ticks);
   if (!st.exists) {
     ticks.appendChild(el('div', 'qnote', 'Once the folder exists, its folders are listed here to tick.'));
   } else if (!st.subfolders.length) {
@@ -4061,6 +4242,24 @@ function sharedFolderSection(st) {
     label.appendChild(el('span', null, esc(f.name)));
     ticks.appendChild(label);
   }
+  section.appendChild(oneColumn(card));
+  return section;
+}
+
+/** Add-ons, Rules: the shared AI folder and the rule files every tool's rules are built from. */
+function sharedFolderSection(st) {
+  const section = toolSection('settings-shared', 'Shared AI folder', 'Rules and skills every AI tool shares, and what a backup carries');
+  const run = sharedFolderAction(() => renderMcp());
+  const choose = cardButton('Choose...', () => run(choose, () => sb.sharedFolderChoose()));
+  const off = st.path
+    ? cardButton('Turn off', () => run(off, () => sb.sharedFolderSet(''), () => 'Shared AI folder turned off.'), { ghost: true })
+    : cardButton('Use ~/.ai', () => run(off, () => sb.sharedFolderSet('~/.ai')), { ghost: true });
+  const { card } = cardShell({
+    titleId: 'settings-shared-card',
+    title: 'Shared AI folder',
+    person: sharedFolderLine(st),
+    actions: [choose, off],
+  });
 
   const sources = st.rulesSources || [];
   const outside = st.outsideSharedFolder || [];
@@ -4257,13 +4456,13 @@ async function renderHealth() {
   const seq = beginRender('health');
   const realPanel = $('#tab-health');
   realPanel.replaceChildren(
-    sectionSubtabs(HEALTH_SUBTABS, 'health'),
+    tabSubtabs('health', 'health'),
     el('div', 'empty', 'Running checks&hellip;'),
   );
   const checks = await sb.doctor();
   if (!isCurrentRender('health', seq)) return;
   const panel = el('div');
-  panel.appendChild(sectionSubtabs(HEALTH_SUBTABS, 'health'));
+  panel.appendChild(tabSubtabs('health', 'health'));
 
   const groups = [
     { key: 'billing', title: 'Billing & Routing Overrides', items: [] },
@@ -4320,20 +4519,30 @@ async function renderHealth() {
   foot.appendChild(run);
   foot.appendChild(el('span', 'last', 'Last run: just now'));
   panel.appendChild(foot);
+
+  panel.appendChild(el('div', 'grouphead', 'Background programs'));
+  const programs = el('div', 'bg-programs');
+  await fillBackgroundPrograms(programs);
+  if (!isCurrentRender('health', seq)) return;
+  panel.appendChild(programs);
+
   realPanel.replaceChildren(...panel.childNodes);
+  watchRunning('health', seq);
+  // The checks just ran, so the dot follows them (core reuses this answer).
+  refreshHealthDot();
 }
 
 async function renderProviderStatus(forceProviders = false) {
   const seq = beginRender('provider-status');
   const realPanel = $('#tab-provider-status');
   realPanel.replaceChildren(
-    sectionSubtabs(HEALTH_SUBTABS, 'provider-status'),
+    tabSubtabs('health', 'provider-status'),
     el('div', 'empty', 'Checking provider status&hellip;'),
   );
   const health = await sb.providerHealth(forceProviders);
   if (!isCurrentRender('provider-status', seq)) return;
   const panel = el('div');
-  panel.appendChild(sectionSubtabs(HEALTH_SUBTABS, 'provider-status'));
+  panel.appendChild(tabSubtabs('health', 'provider-status'));
   panel.appendChild(providerHealthSection(health, () => renderProviderStatus(true)));
   realPanel.replaceChildren(...panel.childNodes);
 }
@@ -4350,7 +4559,12 @@ async function renderProviderStatus(forceProviders = false) {
  * looked like things already running, and there was no plain way to see what was really
  * on. Suggestions moved to Browse, under their own filter.
  */
-let mcpView = 'active';
+// The Add-ons sub-page on show: rules, skills (and plugins), mcp, browse or automations
+// (shown as Scheduled). Kept between visits in one session, so the tab returns to it.
+let mcpView = 'rules';
+// What Browse lists: 'market' (skills and plugins from the trusted catalogues) or
+// 'catalog' (the MCP server catalogue). They were two sub-pages before Browse.
+let mcpBrowseKind = 'market';
 let mcpQuery = '';
 let mcpCategory = '';
 let mcpSearchTimer = null;
@@ -4358,7 +4572,6 @@ let mktQuery = '';
 let mktSource = 'all';
 let mktKind = 'all';
 let mktSearchTimer = null;
-let custInstalledFilter = 'all';
 let custSkillFilter = 'all';
 let custInstalledQuery = '';
 
@@ -4376,21 +4589,6 @@ const MCP_CHIP = {
 /** Clients that have a server Switchboard holds as switched off, as ids. */
 function mcpStillOn(server, clients) {
   return clients.filter((c) => server.state && server.state[c.id] === 'on-despite-disabled').map((c) => c.id);
-}
-
-function mcpSubtabs(onPick) {
-  const bar = el('div', 'subtabs');
-  for (const [id, label] of [
-    ['active', 'Installed'],
-    ['marketplace', 'Marketplace'],
-    ['browse', 'MCP Catalog'],
-    ['automations', 'Automations'],
-  ]) {
-    const b = el('button', 'subtab' + (mcpView === id ? ' on' : ''), label);
-    b.addEventListener('click', () => { mcpView = id; onPick(); });
-    bar.appendChild(b);
-  }
-  return bar;
 }
 
 /**
@@ -5174,9 +5372,10 @@ async function renderMcp() {
   if (!realPanel.children.length) {
     realPanel.innerHTML = '<div class="empty">Loading customizations&hellip;</div>';
   }
-  const [state, cust] = await Promise.all([
+  const [state, cust, sharedState] = await Promise.all([
     sb.mcpState(),
     sb.customizationsState ? sb.customizationsState().catch(() => null) : Promise.resolve(null),
+    mcpView === 'rules' && sb.sharedFolderState ? sb.sharedFolderState().catch(() => null) : Promise.resolve(null),
   ]);
   if (!isCurrentRender('mcp', seq)) return;
   const servers = state.servers;
@@ -5184,20 +5383,14 @@ async function renderMcp() {
   const local = state.local || [];
 
   const panel = el('div');
-  panel.appendChild(mcpSubtabs(renderMcp));
+  panel.appendChild(tabSubtabs('mcp', 'mcp:' + mcpView));
   const usable = clients.filter((c) => c.available);
   const missing = clients.filter((c) => !c.available);
   const custClients = (cust && Array.isArray(cust.clients) ? cust.clients : usable).filter((c) => c.available);
 
   if (mcpView === 'browse') {
     realPanel.replaceChildren(...panel.childNodes);
-    await renderMcpBrowse(realPanel, usable);
-    return;
-  }
-
-  if (mcpView === 'marketplace') {
-    realPanel.replaceChildren(...panel.childNodes);
-    await renderCustomizationsMarketplace(realPanel, usable, custClients);
+    await renderAddonsBrowse(realPanel, usable, custClients);
     return;
   }
 
@@ -5208,13 +5401,13 @@ async function renderMcp() {
   }
 
   // Dynamic Provider Eligibility summary strip
-  if (custClients.length) {
+  if (mcpView === 'skills' && custClients.length) {
     const strip = el('div', 'hc info');
     strip.appendChild(el('div', 'hi', MARK.ok));
     const names = custClients.map((c) => esc(c.name) + (c.accountCount > 1 ? ' (' + c.accountCount + ' accts)' : '')).join(' &middot; ');
     strip.appendChild(el('div', 'hm', 'Eligible AI Providers (' + custClients.length + ')<span>' + names + ' &middot; Any new provider or account you add to Switchboard automatically appears here.</span>'));
     const browseBtn = el('button', 'btn primary', 'Open Marketplace');
-    browseBtn.addEventListener('click', () => { mcpView = 'marketplace'; renderMcp(); });
+    browseBtn.addEventListener('click', () => openTab('mcp:marketplace'));
     strip.appendChild(browseBtn);
     panel.appendChild(strip);
   }
@@ -5224,41 +5417,27 @@ async function renderMcp() {
   const rulesList = (cust && cust.rules && Array.isArray(cust.rules.instructionFiles)) ? cust.rules.instructionFiles : [];
   const agentsList = (cust && Array.isArray(cust.agents)) ? cust.agents : [];
 
-  // Section Filter & Quick Search Toolbar so 35+ skills never bury Rules, Agents, or MCP Servers
-  const toolbar = el('div', 'cust-toolbar');
-  const pills = el('div', 'cust-pills');
-  for (const [secId, secLabel] of [
-    ['all', 'All Installed'],
-    ['plugins', 'Plugins (' + pluginsList.length + ')'],
-    ['skills', 'Skills (' + skillsList.length + ')'],
-    ['rules', 'Rules & Agents (' + (rulesList.length + agentsList.length) + ')'],
-    ['mcp', 'MCP Servers (' + servers.length + ')'],
-  ]) {
-    const pBtn = el('button', 'cust-pill' + (custInstalledFilter === secId ? ' on' : ''), secLabel);
-    pBtn.type = 'button';
-    pBtn.addEventListener('click', () => {
-      custInstalledFilter = secId;
+  // The search box filters the long lists. Each kind of add-on has its own sub-page now,
+  // so the old filter buttons (All Installed, Plugins, Skills, Rules & Agents, MCP Servers)
+  // are gone; the rules page is short enough to need no search.
+  if (mcpView !== 'rules') {
+    const toolbar = el('div', 'cust-toolbar');
+    const searchIn = el('input', 'cust-search');
+    searchIn.placeholder = 'Filter installed skills, plugins, rules, or MCPs...';
+    searchIn.value = custInstalledQuery;
+    searchIn.addEventListener('input', () => {
+      custInstalledQuery = searchIn.value;
       renderMcp();
     });
-    pills.appendChild(pBtn);
+    toolbar.appendChild(searchIn);
+    panel.appendChild(toolbar);
   }
-  toolbar.appendChild(pills);
 
-  const searchIn = el('input', 'cust-search');
-  searchIn.placeholder = 'Filter installed skills, plugins, rules, or MCPs...';
-  searchIn.value = custInstalledQuery;
-  searchIn.addEventListener('input', () => {
-    custInstalledQuery = searchIn.value;
-    renderMcp();
-  });
-  toolbar.appendChild(searchIn);
-  panel.appendChild(toolbar);
-
-  const qLower = custInstalledQuery.trim().toLowerCase();
+  const qLower = mcpView === 'rules' ? '' : custInstalledQuery.trim().toLowerCase();
   const matchesQuery = (text) => !qLower || String(text || '').toLowerCase().includes(qLower);
 
   // 1. Installed Plugins section
-  if (custInstalledFilter === 'all' || custInstalledFilter === 'plugins') {
+  if (mcpView === 'skills') {
     const filteredPlugins = pluginsList.filter((p) => matchesQuery([p.name, p.title, p.description, ...(p.skills || [])].join(' ')));
     panel.appendChild(el('div', 'grouphead', 'Plugins (' + filteredPlugins.length + ')'));
     if (!filteredPlugins.length) {
@@ -5294,7 +5473,7 @@ async function renderMcp() {
   }
 
   // 2. Installed Skills & Slash Commands section
-  if (custInstalledFilter === 'all' || custInstalledFilter === 'skills') {
+  if (mcpView === 'skills') {
     const filteredSkills = skillsList.filter((s) => {
       if (custSkillFilter === 'custom' && s.builtin) return false;
       if (custSkillFilter === 'builtin' && !s.builtin) return false;
@@ -5386,10 +5565,11 @@ async function renderMcp() {
     panel.appendChild(skillFoot);
   }
 
-  // 3. Global Rules & Custom Agents section
-  if (custInstalledFilter === 'all' || custInstalledFilter === 'rules') {
+  // 3. Rules: shared rules, the shared AI folder and its rule file list, each tool's
+  // rules file, and custom agents.
+  if (mcpView === 'rules') {
     const filteredRules = rulesList.filter((rf) => matchesQuery([rf.clientName, rf.fileName, rf.preview, rf.path].join(' ')));
-    panel.appendChild(el('div', 'grouphead', 'Global Rules (' + filteredRules.length + ' provider instruction files)'));
+    panel.appendChild(el('div', 'grouphead', 'Shared rules'));
     // Rules from one source: filled in once the dry run answers, so the tab never waits on it.
     const srcRow = el('div', 'hc info');
     srcRow.appendChild(el('div', 'hi', 'i'));
@@ -5420,6 +5600,9 @@ async function renderMcp() {
         srcRow.appendChild(syncBtn);
       }
     }).catch(() => { srcText.innerHTML = 'Rules from one source<span>Could not read the rules state.</span>'; });
+    // The shared AI folder is chosen here and nowhere else; Settings, Backup links here.
+    if (sharedState) panel.appendChild(sharedFolderSection(sharedState));
+    panel.appendChild(el('div', 'grouphead', 'Global Rules (' + filteredRules.length + ' provider instruction files)'));
     for (const rf of filteredRules) {
       const row = el('div', 'hc ' + (rf.exists ? 'ok' : 'info'));
       row.appendChild(el('div', 'hi', rf.exists ? MARK.ok : 'i'));
@@ -5459,7 +5642,7 @@ async function renderMcp() {
   }
 
   // 4. Active MCP Servers section
-  if (custInstalledFilter === 'all' || custInstalledFilter === 'mcp') {
+  if (mcpView === 'mcp') {
     const filteredServers = servers.filter((s) => matchesQuery([s.name, s.label, s.title, s.description, s.url, s.command].join(' ')));
     panel.appendChild(el('div', 'grouphead', 'MCP Servers (' + filteredServers.length + ')'));
     if (!usable.length) panel.appendChild(el('div', 'empty', 'No supported client found on this machine.'));
@@ -5469,7 +5652,7 @@ async function renderMcp() {
       row.appendChild(el('div', 'hi', 'i'));
       row.appendChild(el('div', 'hm', 'No servers switched on<span>Nothing is registered with a client yet. Browse the catalogue to add one, or add your own below.</span>'));
       const go = el('button', 'btn primary', 'Browse');
-      go.addEventListener('click', () => { mcpView = 'browse'; renderMcp(); });
+      go.addEventListener('click', () => openTab('mcp:browse-mcp'));
       row.appendChild(go);
       panel.appendChild(row);
     }
@@ -5529,6 +5712,28 @@ async function renderMcp() {
   }
 }
 
+/**
+ * Add-ons, Browse: the two places to find something to add, on one sub-page. The Type
+ * list picks which catalogue is shown, skills and plugins or MCP servers; each keeps its
+ * own search and filters below it.
+ */
+async function renderAddonsBrowse(panel, mcpClients, custClients) {
+  const bar = el('div', 'mcpfilters browse-type');
+  const label = el('label', null, 'Type');
+  label.htmlFor = 'browseType';
+  label.style.cssText = 'align-self:center;font-size:.82rem;color:var(--muted)';
+  const type = el('select');
+  type.id = 'browseType';
+  type.appendChild(new Option('Skills & plugins', 'market'));
+  type.appendChild(new Option('MCP servers', 'catalog'));
+  type.value = mcpBrowseKind;
+  type.addEventListener('change', () => openTab(type.value === 'catalog' ? 'mcp:catalog' : 'mcp:marketplace'));
+  bar.append(label, type);
+  panel.appendChild(bar);
+  if (mcpBrowseKind === 'catalog') await renderMcpBrowse(panel, mcpClients);
+  else await renderCustomizationsMarketplace(panel, mcpClients, custClients);
+}
+
 async function renderCustomizationsMarketplace(panel, mcpClients, custClients) {
   const ghBar = el('div', 'healthfoot');
   ghBar.style.flexWrap = 'wrap';
@@ -5549,8 +5754,7 @@ async function renderCustomizationsMarketplace(panel, mcpClients, custClients) {
         clients: custClients.map((c) => c.id),
       });
       toast('Installed ' + res.name + ' across ' + (res.clients || []).length + ' providers.');
-      mcpView = 'active';
-      renderMcp();
+      openTab('mcp:skills');
     } catch (e) {
       toast(mcpError(e));
       ghBtn.disabled = false;
@@ -5626,8 +5830,8 @@ async function renderCustomizationsMarketplace(panel, mcpClients, custClients) {
             });
             toast('Installed ' + (picked.title || res.name) + ' across ' + (res.clients || []).length + ' providers.');
           }
-          mcpView = 'active';
-          renderMcp();
+          // Show it where it now lives: an MCP server on its own sub-page, the rest on skills.
+          openTab(String(picked.kind || '').startsWith('mcp') ? 'mcp:mcp' : 'mcp:skills');
         } catch (e) {
           toast(mcpError(e));
           btn.disabled = false;
@@ -5635,8 +5839,7 @@ async function renderCustomizationsMarketplace(panel, mcpClients, custClients) {
         }
       },
       (picked) => openMarketplaceOverviewModal(picked, mcpClients, custClients, () => {
-        mcpView = 'active';
-        renderMcp();
+        openTab(String(picked.kind || '').startsWith('mcp') ? 'mcp:mcp' : 'mcp:skills');
       }),
     )));
   };
@@ -5902,14 +6105,21 @@ document.addEventListener('visibilitychange', () => {
   } else {
     if ($('#tab-accounts').classList.contains('on')) refreshVisibleUsage();
     if ($('#tab-apps').classList.contains('on') && !runningTimer) {
-      watchRunning(renderSeqs['apps'] || 0);
+      watchRunning('apps', renderSeqs['apps'] || 0);
     }
+    if ($('#tab-health').classList.contains('on') && !runningTimer) {
+      watchRunning('health', renderSeqs['health'] || 0);
+    }
+    // Something may have been fixed, or broken, while the window was hidden.
+    refreshHealthDot();
   }
 });
 
 sb.onRefresh(() => renderAccounts());
 sb.onNavigate((hash) => openTab(hash));
 renderAccounts();
+// After the first page has drawn, so the checks behind the dot never hold it up.
+setTimeout(refreshHealthDot, 1500);
 </script>
 </body>
 </html>

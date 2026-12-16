@@ -172,7 +172,7 @@ If a command says Switchboard is not running, ask me to start it from the Start 
    clicks from step 4. If it reports an API key overriding subscription billing, tell me
    this: while that variable is set, `claude` bills the key and not my subscription, and
    Switchboard will not switch Claude accounts by itself. Let me decide. If I want it gone,
-   that is a step for me: Switchboard window, "Health & Settings" tab, the remove button on
+   that is a step for me: Switchboard window, "Health" tab, "Checks", the remove button on
    that line, then a new terminal.
 
 Done when: `switchboard accounts` lists every Claude and Codex subscription I named, and
@@ -355,5 +355,5 @@ Finish with these lines on how I use it from now on (leave out the ones for skip
   `AGENTS.md` or `GEMINI.md` directly, because Switchboard rebuilds them.
 - When something looks wrong: `switchboard doctor`, or right-click the tray icon and choose
   "Run health checks".
-- To back up this setup: Switchboard window, "Health & Settings" tab, About, "Export...".
+- To back up this setup: Switchboard window, "Settings" tab, "Backup", "Export...".
   It holds no sign-ins or tokens.

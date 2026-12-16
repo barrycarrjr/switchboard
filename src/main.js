@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadRegistry, saveRegistry, addAccount, createAccount, removeAccount, renameAccount, setAccountColor, detectDefaults, detectCandidates, activeAccount, activeHome, setActive, normalizeHome, accountScopedEnv, configuredClaudeCredentialOverrides, PROVIDERS } from '../core/accounts.js';
 import { detectAll, detectInstalled, detectToolById, checkAllUpdates, uninstallCmdFor, installCmdFor, toolExecutable, TOOLS } from '../core/providers.js';
 import { runChecks, accountLoginState, verifiedAccountLoginState, claudePlanName, readClaudeRateLimitTier } from '../core/doctor.js';
+import { attentionSummary } from '../core/attention.js';
 import { DESKTOP_STALE_MS, heldReadingIsNewer, inheritResetTimes, providerQuota, readClaudeAccountIdentity, readDesktopUsage, fetchAntigravityQuota } from '../core/quota.js';
 import { lastSharedQuota, readSharedQuota, shareAntigravityQuota, sharedQuotaKey, writeSharedQuota } from '../core/quota-cache.js';
 import { createLoginRenewer } from '../core/claude-renew.js';
@@ -1945,7 +1946,13 @@ ipcMain.handle('sb:install', (_e, toolId, mode = 'install') => {
   return { ok: true, cmd };
 });
 
-ipcMain.handle('sb:doctor', async () => {
+// The last health check answer and when it was made. The Health tab's dot asks whether
+// anything needs the person; when the Health tab itself has just run the checks, that
+// answer is reused rather than running every check a second time a moment later.
+let lastDoctor = { at: 0, checks: null };
+const DOCTOR_REUSE_MS = 60 * 1000;
+
+async function doctorChecks() {
   const accounts = registry().accounts;
   const loginStates = {};
   await Promise.all(accounts.map(async (account) => {
@@ -1954,7 +1961,17 @@ ipcMain.handle('sb:doctor', async () => {
   // Settings ride along so a dead lane token surfaces here; the checks only ever name
   // the lane and account, never the token value.
   const installedIds = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
-  return runChecks({ accounts, loginStates, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), ...t3HealthInputs() });
+  const checks = await runChecks({ accounts, loginStates, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), ...t3HealthInputs() });
+  lastDoctor = { at: Date.now(), checks };
+  return checks;
+}
+
+ipcMain.handle('sb:doctor', () => doctorChecks());
+
+// Whether anything needs the person, decided in core/attention.js from the health checks.
+ipcMain.handle('sb:attention', async () => {
+  const fresh = lastDoctor.checks && Date.now() - lastDoctor.at < DOCTOR_REUSE_MS;
+  return attentionSummary({ checks: fresh ? lastDoctor.checks : await doctorChecks() });
 });
 
 // A vendor status page belongs to the tool, not to any one account, so this needs
