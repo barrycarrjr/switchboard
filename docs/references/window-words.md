@@ -2,7 +2,10 @@
 
 Each thing in the Switchboard window has one name, used the same way in the window, the
 Usage Monitor, the tray menu and the notices. This page lists each name, the one line the
-window shows under it, and the name the command line uses where that differs. The command
+window shows in plain sight where the word first appears, and the name the command line uses
+where that differs. A one line that starts "Not shown yet" belongs to a part of the window
+that is still to be rebuilt; it says which. `test/window-words.test.js` checks every other
+one line against the window's text. The command
 line keeps its own words (`switchboard lanes`, `gateway`, `lane-token`), and so do settings
 keys and internal names.
 
@@ -21,12 +24,21 @@ the window, the Usage Monitor, the tray or a notice. It checks:
   their helpers) are named in `test-support/window-words-allowed.js`, and the test fails if
   that list and the imports disagree.
 - Text that is built while the app runs: the tray menu, hover text and Usage Monitor for
-  each "When an account runs out" setting; a Recent activity row for every kind of request
-  the lending server records (an account, a job report, the status request under both of
-  its addresses, T3 Code's account list and usage, a chat request, a token count, the
-  tools' own event logging, the list of models, and an unknown address), each with the
-  words it must show; the Other places strip for each lending state; the reasons Connect T3
-  Code gives for an account it cannot lend; the switching list explanation.
+  each "When an account runs out" setting; every meter name a usage reading can carry, made
+  by core's own readers from each tool's reply (Claude Code's two reply shapes, Codex's
+  windows of any length, Antigravity's reply and its text table, Copilot), as it appears on
+  Accounts, in the Usage Monitor and in an alert; the alert sentences; a Recent activity
+  row for every outcome the lending server records (an account lent or refused for each
+  reason, each refused key and address, a job report of each kind, the status request under
+  both of its addresses, T3 Code's account list and usage, a chat request, a token count,
+  the tools' own event logging, the list of models, and an unknown address), each with the
+  words it must show, checked against the records a running server really writes; the Other
+  places strip for each lending state; the reasons Connect T3 Code gives for an account it
+  cannot lend; the switching list explanation.
+- That a tool is named, not shown by its id ("Claude Code", never "claude"), in every
+  checked file, apart from a short list of keys and ids that are never read as words.
+- That the names the page shows for tools, makers and the Who may connect choices come
+  from core rather than from a second copy in the page.
 
 It reads words between tags, the title, placeholder, aria-label and alt attributes, and
 string literals that read like words. It leaves alone ids, class names, function names,
@@ -49,7 +61,11 @@ It does not check:
   words, except where it tells a person to press a window control.
 - A sentence the reader does not see as words: a string that is a single lowercase word
   (including one such piece of a sentence joined to the rest with `+`), or a sentence
-  written in the shape of a style rule ("word: ...;").
+  written in the shape of a style rule ("word: ...;"). A template whose words come after a
+  value, such as `${group} (5h)`, is read: the value counts as a word.
+- A name a tool sends with its reading and that core passes on (an Antigravity bucket
+  Switchboard does not recognise, an unfamiliar Claude Code limit). Core rewrites the short
+  forms 5h and wk in them, but not other words.
 - Whether a word is used in the right sense. It only proves that a retired word is absent.
 
 ## Tabs and pages
@@ -80,8 +96,8 @@ It does not check:
 | Saved slash commands | Skills, Short name | Saved instructions an AI tool runs when you type a slash and the name. | `switchboard skills` |
 | Connections to other services | MCP servers (On in 4 of 5; Turn on for (the 5 programs that take MCP servers)) | Connections that let an AI tool use another service, such as Jira. Add one here and switch it on for the tools you choose. | `switchboard mcp` |
 | Ready-made add-ons | Browse | Ready-made skills, plugins and MCP servers you can add. | `switchboard customizations marketplace` |
-| Prompts on a timer | Scheduled prompts (sub-page: Scheduled), marked Not working yet | A prompt saved to run on a timer. Today nothing runs them, so the page says so. | `switchboard automations` |
-| Checking this computer | Health (tab) with the sub-page Checks; health checks in the tray menu and in notices | Checks this computer for sign-in and billing problems. | `switchboard doctor` |
+| Prompts on a timer | Scheduled prompts (sub-page: Scheduled), marked Not working yet | A prompt saved to run on a timer. | `switchboard automations` |
+| Checking this computer | Health (tab) with the sub-page Checks; health checks in the tray menu and in notices | Checks for sign-in and billing problems on this computer, and whether each AI service is up. | `switchboard doctor` |
 | Switchboard's own settings | Settings (tab), with General, Alerts, Backup and About | How Switchboard starts, alerts you and backs up its own records. | |
 | Messages when an account nears its limit | Alerts: Send to Slack, Run a command (optional), Save | Send a Slack message or run a command when an account nears its limit. | `switchboard notify` |
 
@@ -89,18 +105,18 @@ It does not check:
 
 | Thing | Name in the window | One line | Command line |
 | --- | --- | --- | --- |
-| What happens when an account runs out | When an account runs out: Do nothing, Tell me, Switch automatically | One setting for all tools. | `switchboard watch` |
-| Starting at sign-in | Start with Windows | Starts Switchboard when you sign in to Windows, so usage, alerts, switching and lending keep working after a restart. | |
-| The account new terminals get | NEW TERMINALS (label), New terminals use: Work (line), Use for new terminals (button) | New terminals and newly opened apps use this account. Anything already open keeps the account it started on. | the default, `switchboard use` |
-| A sign-in Switchboard finds | Main is planned for new installs; accounts already called Default keep that name | Your own sign-in that Switchboard found on this computer. | |
+| What happens when an account runs out | When an account runs out: Do nothing, Tell me, Switch automatically | Not shown yet: built with the Everyday settings card. Today the setting is only in the tray menu. The line will be: Do nothing, Tell me or Switch automatically. One setting for all tools. | `switchboard watch` |
+| Starting at sign-in | Start with Windows | Not shown yet: built with the Everyday settings card. Today the setting is only in the tray menu. The line will be: Starts Switchboard when you sign in to Windows, so usage, alerts, switching and lending keep working after a restart. | |
+| The account new terminals get | NEW TERMINALS (label), New terminals use: Work (line), Use for new terminals (button) | New terminals and newly opened apps use the account marked NEW TERMINALS. Anything already open keeps the account it started on. | the default, `switchboard use` |
+| A sign-in Switchboard finds | Main is planned for new installs; accounts already called Default keep that name | Not shown yet: built with the name box for a new install. The line will be: Your own sign-in that Switchboard found on this computer. | |
 | One sign-in | account | One sign-in, kept in its own folder. Switchboard remembers only its name, folder and color. | registration, profile |
-| The two usage windows | new terminals; five-hour limit; week | The word session is no longer used for two different things. | 5h, wk (the tray's short hover text keeps these too, because Windows gives it about 127 characters) |
-| How much is used | usage limit, LIMIT REACHED, NEARLY AT LIMIT | How much of the plan's limit is used, and when it resets. | quota |
+| The two usage windows | new terminals; five-hour limit; week (on a meter: Five-hour, Week (all models), Gemini (five-hour), Claude & GPT (week)) | Not shown: this row records a change of words rather than a thing to explain. Each of the three names is used where it applies, and the word session is used for neither. | 5h, wk (the tray's short hover text keeps these too, because Windows gives it about 127 characters) |
+| How much is used | usage limit, LIMIT REACHED, NEARLY AT LIMIT | Not shown yet: built with the account cards. The line will be: How much of the plan's limit is used, and when it resets. | quota |
 | Billing by use | Pay per use (API key), Spending limit, Set spending limit | Billed for what you use, not by a monthly plan. Switchboard skips the row until a spending limit above zero is set. | metered, budget |
 | The panel one tray click opens | Usage Monitor | The small panel that one click on the tray icon opens. It shows usage and changes nothing. | |
-| Taking something off a list | Remove (and Cancel key for an access key) | Takes it off Switchboard's list. Where something else goes with it, a confirm box says what. | unregister, forget |
-| Signing in once more | Sign in again | Opens the tool's own sign-in for this account. | |
-| More on a card | Show details, Hide details, Details | Opens a card to show its sign-in and extra usage. | |
+| Taking something off a list | Remove (and Cancel key for an access key) | Not shown yet: built with the account cards' menu. Each confirm box already says what goes (below). The line will be: Takes it off Switchboard's list. Where something else goes with it, a confirm box says what. | unregister, forget |
+| Signing in once more | Sign in again | Not shown yet: built with the account cards' menu. The line will be: Opens the tool's own sign-in for this account. | |
+| More on a card | Show details, Hide details, Details | Not shown yet: built with the account cards. The line will be: Opens a card to show its sign-in and extra usage. | |
 
 ## What each Remove takes away
 

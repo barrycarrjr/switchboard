@@ -14,6 +14,7 @@ import { laneTokenFor, laneTokenIdentityMatches } from './lane-tokens.js';
 import { readClaudeAccountIdentity, toEpochMs } from './quota.js';
 import { lastSharedQuota, sharedProviderQuota } from './quota-cache.js';
 import { matchT3Colors, readT3Instances } from './t3colors.js';
+import { toolName } from './providers.js';
 import {
   DEFAULT_GATEWAY_PORT,
   DEFAULT_GATEWAY_SCOPE,
@@ -101,6 +102,17 @@ export function gatewayRequestKind(urlPath) {
     return { kind: 'chat', passThrough: true };
   }
   return { kind: 'other', passThrough: false };
+}
+
+/**
+ * What the window needs, beside the record itself, to word one Recent activity row: the
+ * kind of request (gatewayRequestKind) and the name of the tool it was for. The record keeps
+ * the tool's id in `vendor`, because `switchboard gateway status --json` and the server's
+ * answers use it; the name comes from core so the page keeps no list of tool names.
+ */
+export function gatewayRecordFacts(ev) {
+  const vendor = ev?.vendor;
+  return { ...gatewayRequestKind(ev?.path), toolName: vendor && vendor !== 'status' ? toolName(vendor) : null };
 }
 
 /**

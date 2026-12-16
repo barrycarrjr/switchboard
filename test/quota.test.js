@@ -364,8 +364,12 @@ test('toExactPercent reads a percent as a percent: 6.0 is six, never six hundred
 test('codexWindowLabel names the windows the vendor actually uses', () => {
   assert.equal(codexWindowLabel(300), 'Five-hour');
   assert.equal(codexWindowLabel(10080), 'Week');
-  assert.equal(codexWindowLabel(30), 'Last 30m');
-  assert.equal(codexWindowLabel(1440), 'Last 1d');
+  // In whole words, never the short forms 30m, 2h or 1d.
+  assert.equal(codexWindowLabel(30), 'Last 30 minutes');
+  assert.equal(codexWindowLabel(1), 'Last 1 minute');
+  assert.equal(codexWindowLabel(120), 'Last 2 hours');
+  assert.equal(codexWindowLabel(1440), 'Last 1 day');
+  assert.equal(codexWindowLabel(4320), 'Last 3 days');
   assert.equal(codexWindowLabel(null), 'Usage');
 });
 
@@ -577,10 +581,16 @@ test('parseAntigravityUsage parses JSON rate limits with reset times', () => {
 
   const parsed = parseAntigravityUsage(rawJson);
   assert.equal(parsed.length, 4);
-  assert.equal(parsed[0].label, 'Gemini (5h)');
+  // The names say five-hour and week, as every other meter does; the keys keep the form
+  // the tray and the switching rules find a window by.
+  assert.equal(parsed[0].label, 'Gemini (five-hour)');
+  assert.equal(parsed[0].key, 'gemini-5h-');
+  assert.equal(parsed[1].label, 'Gemini (week)');
+  assert.equal(parsed[1].key, 'gemini-week-');
   assert.equal(parsed[0].usedPercent, 15);
   assert.equal(parsed[0].resetsAt, Date.parse('2026-09-21T05:00:00Z'));
-  assert.equal(parsed[3].label, 'Claude & GPT (Week)');
+  assert.equal(parsed[3].label, 'Claude & GPT (week)');
+  assert.equal(parsed[3].key, 'claude-gpt-week-');
   assert.equal(parsed[3].usedPercent, 75);
 });
 
@@ -589,7 +599,9 @@ test('parseAntigravityTsvUsage parses fallback TSV format', () => {
   const parsed = parseAntigravityTsvUsage(rawTsv);
   assert.equal(parsed.length, 2);
   assert.equal(parsed[0].usedPercent, 20);
-  assert.equal(parsed[0].label, 'Gemini 5h');
+  assert.equal(parsed[0].label, 'Gemini five-hour', 'the short form a tool sends is spelled out');
+  assert.equal(parsed[0].key, 'gemini-5h', 'and the key is made from what the tool sent');
+  assert.equal(parsed[1].label, 'Claude Week');
   assert.equal(parsed[1].usedPercent, 45);
   assert.equal(parsed[1].resetsAt, null);
 });

@@ -107,7 +107,9 @@ export function parseAntigravityWindows(snapshot) {
     const raw = `${w.label || ''} ${w.key || ''}`.toLowerCase();
     const isGemini = raw.includes('gemini');
     const isClaude = raw.includes('claude') || raw.includes('gpt');
-    const is5h = raw.includes('5h') || raw.includes('5-hour') || raw.includes('five hour') || raw.includes('5 hour');
+    // The label is matched as well as the key, in each form it has had: a reading kept from
+    // an older version says (5h), a new one says (five-hour).
+    const is5h = raw.includes('5h') || raw.includes('5-hour') || raw.includes('five-hour') || raw.includes('five hour') || raw.includes('5 hour');
     const isWeek = raw.includes('week') || raw.includes('weekly') || raw.includes('wk');
 
     if (isGemini) {
@@ -707,8 +709,10 @@ export function trayFlyoutModel({
       if (isCurrent) { badge = 'NEW TERMINALS'; badgeTone = 'current'; }
       else if (isOut) { badge = 'LIMIT REACHED'; badgeTone = 'err'; }
       else if (tooFull) { badge = 'NEARLY AT LIMIT'; badgeTone = 'warn'; }
-      // The note is shown beside the name only when no badge already says the same thing,
-      // decided here so the Usage Monitor never has to recognise the note's wording itself.
+      // A note that the account is out or nearly at its limit is never shown beside the name,
+      // even on the account new terminals use, whose badge says NEW TERMINALS instead: the
+      // meters under the name already show it, as the Usage Monitor always has. Decided here
+      // so the Usage Monitor never has to recognise the note's wording itself.
       const saysWhatBadgeSays = isOut || noteSaysOut(rawNote) || rawNote === 'nearly at limit';
 
       return {
@@ -758,9 +762,9 @@ export function trayFlyoutModel({
     const windows = parsed
       ? [
           formatAgWin('Gemini five-hour', 'Gemini (five-hour)', parsed.gemini5h),
-          formatAgWin('Gemini week', 'Gemini (Week)', parsed.geminiWeek),
+          formatAgWin('Gemini week', 'Gemini (week)', parsed.geminiWeek),
           formatAgWin('Claude & GPT five-hour', 'Claude & GPT (five-hour)', parsed.claude5h),
-          formatAgWin('Claude & GPT week', 'Claude & GPT (Week)', parsed.claudeWeek),
+          formatAgWin('Claude & GPT week', 'Claude & GPT (week)', parsed.claudeWeek),
         ].filter(Boolean)
       : [];
     antigravity = {

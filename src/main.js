@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadRegistry, saveRegistry, addAccount, createAccount, removeAccount, renameAccount, setAccountColor, detectDefaults, detectCandidates, activeAccount, activeHome, setActive, normalizeHome, accountScopedEnv, configuredClaudeCredentialOverrides, PROVIDERS } from '../core/accounts.js';
-import { detectAll, detectInstalled, detectToolById, checkAllUpdates, uninstallCmdFor, installCmdFor, toolExecutable, TOOLS } from '../core/providers.js';
+import { detectAll, detectInstalled, detectToolById, checkAllUpdates, uninstallCmdFor, installCmdFor, toolExecutable, toolName, toolNames, TOOLS } from '../core/providers.js';
 import { runChecks, accountLoginState, verifiedAccountLoginState, claudePlanName, readClaudeRateLimitTier } from '../core/doctor.js';
 import { attentionSummary, oneRunAtATime } from '../core/attention.js';
 import { DESKTOP_STALE_MS, heldReadingIsNewer, inheritResetTimes, providerQuota, readClaudeAccountIdentity, readDesktopUsage, fetchAntigravityQuota } from '../core/quota.js';
@@ -57,20 +57,20 @@ function effectiveUpdateRepo() {
 }
 import { freshNotices, planDefaultSwitches } from '../core/watch.js';
 import { accountUseOrder, defaultFollowsLanes, followsLanesNote, ranksByReset, tooFullForDefault } from '../core/lanes.js';
-import { addLane, removeLane, reorderLanes, setLaneBudget, resolveAllAccounts } from '../core/lane-admin.js';
+import { addLane, removeLane, reorderLanes, setLaneBudget, resolveAllAccounts, VENDOR_NAMES } from '../core/lane-admin.js';
 import { accountNote, colorDotBitmap, loginStatesFrom, noteSaysOut, trayFlyoutModel, trayModel, trayTooltip } from '../core/tray.js';
 import { readUserEnv, readMachineEnv } from '../core/env.js';
 import { dataDir, samePath, writeJsonAtomic } from '../core/paths.js';
 import { CONFIG_SIZE_LIMIT, buildBackupConfig, configSummary, keepLocalEnv, parseSwitchboardConfig, settingsFromConfig } from '../core/config.js';
 import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
-import { createGatewayServer, gatewayRequestKind, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
+import { createGatewayServer, gatewayRecordFacts, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
 import { createRulesWatcher, loadRulesSources, saveRulesSources, sourcesOutsideSharedFolder, syncRules } from '../core/rules-sync.js';
 import { createSkillsWatcher, setSkillState, syncSkills } from '../core/skills-sync.js';
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
 import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached } from '../core/t3env-run.js';
-import { createGatewayKey, updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings } from '../core/gateway-keys.js';
+import { createGatewayKey, updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let win = null;
@@ -366,6 +366,10 @@ async function stateSnapshot(forceAuthAccountId = null) {
     accounts,
     laneAccounts,
     providers,
+    // A switching list row names its tool and that tool's maker. Both lists live in core,
+    // so a tool or maker added there is named in the window without a second copy here.
+    toolNames: toolNames(),
+    vendorNames: VENDOR_NAMES,
     t3Colors,
     watchMode: settings.quotaWatch,
     theme: themeInfo.theme,
@@ -1101,21 +1105,21 @@ async function runQuotaWatch() {
       if (decision.kind === 'pin-blocked') {
         if (!pinNotified) {
           pinNotified = true;
-          new Notification({ title: 'Switchboard', body: `The ${decision.provider} account new terminals use ${decision.spent ? 'has reached its usage limit' : 'is nearly at its usage limit'}, but a sign-in setting for the whole computer makes switching unreliable. Click to open the health checks.` })
+          new Notification({ title: 'Switchboard', body: `The ${toolName(decision.provider)} account new terminals use ${decision.spent ? 'has reached its usage limit' : 'is nearly at its usage limit'}, but a sign-in setting for the whole computer makes switching unreliable. Click to open the health checks.` })
             .on('click', () => showWindow('health')).show();
         }
         continue;
       }
       if (decision.kind === 'exhausted') {
         const when = decision.resetsAt ? ` Earliest reset: ${new Date(decision.resetsAt).toLocaleString()}.` : '';
-        new Notification({ title: 'Switchboard', body: `No signed-in ${decision.provider} account with a usage reading has room.${when}` }).show();
+        new Notification({ title: 'Switchboard', body: `No signed-in ${toolName(decision.provider)} account with a usage reading has room.${when}` }).show();
         continue;
       }
       if (decision.kind === 'switch') {
         const target = reg.accounts.find((a) => a.id === decision.to);
         const login = target ? await cachedLoginState(target, true) : null;
         if (login?.signedIn !== true) {
-          new Notification({ title: 'Switchboard did not switch', body: `The suggested ${decision.provider} account is no longer signed in.` }).show();
+          new Notification({ title: 'Switchboard did not switch', body: `The suggested ${toolName(decision.provider)} account is no longer signed in.` }).show();
           continue;
         }
         setActive(reg, decision.to);
@@ -1137,7 +1141,7 @@ async function runQuotaWatch() {
             const freshTarget = fresh.accounts.find((a) => a.id === decision.to);
             const login = freshTarget ? await cachedLoginState(freshTarget, true) : null;
             if (login?.signedIn !== true) {
-              new Notification({ title: 'Switchboard did not switch', body: `That ${decision.provider} account is no longer signed in.` }).show();
+              new Notification({ title: 'Switchboard did not switch', body: `That ${toolName(decision.provider)} account is no longer signed in.` }).show();
               return;
             }
             setActive(fresh, decision.to);
@@ -1664,7 +1668,7 @@ ipcMain.handle('sb:configImport', async () => {
     try {
       setActive(nextRegistry, id);
     } catch (error) {
-      warnings.push(`Could not make ${provider} account ${id} active: ${error.message || error}`);
+      warnings.push(`Could not set the ${toolName(provider)} account new terminals use (${id}): ${error.message || error}`);
     }
   }
   authCache.clear();
@@ -1971,8 +1975,9 @@ const doctorRuns = oneRunAtATime(runDoctorChecks);
 
 ipcMain.handle('sb:doctor', (_e, opts) => (opts?.fresh ? doctorRuns.fresh() : doctorRuns.run()));
 
-// Whether anything needs the person, decided in core/attention.js from the health checks.
+// Whether the window is on screen, asked by the page before its first check at start-up.
 ipcMain.handle('sb:isWindowShown', () => Boolean(win && !win.isDestroyed() && win.isVisible()));
+// Whether anything needs the person, decided in core/attention.js from the health checks.
 ipcMain.handle('sb:attention', async () => attentionSummary({ checks: await doctorRuns.recent(DOCTOR_REUSE_MS) }));
 
 // A vendor status page belongs to the tool, not to any one account, so this needs
@@ -2826,8 +2831,10 @@ ipcMain.handle('sb:gatewayState', async () => {
   const status = await gatewayServer.status();
   // Recent activity words each request by what it asked for. Core reads that from the path
   // by the rule that routed it, so a sub-path such as a token count is not mistaken for
-  // something Switchboard refused.
-  return { ...status, events: (status.events ?? []).map((ev) => ({ ...ev, ...gatewayRequestKind(ev.path) })) };
+  // something Switchboard refused, and names the tool, so the page keeps no list of names.
+  // The Who may connect words come from core for the same reason: the T3 Code setup text
+  // names one of them, and the choices on the page must read the same.
+  return { ...status, scopeWords: LENDING_SCOPE_WORDS, events: (status.events ?? []).map((ev) => ({ ...ev, ...gatewayRecordFacts(ev) })) };
 });
 
 ipcMain.handle('sb:gatewayToggle', async (_e, enabled) => {

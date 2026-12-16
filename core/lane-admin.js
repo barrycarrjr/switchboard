@@ -33,6 +33,24 @@ const VENDORS = {
   ollama: 'ollama',
 };
 
+/**
+ * The name a person reads for each maker id above ("Anthropic" for 'anthropic'). The window
+ * shows it after a switching list row's tool, and takes it from here, so a maker added to
+ * VENDORS without a name here is caught by test/lane-admin.test.js rather than shown as its id.
+ */
+export const VENDOR_NAMES = {
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  google: 'Google',
+  github: 'GitHub',
+  jetbrains: 'JetBrains',
+  xai: 'xAI',
+  ollama: 'Ollama',
+};
+
+/** Every maker id a lane can be given by vendorForHarness, for the test that names them all. */
+export const VENDOR_IDS = [...new Set(Object.values(VENDORS))];
+
 export function vendorForHarness(harness) {
   const id = String(harness ?? '');
   return VENDORS[id] ?? id;

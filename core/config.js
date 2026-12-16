@@ -52,7 +52,7 @@ function normalizeAccounts(value) {
     const label = text(account.label, `accounts[${i}].label`, 200).trim();
     const home = absolutePath(account.home, `accounts[${i}].home`);
     const homeKey = `${provider}:${path.win32.normalize(home).toLowerCase()}`;
-    if (homes.has(homeKey)) throw new Error(`duplicate ${provider} account folder: ${home}`);
+    if (homes.has(homeKey)) throw new Error(`two ${PROVIDERS[provider].name} accounts in the file use the same folder: ${home}`);
     homes.add(homeKey);
     // A color is optional, and one that does not parse refuses the import like any other
     // bad field, rather than arriving as a value the page would draw as nothing. A number
@@ -75,7 +75,7 @@ function normalizeActiveAccounts(value, accounts) {
     if (!PROVIDERS[provider]) throw new Error(`the file names the account new terminals use for a tool Switchboard does not know: ${provider}`);
     const cleanId = text(id, `activeAccounts.${provider}`, 128);
     if (!accounts.some((a) => a.id === cleanId && a.provider === provider)) {
-      throw new Error(`activeAccounts.${provider} does not name an imported ${provider} account`);
+      throw new Error(`activeAccounts.${provider} does not name a ${PROVIDERS[provider].name} account in the file`);
     }
     result[provider] = cleanId;
   }

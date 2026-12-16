@@ -127,7 +127,7 @@ For deep-dives into architecture, guides, and full command references, see the *
   This does not remove helpers left by earlier versions. If Windows cannot list or stop
   a process, cleanup may be incomplete. Gemini and Qwen publish nothing, and
   the card says so instead of showing an empty bar.
-- Claude plans differ in which windows they have. Most have a five-hour session window and
+- Claude plans differ in which windows they have. Most have a five-hour limit and
   a weekly one. Ultra (formerly Max 20x) has no five-hour window, only the weekly one plus
   a weekly cap on the Fable model. Everything below that mentions the five-hour window
   applies only where the account has one. The Fable cap is shown on the card, but it is
@@ -753,7 +753,7 @@ within the hour rather than at the next failed run. An explicit `--check` is nev
 throttled and always asks the vendor immediately.
 
 The watch moves the default before an account is completely out, not after. Two windows
-decide it: the five hour session window and the weekly one. Where an account has a five
+decide it: the five-hour limit and the weekly one. Where an account has a five
 hour window, that is the one that stops work first in practice, because it is the smallest
 and fills fastest, and it can sit at ninety odd percent while the weekly figure still looks
 comfortable. So an account gives the machine default up as soon as either window passes
@@ -882,12 +882,14 @@ webhook), a local shell command hook, and threshold percentages per usage window
 
 Notifications are evaluated automatically during background quota passes (in both
 `switchboard watch` and the tray's five-minute pass, whatever the watch is set to). When
-an account crosses a threshold (default: 80% of the five hour session window, 85% of the
-weekly window), Switchboard sends one alert for that reset period, even if a later reading
+an account crosses a threshold (default: 80% of the five-hour limit, 85% of the
+weekly one), Switchboard sends one alert for that reset period, even if a later reading
 dips under the mark and back. A reading whose window has already reset raises none. The
 tray also shows it as a desktop notification, with or without hooks. Account switches and "no account has room" go to the hooks too; suggestions
 made on "Tell me" do not. Payloads include standard `text` (Slack) and `content`
-(Discord) fields, along with structured JSON delivered to command hooks via stdin and the
+(Discord) fields, whose sentence names the tool and the limit in words ("Work (Claude Code)
+reached 82% of its five-hour limit"), along with structured JSON, where the tool keeps its id
+(`"provider": "claude"`), delivered to command hooks via stdin and the
 `SWITCHBOARD_EVENT` environment variable. The same settings can also be configured from
 Settings, Alerts in the desktop app.
 

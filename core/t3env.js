@@ -1028,7 +1028,7 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
     const cooling = report.proof.filter((r) => r.cooling);
     if (bad.length) step(`Proof: ${bad.length} of ${report.proof.length} accounts did not answer.`);
     else step(`Proof: ${report.proof.length - cooling.length} of ${report.proof.length} accounts answered through Switchboard.`);
-    if (cooling.length) step(`Not proven, because the account is at its usage limit right now (not a setup fault): ${cooling.map((r) => r.label).join(', ')}.`);
+    if (cooling.length) step(`Not proven, because Switchboard had no account ready to lend right now (an account at its limit, none approved, or none on the switching list): ${cooling.map((r) => r.label).join(', ')}.`);
     report.ok = bad.length === 0;
   } else {
     if (!refreshOnly) step('Skipped the proof run.');

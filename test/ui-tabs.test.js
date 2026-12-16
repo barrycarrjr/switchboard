@@ -131,10 +131,13 @@ test('every page the tray, the notices, the Usage Monitor and the window ask for
 });
 
 test('the strip wraps rather than scrolls, and the title bar no longer holds the theme switch', () => {
-  const rule = HTML.match(/\n\s*\.tabs\{([^}]*)\}/)[1];
-  assert.match(rule, /flex-wrap:wrap/);
-  assert.match(rule, /overflow:hidden/);
-  assert.doesNotMatch(rule, /overflow-x:auto/);
+  // Every rule for the strip is read, so a later one (a media query, a dark-mode block) that
+  // turns scrolling back on is seen too.
+  const rules = [...HTML.matchAll(/(?:^|[\s,}])\.tabs\s*\{([^}]*)\}/g)].map((m) => m[1]);
+  assert.ok(rules.length >= 1, 'found the strip rule');
+  assert.match(rules[0], /flex-wrap:wrap/);
+  assert.match(rules[0], /overflow:hidden/);
+  for (const rule of rules) assert.doesNotMatch(rule, /overflow-x:\s*(auto|scroll)|flex-wrap:\s*nowrap/);
   const titlebar = HTML.slice(HTML.indexOf('<div class="titlebar">'), HTML.indexOf('<div class="tabs">'));
   assert.doesNotMatch(titlebar, /data-theme-mode|Light|Dark/);
 });
@@ -248,9 +251,11 @@ return watchRunning;`);
 test('background programs are watched from Health, Checks, and the desktop apps page no longer lists them', () => {
   const health = lift('renderHealth');
   const apps = lift('renderApps');
-  assert.match(health, /'Background programs'/);
-  assert.match(health, /fillBackgroundPrograms\(/);
-  assert.match(health, /watchRunning\('health', seq\)/);
+  assert.match(lift('appendBackgroundPrograms'), /'Background programs'/);
+  assert.match(lift('appendBackgroundPrograms'), /fillBackgroundPrograms\(/);
+  // Drawn after the checks and also when they fail, because the list does not depend on them.
+  assert.equal(health.split('appendBackgroundPrograms(').length - 1, 2, 'in both paths');
+  assert.equal(health.split("watchRunning('health', seq)").length - 1, 2, 'and watched in both');
   assert.doesNotMatch(apps, /Bridges|sb\.bridges\(/);
   assert.match(lift('fillBackgroundPrograms'), /\+ Add a background program/);
   assert.match(lift('fillBackgroundPrograms'), /openRenameBridgeModal\(b\)/);

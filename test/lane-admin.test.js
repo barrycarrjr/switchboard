@@ -348,3 +348,10 @@ test('resolveAllAccounts does not duplicate multi-account providers like Claude 
   assert.equal(all.filter((a) => a.provider === 'claude').length, 1);
   assert.equal(all.filter((a) => a.provider === 'codex').length, 1);
 });
+
+test('every maker a switching list row can be given has a name for the window', async () => {
+  const { VENDOR_IDS, VENDOR_NAMES } = await import('../core/lane-admin.js');
+  const unnamed = VENDOR_IDS.filter((id) => !Object.prototype.hasOwnProperty.call(VENDOR_NAMES, id));
+  assert.deepEqual(unnamed, [], 'a maker added to VENDORS needs its name in VENDOR_NAMES, or the row shows no maker');
+  assert.equal(VENDOR_NAMES.anthropic, 'Anthropic');
+});

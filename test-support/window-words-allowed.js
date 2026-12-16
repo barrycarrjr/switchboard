@@ -39,6 +39,10 @@ export const ALLOWED = [
   // The compact hover text has about 127 characters for every account, so it keeps the
   // short forms; the menu and the Usage Monitor spell them out.
   { file: 'core/tray.js', texts: ['wk out'] },
+  // The old form of an Antigravity meter name, from which the meter's key is still made
+  // ("gemini-5h-"), so a reading keeps the key the tray and the switching rules find it by.
+  // Only the key is made from it; the name a person reads says five-hour.
+  { file: 'core/quota.js', texts: ['… (5h)'] },
   // Windows says an environment variable is set at machine or user scope. That scope is
   // Windows' own word, not "who may connect".
   { file: 'core/doctor.js', strip: /(\bmachine|\buser|…) scope\b/gi },
@@ -97,8 +101,9 @@ export const ALLOWED = [
       'gateway port must be an integer between 1024 and 65535',
     ],
   },
-  // Answers sent over HTTP to the other place's program, which may print them there
-  // (the switchboard-lease command does). The window words these requests itself.
+  // Answers sent over HTTP to the other place's program. The switchboard-lease command
+  // prints only the reason code from them, never this text, and the window words these
+  // requests itself (Recent activity).
   {
     file: 'core/gateway-keys.js',
     texts: [

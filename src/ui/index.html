@@ -2286,6 +2286,10 @@ function refreshVisibleUsage() {
 
 const TOOL_COLORS = { claude: '#c96f4a', codex: '#10a37f', gemini: '#4285f4', copilot: '#24292f', junie: '#087cfa', qwen: '#615ced', amp: '#f34e3f', opencode: '#5b6675', grok: '#1c1c1c', cursor: '#3b3b3b', muse: '#0866ff', aider: '#0a7d36', antigravity: '#2e6ff2', ollama: '#222222', lmstudio: '#6d28d9' };
 
+// The one line for "tool" (docs/references/window-words.md), shown under the sub-page buttons
+// of Command-line tools, the first page that lists tools by that name.
+const TOOL_NOTE = 'A tool is an AI coding program on this computer, such as Claude Code or Codex.';
+
 async function renderProviders() {
   const seq = beginRender('providers');
   const realPanel = $('#tab-providers');
@@ -2299,6 +2303,7 @@ async function renderProviders() {
   if (!isCurrentRender('providers', seq)) return;
   const panel = el('div');
   panel.appendChild(tabSubtabs('providers', 'providers'));
+  panel.appendChild(el('p', 'panelnote', TOOL_NOTE));
   const provGrid = el('div', 'prov-grid');
   const rows = {};
   for (const t of tools) {
@@ -2392,16 +2397,14 @@ function dragHandle() {
 }
 
 /**
- * The maker behind each tool, as a person reads it. A lane stores the maker's id
- * ('anthropic'), which is a settings value and keeps its spelling.
+ * "Claude Code (Anthropic)": the tool a switching list row runs and who makes it. Both names
+ * come from core with the page's state (toolNames, vendorNames), because a lane stores only
+ * the ids ('claude', 'anthropic'), which are settings values and keep their spelling. A maker
+ * with no name is left out rather than shown as its id.
  */
-const VENDOR_NAMES = { anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google', github: 'GitHub', jetbrains: 'JetBrains', xai: 'xAI', ollama: 'Ollama' };
-
-/** "Claude Code (Anthropic)": the tool a switching list row runs and who makes it. */
-function laneToolLabel(lane, toolName = null) {
+function laneToolLabel(lane, toolName = null, vendorName = null) {
   const tool = toolName || lane.harness;
-  const vendor = VENDOR_NAMES[lane.provider] ?? lane.provider;
-  return vendor && vendor !== tool ? `${tool} (${vendor})` : tool;
+  return vendorName && vendorName !== tool ? `${tool} (${vendorName})` : tool;
 }
 
 /**
@@ -2409,7 +2412,7 @@ function laneToolLabel(lane, toolName = null) {
  * on, and what "switchboard run" may spend there. The same card as an account, because a
  * row IS an account, seen from the switching list rather than from new terminals.
  */
-function laneCard(lane, account, { budget = null, onSetBudget = null, onRemove = null, reorderable = false, compact = null, onColor = null, toolName = null } = {}) {
+function laneCard(lane, account, { budget = null, onSetBudget = null, onRemove = null, reorderable = false, compact = null, onColor = null, toolName = null, vendorName = null } = {}) {
   const billing = lane.billing === 'metered' ? 'Pay per use (API key)' : 'Subscription';
   const actions = [];
   if (lane.billing === 'metered' && onSetBudget) {
@@ -2419,7 +2422,7 @@ function laneCard(lane, account, { budget = null, onSetBudget = null, onRemove =
   const { card } = cardShell({
     titleId: `lane-${lane.id}`.replace(/[^a-zA-Z0-9_-]/g, '-'),
     title: account ? account.label : 'Account missing',
-    person: laneToolLabel(lane, toolName),
+    person: laneToolLabel(lane, toolName, vendorName),
     actions,
     handle: reorderable,
     compact,
@@ -2544,7 +2547,8 @@ async function renderLanes() {
         : null,
       reorderable,
       compact: isLanesCompact,
-      toolName: state.providers?.[lane.harness]?.name ?? null,
+      toolName: state.toolNames?.[lane.harness] ?? state.providers?.[lane.harness]?.name ?? null,
+      vendorName: state.vendorNames?.[lane.provider] ?? null,
       budget: data.spendPolicies[lane.id]?.budget ?? null,
       onSetBudget: async () => {
         const current = data.spendPolicies[lane.id]?.budget || '';
@@ -2598,7 +2602,7 @@ async function renderLanes() {
 
   const select = el('select');
   select.appendChild(new Option('Select account...', ''));
-  for (const a of laneAccounts) select.appendChild(new Option(`${a.label} (${a.provider})`, a.id));
+  for (const a of laneAccounts) select.appendChild(new Option(`${a.label} (${state.toolNames?.[a.provider] ?? state.providers?.[a.provider]?.name ?? a.provider})`, a.id));
   form.appendChild(select);
 
   const billing = el('select');
@@ -2640,11 +2644,13 @@ async function renderLanes() {
 }
 
 // The three answers to "Who may connect", in one wording wherever they are offered. The
-// stored values ('localhost', 'localhost-wsl', 'lan') are settings and keep their names.
-function gatewayScopeLabel(scope) {
-  if (scope === 'localhost') return 'Only this computer';
-  if (scope === 'lan') return 'This computer, WSL and my network';
-  return 'This computer and WSL';
+// words come from core with the lending state (scopeWords, from LENDING_SCOPE_WORDS in
+// core/gateway-keys.js), because the T3 Code setup text names one of them and the page must
+// offer the choice it names. The stored values ('localhost', 'localhost-wsl', 'lan') are
+// settings and keep their names. A value core does not word reads as the default choice.
+function gatewayScopeLabel(scope, words) {
+  const own = (key) => (words && Object.prototype.hasOwnProperty.call(words, key) ? words[key] : null);
+  return own(scope) ?? own('localhost-wsl') ?? String(scope ?? '');
 }
 
 function formatGatewayTimeAgo(ts) {
@@ -2664,8 +2670,10 @@ function formatGatewayTimeAgo(ts) {
 const GATEWAY_REFUSALS = {
   'invalid-key': 'Refused: wrong access key',
   'missing-key': 'Refused: no access key',
-  'ip-outside-gateway-scope': 'Refused: not allowed from there',
-  'ip-outside-key-scope': 'Refused: not allowed from there',
+  // Both of these are about where the request came from, so they say which Who may connect
+  // setting turned it away: the one for lending as a whole, or the access key's own.
+  'ip-outside-gateway-scope': 'Refused: Who may connect does not include this place',
+  'ip-outside-key-scope': "Refused: this key's Who may connect does not include this place",
   'no-healthy-lane': 'Nothing ready to lend',
   'needs-setup-token': 'Nothing approved to lend',
   'no-matching-lanes': 'No account on the switching list fits',
@@ -2718,18 +2726,25 @@ function gatewayEventView(ev) {
   const scope = String(ev?.scope || (ev?.remoteAddress ? '' : 'localhost')).toLowerCase();
   const place = scope === 'localhost' || scope === 'local' ? 'This computer' : scope === 'wsl' ? 'WSL' : scope === 'lan' ? 'My network' : 'Somewhere else';
   // The server's own markers for a request with no valid key carry no key id; a real key
-  // always has one, so a key someone named "unverified" still shows its own name.
+  // always has one, so a key someone named "unverified" still shows its own name. A request
+  // turned away for where it came from is refused before its key is looked at, so the key
+  // may be a good one: that row says so rather than calling the key wrong.
   const keyless = !ev?.keyId;
   const browser = keyless && ev?.keyLabel === 'browser-rejected';
-  const from = browser ? 'A web page' : (!ev?.keyLabel || (keyless && ev.keyLabel === 'unverified')) ? 'No valid key' : String(ev.keyLabel);
-  const tool = ev?.vendor === 'claude' ? 'Claude Code' : ev?.vendor === 'codex' ? 'Codex' : (ev?.vendor && ev.vendor !== 'status' ? String(ev.vendor) : '');
+  const unchecked = keyless && outcome === 'ip-outside-gateway-scope';
+  const from = browser ? 'A web page' : unchecked ? 'Key not checked' : (!ev?.keyLabel || (keyless && ev.keyLabel === 'unverified')) ? 'No valid key' : String(ev.keyLabel);
+  // The tool's name comes from core with the record (gatewayRecordFacts); a record from a
+  // page that was given none shows nothing rather than the tool's id.
+  const tool = ev?.toolName ? String(ev.toolName) : '';
   const asked = ownWords(GATEWAY_ASKED, kind) || `Other request (${route || 'no address'})`;
   const refusal = ownWords(GATEWAY_REFUSALS, outcome);
   let result;
   if (browser) result = 'Refused: web pages may not ask';
   else if (refusal) result = refusal;
   else if (kind === 'report') {
-    const said = /^Report: ([a-z-]+)/.exec(outcome)?.[1] ?? 'ok';
+    // The server records the word the other place sent as it was sent, and accepts it in any
+    // case, so "Report: EXHAUSTED" is the same report as "Report: exhausted".
+    const said = (/^Report: ([A-Za-z-]+)/.exec(outcome)?.[1] ?? 'ok').toLowerCase();
     result = ownWords(GATEWAY_REPORTS, said) || 'Report received';
     if (ev?.failoverFromLabel) result += `; ${ev.failoverFromLabel} is skipped for now`;
   } else if (passThrough) result = passThroughResult(ev, outcome, status, lent);
@@ -2784,7 +2799,10 @@ function t3SetupSummary(res) {
     lines.push(`${r.target}: ${r.ok ? 'ready' : 'NOT ready'}${r.error ? ` (${r.error})` : ''}`);
     for (const p of r.proof ?? []) {
       if (p.ok) continue;
-      if (p.cooling) lines.push(`  ${p.label} not proven: the account is at its usage limit right now`);
+      // The lending server answers 503 for every refused loan (an account at its limit, none
+      // approved, none on the switching list), and the switchboard-lease command turns each
+      // into the same exit code, so this line claims only what is common to all of them.
+      if (p.cooling) lines.push(`  ${p.label} not proven: Switchboard had no account ready to lend right now`);
       else lines.push(`  ${p.label} did not answer: ${String(p.detail || '').split('\n').filter(Boolean).pop() || `exit ${p.code}`}`);
     }
     for (const s of r.skipped ?? []) lines.push(`  not added: ${s.label} (${s.reason})`);
@@ -2879,7 +2897,7 @@ async function renderGateway() {
   scopeSelect.setAttribute('aria-label', 'Who may connect');
   barRight.appendChild(el('span', 'muted', 'Who may connect:'));
   for (const sc of ['localhost', 'localhost-wsl', 'lan']) {
-    const opt = new Option(gatewayScopeLabel(sc), sc);
+    const opt = new Option(gatewayScopeLabel(sc, st.scopeWords), sc);
     if (st.scope === sc) opt.selected = true;
     scopeSelect.appendChild(opt);
   }
@@ -2888,7 +2906,7 @@ async function renderGateway() {
     if (!res?.ok) {
       toast('Could not change who may connect: ' + (res?.error || 'unknown error'));
     } else {
-      toast(`Who may connect: ${gatewayScopeLabel(scopeSelect.value)}.`);
+      toast(`Who may connect: ${gatewayScopeLabel(scopeSelect.value, st.scopeWords)}.`);
     }
     renderGateway();
   });
@@ -3050,7 +3068,7 @@ async function renderGateway() {
       const scopeTd = el('td');
       const rowScopeSelect = el('select', 'gw-scope-select');
       rowScopeSelect.title = 'Who may connect with this key';
-      for (const sc of ['localhost', 'localhost-wsl', 'lan']) rowScopeSelect.appendChild(new Option(gatewayScopeLabel(sc), sc));
+      for (const sc of ['localhost', 'localhost-wsl', 'lan']) rowScopeSelect.appendChild(new Option(gatewayScopeLabel(sc, st.scopeWords), sc));
       rowScopeSelect.value = k.scope || 'localhost-wsl';
       rowScopeSelect.addEventListener('change', async () => {
         const nextScope = rowScopeSelect.value;
@@ -3060,7 +3078,7 @@ async function renderGateway() {
           renderGateway();
           return;
         }
-        toast(`"${k.label}" now allows: ${gatewayScopeLabel(res.key.scope)}.`);
+        toast(`"${k.label}" now allows: ${gatewayScopeLabel(res.key.scope, st.scopeWords)}.`);
         renderGateway();
       });
       scopeTd.appendChild(rowScopeSelect);
@@ -3171,7 +3189,7 @@ async function renderGateway() {
 
   const keyScopeSelect = el('select');
   keyScopeSelect.setAttribute('aria-label', 'Who may connect');
-  for (const sc of ['localhost', 'localhost-wsl', 'lan']) keyScopeSelect.appendChild(new Option(gatewayScopeLabel(sc), sc));
+  for (const sc of ['localhost', 'localhost-wsl', 'lan']) keyScopeSelect.appendChild(new Option(gatewayScopeLabel(sc, st.scopeWords), sc));
   keyScopeSelect.value = st.scope || 'localhost-wsl';
   form.appendChild(keyScopeSelect);
 
@@ -3605,7 +3623,7 @@ function watchRunning(key, seq) {
       else if (row.title === 'Running') row.title = '';
     }
     for (const b of r.bridges) {
-      const state = document.querySelector(`#tab-health .prov[data-bridge-id="${b.id}"] .runstate`);
+      const state = document.querySelector(`#tab-health .prov[data-bridge-id="${CSS.escape(String(b.id))}"] .runstate`);
       if (!state) continue;
       const view = bridgeStateView(r.known ? b.running : null);
       state.textContent = view.text;
@@ -4672,6 +4690,21 @@ function classifyDoctorCheck(c) {
  * wait for a run already working to finish and then run the checks again, so the page
  * never shows a state from before the change that was just made.
  */
+/**
+ * The Background programs list at the foot of Health, Checks. It does not depend on the
+ * checks, so it is drawn whether they ran or failed. False when a newer render took over
+ * while the list was being read.
+ */
+async function appendBackgroundPrograms(panel, seq) {
+  panel.appendChild(el('div', 'grouphead', 'Background programs'));
+  panel.appendChild(el('p', 'panelnote', 'A bot or script with no window. Switchboard shows whether it is running.'));
+  const programs = el('div', 'bg-programs');
+  await fillBackgroundPrograms(programs);
+  if (!isCurrentRender('health', seq)) return false;
+  panel.appendChild(programs);
+  return true;
+}
+
 async function renderHealth({ fresh = false } = {}) {
   const seq = beginRender('health');
   const realPanel = $('#tab-health');
@@ -4683,9 +4716,13 @@ async function renderHealth({ fresh = false } = {}) {
   try {
     checks = await sb.doctor(fresh ? { fresh: true } : undefined);
   } catch (e) {
-    if (isCurrentRender('health', seq)) {
-      realPanel.replaceChildren(tabSubtabs('health', 'health'), el('div', 'empty', `Could not run the checks: ${esc(e.message || e)}`));
-    }
+    if (!isCurrentRender('health', seq)) return;
+    const failed = el('div');
+    failed.appendChild(tabSubtabs('health', 'health'));
+    failed.appendChild(el('div', 'empty', `Could not run the checks: ${esc(e.message || e)}`));
+    if (!await appendBackgroundPrograms(failed, seq)) return;
+    realPanel.replaceChildren(...failed.childNodes);
+    watchRunning('health', seq);
     return;
   }
   if (!isCurrentRender('health', seq)) return;
@@ -4749,12 +4786,7 @@ async function renderHealth({ fresh = false } = {}) {
   foot.appendChild(el('span', 'last', 'Last run: just now'));
   panel.appendChild(foot);
 
-  panel.appendChild(el('div', 'grouphead', 'Background programs'));
-  panel.appendChild(el('p', 'panelnote', 'A bot or script with no window. Switchboard shows whether it is running.'));
-  const programs = el('div', 'bg-programs');
-  await fillBackgroundPrograms(programs);
-  if (!isCurrentRender('health', seq)) return;
-  panel.appendChild(programs);
+  if (!await appendBackgroundPrograms(panel, seq)) return;
 
   realPanel.replaceChildren(...panel.childNodes);
   watchRunning('health', seq);

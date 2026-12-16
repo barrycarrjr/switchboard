@@ -466,7 +466,7 @@ test('an account that is out of allowance during the proof is reported as such, 
   const r = await setupT3Environment(U, d.deps);
   assert.equal(r.ok, true);
   assert.equal(r.proof.find((p) => p.account === 'claude-account-2').cooling, true);
-  assert.ok(r.steps.some((s) => /at its usage limit right now/.test(s)));
+  assert.ok(r.steps.some((s) => /had no account ready to lend right now/.test(s)));
 });
 
 test('a second conflict in a row gives up with a clear reason instead of "no answer"', async () => {

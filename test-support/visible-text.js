@@ -163,8 +163,14 @@ const looksLikeSelector = (s) => !/[A-Z]/.test(s) && (/^[.#[]/.test(s) || /(^|\s
 // An inline style such as 'margin-top: 4px; font-size: .72rem' has spaces, so it would read
 // like words without this.
 const looksLikeCss = (s) => /^\s*(--)?[a-z-]+\s*:[^:]*(;|$)/.test(s) && /(\dpx|\drem|\dem|var\(--|#[0-9a-f]{3}\b|;)/.test(s);
-const readsLikeWords = (s) => /[A-Za-z]/.test(s) && !looksLikeSelector(s) && !looksLikeCss(s) && !/^(https?:|file:|sb:|[./\\~])/.test(s)
-  && (/[A-Za-z][^\n]*\s[^\n]*[A-Za-z]/.test(s.trim()) || /^[A-Z]/.test(s.trim()));
+// A placeholder stands for a value, and a value is usually a word or a name, so it counts as
+// a word here: `${group} (5h)` reads "… (5h)", a name and a meter, though its only letter
+// comes after the space. Without this the reader skipped that shape and a retired word in it.
+const readsLikeWords = (s) => {
+  const t = s.replace(/…/g, 'X').trim();
+  return /[A-Za-z]/.test(s) && !looksLikeSelector(s) && !looksLikeCss(s) && !/^(https?:|file:|sb:|[./\\~])/.test(s)
+    && (/[A-Za-z][^\n]*\s[^\n]*[A-Za-z]/.test(t) || /^[A-Z]/.test(s.trim()));
+};
 
 /**
  * The class names a page's own <style> blocks define. A string made only of those, such as

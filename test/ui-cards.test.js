@@ -235,18 +235,18 @@ test('a card carries as many labelled areas as the thing it describes has', () =
 
 test('a lane is the same card as the account it points at', () => {
   const { laneCard } = load(
-    ['cardArea', 'cardShell', 'cardButton', 'VENDOR_NAMES', 'laneToolLabel', 'laneCard'],
+    ['cardArea', 'cardShell', 'cardButton', 'laneToolLabel', 'laneCard'],
     ['laneCard'],
   );
   const lane = { id: 'lane-1', provider: 'anthropic', harness: 'claude', accountId: 'claude-1', billing: 'subscription' };
-  const card = laneCard(lane, { id: 'claude-1', label: 'Main Account' }, { onRemove() {}, toolName: 'Claude Code' });
+  const card = laneCard(lane, { id: 'claude-1', label: 'Main Account' }, { onRemove() {}, toolName: 'Claude Code', vendorName: 'Anthropic' });
 
   assert.equal(card.className, 'acct account-card');
   const [head, billing] = card.children;
   assert.equal(head.children[0].children[0].children[0].innerHTML, 'Main Account');
   assert.equal(head.children[0].children[1].innerHTML, 'Claude Code (Anthropic)', 'the tool, then the AI service that makes it');
   const bare = laneCard(lane, { id: 'claude-1', label: 'Main Account' }, { onRemove() {} });
-  assert.equal(bare.children[0].children[0].children[1].innerHTML, 'claude (Anthropic)', 'with no tool name given, its id stands in');
+  assert.equal(bare.children[0].children[0].children[1].innerHTML, 'claude', 'with no names from core, the id stands in for the tool and no maker is guessed');
   assert.deepEqual(head.children[1].children.map((b) => b.innerHTML), ['Remove'], 'no spending limit button on a subscription row');
   assert.equal(billing.className, 'account-area note-area');
   assert.equal(billing.children[1].children[0].innerHTML, 'Subscription');
@@ -256,7 +256,7 @@ test('a lane is the same card as the account it points at', () => {
 // once the pointer was over a card, so the order read as fixed. A reorderable lane now
 // carries a grip at its left edge.
 test('a lane that can be reordered shows a grip on its left, and one that cannot does not', () => {
-  const { laneCard } = load(['cardArea', 'dragHandle', 'cardShell', 'cardButton', 'VENDOR_NAMES', 'laneToolLabel', 'laneCard'], ['laneCard']);
+  const { laneCard } = load(['cardArea', 'dragHandle', 'cardShell', 'cardButton', 'laneToolLabel', 'laneCard'], ['laneCard']);
   const lane = { id: 'lane-1', provider: 'anthropic', harness: 'claude', accountId: 'claude-1', billing: 'subscription' };
 
   const [head] = laneCard(lane, { id: 'claude-1', label: 'Main Account' }, { onRemove() {}, reorderable: true }).children;
@@ -278,7 +278,7 @@ test('the lanes and the apps list both draw the grip only when there are two to 
 });
 
 test('a metered lane with no budget says so, and offers the button that fixes it', () => {
-  const { laneCard } = load(['cardArea', 'cardShell', 'cardButton', 'VENDOR_NAMES', 'laneToolLabel', 'laneCard'], ['laneCard']);
+  const { laneCard } = load(['cardArea', 'cardShell', 'cardButton', 'laneToolLabel', 'laneCard'], ['laneCard']);
   const lane = { id: 'lane-2', provider: 'openai', harness: 'codex', accountId: 'codex-1', billing: 'metered' };
   const card = laneCard(lane, { id: 'codex-1', label: 'Work' }, { budget: null, onSetBudget() {}, onRemove() {} });
 
@@ -294,7 +294,7 @@ test('a metered lane with no budget says so, and offers the button that fixes it
 });
 
 test('a lane whose account was unregistered says what is wrong instead of showing a blank', () => {
-  const { laneCard } = load(['cardArea', 'cardShell', 'cardButton', 'VENDOR_NAMES', 'laneToolLabel', 'laneCard'], ['laneCard']);
+  const { laneCard } = load(['cardArea', 'cardShell', 'cardButton', 'laneToolLabel', 'laneCard'], ['laneCard']);
   const lane = { id: 'lane-3', provider: 'anthropic', harness: 'claude', accountId: 'gone', billing: 'subscription' };
   const card = laneCard(lane, undefined, { onRemove() {} });
   assert.equal(card.children[0].children[0].children[0].children[0].innerHTML, 'Account missing');

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseAntigravityUsage } from '../core/quota.js';
 import { colorDotBitmap, trayModel, trayTooltip, trayFlyoutModel, accountNote, accountUsage, noteSaysOut, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
 
 /**
@@ -516,14 +517,21 @@ test('quota replies update only the tray instead of recursively redrawing the Ac
   assert.doesNotMatch(handler, /\brefresh\(\);/, 'a quota response must not trigger another render and another quota response');
 });
 
+/**
+ * Antigravity's meters as core's own reader makes them from the CLI's reply, so these tests
+ * find the windows by the keys and names a real reading carries ("gemini-5h-", "Gemini
+ * (five-hour)"), not by ones a test made up.
+ */
+const AG_WINDOWS = parseAntigravityUsage({ groups: [
+  { name: 'Gemini', buckets: [{ name: '5-hour', window: '5h', used_percent: 19 }, { name: 'Weekly', window: 'weekly', used_percent: 1 }] },
+  { name: 'Claude & GPT', buckets: [{ name: '5-hour', window: '5h', used_percent: 0 }, { name: 'Weekly', window: 'weekly', used_percent: 0 }] },
+] });
+
 test('antigravityMenuUsage formats rate limits and credits for the menu', () => {
   const snapshot = {
     source: 'live',
     windows: [
-      { key: 'gemini-5h', label: 'Gemini (5h)', usedPercent: 19 },
-      { key: 'gemini-week', label: 'Gemini (weekly)', usedPercent: 1 },
-      { key: 'claude-5h', label: 'Claude & GPT (5h)', usedPercent: 0 },
-      { key: 'claude-week', label: 'Claude & GPT (weekly)', usedPercent: 0 },
+      ...AG_WINDOWS,
       { key: 'credits', label: 'Credits', valueLabel: '$10.00 of $10.00 left' },
     ],
   };
@@ -539,10 +547,7 @@ test('trayModel appends antigravity rate limits under Also signed in', () => {
   const snapshot = {
     source: 'live',
     windows: [
-      { key: 'gemini-5h', label: 'Gemini (5h)', usedPercent: 19 },
-      { key: 'gemini-week', label: 'Gemini (weekly)', usedPercent: 1 },
-      { key: 'claude-5h', label: 'Claude & GPT (5h)', usedPercent: 0 },
-      { key: 'claude-week', label: 'Claude & GPT (weekly)', usedPercent: 0 },
+      ...AG_WINDOWS,
     ],
   };
   const rows = model({
@@ -563,10 +568,7 @@ test('trayTooltip includes Antigravity usage and stays within Windows limit', ()
   const agSnapshot = {
     source: 'live',
     windows: [
-      { key: 'gemini-5h', label: 'Gemini (5h)', usedPercent: 19 },
-      { key: 'gemini-week', label: 'Gemini (weekly)', usedPercent: 1 },
-      { key: 'claude-5h', label: 'Claude & GPT (5h)', usedPercent: 0 },
-      { key: 'claude-week', label: 'Claude & GPT (weekly)', usedPercent: 0 },
+      ...AG_WINDOWS,
     ],
   };
   const text = trayTooltip({
@@ -592,10 +594,7 @@ test('trayTooltip prioritizes active accounts across providers when multiple acc
   const agSnapshot = {
     source: 'live',
     windows: [
-      { key: 'gemini-5h', label: 'Gemini (5h)', usedPercent: 19 },
-      { key: 'gemini-week', label: 'Gemini (weekly)', usedPercent: 1 },
-      { key: 'claude-5h', label: 'Claude & GPT (5h)', usedPercent: 0 },
-      { key: 'claude-week', label: 'Claude & GPT (weekly)', usedPercent: 0 },
+      ...AG_WINDOWS,
     ],
   };
   const accounts = [
@@ -681,10 +680,7 @@ test('trayFlyoutModel returns read-only accounts in automatic failover order wit
     alsoSignedIn: [{ name: 'Antigravity', who: 'test-account, Pro', signedIn: true }],
     antigravityQuota: {
       source: 'live',
-      windows: [
-        { key: 'gemini-5h', label: 'Gemini (5h)', usedPercent: 19 },
-        { key: 'gemini-week', label: 'Gemini (weekly)', usedPercent: 1 },
-      ],
+      windows: AG_WINDOWS.slice(0, 2),
     },
     now: NOW,
   });
@@ -702,7 +698,8 @@ test('trayFlyoutModel returns read-only accounts in automatic failover order wit
   assert.ok(flyout.antigravity);
   assert.equal(flyout.antigravity.who, 'test-account, Pro');
   assert.equal(flyout.antigravity.windows.length, 2);
-  assert.equal(flyout.antigravity.windows[0].label, 'Gemini five-hour');
+  // The Usage Monitor draws fullLabel, the meter name the reading carries.
+  assert.deepEqual(flyout.antigravity.windows.map((w) => w.fullLabel), ['Gemini (five-hour)', 'Gemini (week)']);
 });
 
 test('trayFlyoutModel badges 100%-used accounts as LIMIT REACHED instead of NEARLY AT LIMIT', () => {

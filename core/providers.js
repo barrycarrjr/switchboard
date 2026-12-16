@@ -46,6 +46,22 @@ export const TOOLS = [
   { id: 'ollama', name: 'Ollama', url: 'https://ollama.com', bin: 'ollama', versionArgs: ['--version'], appPaths: () => [path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe')], install: { via: 'winget', cmd: 'winget install --id Ollama.Ollama -e' } },
 ];
 
+/**
+ * The name a person reads for a tool id: "Claude Code" for 'claude'. The id is a settings
+ * value and stays in every machine-read field (an alert's `provider`, a lane's `harness`);
+ * text a person reads names the tool. An id this list does not know is returned as it is,
+ * because it is the only name there is for it.
+ */
+export function toolName(id) {
+  const key = String(id ?? '');
+  return TOOLS.find((t) => t.id === key)?.name ?? key;
+}
+
+/** Every tool's name by its id, for a page that names tools from data core sends. */
+export function toolNames() {
+  return Object.fromEntries(TOOLS.map((t) => [t.id, t.name]));
+}
+
 /** The uninstall command for a tool, when its mechanism supports one. */
 export function uninstallCmdFor(tool) {
   // A Store app is installed by product id but listed under its package name, so the
