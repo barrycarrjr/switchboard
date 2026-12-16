@@ -911,15 +911,18 @@ const DASHES = new RegExp(`[${String.fromCharCode(0x2013)}${String.fromCharCode(
 
 test('where the switch is withheld, the words say how to choose by hand', () => {
   const ranked = followsLanesNote('Claude Code');
-  assert.match(ranked, /new Claude Code sessions use the first ready account in your lanes, taking subscription accounts soonest weekly reset first/);
-  assert.match(ranked, /lane order decides everything else/, 'says what the lane order still does');
-  assert.doesNotMatch(ranked, /Reorder the lanes to change which account/, 'reordering no longer picks between subscriptions, so it is not offered as the way to');
+  assert.match(ranked, /new Claude Code terminals use the first ready account on your switching list \(switchboard lanes\), taking subscription accounts soonest weekly reset first/);
+  assert.match(ranked, /The order of the list decides everything else/, 'says what the order of the list still does');
+  assert.doesNotMatch(ranked, /Reorder the list to change which account/, 'reordering no longer picks between subscriptions, so it is not offered as the way to');
   const asSet = followsLanesNote('Codex', false);
-  assert.match(asSet, /^New Codex sessions follow your lane order/, 'a tool with nothing to rank keeps the words it always had');
-  assert.match(asSet, /Reorder the lanes/);
+  assert.match(asSet, /^New Codex terminals follow your switching list \(switchboard lanes\)/, 'a tool with nothing to rank follows the list as set');
+  assert.match(asSet, /Reorder the list/);
   for (const note of [ranked, asSet]) {
     assert.match(note, /"Tell me" or "Do nothing"/, 'names the tray settings that give the choice back');
     assert.doesNotMatch(note, DASHES, 'no dashes in user-facing words');
+    // The window shows this text, so it uses the window's words and names the command once.
+    assert.doesNotMatch(note, /\bsessions?\b|the watch|lane order|quota/, 'none of the retired words');
+    assert.equal(note.match(/switchboard lanes/g).length, 1, 'the command is named once');
   }
 });
 
@@ -942,10 +945,11 @@ test('a tool with no usage reading is not told the lane order moves its default'
   const terminal = switchedAgainstLanesNote('Gemini CLI', false, false);
   for (const note of [page, terminal]) {
     assert.match(note, /reads no usage for Gemini CLI/);
-    assert.doesNotMatch(note, /Reorder the lanes|lane order|back to/, 'reordering changes nothing for it, and nothing moves it back');
+    assert.doesNotMatch(note, /Reorder the (lanes|list)|lane order|back to/, 'reordering changes nothing for it, and nothing moves it back');
     assert.doesNotMatch(note, DASHES);
   }
   assert.match(page, /"Tell me" or "Do nothing"/, 'still names the way to choose by hand');
+  assert.match(page, /never moves new Gemini CLI terminals between subscription accounts/);
   assert.match(terminal, /never moves new Gemini CLI sessions between subscription accounts/);
 });
 

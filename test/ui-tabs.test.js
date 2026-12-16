@@ -161,7 +161,7 @@ test('background programs are watched from Health, Checks, and the desktop apps 
   assert.match(health, /fillBackgroundPrograms\(/);
   assert.match(health, /watchRunning\('health', seq\)/);
   assert.doesNotMatch(apps, /Bridges|sb\.bridges\(/);
-  assert.match(lift('fillBackgroundPrograms'), /\+ Watch a background process/);
+  assert.match(lift('fillBackgroundPrograms'), /\+ Add a background program/);
   assert.match(lift('fillBackgroundPrograms'), /openRenameBridgeModal\(b\)/);
 });
 

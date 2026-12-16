@@ -142,7 +142,7 @@ export function accountLoginState(account, now = Date.now(), readFile = fs.readF
     if (account?.provider === 'antigravity') {
       return { signedIn: true, level: 'ok', detail: 'Signed in' };
     }
-    return { signedIn: false, level: 'warn', detail: 'Unknown provider' };
+    return { signedIn: false, level: 'warn', detail: 'Unknown tool' };
   }
   const credPath = path.join(account.home, def.credFile);
   if (!fs.existsSync(credPath)) {
@@ -375,8 +375,8 @@ export async function runChecks({
       id: `routing-override-${hit.name}`,
       level: 'warn',
       title: `${hit.name} overrides per-account Claude routing`,
-      detail: `Set at ${hit.scopes.join(' and ')} scope. New default Claude sessions may ignore the account folder selected in Switchboard.` + (hit.scopes.includes('machine') ? ' Machine scope must be removed from an admin terminal.' : ''),
-      fix: hit.scopes.includes('user') ? { action: 'remove-user-env', args: { name: hit.name }, label: 'Remove (user scope)', confirm: `Remove ${hit.name} from your user environment? New Claude sessions will use the selected account folder; running processes are unchanged.` } : undefined,
+      detail: `Set at ${hit.scopes.join(' and ')} scope. New Claude Code terminals may ignore the account Switchboard set for new terminals.` + (hit.scopes.includes('machine') ? ' Machine scope must be removed from an admin terminal.' : ''),
+      fix: hit.scopes.includes('user') ? { action: 'remove-user-env', args: { name: hit.name }, label: 'Remove (user scope)', confirm: `Remove ${hit.name} from your user environment? New Claude Code terminals will use the account Switchboard set; anything already open keeps its account.` } : undefined,
     });
   }
 
@@ -462,11 +462,14 @@ export async function runChecks({
 
   // The button every lane-token finding below carries: it opens the same `lane-token`
   // command in a window (src/main.js), so nobody has to copy a lane id into a terminal.
-  const mintFix = (laneId, label) => ({
+  // These lines are shown by the window and printed by `switchboard doctor`, so they use
+  // the window's words (an approval, the switching list) and name the command in brackets.
+  // A row that was never approved says Approve; every other row says Approve again.
+  const mintFix = (laneId, label, again = true) => ({
     action: 'mint-lane-token',
     args: { laneId, label },
-    label: 'Get new token',
-    confirm: `Get a new setup token for ${label}? A window opens and your browser asks you to approve. Then copy the token the window prints and paste it back into that window.`,
+    label: again ? 'Approve again' : 'Approve',
+    confirm: `Approve ${label} for lending? A window opens and your browser asks you to approve. Then copy the setup token the window prints and paste it back into that window.`,
   });
 
   // 5. A lane token the vendor stopped honouring. Nothing is down for terminals on this
@@ -481,8 +484,8 @@ export async function runChecks({
     checks.push({
       id: `lane-token-${laneId}`,
       level: 'warn',
-      title: `Lane token for ${label} was revoked or expired`,
-      detail: `Terminals on this machine still use lane ${laneId}'s folder sign-in, but the lease broker and automation get no token from it any more, so a caller inside WSL or on another machine cannot use the lane. Mint a new one with: switchboard lane-token ${laneId}`,
+      title: `The approval (setup token) for ${label} was cancelled or has expired`,
+      detail: `Terminals on this computer still use the account's own sign-in, but it can no longer be lent, so WSL, T3 Code or another computer cannot use it, and switchboard run gets no setup token from it. Approve it again (switchboard lane-token ${laneId}).`,
       fix: mintFix(laneId, label),
     });
   }
@@ -497,8 +500,8 @@ export async function runChecks({
     checks.push({
       id: `lane-token-unreadable-${laneId}`,
       level: 'warn',
-      title: `Lane token for ${label} cannot be read on this machine`,
-      detail: `It was encrypted under a different user name, computer name or home folder, so the lease broker and automation get no token from lane ${laneId}; terminals on this machine still use its folder sign-in. Mint a new one with: switchboard lane-token ${laneId}`,
+      title: `The approval (setup token) for ${label} cannot be read on this computer`,
+      detail: `It was saved under a different user name, computer name or home folder, so this account cannot be lent and switchboard run gets no setup token from it; terminals on this computer still use its own sign-in. Approve it again (switchboard lane-token ${laneId}).`,
       fix: mintFix(laneId, label),
     });
   }
@@ -515,9 +518,9 @@ export async function runChecks({
     checks.push({
       id: `lane-token-missing-${lane.id}`,
       level: 'warn',
-      title: `Lane ${lane.id} (${label}) has no setup token`,
-      detail: `The lease broker and automation can only use a Claude lane that holds a setup token; terminals on this machine are not affected. Mint one with: switchboard lane-token ${lane.id} (or for every lane that lacks one: switchboard lane-token --missing)`,
-      fix: mintFix(lane.id, label),
+      title: `${label} has no approval (setup token) yet`,
+      detail: `Other places can borrow a Claude Code account, and switchboard run can use it, only once it is approved; terminals on this computer are not affected. Approve it (switchboard lane-token ${lane.id}, or for every row that lacks one: switchboard lane-token --missing).`,
+      fix: mintFix(lane.id, label, false),
     });
   }
 
@@ -536,8 +539,8 @@ export async function runChecks({
     checks.push({
       id: `lane-token-identity-${laneId}`,
       level: 'warn',
-      title: `Lane token for ${account.label} no longer matches the folder sign-in`,
-      detail: `Lane ${laneId}'s folder is signed in as a different account than the token was minted for (or its sign-in identity is unreadable, or the entry carries no identity stamp), so the lease broker and automation stop receiving the token rather than billing the wrong account; terminals on this machine still use the folder sign-in. Sign the folder back in, or mint a fresh token with: switchboard lane-token ${laneId}`,
+      title: `The approval (setup token) for ${account.label} no longer matches the folder sign-in`,
+      detail: `The account's folder is signed in as a different account than the one that was approved (or its sign-in cannot be read, or the approval does not say who gave it), so it is not lent and switchboard run does not use the setup token, rather than billing the wrong account; terminals on this computer still use the folder sign-in. Sign the folder back in, or approve it again (switchboard lane-token ${laneId}).`,
       fix: mintFix(laneId, account.label),
     });
   }
@@ -570,9 +573,9 @@ export async function runChecks({
       id: `t3-env-${env.id}`,
       level: 'warn',
       title: env.state === 'failed'
-        ? `T3 environment ${env.id} cannot borrow accounts from Switchboard`
-        : `T3 environment ${env.id} is out of date`,
-      detail: `${env.detail}. Run: switchboard t3 setup ${env.id} (or the Set up again button on the Gateway tab).`,
+        ? `T3 Code environment ${env.id} cannot borrow accounts from Switchboard`
+        : `T3 Code environment ${env.id} is out of date`,
+      detail: `${env.detail}. Run: switchboard t3 setup ${env.id} (or the Set up again button on Other places).`,
     });
   }
 
@@ -588,9 +591,9 @@ export async function runChecks({
       checks.push({
         id: `stray-account-${account.id}`,
         level: 'info',
-        title: `${name} is not installed, but "${account.label}" is still registered`,
-        detail: `Nothing is broken; the account simply has no tool to run it, so it is hidden from the Accounts page and the tray menu. Install ${name} again and it comes straight back. Clearing it unregisters the account only: the folder ${account.home} and its sign-in are left alone.`,
-        fix: { action: 'unregister-account', args: { id: account.id }, label: 'Clear registration', confirm: `Unregister "${account.label}"? The folder and its login are not touched, and re-installing ${name} registers it again.` },
+        title: `${name} is not installed, but "${account.label}" is still on Switchboard's list`,
+        detail: `Nothing is broken; the account simply has no tool to run it, so it is hidden from the Accounts page and the tray menu. Install ${name} again and it comes straight back. Removing it takes it off Switchboard's list only: the folder ${account.home} and its sign-in stay.`,
+        fix: { action: 'unregister-account', args: { id: account.id }, label: 'Remove', confirm: `Remove "${account.label}" from Switchboard's list? Its folder and sign-in stay on this computer, and installing ${name} again adds it back.` },
       });
     }
   }

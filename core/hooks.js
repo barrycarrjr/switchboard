@@ -5,7 +5,7 @@ import { dataDir, writeJsonAtomic } from './paths.js';
 
 /**
  * Default thresholds for notifications, in integer percentages (0-100).
- * The Session (5h) window moves fastest, so 80% gives warning before hitting limits.
+ * The five-hour window moves fastest, so 80% gives warning before hitting limits.
  * The Weekly window (all models) moves slower, so 85% provides hours of runway.
  */
 export const DEFAULT_THRESHOLDS = {
@@ -42,15 +42,16 @@ export function formatNotificationText(event) {
     return `[Switchboard] ${label}${providerStr} reached ${event.usedPercent}% of ${event.windowLabel || event.window} (threshold: ${event.threshold}%)${resetStr}.`;
   }
   if (event.kind === 'switch') {
-    return `[Switchboard] Switched default ${event.provider || 'account'}: ${event.reason || 'lane handover'}.`;
+    // Alerts are read by a person, so they use the window's words, not the internal ones.
+    return `[Switchboard] Switched new ${event.provider || 'AI'} terminals: ${event.reason || 'the next ready account on the switching list took over'}.`;
   }
   if (event.kind === 'exhausted') {
     const resetStr = event.resetsAt ? `, earliest reset at ${new Date(event.resetsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
-    return `[Switchboard] Quota exhausted: no ${event.provider || 'AI'} account has room${resetStr}.`;
+    return `[Switchboard] Usage limit reached: no ${event.provider || 'AI'} account has room${resetStr}.`;
   }
   if (event.kind === 'test') {
     const label = event.accountLabel || 'Test Account';
-    return `[Switchboard] Test alert: notification hooks are configured and working for ${label} (${event.windowLabel || 'Session'}: ${event.usedPercent}%).`;
+    return `[Switchboard] Test alert: alerts are set up and working for ${label} (${event.windowLabel || 'Five-hour'}: ${event.usedPercent}%).`;
   }
   return `[Switchboard] ${event.reason || event.event || 'Notification'}`;
 }

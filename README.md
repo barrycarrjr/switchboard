@@ -64,7 +64,7 @@ For deep-dives into architecture, guides, and full command references, see the *
   `switchboard color <id> <hex|none>` sets or clears one (type `2563eb` without the `#`,
   which a shell would read as the start of a comment) and `switchboard color --from-t3`
   copies T3's.
-- Signing in and signing out both stay the vendor's own job. The card's Re-authenticate
+- Signing in and signing out both stay the vendor's own job. The card's Sign in again
   button opens a terminal already pointed at that account's folder, which is also how you
   move a folder to a different subscription or replace a login the vendor has stopped
   accepting. Sign out runs the vendor's own logout command against that folder and then
@@ -317,7 +317,7 @@ agents, a multi-source marketplace, and provider-agnostic scheduled automations.
 
 - Eligible providers are discovered dynamically from the tools installed or registered on
   the machine, so newly installed tools (such as Grok or Qwen) appear automatically in the
-  `Providers (active/total)` selector without manual configuration.
+  `On in N of M tools` selector without manual configuration.
 - Skills, rules, and custom agents are stored in `%APPDATA%\Switchboard\customizations` and
   propagated across every registered account folder of each enabled provider, with
   timestamped backups before any existing file is updated.
@@ -613,8 +613,10 @@ rather than leaving it to be discovered by a run that skips it.
 `switchboard lane-token <laneId>` mints a token a Claude lane can hand to automation, so
 fleets authenticate with the token instead of opening the account folder's credential
 file. Run through the installed app (`switchboard.cmd`), the command has no terminal for
-its input, so it mints nothing and names the route that works: the **Get new token** button
-on that lane's line in Health, which opens a window that can take the paste. Run from a
+its input, so it mints nothing and names the route that works: the **Approve** button
+(**Approve again** once a token has run out) on that account's line in Health, Checks, which
+opens a window that can take the paste. The window calls a lane token an approval (setup
+token). Run from a
 checkout with plain `node`, minting runs `claude setup-token` interactively in your
 terminal, inside the lane's own account folder with any inherited token stripped, so it
 can never bind the wrong account. Claude's own tool prints the minted token on screen,
@@ -813,10 +815,10 @@ trade the default every few minutes.
 
 The tray and the Accounts page list each tool's accounts in the order the default is
 picked in: those with room first, soonest reset first, then any account too close to a
-limit to take the default, which the tray marks "nearly out". A pay-per-use (metered) lane
+limit to take the default, which the tray marks "nearly at limit". A pay-per-use (metered) lane
 keeps its place in the lane order, so when every subscription is too full and the default
-moves onto one, it is listed below the accounts marked "nearly out", and the Accounts page
-says lane order picked it. Otherwise the account shown in use is
+moves onto one, it is listed below the accounts marked "nearly at limit", and the Accounts page
+says the switching list picked it. Otherwise the account shown in use is
 normally the first in the list; it can sit lower while a switch waits out the ten-minute
 cooldown, and a default whose own usage or sign-in merely failed to read is left where it
 is rather than moved on the absence of a reading, as on "Tell me". A

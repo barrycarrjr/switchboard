@@ -153,10 +153,10 @@ export function decideDefaultSwitch({ mode, accounts, activeId, snapshots, login
   // The reason names the trigger. An active account running low is the more pressing
   // of the two, so it wins the sentence even when the target was picked for its
   // expiring week.
-  const state = isSpent(activeSnapshot) === true ? 'is out of quota' : 'is nearly out of quota';
+  const state = isSpent(activeSnapshot) === true ? 'has reached its usage limit' : 'is nearly at its usage limit';
   const reason = runningOut
     ? `${active.label} ${state}; ${target.label} has room`
-    : `${target.label} has unused quota that expires soon; spending it down before ${active.label}`;
+    : `${target.label} has room left in a week that resets soon; using it before ${active.label}`;
   return { kind: mode === 'auto' ? 'switch' : 'suggest', to: target.id, from: active.id, reason };
 }
 
@@ -317,10 +317,10 @@ export function planDefaultSwitches({
         to: selected.lane.accountId,
         from: active.id,
         reason: spendDownOnly
-          ? `${target} has unused quota that expires soon; spending it down before ${active.label}`
+          ? `${target} has room left in a week that resets soon; using it before ${active.label}`
           : isRunningOut(snapshots[active.id]) === true
-            ? `${active.label} is close to its limit; ${target} is the first ready account in your lane order`
-            : `${target} is the first ready account in your lane order`,
+            ? `${active.label} is close to its limit; ${target} is the first ready account on your switching list`
+            : `${target} is the first ready account on your switching list`,
       });
       continue;
     }
@@ -419,8 +419,8 @@ function autoSwitchReason({ selected, active, order, lanes, context, accounts, s
   // Accounts page say its lane order decides; the notification says the same.
   if (!ranks) {
     return isRunningOut(snapshots[active.id]) === true
-      ? `${active.label} is close to its limit; ${target} is the first ready account in your lane order`
-      : `${target} is the first ready account in your lane order`;
+      ? `${active.label} is close to its limit; ${target} is the first ready account on your switching list`
+      : `${target} is the first ready account on your switching list`;
   }
   const subscription = (lane) => Boolean(lane) && lane.billing !== 'metered';
   const stated = (lane) => (subscription(lane) ? weekTurnover(snapshots[lane.accountId], now) : null);
@@ -432,10 +432,10 @@ function autoSwitchReason({ selected, active, order, lanes, context, accounts, s
   const heldAt = stated(held);
 
   if (held && targetAt != null && heldAt != null && targetAt < heldAt) {
-    return `${target}'s weekly quota resets sooner than ${active.label}'s, so it is used first`;
+    return `${target}'s weekly limit resets sooner than ${active.label}'s, so it is used first`;
   }
   if (held && targetAt != null && heldAt != null && targetAt === heldAt) {
-    return `${target}'s weekly quota resets at the same time as ${active.label}'s, and ${target} comes first in your lane order`;
+    return `${target}'s weekly limit resets at the same time as ${active.label}'s, and ${target} comes first on your switching list`;
   }
   // Lane order is named only when the pick really is the first account in it that could
   // take the default; otherwise the ranking put it there, and the ranking is named.
@@ -451,15 +451,15 @@ function autoSwitchReason({ selected, active, order, lanes, context, accounts, s
     const rivals = order.filter((l) => l.accountId !== active.id && l.accountId !== selected.lane.accountId
       && subscription(l) && turnoverRank(snapshots[l.accountId], now) != null && canTakeDefault(l, context, active.id));
     if (byReset && ranked && rivals.length) {
-      return `${active.label} is close to its limit; ${target} is next, as its weekly quota resets soonest of the accounts with room`;
+      return `${active.label} is close to its limit; ${target} is next, as its weekly limit resets soonest of the accounts with room`;
     }
     return byReset || ranked
       ? `${active.label} is close to its limit; ${target} is the next account with room`
-      : `${active.label} is close to its limit; ${target} is the first ready account in your lane order`;
+      : `${active.label} is close to its limit; ${target} is the first ready account on your switching list`;
   }
   return byReset
     ? `${target} is the first ready account by soonest weekly reset`
-    : `${target} is the first ready account in your lane order`;
+    : `${target} is the first ready account on your switching list`;
 }
 
 /** What makes two decisions the same piece of news, or null for a kind never repeated. */

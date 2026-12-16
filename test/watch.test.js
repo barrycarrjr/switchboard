@@ -356,9 +356,9 @@ test('both pin-blocked renderers say low or empty from the decision, not a fixed
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const cli = fs.readFileSync(path.join(root, 'bin', 'cli.js'), 'utf8');
   const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
-  const branch = /\$\{decision\.spent \? 'is out of quota' : 'is nearly out of quota'\}/;
-  assert.match(cli, branch);
-  assert.match(main, branch);
+  // The command line keeps its own words; the notice uses the window's.
+  assert.match(cli, /\$\{decision\.spent \? 'is out of quota' : 'is nearly out of quota'\}/);
+  assert.match(main, /\$\{decision\.spent \? 'has reached its usage limit' : 'is nearly at its usage limit'\}/);
 });
 
 test('a lane switch respects the cooldown on the last one', () => {
@@ -437,12 +437,12 @@ test('a tool other than Claude waits for lanes rather than being guessed about',
 test('the default moves before the five-hour window is completely gone', () => {
   const d = decideDefaultSwitch({ ...base, mode: 'auto', snapshots: { a: snap(92, 40), b: snap(5, 10) } });
   assert.deepEqual({ kind: d.kind, to: d.to }, { kind: 'switch', to: 'b' });
-  assert.match(d.reason, /nearly out of quota/);
+  assert.match(d.reason, /is nearly at its usage limit/);
 });
 
 test('a full weekly window still reads as out of quota, not merely low', () => {
   const d = decideDefaultSwitch({ ...base, mode: 'auto', snapshots: { a: snap(10, 100), b: snap(5, 10) } });
-  assert.match(d.reason, /is out of quota/);
+  assert.match(d.reason, /has reached its usage limit/);
 });
 
 test('running low with nowhere to go is not announced as exhausted', () => {
@@ -516,7 +516,7 @@ test('an account whose week expires soon takes the default from a healthy one', 
     b: snap(12, 67, { weekReset: base.now + 6 * HOUR }),
   } });
   assert.deepEqual({ kind: d.kind, to: d.to, from: d.from }, { kind: 'switch', to: 'b', from: 'a' });
-  assert.match(d.reason, /expires soon/);
+  assert.match(d.reason, /has room left in a week that resets soon/);
 });
 
 test('spend-down suggests instead of switching in notify mode', () => {
@@ -578,7 +578,7 @@ test('the soonest turnover wins when several accounts are about to forfeit', () 
   } });
   assert.equal(d.kind, 'switch');
   assert.equal(d.to, 'c');
-  assert.match(d.reason, /expires soon/);
+  assert.match(d.reason, /has room left in a week that resets soon/);
 });
 
 // The strict < is the anti-oscillation guard for this shape: with <=, each pass would
@@ -652,13 +652,13 @@ test('a running-low default prefers the expiring target over the roomiest one', 
   } });
   assert.equal(d.kind, 'switch');
   assert.equal(d.to, 'b');
-  assert.match(d.reason, /nearly out of quota/);
+  assert.match(d.reason, /is nearly at its usage limit/);
 });
 
 test('an expiring lane jumps the lane order', () => {
   const expected = {
-    notify: 'b has unused quota that expires soon; spending it down before a',
-    auto: "b's weekly quota resets sooner than a's, so it is used first",
+    notify: 'b has room left in a week that resets soon; using it before a',
+    auto: "b's weekly limit resets sooner than a's, so it is used first",
   };
   for (const [quotaWatch, kind] of BOTH) {
     const [decision, ...rest] = planDefaultSwitches({
@@ -678,8 +678,8 @@ test('an expiring lane jumps the lane order', () => {
 
 test('the detour undoes itself: after the reset, the default goes back to the lane that is now due', () => {
   const expected = {
-    notify: 'a is the first ready account in your lane order',
-    auto: "a's weekly quota resets sooner than b's, so it is used first",
+    notify: 'a is the first ready account on your switching list',
+    auto: "a's weekly limit resets sooner than b's, so it is used first",
   };
   for (const [quotaWatch, kind] of BOTH) {
     const [decision] = planDefaultSwitches({
@@ -735,7 +735,7 @@ test('a spend-down lane holding the default keeps it while it drifts into the ba
 // through to the ordinary order produces a visible switch to the top lane. With the
 // default elsewhere, "fell through" and "selected nothing" would both read as [].
 const fellThrough = {
-  notify: 'a is the first ready account in your lane order',
+  notify: 'a is the first ready account on your switching list',
   auto: 'a is the first ready account by soonest weekly reset',
 };
 
@@ -811,8 +811,8 @@ test('a lane whose cooldown a newer reading has lifted is back in the running fo
 
 test('the soonest-expiring lane heads the queue when several qualify', () => {
   const expected = {
-    notify: 'c has unused quota that expires soon; spending it down before a',
-    auto: "c's weekly quota resets sooner than a's, so it is used first",
+    notify: 'c has room left in a week that resets soon; using it before a',
+    auto: "c's weekly limit resets sooner than a's, so it is used first",
   };
   for (const [quotaWatch, kind] of BOTH) {
     const [decision] = planDefaultSwitches({
@@ -889,7 +889,7 @@ test('a default on an account with no lane is still reclaimed by the pool', () =
   });
   assert.equal(decision.kind, 'switch');
   assert.equal(decision.to, 'a');
-  assert.match(decision.reason, /first ready account in your lane order/);
+  assert.match(decision.reason, /first ready account on your switching list/);
 });
 
 test('a signed-out default still hands over; that is a reading, not the lack of one', () => {
@@ -1010,7 +1010,7 @@ test('a switch lane order wanted anyway is not called a spend-down', () => {
   });
   assert.equal(decision.kind, 'suggest');
   assert.equal(decision.to, 'a');
-  assert.match(decision.reason, /first ready account in your lane order/);
+  assert.match(decision.reason, /first ready account on your switching list/);
 });
 
 test('a metered lane has nothing that expires', () => {
@@ -1085,7 +1085,7 @@ test('once the soonest account resets, the next soonest takes over, not the top 
   });
   assert.equal(decision.kind, 'switch');
   assert.equal(decision.to, 'third', 'Thursday before Monday, whatever the lane order says');
-  assert.equal(decision.reason, "third's weekly quota resets sooner than second's, so it is used first");
+  assert.equal(decision.reason, "third's weekly limit resets sooner than second's, so it is used first");
 });
 
 // Found in review. The tray serves a reading for five minutes (thirty while the vendor is
@@ -1189,7 +1189,7 @@ test('with no reset known for any account, lane order decides exactly as it alwa
     snapshots: { a: snap(5, 30), b: snap(5, 30), c: snap(5, 30) },
   });
   assert.equal(decision.to, 'a');
-  assert.equal(decision.reason, 'a is the first ready account in your lane order');
+  assert.equal(decision.reason, 'a is the first ready account on your switching list');
 });
 
 // Found in review: a metered default has no reset, and was treated as a reading that had
@@ -1273,7 +1273,7 @@ test('two accounts whose weeks end together are settled by lane order', () => {
     },
   });
   assert.equal(decision.to, 'a');
-  assert.equal(decision.reason, "a's weekly quota resets at the same time as b's, and a comes first in your lane order");
+  assert.equal(decision.reason, "a's weekly limit resets at the same time as b's, and a comes first on your switching list");
 });
 
 // Found in review: a tie that a reset decided was put down to lane order alone, which is
@@ -1292,7 +1292,7 @@ test('a tie is described as a tie, not as being first in the lane order', () => 
     },
   });
   assert.equal(decision.to, 'a');
-  assert.doesNotMatch(decision.reason, /first ready account in your lane order/, 'x is first in the lane order, and has room');
+  assert.doesNotMatch(decision.reason, /first ready account on your switching list/, 'x is first in the lane order, and has room');
 });
 
 // Two readings of one turnover differ in their last digits, so ranking raw would let each
@@ -1348,7 +1348,7 @@ test('on "Switch automatically" the reason names accounts by their labels too', 
     settings: { quotaWatch: 'auto', lanes: [laneFor('lane-1789146805336', 'a'), laneFor('lane-1789146805999', 'b')], lastAutoSwitchAt: 0 },
     snapshots: { a: snap(5, 30, { weekReset: planBase.now + 4 * DAY }), b: snap(5, 30, { weekReset: planBase.now + 2 * DAY }) },
   });
-  assert.equal(decision.reason, "Secondary's weekly quota resets sooner than Main Account's, so it is used first");
+  assert.equal(decision.reason, "Secondary's weekly limit resets sooner than Main Account's, so it is used first");
 });
 
 // Found in review: a metered lane is never ranked, so a pick made through one is lane
@@ -1363,7 +1363,7 @@ test('a switch onto a metered lane is never put down to a reset', () => {
     snapshots: { a: snap(10, 30, { weekReset: planBase.now + 4 * DAY }), m: snap(10, 97, { weekReset: planBase.now + DAY }) },
   });
   assert.equal(decision.to, 'm');
-  assert.equal(decision.reason, 'm is the first ready account in your lane order');
+  assert.equal(decision.reason, 'm is the first ready account on your switching list');
 });
 
 // Found in review: ranked only among the lanes with room, a lane that dropped out of the
@@ -1415,7 +1415,7 @@ test('a default running low says so, and claims a reset only for a pick the rese
     snapshots: { a: snap(93, 30, { weekReset: planBase.now + 4 * DAY }), m: snap(5, 5, { weekReset: planBase.now + DAY }) },
   });
   assert.equal(decision.to, 'm');
-  assert.equal(decision.reason, 'a is close to its limit; m is the first ready account in your lane order');
+  assert.equal(decision.reason, 'a is close to its limit; m is the first ready account on your switching list');
 });
 
 test('a default running low says so first, even when the next account was picked for its reset', () => {
@@ -1431,7 +1431,7 @@ test('a default running low says so first, even when the next account was picked
     },
   });
   assert.equal(decision.to, 'b');
-  assert.equal(decision.reason, 'a is close to its limit; b is next, as its weekly quota resets soonest of the accounts with room');
+  assert.equal(decision.reason, 'a is close to its limit; b is next, as its weekly limit resets soonest of the accounts with room');
 });
 
 // Found in review: a metered lane with room was counted as an account the ranking had
@@ -1468,7 +1468,7 @@ test('a tool with nothing to rank is never told a reset decided its switch', () 
     snapshots: { c: snap(10, 30, { weekReset: planBase.now + 3 * DAY }) },
   });
   assert.equal(decision.to, 'c');
-  assert.equal(decision.reason, 'c is the first ready account in your lane order');
+  assert.equal(decision.reason, 'c is the first ready account on your switching list');
 });
 
 // Found in review: the account holding the default is usually the one resetting soonest,
@@ -1527,7 +1527,7 @@ test('the reason names accounts the way the rest of the app does, never a lane i
     settings: { quotaWatch: 'notify', lanes, lastAutoSwitchAt: 0 },
     snapshots: { a: snap(3, 0), b: snap(8, 82) },
   });
-  assert.equal(back.reason, 'Main Account is the first ready account in your lane order');
+  assert.equal(back.reason, 'Main Account is the first ready account on your switching list');
 
   const [away] = planDefaultSwitches({
     ...planBase,
@@ -1535,7 +1535,7 @@ test('the reason names accounts the way the rest of the app does, never a lane i
     settings: { quotaWatch: 'notify', lanes, lastAutoSwitchAt: 0 },
     snapshots: { a: snap(92, 10), b: snap(8, 20) },
   });
-  assert.equal(away.reason, 'Main Account is close to its limit; Secondary is the first ready account in your lane order');
+  assert.equal(away.reason, 'Main Account is close to its limit; Secondary is the first ready account on your switching list');
 
   const [spend] = planDefaultSwitches({
     ...planBase,
@@ -1546,7 +1546,7 @@ test('the reason names accounts the way the rest of the app does, never a lane i
       b: snap(12, 67, { weekReset: planBase.now + 6 * HOUR }),
     },
   });
-  assert.equal(spend.reason, 'Secondary has unused quota that expires soon; spending it down before Main Account');
+  assert.equal(spend.reason, 'Secondary has room left in a week that resets soon; using it before Main Account');
   for (const d of [back, away, spend]) assert.doesNotMatch(d.reason, /lane-\d/);
 });
 

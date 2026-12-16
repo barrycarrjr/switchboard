@@ -66,8 +66,10 @@ export function toEpochMs(value) {
  * contract the rest of the app reads by name (see core/lanes-util.js), so a limit that
  * is not one of these may never take their key.
  */
+// The labels are what a person reads on every meter. The five-hour window is called
+// "Five-hour" because the word session also meant a terminal and was retired for both.
 const LIMIT_KINDS = {
-  session: ['session', 'Session (5h)'],
+  session: ['session', 'Five-hour'],
   weekly_all: ['week', 'Week (all models)'],
   weekly_opus: ['week_opus', 'Week (Opus)'],
   weekly_sonnet: ['week_sonnet', 'Week (Sonnet)'],
@@ -120,7 +122,7 @@ export function mapUsage(body) {
       if (window) windows.push(window);
     }
   } else {
-    push('session', 'Session (5h)', body.five_hour);
+    push('session', 'Five-hour', body.five_hour);
     push('week', 'Week (all models)', body.seven_day);
     push('week_sonnet', 'Week (Sonnet)', body.seven_day_sonnet);
     push('week_opus', 'Week (Opus)', body.seven_day_opus);
@@ -221,7 +223,7 @@ export function readDesktopUsage(profileDir, now = Date.now(), expectedOrganizat
     const windows = [
       // Desktop history already stores percentages (including the value 1 for one
       // percent), unlike the usage endpoint's fractional schema.
-      { key: 'session', label: 'Session (5h)', usedPercent: sessionUsed, resetsAt: null },
+      { key: 'session', label: 'Five-hour', usedPercent: sessionUsed, resetsAt: null },
       { key: 'week', label: 'Week (all models)', usedPercent: weekUsed, resetsAt: null },
     ];
     const extraUsed = Number(last.u.xu);
@@ -437,7 +439,7 @@ export function readCodexAuth(home) {
 export function codexWindowLabel(minutes) {
   const n = Number(minutes);
   if (!Number.isFinite(n) || n <= 0) return 'Usage';
-  if (n === 300) return 'Session (5h)';
+  if (n === 300) return 'Five-hour';
   if (n === 10080) return 'Week';
   if (n < 60) return `Last ${n}m`;
   if (n < 1440) return `Last ${Math.round(n / 60)}h`;

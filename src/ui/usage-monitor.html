@@ -515,7 +515,7 @@
       <span>Usage Monitor</span>
     </div>
     <div class="head-right">
-      <div class="flyout-mode" id="watchBadge">Failover</div>
+      <div class="flyout-mode" id="watchBadge">When an account runs out</div>
       <div class="win-controls">
         <button class="win-btn" id="btnDock" title="Dock back above system tray" aria-label="Dock back above system tray" style="display:none">
           <svg viewBox="0 0 16 16"><path d="M8 3v7m0 0L5 7m3 3 3-3M3 13h10"/></svg>
@@ -543,7 +543,7 @@
   <div class="flyout-foot">
     <div class="readonly-note" id="footNote">Read-only &middot; live auto-refresh</div>
     <div class="foot-btns">
-      <button class="btn" id="btnLanes">Lanes</button>
+      <button class="btn" id="btnLanes">Switching list</button>
       <button class="btn primary" id="btnOpen">Open Switchboard</button>
     </div>
   </div>
@@ -660,7 +660,7 @@ function updateRowScales() {
 function attachRowResizer(group, getGroups) {
   const handle = document.createElement('div');
   handle.className = 'prov-resizer';
-  handle.title = 'Drag up or down to resize this provider row \u00b7 Double-click to reset all row heights';
+  handle.title = 'Drag up or down to resize this tool\'s row \u00b7 Double-click to reset all row heights';
   handle.addEventListener('dblclick', (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -833,7 +833,7 @@ async function paint() {
     shell.classList.toggle('maximized', Boolean(model.maximized));
   }
   const badge = document.getElementById('watchBadge');
-  badge.textContent = `Watch: ${model.watchMode?.label ?? 'Do nothing'}`;
+  badge.textContent = `When an account runs out: ${model.watchMode?.label ?? 'Do nothing'}`;
 
   const pinBtn = document.getElementById('btnPin');
   if (pinBtn) {
@@ -921,20 +921,20 @@ async function paint() {
         left.appendChild(dot);
       }
 
-      if (a.badge === 'CURRENT') {
+      if (a.badge === 'NEW TERMINALS') {
         const b = document.createElement('span');
         b.className = 'badge current';
-        b.textContent = 'CURRENT';
+        b.textContent = 'NEW TERMINALS';
         left.appendChild(b);
-      } else if (a.badge === 'OUT OF QUOTA') {
+      } else if (a.badge === 'LIMIT REACHED') {
         const b = document.createElement('span');
         b.className = 'badge err';
-        b.textContent = 'OUT OF QUOTA';
+        b.textContent = 'LIMIT REACHED';
         left.appendChild(b);
-      } else if (a.badge === 'NEARLY OUT') {
+      } else if (a.badge === 'NEARLY AT LIMIT') {
         const b = document.createElement('span');
         b.className = 'badge warn';
-        b.textContent = 'NEARLY OUT';
+        b.textContent = 'NEARLY AT LIMIT';
         left.appendChild(b);
       }
 
@@ -942,7 +942,7 @@ async function paint() {
 
       const badges = document.createElement('div');
       badges.className = 'acct-badges';
-      if (a.note && a.note !== 'nearly out' && !a.note.startsWith('out')) {
+      if (a.note && a.note !== 'nearly at limit' && !a.note.startsWith('out until') && a.note !== 'limit reached') {
         const n = document.createElement('span');
         n.className = 'badge note';
         n.textContent = a.note;
@@ -951,7 +951,7 @@ async function paint() {
       const rank = document.createElement('span');
       rank.className = 'acct-rank';
       rank.textContent = `#${a.rank}`;
-      rank.title = `Load / failover order #${a.rank}`;
+      rank.title = `Number ${a.rank} in the order Switchboard would use these accounts`;
       badges.appendChild(rank);
       top.appendChild(badges);
       acctHead.appendChild(top);
@@ -960,7 +960,7 @@ async function paint() {
       const winList = Array.isArray(a.windows) && a.windows.length
         ? a.windows
         : [
-            a.session ? { label: '5 hours', ...a.session } : null,
+            a.session ? { label: 'Five-hour', ...a.session } : null,
             a.week ? { label: 'Week', ...a.week } : null,
           ].filter(Boolean);
       if (winList.length) {

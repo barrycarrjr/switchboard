@@ -362,7 +362,7 @@ test('toExactPercent reads a percent as a percent: 6.0 is six, never six hundred
 });
 
 test('codexWindowLabel names the windows the vendor actually uses', () => {
-  assert.equal(codexWindowLabel(300), 'Session (5h)');
+  assert.equal(codexWindowLabel(300), 'Five-hour');
   assert.equal(codexWindowLabel(10080), 'Week');
   assert.equal(codexWindowLabel(30), 'Last 30m');
   assert.equal(codexWindowLabel(1440), 'Last 1d');
@@ -373,7 +373,7 @@ test('mapCodexRateLimits keeps window keys unique and hides credits nobody has',
   const windows = mapCodexRateLimits(LIMITS);
   assert.deepEqual(windows.map((w) => [w.key, w.label, w.usedPercent]), [
     ['week', 'Week', 6],
-    ['session', 'Session (5h)', 42],
+    ['session', 'Five-hour', 42],
   ]);
   assert.equal(windows[0].resetsAt, 1787400916000);
   assert.equal(windows.some((w) => w.key === 'credits'), false);

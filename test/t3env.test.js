@@ -425,7 +425,7 @@ test('a machine that does not answer keeps its last record, and one never set up
 
 test('an environment whose key was revoked reads as failed, and one whose broker moved reads as stale', () => {
   const s = rememberT3Environment({ gatewayKeys: {} }, W, { ...good, keyId: 't3-w', brokerUrl: 'http://192.0.2.10:8318' }, { leaseSha: 'v1' });
-  assert.match(t3EnvironmentStatus(s, { leaseSha: 'v1' })[0].detail, /revoked/);
+  assert.match(t3EnvironmentStatus(s, { leaseSha: 'v1' })[0].detail, /access key it was given has been cancelled/);
   const kept = { ...s, gatewayKeys: { 't3-w': { id: 't3-w' } } };
   const moved = t3EnvironmentStatus(kept, { leaseSha: 'v1', port: 9000, brokerUrl: 'http://192.0.2.20:9000' })[0];
   assert.equal(moved.state, 'stale');

@@ -16,7 +16,7 @@ test('a warning or a failure needs the person, and each one is counted', () => {
     { id: 'cred-claude-work', level: 'warn', title: 'Claude Code "Work" is not signed in' },
     { id: 'ollama', level: 'info', title: 'Ollama service not running' },
     { id: 'billing-override-ANTHROPIC_API_KEY', level: 'bad', title: 'ANTHROPIC_API_KEY would override subscription billing' },
-    { id: 'lane-token-missing-lane-1', level: 'warn', title: 'Lane lane-1 (Work) has no setup token' },
+    { id: 'lane-token-missing-lane-1', level: 'warn', title: 'Work has no approval (setup token) yet' },
   ] });
   assert.equal(r.needed, true);
   assert.equal(r.count, 3);

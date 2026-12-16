@@ -67,7 +67,7 @@ test('formatNotificationText renders different notification events cleanly', () 
     reason: 'Account acc1 reached 100% of weekly limit',
   };
   const switchText = formatNotificationText(switchEvent);
-  assert.ok(switchText.includes('[Switchboard] Switched default claude:'));
+  assert.ok(switchText.includes('[Switchboard] Switched new claude terminals:'));
   assert.ok(switchText.includes('Account acc1 reached 100% of weekly limit'));
 
   const exhaustedEvent = {
@@ -77,7 +77,7 @@ test('formatNotificationText renders different notification events cleanly', () 
     resetsAt: 1700000000000,
   };
   const exhaustedText = formatNotificationText(exhaustedEvent);
-  assert.ok(exhaustedText.includes('[Switchboard] Quota exhausted: no claude account has room'));
+  assert.ok(exhaustedText.includes('[Switchboard] Usage limit reached: no claude account has room'));
 
   const testEvent = {
     kind: 'test',
@@ -89,7 +89,7 @@ test('formatNotificationText renders different notification events cleanly', () 
     threshold: 80,
   };
   const testText = formatNotificationText(testEvent);
-  assert.ok(testText.includes('[Switchboard] Test alert: notification hooks are configured and working'));
+  assert.ok(testText.includes('[Switchboard] Test alert: alerts are set up and working'));
 });
 
 test('checkThresholds fires on crossing and suppresses duplicate alerts within same window', () => {

@@ -363,7 +363,8 @@ async function mintLaneToken({ laneId, registry, settings, fromEnv = false }) {
   // token ever appeared. Say where minting does work instead of hanging.
   if (!process.stdin.isTTY) {
     out('This terminal cannot run Claude\'s sign-in tool through Switchboard, so nothing was minted.');
-    out('Open Switchboard, go to Health, and click "Get new token" on this lane.');
+    // The window's button for this was renamed, so this one line names it as the window does.
+    out('Open Switchboard, go to Health, and click "Approve" (or "Approve again") on this account.');
     return false;
   }
 
@@ -1588,7 +1589,7 @@ async function main() {
           accountId: 'test',
           accountLabel: 'Test Account',
           window: 'session',
-          windowLabel: 'Session (5h)',
+          windowLabel: 'Five-hour',
           usedPercent: 82,
           threshold: settings.thresholds?.session ?? DEFAULT_THRESHOLDS.session,
           resetsAt: Date.now() + 2 * 3600 * 1000,

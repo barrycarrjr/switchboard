@@ -25,7 +25,7 @@ can be dropped from it once the app changes:
 
 - `switchboard lane-token` cannot get a token when run through the installed command
   (`bin/cli.js` refuses when it has no terminal for its input, which is always the case
-  there). The prompt sends you to the "Get new token" button on the Health page instead.
+  there). The prompt sends you to the "Approve" button on the Health page instead.
 - The "When an account runs out" setting can only be changed from the tray menu, so the
   prompt asks you to click it.
 - The command line has no help option, and several commands run for real when `--help` is
@@ -233,7 +233,7 @@ than `docker-desktop` and `docker-desktop-data`; if it offers to install WSL, do
    replaces it.
 2. Lane tokens are a step for me, in the Switchboard window, and you must not see it. I
    right-click the tray icon and choose "Run health checks". Each Claude lane without a
-   token has a line "Lane ... has no setup token" with a button "Get new token". For each
+   token has a line "... has no approval (setup token) yet" with a button "Approve". For each
    one I click the button and confirm. A window opens and my browser asks me to approve. I
    copy the long token that window prints, paste it at the prompt in that same window, and
    close it once it says the token is stored. Without this, WSL and T3 Code get nothing
@@ -334,7 +334,7 @@ Then give me a short report in three parts:
 1. What I have now: one line per part that was set up, in plain words (not phase numbers).
 2. Skipped: what and why.
 3. Still for me to do: every sign-in that is still missing, with the exact clicks. A doctor
-   warning "Lane ... has no setup token" matters only if Phase 4 applied to me. If it was
+   warning "... has no approval (setup token) yet" matters only if Phase 4 applied to me. If it was
    skipped, say it is expected and needs nothing.
 
 Finish with these lines on how I use it from now on (leave out the ones for skipped phases):

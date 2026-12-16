@@ -43,17 +43,26 @@ export function accountNote(login, snapshot, now = Date.now(), format = {}) {
   if (login?.signedIn !== true) return null;
   const evidence = spentEvidence(snapshot, now);
   if (evidence.state === 'spent') {
-    return evidence.resetsAt ? `out until ${whenBack(evidence.resetsAt, now, format)}` : 'out of quota';
+    return evidence.resetsAt ? `out until ${whenBack(evidence.resetsAt, now, format)}` : 'limit reached';
   }
   if (evidence.state === 'clear' && readable(snapshot)) return null;
   return 'usage unknown';
+}
+
+/**
+ * Whether an account note says the account has run out: "out until 3:00 PM", or "limit
+ * reached" when no reset time is known. The Usage Monitor's LIMIT REACHED badge and the
+ * Accounts page both ask this, so the two wordings are recognised in one place.
+ */
+export function noteSaysOut(note) {
+  return typeof note === 'string' && (note.startsWith('out until') || note === 'limit reached');
 }
 
 /** The two account-wide meters that fit in the Windows hover text. */
 export function accountUsage(snapshot) {
   if (!readable(snapshot)) return null;
   const values = [
-    ['5h', pct(snapshot, 'session')],
+    ['five-hour', pct(snapshot, 'session')],
     ['week', pct(snapshot, 'week')],
   ];
   const shown = values
@@ -62,7 +71,11 @@ export function accountUsage(snapshot) {
   return shown.length ? shown.join(', ') : null;
 }
 
-/** The same two meters, squeezed enough for several accounts in the Windows tooltip. */
+/**
+ * The same two meters, squeezed enough for several accounts in the Windows tooltip. The
+ * only place the short forms 5h and wk are kept: this text is used only when the full
+ * wording would be cut off at 127 characters, and a cut-off hover hides accounts.
+ */
 export function compactAccountUsage(snapshot) {
   if (!readable(snapshot)) return null;
   const values = [
@@ -123,14 +136,14 @@ export function antigravityMenuUsage(snapshot, now = Date.now(), format = {}) {
     const parts = [];
     if (b5h && b5h.usedPercent != null) {
       if (b5h.usedPercent >= 100) {
-        parts.push(b5h.resetsAt ? `5h out until ${whenBack(b5h.resetsAt, now, format)}` : '5h out of quota');
+        parts.push(b5h.resetsAt ? `five-hour out until ${whenBack(b5h.resetsAt, now, format)}` : 'five-hour limit reached');
       } else {
-        parts.push(`5h ${b5h.usedPercent}%`);
+        parts.push(`five-hour ${b5h.usedPercent}%`);
       }
     }
     if (bWk && bWk.usedPercent != null) {
       if (bWk.usedPercent >= 100) {
-        parts.push(bWk.resetsAt ? `week out until ${whenBack(bWk.resetsAt, now, format)}` : 'week out of quota');
+        parts.push(bWk.resetsAt ? `week out until ${whenBack(bWk.resetsAt, now, format)}` : 'week limit reached');
       } else {
         parts.push(`week ${bWk.usedPercent}%`);
       }
@@ -181,14 +194,14 @@ export function antigravityTooltipLines(snapshot, { compact = false, singleLine 
       const parts = [];
       if (b5h && b5h.usedPercent != null) {
         if (b5h.usedPercent >= 100) {
-          parts.push(b5h.resetsAt ? `out until ${whenBack(b5h.resetsAt, now, format)}` : 'out of quota');
+          parts.push(b5h.resetsAt ? `out until ${whenBack(b5h.resetsAt, now, format)}` : 'limit reached');
         } else {
-          parts.push(`5h ${b5h.usedPercent}%`);
+          parts.push(`five-hour ${b5h.usedPercent}%`);
         }
       }
       if (bWk && bWk.usedPercent != null) {
         if (bWk.usedPercent >= 100) {
-          parts.push(bWk.resetsAt ? `week out until ${whenBack(bWk.resetsAt, now, format)}` : 'week out of quota');
+          parts.push(bWk.resetsAt ? `week out until ${whenBack(bWk.resetsAt, now, format)}` : 'week limit reached');
         } else {
           parts.push(`week ${bWk.usedPercent}%`);
         }
@@ -232,7 +245,7 @@ export function trayWarnings({ accounts = [], overrideBlocking = false, stranded
     warnings.push({ kind: 'warning', label: 'A sign-in override is blocking switching, open Health', action: 'open:health' });
   }
   for (const name of strandedProviders) {
-    warnings.push({ kind: 'warning', label: `${name} is pointed at a folder that is not registered`, action: 'open:accounts' });
+    warnings.push({ kind: 'warning', label: `${name} is pointed at a folder that is not one of your accounts`, action: 'open:accounts' });
   }
   if (update) {
     warnings.push({ kind: 'warning', label: `Update available: ${update}`, action: 'open:about' });
@@ -292,14 +305,14 @@ export function trayModel({
     // A tool with no usage reading is never moved between subscription accounts (see
     // followsLanesNote), so its heading does not claim the lane order sets it.
     const how = !PROVIDERS[provider.id]?.quota ? 'no usage reading'
-      : ranksByReset({ quotaWatch: watchMode, lanes }, provider.id, accounts) ? 'soonest weekly reset first' : 'set by lane order';
+      : ranksByReset({ quotaWatch: watchMode, lanes }, provider.id, accounts) ? 'soonest weekly reset first' : 'set by the switching list';
     rows.push({ kind: 'heading', label: followsLanes ? `${provider.name}, ${how}` : provider.name });
     for (const account of mine) {
       // An account too close to a limit to take the default is listed after those that
       // can, whatever its reset, so it says why. Without this the list read as out of
       // order beside a heading that says how the order is decided.
       const tooFull = followsLanes && tooFullForDefault(quotas[account.id], activeIds[provider.id] === account.id);
-      const note = notes[account.id] ?? (tooFull ? 'nearly out' : null);
+      const note = notes[account.id] ?? (tooFull ? 'nearly at limit' : null);
       rows.push({
         kind: 'account',
         accountId: account.id,
@@ -351,12 +364,14 @@ export function trayModel({
   }
 
   // The old wording ("Notify when the default runs out") described the behaviour before
-  // lanes existed. Naming the current mode in the parent shows it without opening it.
+  // lanes existed. Naming the current mode in the parent shows it without opening it. The
+  // last item of its submenu opens the page whose order the modes follow.
   const mode = WATCH_MODES.find(([id]) => id === watchMode) ?? WATCH_MODES[0];
   rows.push({
     kind: 'watch',
     label: `When an account runs out: ${mode[1]}`,
     modes: WATCH_MODES.map(([id, label]) => ({ id, label, checked: watchMode === id })),
+    more: { label: 'Open the switching list...', action: 'open:lanes' },
   });
   rows.push({ kind: 'separator' });
   rows.push({ kind: 'command', label: 'Usage Monitor', action: 'open:flyout' });
@@ -457,7 +472,7 @@ export function trayTooltip(options = {}, limit = TOOLTIP_LIMIT) {
 
   const warnings = trayWarnings(options).map((w) => w.label);
 
-  const complete = (groups) => [...warnings, ...groups.flatMap((group) => group.lines)].join('\n') || 'No active accounts';
+  const complete = (groups) => [...warnings, ...groups.flatMap((group) => group.lines)].join('\n') || 'No accounts signed in';
   const detailedText = complete(detailed);
   if (detailedText.length <= limit) return detailedText;
   const compactText = complete(compact);
@@ -523,7 +538,7 @@ export function trayTooltip(options = {}, limit = TOOLTIP_LIMIT) {
     used -= removed.added;
     dropped += removed.count;
   }
-  return kept.join('\n') || 'No active accounts';
+  return kept.join('\n') || 'No accounts signed in';
 }
 
 /**
@@ -566,9 +581,9 @@ export function colorDotBitmap(hex, size = 16, { keepSpace = false } = {}) {
 }
 
 /**
- * Structured data model for the Tray Quota Flyout window.
+ * Structured data model for the Usage Monitor window (called the flyout in code).
  *
- * Strictly read-only for accounts: clicking an account in the flyout never switches
+ * Strictly read-only for accounts: clicking an account in the Usage Monitor never switches
  * the default (which would fight automatic lane failover). Accounts are listed in the
  * exact failover order (`accountUseOrder`) when `followsLanes` is active, or active-first
  * otherwise, with their session (5h) and weekly (7d) quota progress bars and reset times.
@@ -634,12 +649,12 @@ export function trayFlyoutModel({
     const how = !PROVIDERS[provider.id]?.quota
       ? 'no usage reading'
       : followsLanes
-        ? (byReset ? 'soonest weekly reset first' : 'set by lane order')
-        : 'manual default';
+        ? (byReset ? 'soonest weekly reset first' : 'set by the switching list')
+        : 'chosen by hand';
     const activeAcct = mine.find((a) => a.id === activeIds[provider.id]) ?? mine[0] ?? null;
     const pluralAcct = `${mine.length} account${mine.length === 1 ? '' : 's'}`;
     const summary = activeAcct
-      ? `New sessions use: ${activeAcct.label}${followsLanes ? (byReset ? ', picked by soonest weekly reset' : ', set by lane order') : ''} \u00b7 ${pluralAcct}`
+      ? `New terminals use: ${activeAcct.label}${followsLanes ? (byReset ? ', picked by soonest weekly reset' : ', set by the switching list') : ''} \u00b7 ${pluralAcct}`
       : pluralAcct;
 
     const extractWindows = (snapshot) => {
@@ -650,7 +665,7 @@ export function trayFlyoutModel({
         .map((w) => {
           const usedPercent = Math.max(0, Math.min(100, Math.round(Number(w.usedPercent))));
           const resetsAt = w.resetsAt ?? null;
-          const fullLabel = w.label || (w.key === 'session' ? '5 hours' : w.key === 'week' ? 'Week' : w.key || 'Usage');
+          const fullLabel = w.label || (w.key === 'session' ? 'Five-hour' : w.key === 'week' ? 'Week' : w.key || 'Usage');
           return {
             key: w.key ?? fullLabel,
             label: fullLabel,
@@ -661,7 +676,7 @@ export function trayFlyoutModel({
           };
         });
       if (!measured.length) return [];
-      const session = measured.find((m) => m.key === 'session' || /session|5h/i.test(m.fullLabel || ''));
+      const session = measured.find((m) => m.key === 'session' || /session|5h|five-hour/i.test(m.fullLabel || ''));
       const week = measured.find((m) => m.key === 'week' || /week.*all/i.test(m.fullLabel || ''))
         || measured.find((m) => m !== session && /week/i.test(m.fullLabel || ''));
       if (session && week) return [session, week];
@@ -680,17 +695,17 @@ export function trayFlyoutModel({
       const isCurrent = activeIds[provider.id] === account.id;
       const snapshot = quotas[account.id] ?? null;
       const computedNote = notes[account.id] ?? accountNote({ signedIn: signedIn[account.id] ?? (snapshot ? true : null) }, snapshot, now, { locale });
-      const isOut = typeof computedNote === 'string' && computedNote.startsWith('out');
+      const isOut = noteSaysOut(computedNote);
       const tooFull = followsLanes && !computedNote && tooFullForDefault(snapshot, isCurrent);
-      const rawNote = computedNote ?? (tooFull ? 'nearly out' : null);
+      const rawNote = computedNote ?? (tooFull ? 'nearly at limit' : null);
       const isSignedOut = rawNote === 'signed out' || signedIn[account.id] === false;
       const session = isSignedOut ? null : extractWindow(snapshot, 'session');
       const week = isSignedOut ? null : extractWindow(snapshot, 'week');
       const windows = isSignedOut ? [] : extractWindows(snapshot);
       let badge = null;
-      if (isCurrent) badge = 'CURRENT';
-      else if (isOut) badge = 'OUT OF QUOTA';
-      else if (tooFull) badge = 'NEARLY OUT';
+      if (isCurrent) badge = 'NEW TERMINALS';
+      else if (isOut) badge = 'LIMIT REACHED';
+      else if (tooFull) badge = 'NEARLY AT LIMIT';
 
       return {
         id: account.id,
@@ -736,9 +751,9 @@ export function trayFlyoutModel({
     };
     const windows = parsed
       ? [
-          formatAgWin('Gemini 5h', 'Gemini (5h)', parsed.gemini5h),
+          formatAgWin('Gemini five-hour', 'Gemini (five-hour)', parsed.gemini5h),
           formatAgWin('Gemini week', 'Gemini (Week)', parsed.geminiWeek),
-          formatAgWin('Claude & GPT 5h', 'Claude & GPT (5h)', parsed.claude5h),
+          formatAgWin('Claude & GPT five-hour', 'Claude & GPT (five-hour)', parsed.claude5h),
           formatAgWin('Claude & GPT week', 'Claude & GPT (Week)', parsed.claudeWeek),
         ].filter(Boolean)
       : [];

@@ -58,7 +58,7 @@ function effectiveUpdateRepo() {
 import { freshNotices, planDefaultSwitches } from '../core/watch.js';
 import { accountUseOrder, defaultFollowsLanes, followsLanesNote, ranksByReset, tooFullForDefault } from '../core/lanes.js';
 import { addLane, removeLane, reorderLanes, setLaneBudget, resolveAllAccounts } from '../core/lane-admin.js';
-import { accountNote, colorDotBitmap, loginStatesFrom, trayFlyoutModel, trayModel, trayTooltip } from '../core/tray.js';
+import { accountNote, colorDotBitmap, loginStatesFrom, noteSaysOut, trayFlyoutModel, trayModel, trayTooltip } from '../core/tray.js';
 import { readUserEnv, readMachineEnv } from '../core/env.js';
 import { dataDir, samePath, writeJsonAtomic } from '../core/paths.js';
 import { CONFIG_SIZE_LIMIT, buildBackupConfig, configSummary, keepLocalEnv, parseSwitchboardConfig, settingsFromConfig } from '../core/config.js';
@@ -351,7 +351,7 @@ async function stateSnapshot(forceAuthAccountId = null) {
     // its note instead, and an account at its limit badged "nearly out" contradicted both
     // the tray and its own card.
     p.nearlyOutIds = p.accountOrder.filter((id) => !notes[id] && tooFullForDefault(trayFacts.quotas[id], id === p.activeAccountId));
-    p.outIds = p.accountOrder.filter((id) => typeof notes[id] === 'string' && notes[id].startsWith('out'));
+    p.outIds = p.accountOrder.filter((id) => noteSaysOut(notes[id]));
     // A metered lane is never ranked by reset, so when the default sits on one, lane order
     // put it there and the page summary must not credit a weekly reset for it.
     p.activeOnMetered = Boolean(p.activeAccountId)
@@ -798,7 +798,7 @@ function buildTrayMenu(inputs = trayInputs()) {
           submenu: [
             ...row.modes.map((m) => ({ label: m.label, type: 'radio', checked: m.checked, click: () => setWatchMode(m.id) })),
             { type: 'separator' },
-            { label: 'Set up lanes...', click: () => showWindow('lanes') },
+            { label: row.more.label, click: () => open(row.more.action) },
           ],
         };
       case 'checkbox':
@@ -965,8 +965,8 @@ async function runQuotaWatch() {
         const accountId = merged.laneTokens?.[r.laneId]?.accountId;
         const label = registry().accounts.find((a) => a.id === accountId)?.label ?? r.laneId;
         new Notification({
-          title: 'Switchboard: lane token needs re-minting',
-          body: `The token for ${label} was revoked or expired; automation reverted to the folder sign-in. Click here, then Get new token on the Health page (or run: switchboard lane-token ${r.laneId}).`,
+          title: 'Switchboard: an account needs approval again',
+          body: `The approval (setup token) for ${label} was cancelled or has expired, so it cannot be lent until it is approved again. Click here, then Approve again on Health, Checks (or run: switchboard lane-token ${r.laneId}).`,
         }).on('click', () => showWindow('health')).show();
       }
     }
@@ -1056,7 +1056,7 @@ async function runQuotaWatch() {
     saveAlertMemory('hooks', { ...told.hooks, thresholds: forHooks.memory });
 
     for (const ev of forDesk.events) {
-      new Notification({ title: 'Switchboard quota alert', body: formatNotificationText(ev) }).show();
+      new Notification({ title: 'Switchboard usage alert', body: formatNotificationText(ev) }).show();
     }
     for (const ev of forHooks.events) {
       dispatchNotification(settings, buildNotificationPayload(ev));
@@ -1096,14 +1096,14 @@ async function runQuotaWatch() {
       if (decision.kind === 'pin-blocked') {
         if (!pinNotified) {
           pinNotified = true;
-          new Notification({ title: 'Switchboard', body: `The default ${decision.provider} account ${decision.spent ? 'is out of quota' : 'is nearly out of quota'}, but a machine-wide authentication override makes folder switching unreliable. Open Health to inspect it.` })
+          new Notification({ title: 'Switchboard', body: `The ${decision.provider} account new terminals use ${decision.spent ? 'has reached its usage limit' : 'is nearly at its usage limit'}, but a sign-in setting for the whole computer makes switching unreliable. Click to open the health checks.` })
             .on('click', () => showWindow('health')).show();
         }
         continue;
       }
       if (decision.kind === 'exhausted') {
         const when = decision.resetsAt ? ` Earliest reset: ${new Date(decision.resetsAt).toLocaleString()}.` : '';
-        new Notification({ title: 'Switchboard', body: `No signed-in ${decision.provider} account with readable quota has room.${when}` }).show();
+        new Notification({ title: 'Switchboard', body: `No signed-in ${decision.provider} account with a usage reading has room.${when}` }).show();
         continue;
       }
       if (decision.kind === 'switch') {
@@ -1120,7 +1120,7 @@ async function runQuotaWatch() {
         // meantime. The pass writes only the one field it owns.
         saveSettings({ ...loadSettings(), lastAutoSwitchAt: Date.now() });
         refresh();
-        new Notification({ title: 'Switchboard switched the default', body: `${decision.reason}. New terminals and apps now use it; running processes are unchanged.` }).show();
+        new Notification({ title: 'Switchboard switched new terminals', body: `${decision.reason}. New terminals and apps now use it; anything already open keeps its account.` }).show();
         dispatchNotification(settings, buildNotificationPayload({ kind: 'switch', event: 'default_switched', provider: decision.provider, to: decision.to, reason: decision.reason }));
         continue;
       }
@@ -2813,7 +2813,7 @@ ipcMain.handle('sb:testNotify', async () => {
     accountId: 'test',
     accountLabel: 'Test Account',
     window: 'session',
-    windowLabel: 'Session (5h)',
+    windowLabel: 'Five-hour',
     usedPercent: 82,
     threshold: s.thresholds?.session ?? 80,
     resetsAt: Date.now() + 2 * 3600 * 1000,

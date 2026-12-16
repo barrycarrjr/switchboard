@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { colorDotBitmap, trayModel, trayTooltip, trayFlyoutModel, accountNote, accountUsage, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
+import { colorDotBitmap, trayModel, trayTooltip, trayFlyoutModel, accountNote, accountUsage, noteSaysOut, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
 
 /**
  * The tray menu is the part of Switchboard most people see most days, and until the rows
@@ -125,14 +125,14 @@ test('an account listed lower for being near its limit says so', () => {
     'claude-account-2': { windows: [{ key: 'session', usedPercent: 93 }, { key: 'week', usedPercent: 40, resetsAt: NOW + 3 * HOUR }] },
   };
   const rows = kinds(model({ lanes: LANES, quotas, signedIn: { 'claude-default': true, 'claude-account-2': true }, activeIds: { claude: 'claude-default', codex: 'codex-default' } }), 'account');
-  assert.deepEqual(rows.map((r) => r.label).slice(0, 2), ['Main Account', 'Secondary, nearly out']);
+  assert.deepEqual(rows.map((r) => r.label).slice(0, 2), ['Main Account', 'Secondary, nearly at limit']);
   assert.equal(kinds(model({ lanes: LANES, quotas, watchMode: 'notify' }), 'account').find((r) => r.accountId === 'claude-account-2').label, 'Secondary',
     'only where the watch is picking: a person choosing sees the list as it always was');
 });
 
 // Gemini CLI has no usage reading, so nothing ranks its accounts by reset and the watch
 // leaves its default where it is; saying either beside its rows would be false.
-test('a tool whose lanes are not ranked by reset is headed "set by lane order", and one with no usage reading "no usage reading"', () => {
+test('a tool whose lanes are not ranked by reset is headed "set by the switching list", and one with no usage reading "no usage reading"', () => {
   const providers = [{ id: 'gemini', name: 'Gemini CLI' }, { id: 'claude', name: 'Claude Code' }];
   const accounts = [
     { id: 'g1', provider: 'gemini', label: 'Work' }, { id: 'g2', provider: 'gemini', label: 'Home' },
@@ -145,7 +145,7 @@ test('a tool whose lanes are not ranked by reset is headed "set by lane order", 
   ];
   const headings = kinds(trayModel({ providers, accounts, lanes, watchMode: 'auto', now: NOW }), 'heading').map((r) => r.label);
   assert.ok(headings.includes('Gemini CLI, no usage reading'), JSON.stringify(headings));
-  assert.ok(headings.includes('Claude Code, set by lane order'), 'one account has nothing to rank against');
+  assert.ok(headings.includes('Claude Code, set by the switching list'), 'one account has nothing to rank against');
 });
 
 test('the rows stay choices when the watch only tells you, does nothing, or there are no lanes', () => {
@@ -213,7 +213,15 @@ test('an account that cannot be clicked usefully says why', () => {
 
 test('an account with no reset time still says it is out', () => {
   const noReset = { sampledAt: NOW - HOUR, stale: true, windows: [{ key: 'week', usedPercent: 100, resetsAt: null }] };
-  assert.equal(accountNote({ signedIn: true }, noReset, NOW), 'out of quota');
+  assert.equal(accountNote({ signedIn: true }, noReset, NOW), 'limit reached');
+});
+
+test('both ways a note can say an account is out are read as out, and nothing else is', () => {
+  assert.equal(noteSaysOut('out until 14:00'), true);
+  assert.equal(noteSaysOut('limit reached'), true);
+  assert.equal(noteSaysOut('nearly at limit'), false);
+  assert.equal(noteSaysOut(null), false);
+  assert.equal(noteSaysOut(undefined), false);
 });
 
 test('the compact usage text names the five-hour and overall weekly meters', () => {
@@ -222,7 +230,7 @@ test('the compact usage text names the five-hour and overall weekly meters', () 
     { key: 'week', usedPercent: 90 },
     { key: 'week_sonnet', usedPercent: 5 },
   ] };
-  assert.equal(accountUsage(snapshot), '5h 56%, week 90%');
+  assert.equal(accountUsage(snapshot), 'five-hour 56%, week 90%');
   assert.equal(accountUsage({ windows: [{ key: 'week', usedPercent: 19 }] }), 'week 19%');
   assert.equal(accountUsage({ ...snapshot, stale: true }), null, 'an old reading is not presented as current usage');
 });
@@ -255,7 +263,7 @@ test('each thing that is wrong gets one row that leads to the right place', () =
   assert.deepEqual(kinds(rows, 'warning').map((r) => [r.label, r.action]), [
     ['No accounts set up yet, open Switchboard', 'open:accounts'],
     ['A sign-in override is blocking switching, open Health', 'open:health'],
-    ['Claude Code is pointed at a folder that is not registered', 'open:accounts'],
+    ['Claude Code is pointed at a folder that is not one of your accounts', 'open:accounts'],
     ['Update available: v0.10.4', 'open:about'],
   ]);
 });
@@ -310,6 +318,8 @@ test('the three modes are the three the app already had', () => {
   assert.deepEqual(WATCH_MODES.map(([id]) => id), ['off', 'notify', 'auto'], 'wording changed, behaviour did not');
   const watch = kinds(model({ watchMode: 'notify' }), 'watch')[0];
   assert.deepEqual(watch.modes.filter((m) => m.checked).map((m) => m.id), ['notify']);
+  // The menu names the switching list, which those modes follow, and opens it.
+  assert.deepEqual(watch.more, { label: 'Open the switching list...', action: 'open:lanes' });
 });
 
 test('an unrecognised mode falls back to doing nothing', () => {
@@ -382,7 +392,7 @@ test('the hover shows five-hour and weekly usage for every active account', () =
       'claude-account-2': { windows: [{ key: 'session', usedPercent: 56 }, { key: 'week', usedPercent: 90 }] },
       'codex-default': { windows: [{ key: 'session', usedPercent: 19 }, { key: 'week', usedPercent: 68 }] },
     },
-  }), 'Claude Code:\n\u2003Secondary, 5h 56%, week 90%\nCodex:\n\u2003Default, 5h 19%, week 68%');
+  }), 'Claude Code:\n\u2003Secondary, five-hour 56%, week 90%\nCodex:\n\u2003Default, five-hour 19%, week 68%');
 });
 
 test('cached usage from another signed-in account is also put in the hover', () => {
@@ -391,7 +401,7 @@ test('cached usage from another signed-in account is also put in the hover', () 
     quotas: {
       'claude-default': { windows: [{ key: 'session', usedPercent: 99 }, { key: 'week', usedPercent: 100 }] },
     },
-  }), 'Claude Code:\n\u2003Secondary\n\u2003Main Account, 5h 99%, week 100%\nCodex:\n\u2003Default');
+  }), 'Claude Code:\n\u2003Secondary\n\u2003Main Account, five-hour 99%, week 100%\nCodex:\n\u2003Default');
 });
 
 test('all four signed-in usage accounts fit in the real Windows tooltip limit', () => {
@@ -442,8 +452,8 @@ test('the state of the account in use is said where the account is named', () =>
 });
 
 test('an account you are not on is still mentioned when it needs attention', () => {
-  const lines = tip({ notes: { 'claude-default': 'out of quota' } }).split('\n');
-  assert.deepEqual(lines, ['Claude Code:', '\u2003Secondary', '\u2003Main Account, out of quota', 'Codex:', '\u2003Default']);
+  const lines = tip({ notes: { 'claude-default': 'limit reached' } }).split('\n');
+  assert.deepEqual(lines, ['Claude Code:', '\u2003Secondary', '\u2003Main Account, limit reached', 'Codex:', '\u2003Default']);
 });
 
 test('an account that is simply ready adds nothing to the hover', () => {
@@ -451,8 +461,8 @@ test('an account that is simply ready adds nothing to the hover', () => {
 });
 
 test('what is wrong is said before what is merely worth knowing', () => {
-  const lines = tip({ update: 'v0.13.0', notes: { 'claude-default': 'out of quota' } }).split('\n');
-  assert.ok(lines.indexOf('Update available: v0.13.0') < lines.findIndex((line) => line.includes('Main Account, out of quota')));
+  const lines = tip({ update: 'v0.13.0', notes: { 'claude-default': 'limit reached' } }).split('\n');
+  assert.ok(lines.indexOf('Update available: v0.13.0') < lines.findIndex((line) => line.includes('Main Account, limit reached')));
 });
 
 test('the hover never exceeds what Windows will show, and counts what it left out', () => {
@@ -519,8 +529,8 @@ test('antigravityMenuUsage formats rate limits and credits for the menu', () => 
   };
   const lines = antigravityMenuUsage(snapshot, NOW);
   assert.deepEqual(lines, [
-    'Gemini: 5h 19%, week 1%',
-    'Claude & GPT: 5h 0%, week 0%',
+    'Gemini: five-hour 19%, week 1%',
+    'Claude & GPT: five-hour 0%, week 0%',
     'Credits: $10.00 of $10.00 left',
   ]);
 });
@@ -544,8 +554,8 @@ test('trayModel appends antigravity rate limits under Also signed in', () => {
   const statusRows = kinds(rows, 'status').map((r) => r.label);
   assert.deepEqual(statusRows, [
     'Antigravity, test-account, Pro',
-    '  Gemini: 5h 19%, week 1%',
-    '  Claude & GPT: 5h 0%, week 0%',
+    '  Gemini: five-hour 19%, week 1%',
+    '  Claude & GPT: five-hour 0%, week 0%',
   ]);
 });
 
@@ -685,17 +695,17 @@ test('trayFlyoutModel returns read-only accounts in automatic failover order wit
   assert.equal(claude.how, 'soonest weekly reset first');
   assert.deepEqual(claude.accounts.map((a) => a.id), ['claude-account-2', 'claude-default']);
   assert.deepEqual(claude.accounts.map((a) => a.rank), [1, 2]);
-  assert.equal(claude.accounts[0].badge, 'CURRENT');
+  assert.equal(claude.accounts[0].badge, 'NEW TERMINALS');
   assert.equal(claude.accounts[0].color, '#2563eb');
   assert.equal(claude.accounts[0].session.usedPercent, 14);
   assert.equal(claude.accounts[0].week.usedPercent, 84);
   assert.ok(flyout.antigravity);
   assert.equal(flyout.antigravity.who, 'test-account, Pro');
   assert.equal(flyout.antigravity.windows.length, 2);
-  assert.equal(flyout.antigravity.windows[0].label, 'Gemini 5h');
+  assert.equal(flyout.antigravity.windows[0].label, 'Gemini five-hour');
 });
 
-test('trayFlyoutModel badges 100%-used accounts as OUT OF QUOTA instead of NEARLY OUT', () => {
+test('trayFlyoutModel badges 100%-used accounts as LIMIT REACHED instead of NEARLY AT LIMIT', () => {
   const quotas = {
     'claude-default': { windows: [{ key: 'session', usedPercent: 0, resetsAt: NOW + 2 * HOUR }, { key: 'week', usedPercent: 100, resetsAt: NOW + 2 * HOUR }] },
     'claude-account-2': { windows: [{ key: 'session', usedPercent: 14, resetsAt: NOW + HOUR }, { key: 'week', usedPercent: 63, resetsAt: NOW + 3 * HOUR }] },
@@ -712,7 +722,7 @@ test('trayFlyoutModel badges 100%-used accounts as OUT OF QUOTA instead of NEARL
   });
   const claude = flyout.providers.find((p) => p.id === 'claude');
   const exhausted = claude.accounts.find((a) => a.id === 'claude-default');
-  assert.equal(exhausted.badge, 'OUT OF QUOTA');
+  assert.equal(exhausted.badge, 'LIMIT REACHED');
   assert.match(exhausted.note, /^out/);
 });
 

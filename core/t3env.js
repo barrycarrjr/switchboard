@@ -1305,11 +1305,11 @@ export function t3EnvironmentStatus(settings, { leaseSha = null, localLeaseSha =
     const dirtyFolders = folders?.extras ?? [];
     const foldersDirty = takenOver.length > 0 || dirtyFolders.length > 0;
     const moved = [
-      port != null && e.port != null && e.port !== port ? `the broker's port changed to ${port}` : null,
-      e.kind === 'ssh' && brokerUrl && e.brokerUrl && e.brokerUrl !== brokerUrl ? `the broker's address changed to ${brokerUrl}` : null,
+      port != null && e.port != null && e.port !== port ? `Switchboard's lending port changed to ${port}` : null,
+      e.kind === 'ssh' && brokerUrl && e.brokerUrl && e.brokerUrl !== brokerUrl ? `Switchboard's lending address changed to ${brokerUrl}` : null,
     ].filter(Boolean);
     const takeoverNote = takenOver.length
-      ? `T3 Code starts a copy of Claude found in ${takenOver.join(', ')} in place of Switchboard's wrapper, so ${takenOver.length === 1 ? 'that entry uses' : 'those entries use'} this computer's own Claude sign-in`
+      ? `T3 Code starts a copy of Claude found in ${takenOver.join(', ')} in place of the switchboard-lease command, so ${takenOver.length === 1 ? 'that entry uses' : 'those entries use'} this computer's own Claude sign-in`
       : null;
     let state = 'ok';
     let detail = `${(e.accounts ?? []).length} accounts`;
@@ -1318,7 +1318,7 @@ export function t3EnvironmentStatus(settings, { leaseSha = null, localLeaseSha =
       detail = e.lastError || (e.proofFailed?.length ? `no answer from ${e.proofFailed.join(', ')}` : 'last setup failed');
     } else if (keyGone) {
       state = 'failed';
-      detail = 'the client key it was given has been revoked';
+      detail = 'the access key it was given has been cancelled';
     } else if (e.refreshError) {
       state = 'failed';
       detail = e.refreshError;
@@ -1327,7 +1327,7 @@ export function t3EnvironmentStatus(settings, { leaseSha = null, localLeaseSha =
       detail = takeoverNote;
     } else if (wrapperOld || foldersDirty || missing.length || missingCodex.length || missingAntigravity || moved.length) {
       state = 'stale';
-      detail = [wrapperOld ? 'the lease wrapper there is out of date' : null,
+      detail = [wrapperOld ? 'the switchboard-lease command there is out of date' : null,
         foldersDirty ? `its wrapper folders hold files this Switchboard does not write (${dirtyFolders.join(', ')})` : null,
         missing.length ? `not yet set up for ${missing.join(', ')}` : null,
         missingCodex.length ? `no Codex entry yet for ${missingCodex.join(', ')}` : null, missingAntigravity ? 'no Antigravity entry yet' : null, ...moved].filter(Boolean).join('; ');
