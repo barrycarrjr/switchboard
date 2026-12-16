@@ -465,6 +465,12 @@ switchboard settings backup-folders <name> [name ...]  which of its top-level fo
 3. That's it. No admin rights needed. Switchboard appears in your system tray, detects
    your installed AI tools, and registers your existing accounts if you have them.
 
+What to set up after that depends on what you have: how many accounts, whether you work in
+WSL, whether you use T3 Code. An AI coding assistant can do it with you:
+[docs/guides/set-up-with-an-ai-assistant.md](./docs/guides/set-up-with-an-ai-assistant.md)
+is a prompt to paste into one. It checks the computer, says which parts are worth setting
+up, runs the safe commands, and hands you only the sign-ins and clicks.
+
 It installs per-user to `%LOCALAPPDATA%\Programs\Switchboard`, registers an uninstaller in
 Apps & Features, and running a newer setup upgrades in place. App data lives in
 `%APPDATA%\Switchboard` and is kept on uninstall.
