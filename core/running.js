@@ -99,9 +99,9 @@ export function bridgeRunning(processes, match) {
  * than allowed to look authoritative.
  */
 export function bridgeProblem({ label, match } = {}) {
-  if (typeof label !== 'string' || !label.trim()) return 'the bridge needs a name';
+  if (typeof label !== 'string' || !label.trim()) return 'a background program needs a name';
   if (label.length > 200) return 'the name is too long';
-  if (typeof match !== 'string' || !match.trim()) return 'the bridge needs command-line text to look for';
+  if (typeof match !== 'string' || !match.trim()) return 'a background program needs command-line text to look for';
   if (match.trim().length < 3) return 'the match text is too short to identify one process';
   if (match.length > 500) return 'the match text is too long';
   if (/[\0\r\n]/.test(label) || /[\0\r\n]/.test(match)) return 'names and match text must be a single line';
@@ -110,7 +110,7 @@ export function bridgeProblem({ label, match } = {}) {
 
 /** What is wrong with renaming a bridge, or null when valid. */
 export function renameBridgeProblem({ label } = {}) {
-  if (typeof label !== 'string' || !label.trim()) return 'the bridge needs a name';
+  if (typeof label !== 'string' || !label.trim()) return 'a background program needs a name';
   if (label.length > 200) return 'the name is too long';
   if (/[\0\r\n]/.test(label)) return 'names must be a single line';
   return null;
@@ -195,7 +195,7 @@ export function suggestBridgeDetails(proc) {
   }
 
   return {
-    label: label.trim() || name.replace(/\.exe$/i, '') || 'Background process',
+    label: label.trim() || name.replace(/\.exe$/i, '') || 'Background program',
     match: match.trim() || name,
   };
 }

@@ -9,37 +9,47 @@ keys and internal names.
 ## What the word check covers
 
 `test/window-words.test.js` fails when a retired word (the "Command line" column, and the
-other old names listed in the test) comes back into text a person reads. It checks:
+other old names in `test-support/retired-words.js`) comes back into text a person reads in
+the window, the Usage Monitor, the tray or a notice. It checks:
 
 - Every string a person can read in these whole files: `src/ui/index.html` (the window),
-  `src/ui/usage-monitor.html` (the Usage Monitor), `core/tray.js` (the tray menu and its
-  hover text), `src/main.js` (notices, dialog boxes, and error text the window shows as a
-  message), `core/doctor.js` (Health, Checks), `core/watch.js` (the notices when an account
-  runs out), `core/fixes.js`, `core/hooks.js` (Alerts and the Slack text), `core/quota.js`
-  (meter labels), `core/attention.js` and `core/provider-status.js` (Service status).
+  `src/ui/usage-monitor.html` (the Usage Monitor), `src/preload.cjs`, `src/main.js`
+  (notices, dialog boxes, and error text the window shows as a message), and every file
+  under `core/` that the main process loads. The test finds those by following the imports
+  from `src/main.js`, so a new `core/` file is checked as soon as the app uses it. The
+  `core/` files the main process never loads (`switchboard run`, `switchboard status` and
+  their helpers) are named in `test-support/window-words-allowed.js`, and the test fails if
+  that list and the imports disagree.
 - Text that is built while the app runs: the tray menu, hover text and Usage Monitor for
   each "When an account runs out" setting; a Recent activity row for every kind of request
-  the lending server records, including records made by older versions; the reasons
-  Connect T3 Code gives for an account it cannot lend; the switching list explanation.
+  the lending server records (an account, a job report, the status request under both of
+  its addresses, T3 Code's account list and usage, a chat request, a token count, the
+  tools' own event logging, the list of models, and an unknown address), each with the
+  words it must show; the Other places strip for each lending state; the reasons Connect T3
+  Code gives for an account it cannot lend; the switching list explanation.
 
 It reads words between tags, the title, placeholder, aria-label and alt attributes, and
 string literals that read like words. It leaves alone ids, class names, function names,
-settings keys, lines written only to the log, and a command written for a person to type,
-such as "(switchboard lanes)". The few places an old word is still right are listed in the
-test, each with its reason (for example Windows' own "machine scope" for an environment
-variable).
+settings keys, lines written only to the log, and a command written for a person to type:
+a whole bracket such as "(switchboard lanes add)", or, without brackets, the command and
+the subcommand, values and flags right after it ("switchboard gateway scope lan").
+
+Some strings in the checked files keep an old word on purpose: text only the command line
+prints (for example `switchboard gateway`'s own scope labels), answers sent over the network
+to the other place's program, values stored in a record that the window rewords before
+showing, the shell script run on another computer, and another program's own words (Windows'
+"user scope", T3 Code's "Settings, Providers"). Each is listed in
+`test-support/window-words-allowed.js` with its reason, and the test fails on an allowance
+that no longer matches anything, so the list stays exact.
 
 It does not check:
 
-- The rest of the Connect T3 Code setup log (`core/t3env.js`, `core/t3local.js`). Those
-  files mix the log with the shell script that runs on the other computer and with T3
-  Code's own menu names, so a whole-file check would mostly raise false alarms.
-- Error text from other `core/` files that normally reaches only the command line, such as
-  `core/lane-admin.js` and `core/gateway-keys.js`, even though a rare failure can show one
-  in the window.
 - Names a person chose (account and key labels), and text another program sends.
-- What the command line prints. It keeps its own words, except where it tells a person to
-  press a window control.
+- What the command line prints from files the main process never loads. It keeps its own
+  words, except where it tells a person to press a window control.
+- A sentence the reader does not see as words: a string that is a single lowercase word
+  (including one such piece of a sentence joined to the rest with `+`), or a sentence
+  written in the shape of a style rule ("word: ...;").
 - Whether a word is used in the right sense. It only proves that a retired word is absent.
 
 ## Tabs and pages

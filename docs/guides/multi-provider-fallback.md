@@ -33,8 +33,8 @@ For heavy, long-running agent tasks where you might run out of quota *mid-flight
 
    The document keeps the protections it always had, in `core/handoff.js`: a fixed set of headings (objective, constraints, decisions, repository state, next actions, verification already run, blockers), a 4 KB ceiling, an atomic write, and redaction of common API-key shapes. The ceiling means a long run is recorded from its most recent work backwards, since that is the part describing where things actually stand, and a long first request keeps its opening; both are trimmed until the document fits, and the run tells you when it had to do that.
 
-## Metered vs Subscription Lanes
+## Subscription and pay-per-use rows
 
-When adding an account to your Lanes pool, you must specify its billing type:
+When you put an account on the switching list (Accounts, Switching list; the command line calls each row a lane, `switchboard lanes add`), you choose how it is billed:
 - **Subscription:** Monthly flat-rate accounts (e.g., Claude Pro). These are used freely until they hit a hard rate limit.
-- **Metered (API):** Pay-as-you-go API keys (e.g., OpenRouter). **By design, Metered lanes are Blocked by default.** Switchboard will never silently fall back to a metered lane unless you explicitly click "Set Budget" on the lane and assign it a dollar amount. This guarantees that an overnight script failure won't accidentally drain your API budget without your consent.
+- **Pay per use (API key)** (`--metered` on the command line): Pay-as-you-go API keys (e.g., OpenRouter). **By design, a pay-per-use row is skipped until it has a spending limit.** Switchboard will never silently fall back to one unless you explicitly click "Set spending limit" on its row (or run `switchboard lanes budget <laneId> <amount>`) and give it a dollar amount. This guarantees that an overnight script failure won't accidentally drain your API account without your consent.

@@ -61,7 +61,7 @@ export function laneTokenTerminal({ laneId, label, exePath, cliPath, claudePath 
     command: [
       'Write-Host $env:SWITCHBOARD_TOKEN_BANNER -ForegroundColor Cyan',
       '& $env:SWITCHBOARD_CLAUDE setup-token',
-      "if ($LASTEXITCODE -ne 0) { Write-Host 'The sign-in tool stopped before minting, so nothing was stored.' -ForegroundColor Yellow; return }",
+      "if ($LASTEXITCODE -ne 0) { Write-Host 'The sign-in tool stopped before the approval was given, so nothing was stored.' -ForegroundColor Yellow; return }",
       "$env:SWITCHBOARD_NEW_LANE_TOKEN = Read-Host 'Paste the token that was just printed'",
       "$env:ELECTRON_RUN_AS_NODE = '1'",
       "Start-Process -FilePath $env:SWITCHBOARD_EXE -ArgumentList ([char]34 + $env:SWITCHBOARD_CLI + [char]34), 'lane-token', $env:SWITCHBOARD_LANE_ID, '--from-env' -NoNewWindow -Wait",

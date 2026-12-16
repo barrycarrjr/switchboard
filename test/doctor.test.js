@@ -854,7 +854,7 @@ test('this machine\'s T3 is a warning while T3 would start a real Claude in a wr
   const c = checks.find((x) => x.id === 't3-env-local');
   assert.equal(c.level, 'warn');
   assert.match(c.title, /cannot borrow accounts from Switchboard/);
-  assert.match(c.detail, /copy of Claude found in switchboard-lease in place of the switchboard-lease command.*Run: switchboard t3 setup local/);
+  assert.match(c.detail, /copy of Claude found in switchboard-lease in place of Switchboard's start script.*Run: switchboard t3 setup local/);
 
   const untidy = await runChecks({ settings, env: envNone, fetchImpl: noFetch, t3LeaseSha: 'new', t3LocalFolders: { takenOver: [], extras: ['t3-claude-default'] } });
   assert.match(untidy.find((x) => x.id === 't3-env-local').title, /out of date/);

@@ -32,7 +32,8 @@ export function attentionSummary({ checks = [] } = {}) {
  * process per known tool, and a notice that opens Health asks for them twice at once (the
  * page draws Checks, and the window being shown refreshes the dot). The last answer is
  * kept with the time it finished, so a caller that can live with an answer of a given age
- * (the dot) takes it without running anything.
+ * (the dot) takes it without running anything, and a caller that needs the state after a
+ * change (`fresh`) waits for the run in progress and then starts its own.
  *
  * @param {() => Promise<any>} job
  * @param {{ now?: () => number }} [opts]
@@ -56,5 +57,11 @@ export function oneRunAtATime(job, { now = Date.now } = {}) {
     if (last && now() - last.at < maxAgeMs) return Promise.resolve(last.value);
     return run();
   };
-  return { run, recent };
+  /**
+   * A run that starts only after any run already working has finished, so its answer
+   * reflects everything done before it was asked for (Run checks again, and the redraw
+   * after a fix). Requests made while it waits share the one new run.
+   */
+  const fresh = () => (inFlight ? inFlight.catch(() => {}) : Promise.resolve()).then(() => run());
+  return { run, recent, fresh };
 }

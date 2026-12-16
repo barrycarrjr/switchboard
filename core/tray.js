@@ -616,7 +616,7 @@ export function trayFlyoutModel({
     const match = windows.find((w) => {
       if (w?.key === kind) return true;
       const raw = `${w?.label ?? ''} ${w?.key ?? ''}`.toLowerCase();
-      if (kind === 'session') return raw.includes('5h') || raw.includes('5-hour') || raw.includes('session');
+      if (kind === 'session') return raw.includes('5h') || raw.includes('5-hour') || raw.includes('five-hour') || raw.includes('session');
       if (kind === 'week') return raw.includes('week') || raw.includes('7d') || raw.includes('7-day');
       return false;
     });

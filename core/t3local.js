@@ -73,7 +73,7 @@ const WRAPPER_NAME = /^(t3-claude-[A-Za-z0-9._-]+|switchboard-lease)$/;
 
 /** The files of one wrapper folder, by the wrapper name (`t3-claude-default`, `switchboard-lease`). */
 export function localWrapperFiles(root, file) {
-  if (!WRAPPER_NAME.test(file)) throw new Error(`unexpected wrapper name ${file}`);
+  if (!WRAPPER_NAME.test(file)) throw new Error(`unexpected start script name ${file}`);
   const dir = path.join(root, file);
   const pkg = path.join(dir, 'node_modules', '@anthropic-ai', 'claude-code');
   return { dir, cmd: path.join(dir, `${file}.cmd`), cli: path.join(pkg, 'cli.js'), packageJson: path.join(pkg, 'package.json') };

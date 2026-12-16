@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { loadSettings, saveSettings } from './settings.js';
 import { loadRegistry } from './accounts.js';
 import { t3SettingsFile } from './t3colors.js';
-import { detectGatewayHostIp, gatewayEnabledSettings } from './gateway-keys.js';
+import { detectGatewayHostIp, gatewayEnabledSettings, LENDING_SCOPE_WORDS } from './gateway-keys.js';
 import { listWslDistros, inspectLaneLeaseCredential } from './gateway.js';
 import {
   parseT3Target, setupT3Environment, rememberT3Environment, forgetT3Environment, keyForEnvironment, runScript,
@@ -102,7 +102,7 @@ export async function runT3Setup(targets, { replaceSymlink = false, prove = true
     const enabled = gatewayEnabledSettings(loadSettings());
     if (!enabled.wasEnabled) {
       saveSettings(enabled.settings);
-      onProgress(`Turned the gateway on (scope ${enabled.scope}, port ${enabled.port}).`);
+      onProgress(`Turned lending on (switchboard gateway enable). Who may connect: ${LENDING_SCOPE_WORDS[enabled.scope] ?? enabled.scope}; port ${enabled.port}.`);
     }
   }
   const addresses = brokerAddresses(loadSettings(), { hostIp });
@@ -113,7 +113,7 @@ export async function runT3Setup(targets, { replaceSymlink = false, prove = true
     const blank = { target: target.id, ok: false, reached: false, steps: [], accounts: [], skipped: [], leftovers: [], proof: [], signIns: [] };
     let report;
     if (target.kind === 'ssh' && !addresses.lanUrl) {
-      report = { ...blank, error: `the gateway's scope is ${addresses.scope}, so machines on the LAN cannot reach it. Run: switchboard gateway scope lan` };
+      report = { ...blank, error: `Who may connect is set to ${LENDING_SCOPE_WORDS[addresses.scope] ?? addresses.scope}, so other computers on your network cannot reach Switchboard. Choose "${LENDING_SCOPE_WORDS.lan}" under Who may connect on Other places (switchboard gateway scope lan)` };
     } else if (target.kind === 'local') {
       try {
         report = await setupLocal({
@@ -155,7 +155,7 @@ export async function runT3Setup(targets, { replaceSymlink = false, prove = true
       }
     }
     for (const line of report.steps) onProgress(`  ${line}`);
-    if (report.error) onProgress(`  Stopped: ${report.error}`);
+    if (report.error) onProgress(`  Setup stopped: ${report.error}`);
     saveSettings(rememberT3Environment(loadSettings(), target, report, { leaseSha: target.kind === 'local' ? sha256(localClient) : leaseSha }));
     reports.push(report);
   }

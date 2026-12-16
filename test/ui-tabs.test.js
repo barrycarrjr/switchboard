@@ -159,16 +159,59 @@ test('the window asks core whether anything needs the person, over the bridge', 
 test('the checks run one at a time: Run checks again and the dot share a run that is still working', () => {
   const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
   assert.match(main, /const doctorRuns = oneRunAtATime\(runDoctorChecks\);/);
-  assert.match(main, /ipcMain\.handle\('sb:doctor', \(\) => doctorRuns\.run\(\)\);/);
+  assert.match(main, /ipcMain\.handle\('sb:doctor', \(_e, opts\) => \(opts\?\.fresh \? doctorRuns\.fresh\(\) : doctorRuns\.run\(\)\)\);/);
+  // Run checks again and the redraw after a fix ask for a run that starts after any in progress.
+  assert.match(HTML, /run\.addEventListener\('click', \(\) => renderHealth\(\{ fresh: true \}\)\);/);
+  assert.match(HTML, /toast\(r\.did \|\| 'Done\.'\);\n\s+renderHealth\(\{ fresh: true \}\);/);
   assert.match(main, /ipcMain\.handle\('sb:attention', async \(\) => attentionSummary\(\{ checks: await doctorRuns\.recent\(DOCTOR_REUSE_MS\) \}\)\);/);
   assert.equal(main.split('runDoctorChecks(').length - 1, 1, 'nothing but its own definition calls the checks around the shared run');
 });
 
-test('starting Switchboard hidden in the tray runs no checks for the dot; showing the window does', () => {
-  assert.match(HTML, /setTimeout\(\(\) => \{ if \(!document\.hidden\) refreshHealthDot\(\); \}, 1500\);/);
-  assert.doesNotMatch(HTML, /setTimeout\(refreshHealthDot/);
-  const shown = HTML.slice(HTML.indexOf("document.addEventListener('visibilitychange'"));
-  assert.match(shown.slice(0, 1200), /\} else \{[\s\S]*refreshHealthDot\(\);/);
+test('starting Switchboard hidden in the tray runs no checks for the dot; a shown window does', async () => {
+  const healthDotAtStart = new Function(`${lift('healthDotAtStart')}\nreturn healthDotAtStart;`)();
+  const runs = async (bridge) => {
+    let ran = 0;
+    const said = await healthDotAtStart(bridge, () => { ran += 1; });
+    assert.equal(said, ran === 1, 'it reports what it did');
+    return ran;
+  };
+  assert.equal(await runs({ isWindowShown: async () => false }), 0, 'hidden in the tray: no checks');
+  assert.equal(await runs({ isWindowShown: async () => true }), 1, 'opened at start: the dot is filled in');
+  assert.equal(await runs({ isWindowShown: async () => { throw new Error('gone'); } }), 0, 'no answer counts as hidden');
+  assert.equal(await runs({}), 0, 'a bridge without the question counts as hidden');
+  assert.equal(await runs({ isWindowShown: async () => 'yes' }), 0, 'only a real yes counts');
+  // The page's own visibility is never asked: it says "visible" while the window is hidden.
+  assert.doesNotMatch(lift('healthDotAtStart'), /document\.(hidden|visibilityState)/);
+});
+
+test('the main process tells the page when the window is shown, and answers whether it is', () => {
+  // The preload script run as the window runs it, with a stand-in for Electron.
+  const preload = fs.readFileSync(path.join(root, 'src', 'preload.cjs'), 'utf8');
+  let api = null;
+  const invoked = [];
+  const listeners = {};
+  const electron = {
+    contextBridge: { exposeInMainWorld: (_name, value) => { api = value; } },
+    ipcRenderer: {
+      invoke: (channel, ...args) => { invoked.push(channel); return Promise.resolve(args); },
+      on: (channel, fn) => { listeners[channel] = fn; },
+    },
+  };
+  new Function('require', preload)(() => electron);
+  api.isWindowShown();
+  assert.deepEqual(invoked, ['sb:isWindowShown']);
+  let shown = 0;
+  api.onWindowShown(() => { shown += 1; });
+  listeners['sb:windowShown']({});
+  assert.equal(shown, 1, 'the message reaches the page');
+  // The other end, in the main process. It needs Electron, so it is read rather than run.
+  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  assert.match(main, /win\.on\('show', \(\) => \{ if \(win && !win\.isDestroyed\(\)\) win\.webContents\.send\('sb:windowShown'\); \}\);/);
+  assert.match(main, /ipcMain\.handle\('sb:isWindowShown', \(\) => Boolean\(win && !win\.isDestroyed\(\) && win\.isVisible\(\)\)\);/);
+  assert.doesNotMatch(main, /paintWhenInitiallyHidden/, 'the window is made as before');
+  // And the page listens for the message and asks before its start-up check.
+  assert.match(HTML, /if \(sb\.onWindowShown\) sb\.onWindowShown\(\(\) => refreshHealthDot\(\)\);/);
+  assert.match(HTML, /setTimeout\(\(\) => healthDotAtStart\(sb, refreshHealthDot\), 1500\);/);
 });
 
 test('Checks asks for the process list only while it lists a background program', async () => {

@@ -108,7 +108,7 @@ test('import refuses unsupported versions', () => {
 test('import validates every account before any caller can save it', () => {
   const config = fixture();
   config.accounts[0].provider = 'unknown';
-  assert.throws(() => parseSwitchboardConfig(JSON.stringify(config)), /unknown account provider/);
+  assert.throws(() => parseSwitchboardConfig(JSON.stringify(config)), /an account in the file is for a tool Switchboard does not know: /);
 
   const duplicate = fixture();
   duplicate.accounts[1].id = duplicate.accounts[0].id;

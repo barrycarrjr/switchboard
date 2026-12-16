@@ -1479,7 +1479,7 @@ export function installMarketplaceItem(name, {
 } = {}) {
   const catalog = loadMarketplaceCatalog({ home, envReader });
   const item = catalog.find((i) => i.name === name || canonicalCatalogKey(i) === canonicalCatalogKey({ name }));
-  if (!item) throw new Error(`no such marketplace item: ${name}`);
+  if (!item) throw new Error(`Browse has nothing called ${name} (switchboard customizations marketplace)`);
 
   const allClients = customizationClients({ home, envReader, accountsPath, installedToolIds });
   const chosenClients = targetClientIds.length

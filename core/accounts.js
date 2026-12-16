@@ -36,7 +36,7 @@ export const PROVIDERS = {
     loginNote: 'Complete the browser sign-in; this terminal is scoped to this account.',
     logout: { bin: 'claude', args: ['auth', 'logout'] },
     quota: 'claude',
-    note: "Anthropic's terminal agent. Each account keeps its own config folder, so several subscriptions can share one machine.",
+    note: "Anthropic's terminal agent. Each account is kept in its own folder, so several subscriptions can share one computer.",
   },
   codex: {
     id: 'codex',
@@ -85,7 +85,7 @@ export const PROVIDERS = {
     logoutNote: 'Qwen Code signs out only from inside its own session, so Switchboard has no command to offer.',
     quota: null,
     quotaNote: 'Qwen publishes no usage endpoint for OAuth sign-ins, so Switchboard has nothing honest to show.',
-    note: 'Alibaba\'s terminal agent. Sign in with Qwen OAuth in its own config folder.',
+    note: 'Alibaba\'s terminal agent. Each account signs in with Qwen OAuth and is kept in its own folder.',
   },
 };
 
@@ -245,7 +245,7 @@ export function addAccount(registry, { provider, label, home }) {
     throw new Error(`a ${def.name} account folder must be named ${def.dirName}: ${def.envVar} names the folder above it`);
   }
   if (registry.accounts.some((a) => a.provider === provider && samePath(a.home, resolved))) {
-    throw new Error('that folder is already registered for this provider');
+    throw new Error(`that folder is already a ${def.name} account`);
   }
   let id = `${provider}-${slug(label)}`;
   let n = 2;

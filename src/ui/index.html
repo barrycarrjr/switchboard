@@ -399,12 +399,13 @@
   .gw-status-pill i{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
   .gw-url{font-family:Consolas,monospace;font-size:.82rem;background:var(--subtle);border:1px solid var(--line);padding:4px 9px;border-radius:6px;color:var(--ink);display:inline-flex;align-items:center;gap:8px}
   .gw-route-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;margin-bottom:12px}
-  .gw-route-chip{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
-  .gw-route-left{display:flex;align-items:center;gap:8px;min-width:0}
+  .gw-route-chip{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:9px 12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px}
+  .gw-route-left{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 150px}
+  .gw-route-text{min-width:0}
   .gw-route-dot{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
-  .gw-route-title{font-size:.82rem;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gw-route-title{font-size:.82rem;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
   .gw-route-sub{font-size:.73rem;color:var(--muted)}
-  .gw-route-meta{font-size:.73rem;font-weight:600;color:var(--accent);background:var(--accent-soft);border:1px solid var(--line);padding:2px 8px;border-radius:99px;white-space:nowrap}
+  .gw-route-meta{font-size:.73rem;font-weight:600;color:var(--accent);background:var(--accent-soft);border:1px solid var(--line);padding:2px 8px;border-radius:99px;white-space:nowrap;margin-left:auto}
   .gw-table{width:100%;border-collapse:collapse;font-size:.8rem}
   .gw-table th{text-align:left;font-size:.71rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line)}
   .gw-table td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
@@ -730,6 +731,24 @@ async function refreshHealthDot() {
     else tab.removeAttribute('aria-label');
     tab.title = view.label;
   }
+}
+
+/**
+ * The Health dot's check at start-up. Switchboard usually starts hidden in the tray (with
+ * Windows), and the checks behind the dot are not free, so they run now only when the main
+ * process says the window is shown; otherwise its "shown" message fills the dot in when the
+ * window is first opened. A bridge that cannot answer counts as hidden. Returns whether the
+ * check ran.
+ */
+async function healthDotAtStart(bridge, refresh) {
+  let shown = false;
+  try {
+    shown = Boolean(bridge && typeof bridge.isWindowShown === 'function') && (await bridge.isWindowShown()) === true;
+  } catch {
+    shown = false;
+  }
+  if (shown) refresh();
+  return shown;
 }
 
 /** What the Health tab says for one answer from core/attention.js. Pure for tests. */
@@ -2653,16 +2672,19 @@ const GATEWAY_REFUSALS = {
   'no-lanes-configured': 'The switching list is empty',
 };
 
-// What each request a place can make is for, by its address on the lending server.
+// What each request a place can make is for, by the kind core reads from its path
+// (gatewayRequestKind in core/gateway.js).
 const GATEWAY_ASKED = {
-  '/v1/lease': 'An account',
-  '/v1/lease/report': 'How a job went',
-  '/v1/switchboard/status': 'What is ready',
-  '/v1/info': 'Where to connect',
-  '/v0/management/auth-files': 'The account list (T3 Code)',
-  '/v0/management/api-call': 'Usage (T3 Code)',
-  '/v1/messages': 'A pay-per-use request',
-  '/v1/responses': 'A pay-per-use request',
+  lease: 'An account',
+  report: 'How a job went',
+  status: 'What is ready',
+  info: 'Where to connect',
+  't3-accounts': 'The account list (T3 Code)',
+  't3-usage': 'Usage (T3 Code)',
+  chat: 'A chat request',
+  'token-count': 'A token count',
+  'event-log': "The tool's own event logging",
+  models: 'The list of models',
 };
 
 // How a finished job was reported, by the outcome word the other place sends.
@@ -2674,45 +2696,66 @@ const GATEWAY_REPORTS = {
   'auth-failed': 'Sign-in refused',
 };
 
+/** A table entry only when the table itself holds it, so a word such as "constructor" is not read as one. */
+function ownWords(table, key) {
+  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : null;
+}
+
 /**
  * Plain words for one Recent activity row: { from, place, asked, tool, lent, result }.
- * The lending server records each request with its own words (a reason code, a route,
- * "Leased (lane-1)"), and those records stay in the list after an update, so the words a
- * person reads are built here from the record's fields each time the row is drawn. The
- * record itself is never changed.
+ * The lending server records each request with its own words (a reason code, a path,
+ * "Leased (lane-1)"), so the words a person reads are built here from the record's fields,
+ * and the record itself is never changed. `kind` and `passThrough` come from core with each
+ * record. Everything returned is plain text; the row escapes it when it is drawn.
  */
 function gatewayEventView(ev) {
   const route = String(ev?.path || '').split('?')[0];
+  const kind = String(ev?.kind || 'other');
+  const passThrough = ev?.passThrough === true;
   const status = Number(ev?.status) || 0;
   const outcome = String(ev?.outcome || '');
   const lent = ev?.accountLabel && ev.vendor !== 'status' ? String(ev.accountLabel) : '';
   const scope = String(ev?.scope || (ev?.remoteAddress ? '' : 'localhost')).toLowerCase();
   const place = scope === 'localhost' || scope === 'local' ? 'This computer' : scope === 'wsl' ? 'WSL' : scope === 'lan' ? 'My network' : 'Somewhere else';
-  const browser = ev?.keyLabel === 'browser-rejected';
-  const from = browser ? 'A web page' : (!ev?.keyLabel || ev.keyLabel === 'unverified') ? 'No valid key' : String(ev.keyLabel);
+  // The server's own markers for a request with no valid key carry no key id; a real key
+  // always has one, so a key someone named "unverified" still shows its own name.
+  const keyless = !ev?.keyId;
+  const browser = keyless && ev?.keyLabel === 'browser-rejected';
+  const from = browser ? 'A web page' : (!ev?.keyLabel || (keyless && ev.keyLabel === 'unverified')) ? 'No valid key' : String(ev.keyLabel);
   const tool = ev?.vendor === 'claude' ? 'Claude Code' : ev?.vendor === 'codex' ? 'Codex' : (ev?.vendor && ev.vendor !== 'status' ? String(ev.vendor) : '');
-  const asked = GATEWAY_ASKED[route] || 'Something else';
-  const passThrough = route === '/v1/messages' || route === '/v1/responses';
+  const asked = ownWords(GATEWAY_ASKED, kind) || `Other request (${route || 'no address'})`;
+  const refusal = ownWords(GATEWAY_REFUSALS, outcome);
   let result;
   if (browser) result = 'Refused: web pages may not ask';
-  else if (GATEWAY_REFUSALS[outcome]) result = GATEWAY_REFUSALS[outcome];
-  else if (route === '/v1/lease/report') {
+  else if (refusal) result = refusal;
+  else if (kind === 'report') {
     const said = /^Report: ([a-z-]+)/.exec(outcome)?.[1] ?? 'ok';
-    result = GATEWAY_REPORTS[said] || 'Report received';
+    result = ownWords(GATEWAY_REPORTS, said) || 'Report received';
     if (ev?.failoverFromLabel) result += `; ${ev.failoverFromLabel} is skipped for now`;
-  } else if (ev?.failoverFromLabel) result = `Moved from ${ev.failoverFromLabel} to ${lent || 'another account'}`;
-  else if (route === '/v1/lease') result = status === 200 ? `Lent ${lent || 'an account'}` : 'Nothing lent';
-  else if (route === '/v1/switchboard/status' || route === '/v1/info') result = 'Answered';
-  else if (route === '/v0/management/auth-files') result = 'Sent the account list';
-  else if (route === '/v0/management/api-call') result = lent ? `Sent the usage of ${lent}` : 'Sent the usage';
-  else if (passThrough && status === 400) result = 'Refused: only pay-per-use rows work this way';
-  else if (passThrough && status === 503) result = 'Nothing pay-per-use ready to lend';
-  else if (passThrough && status === 502) result = 'The AI service did not answer';
-  else if (passThrough && status >= 200 && status < 300) result = `Lent ${lent || 'an account'}`;
-  else if (passThrough) result = `The AI service answered ${status}`;
+  } else if (passThrough) result = passThroughResult(ev, outcome, status, lent);
+  else if (kind === 'lease') result = status === 200 ? `Lent ${lent || 'an account'}` : 'Nothing lent';
+  else if (kind === 'status' || kind === 'info') result = 'Answered';
+  else if (kind === 't3-accounts') result = 'Sent the account list';
+  else if (kind === 't3-usage') result = lent ? `Sent the usage of ${lent}` : 'Sent the usage';
   else if (status === 404) result = 'Refused: not something Switchboard offers';
   else result = status >= 400 ? `Refused (${status})` : 'Answered';
   return { from, place, asked, tool, lent, result };
+}
+
+/**
+ * The result of a request Switchboard hands on to the AI service with a pay-per-use row's
+ * key. Switchboard's own refusals are told apart from the AI service's answers by the
+ * outcome the server recorded, never by the status alone, because the AI service can send
+ * back any status, a 400 or a 503 included.
+ */
+function passThroughResult(ev, outcome, status, lent) {
+  if (outcome.startsWith('Use /v1/lease')) return 'Refused: no pay-per-use row for this tool on the switching list';
+  if (outcome.startsWith('No ready metered')) return 'Nothing pay-per-use ready to lend';
+  if (outcome === 'Upstream error') return 'Could not reach the AI service';
+  const moved = ev?.failoverFromLabel ? `Moved from ${ev.failoverFromLabel} to ${lent || 'another account'}` : '';
+  if (status >= 200 && status < 300) return moved || `Lent ${lent || 'an account'}`;
+  const code = status || 'no status';
+  return moved ? `${moved}; the AI service answered with an error (${code})` : `The AI service answered with an error (${code})`;
 }
 
 function buildGatewayExportSnippet(endpointUrl, keyHintOrSecret) {
@@ -2751,6 +2794,41 @@ function t3SetupSummary(res) {
   }
   if (!res?.reports && res?.error) lines.push(res.error);
   return lines;
+}
+
+/**
+ * What the Other places strip says for one tool: { title, sub, jump }. It claims only what
+ * the lending state it reads really knows. With nothing on the switching list, core still
+ * names the account new terminals use (laneId null), but nothing can be lent from it; a row
+ * that is on the list but cannot be lent says why, as far as the state tells.
+ */
+function lendingRouteView(key, r) {
+  const p = r?.primary;
+  const label = String(r?.label || key);
+  if (!p || p.laneId == null) {
+    return {
+      title: `${label}: nothing ready to lend`,
+      sub: key === 'claude' ? 'Put an account on the switching list and approve it to lend it.' : 'Put an account on the switching list to lend it.',
+      jump: 'lanes',
+    };
+  }
+  const name = String(p.accountLabel || p.accountId || 'An account');
+  if (p.leaseable !== true) {
+    let sub = `${name} is on the switching list but cannot be lent right now.`;
+    if (p.tokenStatus === 'needs-setup-token') sub = `${name} is on the switching list and waits for its approval (Health, Checks, Approve).`;
+    else if (p.tokenStatus === 'dead') sub = `${name} is on the switching list and needs approving again (Health, Checks, Approve again).`;
+    else if (p.signedIn === false) sub = `${name} is on the switching list but signed out.`;
+    return { title: `${label}: nothing ready to lend`, sub, jump: 'lanes' };
+  }
+  const pctNote = p.sessionPct != null ? ` (${p.sessionPct}% of the five-hour limit)` : '';
+  const missing = key === 'claude' ? (r.needsSetupTokenLanes?.length || 0) : 0;
+  const tokenNote = missing > 0 ? ` (${missing} account${missing === 1 ? ' needs' : 's need'} approval: Health, Checks, Approve)` : '';
+  const more = Number(r.standbyCount) || 0;
+  return {
+    title: `${label}: ${name}${pctNote}`,
+    sub: more > 0 ? `Lent first, ${more} more ready on the switching list${tokenNote}` : `Ready to lend${tokenNote}`,
+    jump: more > 0 ? 'lanes' : 'accounts',
+  };
 }
 
 async function renderGateway() {
@@ -2841,31 +2919,17 @@ async function renderGateway() {
     dot.style.background = r.primary?.color || (key === 'claude' ? '#2563eb' : '#10a37f');
     left.appendChild(dot);
 
-    const textWrap = el('div', '');
-    if (r.primary && r.primary.signedIn) {
-      const pctNote = r.primary.sessionPct != null ? ` (${r.primary.sessionPct}% of the five-hour limit)` : '';
-      textWrap.appendChild(el('div', 'gw-route-title', `${esc(r.label)}: ${esc(r.primary.accountLabel)}${esc(pctNote)}`));
-      const missingCount = r.needsSetupTokenLanes?.length || 0;
-      const tokenNote = key === 'claude' && missingCount > 0
-        ? ` (${missingCount} account${missingCount === 1 ? ' needs' : 's need'} approval: Health, Checks, Approve)`
-        : '';
-      const standbyText = r.standbyCount > 0
-        ? `Lent first, ${r.standbyCount} more ready on the switching list${tokenNote}`
-        : `Ready to lend${tokenNote}`;
-      textWrap.appendChild(el('div', 'gw-route-sub', esc(standbyText)));
-    } else {
-      textWrap.appendChild(el('div', 'gw-route-title', `${esc(r.label)}: nothing ready to lend`));
-      textWrap.appendChild(el('div', 'gw-route-sub', key === 'claude'
-        ? 'Put an account on the switching list and approve it to lend it.'
-        : 'Put an account on the switching list to lend it.'));
-    }
+    const view = lendingRouteView(key, r);
+    const textWrap = el('div', 'gw-route-text');
+    textWrap.appendChild(el('div', 'gw-route-title', esc(view.title)));
+    textWrap.appendChild(el('div', 'gw-route-sub', esc(view.sub)));
     left.appendChild(textWrap);
     chip.appendChild(left);
 
-    const jumpBtn = el('button', 'gw-route-meta', r.standbyCount > 0 ? 'Switching list' : 'Accounts');
+    const jumpBtn = el('button', 'gw-route-meta', view.jump === 'lanes' ? 'Switching list' : 'Accounts');
     jumpBtn.type = 'button';
     jumpBtn.style.cursor = 'pointer';
-    jumpBtn.addEventListener('click', () => openTab(r.standbyCount > 0 ? 'lanes' : 'accounts'));
+    jumpBtn.addEventListener('click', () => openTab(view.jump));
     chip.appendChild(jumpBtn);
     strip.appendChild(chip);
   }
@@ -3245,7 +3309,7 @@ async function renderGateway() {
       <th>Result</th>
     </tr></thead>`;
     const feedBody = el('tbody');
-    for (const ev of st.events.slice(0, 20)) {
+    for (const ev of st.events.slice(0, 50)) {
       const tr = el('tr');
       const view = gatewayEventView(ev);
       const isFailover = Boolean(ev.failoverFromLaneId || ev.failoverFromLabel);
@@ -3262,7 +3326,7 @@ async function renderGateway() {
           <div><b>${esc(view.from)}</b></div>
           <div style="margin-top:2px"><span class="gw-scope-badge${scopeCls}">${esc(view.place)}</span><span class="gw-code">${esc(ev.remoteAddress || '')}</span></div>
         </td>
-        <td>${esc(view.asked)}</td>
+        <td title="${esc(`${ev.method || ''} ${String(ev.path || '').split('?')[0]}`.trim())}">${esc(view.asked)}</td>
         <td>${routedHtml}</td>
         <td><span class="${badgeCls}">${esc(view.result)}</span></td>
       `;
@@ -3478,7 +3542,7 @@ async function fillBackgroundPrograms(host) {
   try { bridges = await sb.bridges(); } catch { /* drawn empty; the poll fills states in */ }
   const rows = [];
   if (!bridges.length) {
-    rows.push(el('div', 'empty', 'None yet. Add one here and Switchboard shows whether it is running.'));
+    rows.push(el('div', 'empty', 'None yet.'));
   }
   for (const b of bridges) {
     const row = el('div', 'prov');
@@ -4603,14 +4667,27 @@ function classifyDoctorCheck(c) {
   return 'env';
 }
 
-async function renderHealth() {
+/**
+ * Draws Health, Checks. `fresh` is for Run checks again and the redraw after a fix: those
+ * wait for a run already working to finish and then run the checks again, so the page
+ * never shows a state from before the change that was just made.
+ */
+async function renderHealth({ fresh = false } = {}) {
   const seq = beginRender('health');
   const realPanel = $('#tab-health');
   realPanel.replaceChildren(
     tabSubtabs('health', 'health'),
     el('div', 'empty', 'Running checks&hellip;'),
   );
-  const checks = await sb.doctor();
+  let checks;
+  try {
+    checks = await sb.doctor(fresh ? { fresh: true } : undefined);
+  } catch (e) {
+    if (isCurrentRender('health', seq)) {
+      realPanel.replaceChildren(tabSubtabs('health', 'health'), el('div', 'empty', `Could not run the checks: ${esc(e.message || e)}`));
+    }
+    return;
+  }
   if (!isCurrentRender('health', seq)) return;
   const panel = el('div');
   panel.appendChild(tabSubtabs('health', 'health'));
@@ -4650,7 +4727,7 @@ async function renderHealth() {
           try {
             const r = await sb.fix(c.fix.action, c.fix.args);
             toast(r.did || 'Done.');
-            renderHealth();
+            renderHealth({ fresh: true });
           } catch (e) {
             btn.disabled = false;
             toast('Fix failed: ' + (e.message || e));
@@ -4667,7 +4744,7 @@ async function renderHealth() {
 
   const foot = el('div', 'healthfoot');
   const run = el('button', 'btn primary', 'Run checks again');
-  run.addEventListener('click', () => renderHealth());
+  run.addEventListener('click', () => renderHealth({ fresh: true }));
   foot.appendChild(run);
   foot.appendChild(el('span', 'last', 'Last run: just now'));
   panel.appendChild(foot);
@@ -6288,12 +6365,14 @@ document.addEventListener('visibilitychange', () => {
 
 sb.onRefresh(() => renderAccounts());
 sb.onNavigate((hash) => openTab(hash));
+// The main process says when the window is shown. The first show fires no visibility event,
+// so this is what fills the dot in when the window is opened from the tray.
+if (sb.onWindowShown) sb.onWindowShown(() => refreshHealthDot());
 renderAccounts();
-// After the first page has drawn, so the checks behind the dot never hold it up. The window
-// starts hidden in the tray, and then nobody would see the dot: it is filled in when the
-// window is first shown instead (the visibility handler above), so starting Switchboard at
-// sign-in runs no checks.
-setTimeout(() => { if (!document.hidden) refreshHealthDot(); }, 1500);
+// After the first page has drawn, so the checks behind the dot never hold it up. Only if the
+// window is really shown: the page reports itself visible even while the window waits hidden
+// in the tray, so it asks the main process (healthDotAtStart).
+setTimeout(() => healthDotAtStart(sb, refreshHealthDot), 1500);
 </script>
 </body>
 </html>

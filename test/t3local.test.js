@@ -535,7 +535,7 @@ test('this machine reads as failed while T3 would start a real Claude in a wrapp
 
   const taken = row({ takenOver: ['t3-claude-default', 'switchboard-lease'], extras: ['t3-claude-default', 'switchboard-lease'] });
   assert.equal(taken.state, 'failed', 'though its last setup and proof passed');
-  assert.match(taken.detail, /^T3 Code starts a copy of Claude found in t3-claude-default, switchboard-lease in place of the switchboard-lease command, so those entries use this computer's own Claude sign-in; set up/);
+  assert.match(taken.detail, /^T3 Code starts a copy of Claude found in t3-claude-default, switchboard-lease in place of Switchboard's start script, so those entries use this computer's own Claude sign-in; set up/);
   assert.equal(taken.foldersDirty, true, 'the start-up refresh acts on this flag');
 
   const untidy = row({ takenOver: [], extras: ['switchboard-lease'] });
@@ -572,7 +572,7 @@ test('a takeover is named beside an earlier failure, a revoked key and a failed 
   const local = { id: 'local', kind: 'local', name: 'this computer', accounts: [], leaseSha: 'v1' };
   const localFolders = { takenOver: ['switchboard-lease'], extras: ['switchboard-lease'] };
   const line = (record, settings = {}) => t3EnvironmentStatus({ ...settings, t3Environments: { local: { ...local, ...record } } }, { localLeaseSha: 'v1', localFolders })[0];
-  const says = /; T3 Code starts a copy of Claude found in switchboard-lease in place of the switchboard-lease command, so that entry uses this computer's own Claude sign-in; set up/;
+  const says = /; T3 Code starts a copy of Claude found in switchboard-lease in place of Switchboard's start script, so that entry uses this computer's own Claude sign-in; set up/;
 
   // T3 goes on running that entry on this computer's sign-in whatever else is wrong with it.
   const failedProof = line({ lastOk: false, proofFailed: ['second'] });

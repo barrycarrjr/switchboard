@@ -4,9 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { visibleText } from '../test-support/visible-text.js';
+import { retiredIn, withoutLogLines } from '../test-support/retired-words.js';
+import { ALLOWED, COMMAND_LINE_ONLY } from '../test-support/window-words-allowed.js';
 import { trayModel, trayTooltip, trayFlyoutModel } from '../core/tray.js';
 import { followsLanesNote } from '../core/lanes.js';
 import { lendableClaudeAccounts } from '../core/t3env.js';
+import { gatewayRequestKind } from '../core/gateway.js';
 
 /**
  * One plain name for each thing, everywhere a person reads it (docs/references/window-words.md).
@@ -16,122 +19,83 @@ import { lendableClaudeAccounts } from '../core/t3env.js';
  * aria-label and alt attributes, and string literals that read like words. Ids, classes,
  * function names, bridge methods and settings keys keep their old words on purpose, because
  * the command line and the settings file still use them.
+ *
+ * Twice a retired word reached the window from a core/ file nobody had thought to list, so
+ * the list is no longer kept by hand: every core/ file the main process loads is read whole,
+ * and the few strings in them that only the command line prints, or that no person reads,
+ * are allowed one by one in test-support/window-words-allowed.js with the reason.
  */
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-/** Each retired word, and the name that replaced it. Case matters only where it says so. */
-const RETIRED = [
-  [/\blanes?\b/i, 'switching list, or a row of it'],
-  [/\bfailover\b/i, 'switching list'],
-  [/\bgateway\b/i, 'Other places, lending'],
-  [/\bbroker\b/i, 'lending'],
-  [/\bhub\b/i, 'address'],
-  [/\bclient keys?\b|\bsecret key\b|key hint|\bissued\b/i, 'access key'],
-  [/quick-connect/i, 'How to connect'],
-  [/\brevoked?\b/i, 'Cancel key'],
-  [/allowed scope|\bscope\b/i, 'Who may connect'],
-  [/\blocalhost\b/i, 'Only this computer'],
-  [/\bLAN\b/, 'my network'],
-  [/\bStopped\b|\bListening\b/, 'Lending is off, Lending is on'],
-  // "switchboard-lease" is the new name of the command, so only the bare word is retired.
-  [/(?<!switchboard-)\bleas(e|ed|es|ing)\b/i, 'lend, lent, Lent Work'],
-  [/\bpool\b/i, 'switching list'],
-  [/get new token|\bmint(ed|ing)?\b|lane token/i, 'Approval (setup token), Approve, Approve again'],
-  [/\bwrappers?\b|binary path/i, 'the switchboard-lease command'],
-  [/live feed|routed target/i, 'Recent activity'],
-  [/\bproviders?\b/i, 'tool, or AI service'],
-  [/\bclients?\b(?!-)/i, 'tool'],
-  [/\bharness(es)?\b/i, 'tool'],
-  [/\bvia\b/i, 'through'],
-  [/tools & apps|apps & bridges|\bbridges?\b/i, 'Tools, Background programs'],
-  [/more actions/i, 'More'],
-  [/watched process|background process(es)?\b/i, 'background program'],
-  [/customizations?/i, 'Add-ons'],
-  [/global rules|rules from one source|instruction files?/i, 'Shared rules'],
-  [/slash commands?|\bslug\b/i, 'Skills, Short name'],
-  [/marketplace|mcp catalog/i, 'Browse'],
-  [/\bautomations?\b/i, 'Scheduled prompts'],
-  [/\bdoctor\b/i, 'health checks'],
-  [/health & settings/i, 'Health, Settings'],
-  [/\bWatch:/, 'When an account runs out'],
-  [/\bCURRENT\b/, 'NEW TERMINALS'],
-  [/new sessions|switch to this|make default|active account|\bthe default\b/i, 'New terminals use, Use for new terminals'],
-  [/\bsessions?\b/i, 'new terminals, five-hour limit'],
-  [/\bquota\b|\bOUT OF QUOTA\b|\bNEARLY OUT\b|nearly out\b|\ballowance\b/i, 'usage limit, LIMIT REACHED, NEARLY AT LIMIT'],
-  [/\bmetered\b|\bbudget\b/i, 'Pay per use (API key), Spending limit'],
-  [/flyout|usage panel|tray panel/i, 'Usage Monitor'],
-  [/\bregistrations?\b|config[- ]folder|\bprofiles?\b/i, 'account'],
-  [/\bunregister(ed)?\b|\bforget\b|stop offering|stop watching|remove launcher|clear registration/i, 'Remove'],
-  [/re-?authenticate/i, 'Sign in again'],
-  [/expand all|compact all/i, 'Show details, Hide details'],
-  [/notification hooks?|command hook|save hooks/i, 'Alerts'],
-  [/\b5h\b|\bwk\b/, 'five-hour, week'],
-];
+/** Every file the main process loads, following relative imports from src/main.js. */
+function loadedByMain() {
+  const seen = new Set();
+  const walk = (rel) => {
+    if (seen.has(rel)) return;
+    seen.add(rel);
+    for (const m of read(rel).matchAll(/(?:\bfrom|\bimport)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
+      const next = path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1]));
+      if (/\.(c|m)?js$/.test(next) && fs.existsSync(path.join(ROOT, next))) walk(next);
+    }
+  };
+  walk('src/main.js');
+  return seen;
+}
+
+const LOADED = loadedByMain();
+const CORE = fs.readdirSync(path.join(ROOT, 'core')).filter((f) => f.endsWith('.js')).sort().map((f) => `core/${f}`);
 
 /**
- * Every file whose text reaches a person through the window, the Usage Monitor, the tray
- * or a notice, and how it gets there. The whole file is read, so a new sentence anywhere in
- * it is checked without anyone remembering to add it here.
+ * The files whose text can reach a person through the window, the Usage Monitor, the tray
+ * or a notice: the two pages, the bridge, the main process, and every core/ file the main
+ * process loads. A new core/ file is read as soon as the main process imports it.
  */
 const SCANNED = [
-  ['src/ui/index.html', 'the window'],
-  ['src/ui/usage-monitor.html', 'the Usage Monitor'],
-  ['core/tray.js', 'the tray menu, its hover text and the Usage Monitor model'],
-  ['src/main.js', 'notices, dialog boxes, and the error text the window shows as a toast'],
-  ['core/doctor.js', 'Health, Checks (shared with switchboard doctor)'],
-  ['core/watch.js', 'the notices when an account runs out (shared with switchboard watch)'],
-  ['core/fixes.js', 'the toast after a fix on Health, Checks'],
-  ['core/hooks.js', 'Settings, Alerts, and the Slack text they send'],
-  ['core/quota.js', 'the label on every meter'],
-  ['core/attention.js', 'the Health dot'],
-  ['core/provider-status.js', 'Health, Service status'],
+  'src/ui/index.html',
+  'src/ui/usage-monitor.html',
+  'src/preload.cjs',
+  'src/main.js',
+  ...CORE.filter((f) => LOADED.has(f)),
 ];
-
-/**
- * The places an old word is still the right one, each with its reason. `text` allows one
- * exact string; `strip` takes a phrase out of every string of that file before it is read.
- * Everything else is a failure.
- */
-const ALLOWED = [
-  // The one line that tells a person the command line's word for a switching list row.
-  { file: 'src/ui/index.html', text: 'The command line calls each row a lane (switchboard lanes).' },
-  // The compact hover text has about 127 characters for every account, so it keeps the
-  // short forms; the menu and the Usage Monitor spell them out.
-  { file: 'core/tray.js', text: 'wk out' },
-  // Windows says an environment variable is set at machine or user scope. That scope is
-  // Windows' own word, not "who may connect".
-  { file: 'core/doctor.js', strip: /(\bmachine|\buser|…) scope\b/gi },
-];
-
-/** A command written for a person to type keeps the command line's words: (switchboard lanes). */
-const withoutCommands = (text) => text.replace(/\(switchboard [^)]*\)|switchboard (lanes|lane-token|gateway)\b[^.,;)]*/g, '');
-
-/** Lines written to the log file go to a developer reading a log, never to the person. */
-const withoutLogLines = (src) => src.replace(/console\.(log|info|warn|error|debug)\([^\n]*/g, (m) => ' '.repeat(m.length));
-
-function retiredIn(text) {
-  const words = withoutCommands(text);
-  return RETIRED.filter(([re]) => re.test(words)).map(([, now]) => now);
-}
 
 function offences(rel) {
   const found = [];
-  const strips = ALLOWED.filter((a) => a.file === rel && a.strip).map((a) => a.strip);
+  const mine = ALLOWED.filter((a) => a.file === rel);
+  const strips = mine.filter((a) => a.strip).map((a) => a.strip);
+  const texts = new Set(mine.flatMap((a) => a.texts ?? []));
   for (const { text, line } of visibleText(withoutLogLines(read(rel)), { html: rel.endsWith('.html') })) {
-    if (ALLOWED.some((a) => a.file === rel && a.text === text)) continue;
+    if (texts.has(text)) continue;
     const kept = strips.reduce((t, re) => t.replace(re, ''), text);
     for (const now of retiredIn(kept)) found.push(`${rel}:${line}: "${text.slice(0, 120)}" (use: ${now})`);
   }
   return found;
 }
 
-for (const [rel, where] of SCANNED) {
-  test(`no retired word in ${rel} (${where})`, () => {
+for (const rel of SCANNED) {
+  test(`no retired word in ${rel}`, () => {
     const found = offences(rel);
-    assert.deepEqual(found, [], `retired words in visible text:\n${found.join('\n')}`);
+    assert.deepEqual(found, [], `retired words in visible text (reword them, or allow them with the reason in test-support/window-words-allowed.js if only the command line prints them):\n${found.join('\n')}`);
   });
 }
+
+test('every core file is read, unless the main process never loads it', () => {
+  const skipped = CORE.filter((f) => !LOADED.has(f));
+  assert.deepEqual(skipped, COMMAND_LINE_ONLY.map(([f]) => f).sort(),
+    'a core file the main process does not load is named, with its reason, in COMMAND_LINE_ONLY; one it loads is not');
+  assert.ok(LOADED.has('core/doctor.js') && LOADED.has('core/gateway.js'), 'the import walk follows core imports');
+});
+
+test('every allowance still matches something, so the list says exactly what is kept', () => {
+  const stale = [];
+  for (const a of ALLOWED) {
+    assert.ok(SCANNED.includes(a.file), `${a.file} is a scanned file`);
+    const texts = visibleText(withoutLogLines(read(a.file)), { html: a.file.endsWith('.html') }).map((t) => t.text);
+    for (const t of a.texts ?? []) if (!texts.includes(t)) stale.push(`${a.file}: "${t}"`);
+    if (a.strip && !texts.some((t) => t.replace(a.strip, '') !== t && retiredIn(t).length)) stale.push(`${a.file}: ${a.strip}`);
+  }
+  assert.deepEqual(stale, [], `allowances that match nothing any more; remove them:\n${stale.join('\n')}`);
+});
 
 test('the reader finds a retired word in a sentence and leaves it alone in an identifier', () => {
   // Proves the reader is looking at the right things, so a clean result above means
@@ -155,6 +119,14 @@ test('the reader finds a retired word in a sentence and leaves it alone in an id
   assert.ok(texts.includes('Revoked …'), 'a template literal is read with its parts left out');
   assert.ok(!texts.some((t) => /laneList|lane-row|gatewayState|renderLanes|^lanes$|badge current/.test(t)),
     'ids, classes, bridge methods, function names, keys and class lists are not');
+});
+
+test('a command a person types keeps its words, and the rest of the sentence is still read', () => {
+  assert.deepEqual(retiredIn('Put it on the switching list (switchboard lanes add lane-1).'), []);
+  assert.deepEqual(retiredIn('Run: switchboard gateway scope lan'), []);
+  assert.deepEqual(retiredIn('Approve it again (switchboard lane-token <id>)'), []);
+  assert.ok(retiredIn('Run switchboard lanes to see the lane order').length, 'a retired word after the command is found');
+  assert.ok(retiredIn('switchboard lane-token marks the lease dead').length, 'and in the rest of a clause with no comma');
 });
 
 test('notice, dialog and log text in the main process: the first two are read, the log is not', () => {
@@ -187,61 +159,133 @@ function lift(name) {
 
 /** Lifted when a test asks, so a page without the helper fails that test alone. */
 const liftGatewayEventView = () => new Function(
-  `${['GATEWAY_REFUSALS', 'GATEWAY_ASKED', 'GATEWAY_REPORTS', 'gatewayEventView'].map(lift).join('\n')}\nreturn gatewayEventView;`,
+  `${['GATEWAY_REFUSALS', 'GATEWAY_ASKED', 'GATEWAY_REPORTS', 'ownWords', 'passThroughResult', 'gatewayEventView'].map(lift).join('\n')}\nreturn gatewayEventView;`,
 )();
 
 /**
- * What the lending server records, as it records it. Older records stay in the list after
- * an update, which is why their words are built when the row is drawn.
+ * What the lending server records, as it records it, with the kind core adds when the main
+ * process hands the records to the window (gatewayRequestKind). The server keeps the last
+ * 50 in memory until Switchboard stops; the words are built when the row is drawn, so a
+ * record made before an update reads the new way too.
  */
-const KEY = { keyLabel: 'WSL Ubuntu', remoteAddress: '172.20.0.5', scope: 'wsl', method: 'POST' };
-const EVENTS = [
-  { ...KEY, path: '/v1/lease', vendor: 'claude', accountLabel: 'Work', status: 200, outcome: 'Leased (lane-1)' },
-  { ...KEY, path: '/v1/lease', vendor: 'claude', status: 503, outcome: 'no-healthy-lane' },
-  { ...KEY, path: '/v1/lease', vendor: 'claude', status: 503, outcome: 'needs-setup-token' },
-  { ...KEY, path: '/v1/lease', vendor: 'claude', status: 503, outcome: 'no-matching-lanes' },
-  { ...KEY, path: '/v1/lease', vendor: 'claude', status: 503, outcome: 'no-lanes-configured' },
-  { ...KEY, keyLabel: 'unverified', path: '/v1/lease', status: 401, outcome: 'invalid-key' },
-  { ...KEY, keyLabel: 'unverified', path: '/v1/lease', status: 401, outcome: 'missing-key' },
-  { ...KEY, path: '/v1/lease', status: 403, outcome: 'ip-outside-gateway-scope', scope: 'lan' },
-  { ...KEY, path: '/v1/lease', status: 403, outcome: 'ip-outside-key-scope', scope: null, remoteAddress: '8.8.8.8' },
-  { ...KEY, keyLabel: 'browser-rejected', path: '/v1/lease', status: 403, outcome: 'Browser Origin blocked' },
-  { ...KEY, path: '/v1/nowhere', status: 404, outcome: 'Unsupported route' },
-  { ...KEY, method: 'GET', path: '/v1/switchboard/status', vendor: 'status', accountLabel: 'Gateway Status', status: 200, outcome: '200 OK' },
-  { ...KEY, path: '/v1/lease/report', vendor: 'claude', accountLabel: 'Work', status: 200, outcome: 'Report: ok' },
-  { ...KEY, path: '/v1/lease/report', vendor: 'claude', accountLabel: 'Work', status: 200, outcome: 'Report: exhausted (cooldown)', failoverFromLabel: 'Work' },
-  { ...KEY, path: '/v1/lease/report', vendor: 'claude', accountLabel: 'Work', status: 200, outcome: 'Report: auth-failed (token-marked-dead)' },
-  { ...KEY, method: 'GET', path: '/v0/management/auth-files', status: 200, outcome: 'T3 Hub (2 accounts)' },
-  { ...KEY, path: '/v0/management/api-call', vendor: 'claude', accountLabel: 'Work', status: 200, outcome: 'T3 Hub quota (Work)' },
-  { ...KEY, path: '/v1/messages', vendor: 'claude', status: 400, outcome: 'Use /v1/lease for subscription lanes' },
-  { ...KEY, path: '/v1/messages', vendor: 'claude', status: 503, outcome: 'No ready metered claude lane' },
-  { ...KEY, path: '/v1/responses', vendor: 'codex', accountLabel: 'Team API', status: 502, outcome: 'Upstream error' },
-  { ...KEY, path: '/v1/messages', vendor: 'claude', accountLabel: 'Main', status: 200, outcome: 'Failover (Work -> Main)', failoverFromLabel: 'Work' },
-  { ...KEY, path: '/v1/messages', vendor: 'claude', accountLabel: 'Main', status: 200, outcome: '200 OK' },
-  { ...KEY, path: '/v1/messages', vendor: 'claude', accountLabel: 'Main', status: 429, outcome: '429 Upstream' },
-  { scope: 'localhost', remoteAddress: '127.0.0.1', keyLabel: 'This PC', method: 'GET', path: '/v1/info', status: 200, outcome: '200 OK' },
+const KEY = { keyId: 'wsl-ubuntu', keyLabel: 'WSL Ubuntu', remoteAddress: '172.20.0.5', scope: 'wsl', method: 'POST' };
+const NO_KEY = { keyId: null, keyLabel: 'unverified' };
+const record = (fields) => ({ ...KEY, ...fields, ...gatewayRequestKind(fields.path) });
+
+/** [what the server recorded, Asked for, Result]: every kind of request it handles. */
+const ROWS = [
+  [{ path: '/v1/lease', vendor: 'claude', accountLabel: 'Work', status: 200, outcome: 'Leased (lane-1)' }, 'An account', 'Lent Work'],
+  [{ path: '/v1/lease', vendor: 'claude', status: 503, outcome: 'no-healthy-lane' }, 'An account', 'Nothing ready to lend'],
+  [{ path: '/v1/lease', vendor: 'claude', status: 503, outcome: 'needs-setup-token' }, 'An account', 'Nothing approved to lend'],
+  [{ path: '/v1/lease', vendor: 'claude', status: 503, outcome: 'no-matching-lanes' }, 'An account', 'No account on the switching list fits'],
+  [{ path: '/v1/lease', vendor: 'claude', status: 503, outcome: 'no-lanes-configured' }, 'An account', 'The switching list is empty'],
+  [{ ...NO_KEY, path: '/v1/lease', status: 401, outcome: 'invalid-key' }, 'An account', 'Refused: wrong access key'],
+  [{ ...NO_KEY, path: '/v1/lease', status: 401, outcome: 'missing-key' }, 'An account', 'Refused: no access key'],
+  [{ path: '/v1/lease', status: 403, outcome: 'ip-outside-gateway-scope', scope: 'lan' }, 'An account', 'Refused: not allowed from there'],
+  [{ path: '/v1/lease', status: 403, outcome: 'ip-outside-key-scope', scope: null, remoteAddress: '8.8.8.8' }, 'An account', 'Refused: not allowed from there'],
+  [{ keyId: null, keyLabel: 'browser-rejected', path: '/v1/lease', status: 403, outcome: 'Browser Origin blocked' }, 'An account', 'Refused: web pages may not ask'],
+  [{ path: '/v1/nowhere', status: 404, outcome: 'Unsupported route' }, 'Other request (/v1/nowhere)', 'Refused: not something Switchboard offers'],
+  [{ method: 'GET', path: '/v1/switchboard/status', vendor: 'status', accountLabel: 'Gateway Status', status: 200, outcome: '200 OK' }, 'What is ready', 'Answered'],
+  [{ method: 'GET', path: '/v1/switchboard/routes', vendor: 'status', accountLabel: 'Gateway Status', status: 200, outcome: '200 OK' }, 'What is ready', 'Answered'],
+  [{ method: 'GET', path: '/v1/info', status: 200, outcome: '200 OK' }, 'Where to connect', 'Answered'],
+  [{ path: '/v1/lease/report', vendor: 'claude', accountLabel: 'Work', status: 200, outcome: 'Report: ok' }, 'How a job went', 'Job done'],
+  [{ path: '/v1/lease/report', vendor: 'claude', accountLabel: 'Work', status: 200, outcome: 'Report: exhausted (cooldown)', failoverFromLabel: 'Work' }, 'How a job went', 'Reached its limit; Work is skipped for now'],
+  [{ path: '/v1/lease/report', vendor: 'claude', accountLabel: 'Work', status: 200, outcome: 'Report: auth-failed (token-marked-dead)' }, 'How a job went', 'Sign-in refused'],
+  [{ path: '/v1/lease/report', vendor: 'claude', status: 200, outcome: 'Report: constructor' }, 'How a job went', 'Report received'],
+  [{ method: 'GET', path: '/v0/management/auth-files', status: 200, outcome: 'T3 Hub (2 accounts)' }, 'The account list (T3 Code)', 'Sent the account list'],
+  [{ path: '/v0/management/api-call', vendor: 'claude', accountLabel: 'Work', status: 200, outcome: 'T3 Hub quota (Work)' }, 'Usage (T3 Code)', 'Sent the usage of Work'],
+  // Handed on to the AI service with a pay-per-use row's key, sub-paths included.
+  [{ path: '/v1/messages', vendor: 'claude', status: 400, outcome: 'Use /v1/lease for subscription lanes' }, 'A chat request', 'Refused: no pay-per-use row for this tool on the switching list'],
+  [{ path: '/v1/messages', vendor: 'claude', status: 503, outcome: 'No ready metered claude lane' }, 'A chat request', 'Nothing pay-per-use ready to lend'],
+  [{ path: '/v1/responses', vendor: 'codex', accountLabel: 'Team API', status: 502, outcome: 'Upstream error' }, 'A chat request', 'Could not reach the AI service'],
+  [{ path: '/v1/messages', vendor: 'claude', accountLabel: 'Main', status: 200, outcome: 'Failover (Work -> Main)', failoverFromLabel: 'Work' }, 'A chat request', 'Moved from Work to Main'],
+  [{ path: '/v1/messages', vendor: 'claude', accountLabel: 'Main', status: 429, outcome: 'Failover (Work -> Main)', failoverFromLabel: 'Work' }, 'A chat request', 'Moved from Work to Main; the AI service answered with an error (429)'],
+  [{ path: '/v1/messages', vendor: 'claude', accountLabel: 'Main', status: 200, outcome: '200 OK' }, 'A chat request', 'Lent Main'],
+  [{ path: '/v1/messages', vendor: 'claude', accountLabel: 'Main', status: 429, outcome: '429 Upstream' }, 'A chat request', 'The AI service answered with an error (429)'],
+  [{ path: '/v1/messages', vendor: 'claude', accountLabel: 'Main', status: 503, outcome: '503 Upstream' }, 'A chat request', 'The AI service answered with an error (503)'],
+  [{ path: '/v1/messages/count_tokens', vendor: 'claude', accountLabel: 'Main', status: 429, outcome: '429 Upstream' }, 'A token count', 'The AI service answered with an error (429)'],
+  [{ path: '/v1/messages/count_tokens', vendor: 'claude', accountLabel: 'Main', status: 200, outcome: '200 OK' }, 'A token count', 'Lent Main'],
+  [{ path: '/v1/messages/count_tokens', vendor: 'claude', accountLabel: 'Main', status: 502, outcome: 'Upstream error' }, 'A token count', 'Could not reach the AI service'],
+  [{ path: '/api/event_logging/batch', vendor: 'claude', status: 400, outcome: 'Use /v1/lease for subscription lanes' }, "The tool's own event logging", 'Refused: no pay-per-use row for this tool on the switching list'],
+  [{ method: 'GET', path: '/v1/models', vendor: 'codex', status: 503, outcome: 'No ready metered codex lane' }, 'The list of models', 'Nothing pay-per-use ready to lend'],
+  [{ path: '/v1/chat/completions', vendor: 'codex', accountLabel: 'Team API', status: 502, outcome: 'Upstream error' }, 'A chat request', 'Could not reach the AI service'],
+  [{ path: '/v1/responses/resp_1', vendor: 'codex', accountLabel: 'Team API', status: 404, outcome: '404 Upstream' }, 'A chat request', 'The AI service answered with an error (404)'],
 ];
 
-test('Recent activity reads in plain words, built from each record when it is drawn', () => {
-  const views = EVENTS.map(liftGatewayEventView());
-  assert.deepEqual(views[0], { from: 'WSL Ubuntu', place: 'WSL', asked: 'An account', tool: 'Claude Code', lent: 'Work', result: 'Lent Work' });
-  assert.equal(views[1].result, 'Nothing ready to lend');
-  assert.equal(views[5].result, 'Refused: wrong access key');
-  assert.equal(views[5].from, 'No valid key');
-  assert.equal(views[7].place, 'My network');
-  assert.equal(views[8].place, 'Somewhere else');
-  assert.equal(views[11].lent, '', 'a status request lends nothing');
-  assert.equal(views[13].result, 'Reached its limit; Work is skipped for now');
-  assert.equal(views[20].result, 'Moved from Work to Main');
-  assert.equal(views[23].place, 'This computer');
+test('Recent activity says what each kind of request asked for and what happened, in plain words', () => {
+  const view = liftGatewayEventView();
+  const wrong = [];
+  for (const [fields, asked, result] of ROWS) {
+    const v = view(record(fields));
+    if (v.asked !== asked || v.result !== result) wrong.push(`${fields.path} ${fields.status} "${fields.outcome}": got "${v.asked}" / "${v.result}", want "${asked}" / "${result}"`);
+  }
+  assert.deepEqual(wrong, [], wrong.join('\n'));
+});
+
+test('Recent activity rows say where a request came from and which account was lent', () => {
+  const view = liftGatewayEventView();
+  assert.deepEqual(view(record(ROWS[0][0])), { from: 'WSL Ubuntu', place: 'WSL', asked: 'An account', tool: 'Claude Code', lent: 'Work', result: 'Lent Work' });
+  assert.equal(view(record(ROWS[5][0])).from, 'No valid key');
+  assert.equal(view(record(ROWS[9][0])).from, 'A web page');
+  assert.equal(view(record(ROWS[7][0])).place, 'My network');
+  assert.equal(view(record(ROWS[8][0])).place, 'Somewhere else');
+  assert.equal(view(record(ROWS[11][0])).lent, '', 'a status request lends nothing');
+  assert.equal(view({ scope: 'localhost', remoteAddress: '127.0.0.1', keyId: 'pc', keyLabel: 'This PC', method: 'GET', path: '/v1/info', status: 200, outcome: '200 OK', ...gatewayRequestKind('/v1/info') }).place, 'This computer');
+  // A key someone named like one of the server's own markers keeps its name: it has an id.
+  assert.equal(view(record({ keyLabel: 'unverified', path: '/v1/lease', vendor: 'claude', accountLabel: 'Work', status: 200, outcome: 'Leased (lane-1)' })).from, 'unverified');
+  assert.equal(view(record({ keyLabel: 'browser-rejected', path: '/v1/lease', vendor: 'claude', accountLabel: 'Work', status: 200, outcome: 'Leased (lane-1)' })).result, 'Lent Work');
+  // A record from a page that was given no kind still reads as plain words.
+  assert.equal(view({ ...KEY, path: '/v1/whatever', status: 200, outcome: '200 OK' }).asked, 'Other request (/v1/whatever)');
+});
+
+test('Recent activity words hold no retired word, and the record is left as it was', () => {
+  const view = liftGatewayEventView();
   const found = [];
-  views.forEach((v, i) => {
-    for (const [field, text] of Object.entries(v)) {
-      for (const now of retiredIn(text)) found.push(`${EVENTS[i].outcome} ${field}: "${text}" (use: ${now})`);
+  for (const [fields] of ROWS) {
+    for (const [field, text] of Object.entries(view(record(fields)))) {
+      for (const now of retiredIn(text)) found.push(`${fields.outcome} ${field}: "${text}" (use: ${now})`);
     }
-  });
+  }
   assert.deepEqual(found, [], found.join('\n'));
-  assert.equal(EVENTS[0].outcome, 'Leased (lane-1)', 'the record itself is left as it was');
+  assert.equal(ROWS[0][0].outcome, 'Leased (lane-1)');
+});
+
+test('core reads what a request asked for from its path by the rule that routed it', () => {
+  assert.deepEqual(gatewayRequestKind('/v1/switchboard/routes'), { kind: 'status', passThrough: false });
+  assert.deepEqual(gatewayRequestKind('/v1/switchboard/status?x=1'), { kind: 'status', passThrough: false });
+  assert.deepEqual(gatewayRequestKind('/v1/messages/count_tokens'), { kind: 'token-count', passThrough: true });
+  assert.deepEqual(gatewayRequestKind('/api/event_logging/batch'), { kind: 'event-log', passThrough: true });
+  assert.deepEqual(gatewayRequestKind('/v1/models/gpt'), { kind: 'models', passThrough: true });
+  assert.deepEqual(gatewayRequestKind('/v1/chat/completions'), { kind: 'chat', passThrough: true });
+  assert.deepEqual(gatewayRequestKind('/v0/management/reset-quota'), { kind: 'other', passThrough: false });
+  assert.deepEqual(gatewayRequestKind('/nowhere'), { kind: 'other', passThrough: false });
+  assert.deepEqual(gatewayRequestKind(undefined), { kind: 'other', passThrough: false });
+});
+
+const liftLendingRouteView = () => new Function(`${lift('lendingRouteView')}\nreturn lendingRouteView;`)();
+
+test('Other places says an account is ready to lend only when it is on the switching list and can be lent', () => {
+  const view = liftLendingRouteView();
+  // A new install: nothing on the list, so core names the account new terminals use, with no row.
+  const fresh = view('claude', { label: 'Claude Code', primary: { accountLabel: 'Main', laneId: null, signedIn: true, tokenStatus: 'no-lane' } });
+  assert.equal(fresh.title, 'Claude Code: nothing ready to lend');
+  assert.equal(fresh.sub, 'Put an account on the switching list and approve it to lend it.');
+  assert.equal(fresh.jump, 'lanes');
+  assert.equal(view('codex', { label: 'Codex', primary: { accountLabel: 'Home', laneId: null, signedIn: true, tokenStatus: 'worker-local-login' } }).sub, 'Put an account on the switching list to lend it.');
+  assert.equal(view('codex', { label: 'Codex', primary: null }).title, 'Codex: nothing ready to lend');
+  // On the list, but waiting for its approval.
+  const waits = view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', signedIn: true, leaseable: false, tokenStatus: 'needs-setup-token' }, needsSetupTokenLanes: [{}] });
+  assert.equal(waits.title, 'Claude Code: nothing ready to lend');
+  assert.equal(waits.sub, 'Work is on the switching list and waits for its approval (Health, Checks, Approve).');
+  assert.match(view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', leaseable: false, tokenStatus: 'dead' } }).sub, /needs approving again/);
+  assert.match(view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', leaseable: false, signedIn: false, tokenStatus: 'ready' } }).sub, /signed out/);
+  assert.match(view('codex', { label: 'Codex', primary: { accountLabel: 'Home', laneId: 'l2', leaseable: false, signedIn: true } }).sub, /cannot be lent right now/);
+  // Ready: only now does it say so.
+  const ready = view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', signedIn: true, leaseable: true, sessionPct: 12 }, standbyCount: 0 });
+  assert.deepEqual(ready, { title: 'Claude Code: Work (12% of the five-hour limit)', sub: 'Ready to lend', jump: 'accounts' });
+  const more = view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', leaseable: true }, standbyCount: 2, needsSetupTokenLanes: [{}] });
+  assert.equal(more.sub, 'Lent first, 2 more ready on the switching list (1 account needs approval: Health, Checks, Approve)');
+  assert.equal(more.jump, 'lanes');
 });
 
 test('the reasons Connect T3 Code gives for an account it cannot lend use the new words', () => {

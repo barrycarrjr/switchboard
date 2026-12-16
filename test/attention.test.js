@@ -66,3 +66,30 @@ test('a run that fails lets the next request start a new one', async () => {
   await assert.rejects(checks.run(), /boom/);
   assert.equal(await checks.recent(60000), 'ok');
 });
+
+test('a fresh run waits for the run in progress and then runs again, so a change made meanwhile shows', async () => {
+  let state = 'before the fix';
+  let runs = 0;
+  let finish;
+  const checks = oneRunAtATime(() => {
+    runs += 1;
+    const seen = state;
+    return new Promise((resolve) => { finish = () => resolve(seen); });
+  });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const dot = checks.run();
+  await settle();
+  state = 'after the fix';
+  const afterFix = checks.fresh();
+  const again = checks.fresh();
+  finish();
+  assert.equal(await dot, 'before the fix', 'the run already working keeps its own answer');
+  await settle();
+  finish();
+  assert.deepEqual(await Promise.all([afterFix, again]), ['after the fix', 'after the fix']);
+  assert.equal(runs, 2, 'the two fresh requests share one new run');
+  const failing = oneRunAtATime(async () => { throw new Error('boom'); });
+  const first = failing.run();
+  await assert.rejects(failing.fresh(), /boom/, 'a failed run in progress does not stop the fresh one');
+  await assert.rejects(first, /boom/);
+});

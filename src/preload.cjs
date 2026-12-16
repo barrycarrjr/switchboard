@@ -13,8 +13,9 @@ contextBridge.exposeInMainWorld('sb', {
   copyT3Colors: () => ipcRenderer.invoke('sb:copyT3Colors'),
   providers: () => ipcRenderer.invoke('sb:providers'),
   install: (toolId, mode) => ipcRenderer.invoke('sb:install', toolId, mode),
-  doctor: () => ipcRenderer.invoke('sb:doctor'),
+  doctor: (opts) => ipcRenderer.invoke('sb:doctor', opts),
   attention: () => ipcRenderer.invoke('sb:attention'),
+  isWindowShown: () => ipcRenderer.invoke('sb:isWindowShown'),
   providerHealth: (force = false) => ipcRenderer.invoke('sb:providerHealth', force),
   updates: () => ipcRenderer.invoke('sb:updates'),
   detectOne: (toolId) => ipcRenderer.invoke('sb:detectOne', toolId),
@@ -118,4 +119,5 @@ contextBridge.exposeInMainWorld('sb', {
   onUpdateProgress: (cb) => ipcRenderer.on('sb:updateProgress', (_e, p) => cb(p)),
   onRefresh: (cb) => ipcRenderer.on('sb:refresh', cb),
   onNavigate: (cb) => ipcRenderer.on('sb:navigate', (_e, hash) => cb(hash)),
+  onWindowShown: (cb) => ipcRenderer.on('sb:windowShown', () => cb()),
 });

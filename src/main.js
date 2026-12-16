@@ -63,7 +63,7 @@ import { readUserEnv, readMachineEnv } from '../core/env.js';
 import { dataDir, samePath, writeJsonAtomic } from '../core/paths.js';
 import { CONFIG_SIZE_LIMIT, buildBackupConfig, configSummary, keepLocalEnv, parseSwitchboardConfig, settingsFromConfig } from '../core/config.js';
 import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
-import { createGatewayServer, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
+import { createGatewayServer, gatewayRequestKind, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
 import { createRulesWatcher, loadRulesSources, saveRulesSources, sourcesOutsideSharedFolder, syncRules } from '../core/rules-sync.js';
 import { createSkillsWatcher, setSkillState, syncSkills } from '../core/skills-sync.js';
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
@@ -450,6 +450,11 @@ function createWindow() {
   win.loadFile(path.join(here, 'ui', 'index.html'));
   win.on('resize', rememberBounds);
   win.on('move', rememberBounds);
+  // The page cannot tell for itself that the window was opened: it starts hidden in the
+  // tray, yet reports itself visible, and the first show fires no visibility event. So the
+  // main process says so, and the page fills in the Health dot then (sb:isWindowShown
+  // below answers the same question for the page's own start).
+  win.on('show', () => { if (win && !win.isDestroyed()) win.webContents.send('sb:windowShown'); });
   // Close hides to the tray; Quit lives in the tray menu.
   win.on('close', (e) => {
     if (!quitting) {
@@ -1964,9 +1969,10 @@ async function runDoctorChecks() {
 }
 const doctorRuns = oneRunAtATime(runDoctorChecks);
 
-ipcMain.handle('sb:doctor', () => doctorRuns.run());
+ipcMain.handle('sb:doctor', (_e, opts) => (opts?.fresh ? doctorRuns.fresh() : doctorRuns.run()));
 
 // Whether anything needs the person, decided in core/attention.js from the health checks.
+ipcMain.handle('sb:isWindowShown', () => Boolean(win && !win.isDestroyed() && win.isVisible()));
 ipcMain.handle('sb:attention', async () => attentionSummary({ checks: await doctorRuns.recent(DOCTOR_REUSE_MS) }));
 
 // A vendor status page belongs to the tool, not to any one account, so this needs
@@ -2278,7 +2284,7 @@ ipcMain.handle('sb:addBridge', (_e, entry) => {
   const settings = loadSettings();
   const label = entry.label.trim();
   const match = entry.match.trim();
-  if (settings.bridges.some((b) => b.match === match)) return { ok: false, error: 'that match text is already being watched' };
+  if (settings.bridges.some((b) => b.match === match)) return { ok: false, error: 'another background program already looks for that command-line text' };
   settings.bridges.push({ id: `bridge-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, label, match });
   saveSettings(settings);
   return { ok: true };
@@ -2817,7 +2823,11 @@ ipcMain.handle('sb:testNotify', async () => {
 });
 
 ipcMain.handle('sb:gatewayState', async () => {
-  return gatewayServer.status();
+  const status = await gatewayServer.status();
+  // Recent activity words each request by what it asked for. Core reads that from the path
+  // by the rule that routed it, so a sub-path such as a token count is not mistaken for
+  // something Switchboard refused.
+  return { ...status, events: (status.events ?? []).map((ev) => ({ ...ev, ...gatewayRequestKind(ev.path) })) };
 });
 
 ipcMain.handle('sb:gatewayToggle', async (_e, enabled) => {

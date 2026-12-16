@@ -400,12 +400,12 @@ export function mergeT3EnvironmentSettings(current, { home, accounts, wrappers =
       hubId = sameUrl;
     } else if (ours) {
       hubId = ours;
-      changes.push(`moved quota hub ${ours} from ${sources[ours].url} to ${hubUrl}`);
+      changes.push(`moved T3's usage source ${ours} from ${sources[ours].url} to ${hubUrl}`);
       sources[ours] = { ...sources[ours], url: hubUrl };
     } else {
       hubId = t3HubSourceId(hubUrl, sources);
       sources[hubId] = { kind: 'cliproxy', label: 'Switchboard', url: hubUrl, managementKey: MASKED_SECRET, enabled: true };
-      changes.push(`added quota hub ${hubId}`);
+      changes.push(`added T3's usage source ${hubId}`);
     }
   }
 
@@ -686,7 +686,7 @@ export function applyScript({
   if (key) lines.push(`put "$conf/client-key" 600 ${shq(B64(`${key}\n`))}`, 'emit key written');
   if (brokerUrl) lines.push(`put "$conf/broker-url" 644 ${shq(B64(`${brokerUrl}\n`))}`, 'emit brokerurl written');
   if (brokerPort != null) {
-    if (!Number.isInteger(brokerPort)) throw new Error('the broker port must be a number');
+    if (!Number.isInteger(brokerPort)) throw new Error('the lending port must be a number');
     lines.push(`put "$conf/broker-port" 644 ${shq(B64(`${brokerPort}\n`))}`, 'emit brokerport written');
   }
   if (leaseScript) {
@@ -697,7 +697,7 @@ export function applyScript({
     );
   }
   for (const w of wrappers) {
-    if (!/^t3-claude-[A-Za-z0-9._-]+$/.test(w.file)) throw new Error(`unexpected wrapper name ${w.file}`);
+    if (!/^t3-claude-[A-Za-z0-9._-]+$/.test(w.file)) throw new Error(`unexpected start script name ${w.file}`);
     // A wrapper someone wrote by hand may carry more than the account (flags, CLAUDE_BIN), so a
     // copy is kept next to it before it is replaced.
     if (w.backup) lines.push(`[ -f "$bin/${w.file}" ] && cp -p "$bin/${w.file}" "$bin/${w.file}.${backupSuffix}" && emit wrapperbackup ${shq(`${w.file}.${backupSuffix}`)}`);
@@ -712,7 +712,7 @@ export function applyScript({
     );
   }
   if (hubSecretFile) {
-    if (!/^usage-limit-source-[A-Za-z0-9_-]+\.bin$/.test(hubSecretFile)) throw new Error('unexpected hub secret file name');
+    if (!/^usage-limit-source-[A-Za-z0-9_-]+\.bin$/.test(hubSecretFile)) throw new Error('unexpected name for the usage key file');
     lines.push(
       'sd="$HOME/.t3/userdata/secrets"; hf="$sd/' + hubSecretFile + '"',
       // The hub key follows the client key on the machine: a key that was since replaced or
@@ -748,7 +748,7 @@ export function proveScript(wrapperFiles = [], { timeoutSeconds = 150, model = '
   // its MCP servers) would otherwise run with the lent token.
   const lines = [...SCRIPT_HEAD, 'cd "$HOME" || exit 1', 'bin="$HOME/.local/bin"'];
   for (const file of wrapperFiles) {
-    if (!/^(t3-claude-[A-Za-z0-9._-]+|switchboard-lease)$/.test(file)) throw new Error(`unexpected wrapper name ${file}`);
+    if (!/^(t3-claude-[A-Za-z0-9._-]+|switchboard-lease)$/.test(file)) throw new Error(`unexpected start script name ${file}`);
     lines.push(
       `out="$(timeout ${Number(timeoutSeconds)} "$bin/${file}" -p ${shq(PROOF_PROMPT)} --model ${shq(model)} </dev/null 2>&1)"; code=$?`,
       `emit ${shq(`prove.${file}`)} "$code $(printf "%s" "$out" | tail -c 600)"`,
@@ -1313,7 +1313,7 @@ export function t3EnvironmentStatus(settings, { leaseSha = null, localLeaseSha =
       e.kind === 'ssh' && brokerUrl && e.brokerUrl && e.brokerUrl !== brokerUrl ? `Switchboard's lending address changed to ${brokerUrl}` : null,
     ].filter(Boolean);
     const takeoverNote = takenOver.length
-      ? `T3 Code starts a copy of Claude found in ${takenOver.join(', ')} in place of the switchboard-lease command, so ${takenOver.length === 1 ? 'that entry uses' : 'those entries use'} this computer's own Claude sign-in`
+      ? `T3 Code starts a copy of Claude found in ${takenOver.join(', ')} in place of Switchboard's start script, so ${takenOver.length === 1 ? 'that entry uses' : 'those entries use'} this computer's own Claude sign-in`
       : null;
     let state = 'ok';
     let detail = `${(e.accounts ?? []).length} accounts`;

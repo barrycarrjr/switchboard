@@ -48,7 +48,7 @@ function normalizeAccounts(value) {
     if (ids.has(id)) throw new Error(`duplicate account id: ${id}`);
     ids.add(id);
     const provider = text(account.provider, `accounts[${i}].provider`, 64);
-    if (!PROVIDERS[provider]) throw new Error(`unknown account provider: ${provider}`);
+    if (!PROVIDERS[provider]) throw new Error(`an account in the file is for a tool Switchboard does not know: ${provider}`);
     const label = text(account.label, `accounts[${i}].label`, 200).trim();
     const home = absolutePath(account.home, `accounts[${i}].home`);
     const homeKey = `${provider}:${path.win32.normalize(home).toLowerCase()}`;
@@ -72,7 +72,7 @@ function normalizeActiveAccounts(value, accounts) {
   const raw = value == null ? {} : object(value, 'activeAccounts must be an object');
   const result = {};
   for (const [provider, id] of Object.entries(raw)) {
-    if (!PROVIDERS[provider]) throw new Error(`unknown active account provider: ${provider}`);
+    if (!PROVIDERS[provider]) throw new Error(`the file names the account new terminals use for a tool Switchboard does not know: ${provider}`);
     const cleanId = text(id, `activeAccounts.${provider}`, 128);
     if (!accounts.some((a) => a.id === cleanId && a.provider === provider)) {
       throw new Error(`activeAccounts.${provider} does not name an imported ${provider} account`);

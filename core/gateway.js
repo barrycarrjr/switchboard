@@ -77,6 +77,33 @@ export function routeVendorForPath(urlPath) {
 }
 
 /**
+ * What one recorded request asked for, read from its path by the same rule that routed it:
+ * { kind, passThrough }. `passThrough` is true for every path the server hands on to the AI
+ * service with a pay-per-use row's key, sub-paths included, so the window can tell an error
+ * the AI service sent back from one Switchboard gave itself. The kinds are 'lease', 'report',
+ * 'status' (under either of its addresses), 'info', 't3-accounts', 't3-usage', 'chat',
+ * 'token-count', 'event-log', 'models' and 'other'. The record itself is never changed, so
+ * `switchboard gateway status --json` keeps its shape.
+ */
+export function gatewayRequestKind(urlPath) {
+  const clean = String(urlPath ?? '').split('?')[0];
+  const route = routeVendorForPath(clean);
+  if (route === 'lease' || route === 'report' || route === 'status' || route === 'info') return { kind: route, passThrough: false };
+  if (route === 'management') {
+    if (clean === '/v0/management/auth-files') return { kind: 't3-accounts', passThrough: false };
+    if (clean === '/v0/management/api-call') return { kind: 't3-usage', passThrough: false };
+    return { kind: 'other', passThrough: false };
+  }
+  if (route === 'claude' || route === 'codex') {
+    if (clean === '/v1/messages/count_tokens') return { kind: 'token-count', passThrough: true };
+    if (clean.startsWith('/api/event_logging/')) return { kind: 'event-log', passThrough: true };
+    if (clean === '/v1/models' || clean.startsWith('/v1/models/')) return { kind: 'models', passThrough: true };
+    return { kind: 'chat', passThrough: true };
+  }
+  return { kind: 'other', passThrough: false };
+}
+
+/**
  * Enumerate the host addresses a worker can use to reach the gateway for a given port.
  */
 export function collectBoundAddresses(port = DEFAULT_GATEWAY_PORT, interfaces = os.networkInterfaces()) {
@@ -1860,7 +1887,7 @@ export async function provisionLocalAndWslClient({
 } = {}) {
   const cleanToken = String(token ?? '').trim();
   if (!cleanToken.startsWith('sb-key-')) {
-    throw new Error('A valid sb-key-... client token is required to provision local & WSL clients.');
+    throw new Error('That is not a Switchboard access key (one starts sb-key-), so it cannot be put on this computer and in WSL.');
   }
 
   const localConfigDir = path.join(homeDir, '.config', 'switchboard');
