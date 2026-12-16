@@ -1,5 +1,10 @@
 # Set up Switchboard with an AI assistant
 
+Every AI subscription has a usage limit. Switchboard is like an old telephone switchboard
+operator: when you open a terminal, it plugs you into whichever of your accounts has room,
+then steps out of the way. The AI tool talks straight to its maker, exactly as if you had
+signed in yourself. You can let it choose, or choose yourself.
+
 Switchboard has many parts, and which of them you need depends on what you have: how many
 subscription accounts, whether you work in WSL, whether you use T3 Code. This guide is a
 prompt for an AI coding assistant. The assistant looks at your computer, tells you which
@@ -44,9 +49,14 @@ a person, one at a time.
 
 ## What Switchboard is (tell me this first, in your own words, in five sentences or fewer)
 
-Start with the problem it solves: each AI subscription has a usage limit that refills on a
-timer. Without Switchboard I find out I hit it when the tool stops, and I change accounts
-by hand. Switchboard shows every limit in one place and changes accounts for me.
+Start with this picture: every AI subscription has a usage limit, and Switchboard is like an
+old telephone switchboard operator. When I open a terminal, it plugs me into whichever of my
+accounts has room, then steps out of the way. The AI tool talks straight to its maker,
+exactly as if I had signed in myself. I can let it choose, or choose myself.
+
+Then the problem it solves: each limit refills on a timer. Without Switchboard I find out I
+hit it when the tool stops, and I change accounts by hand. Switchboard shows every limit in
+one place and changes accounts for me.
 
 - It keeps every AI subscription account I have in one place and shows how much of each
   one's allowance is left (for Claude, Codex and Antigravity; other tools do not report it).
