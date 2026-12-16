@@ -125,7 +125,7 @@ function credentialWrittenAt(credPath, statFile) {
 /**
  * Login state for one account, for the Accounts page as well as the Health tab.
  *
- * The Accounts page offers "Sign in / re-authenticate" on every card, and without this the
+ * The Accounts page offers "Sign in again" on every card, and without this the
  * link reads the same whether the login is good for a month or ran out yesterday. Saying
  * which gives the link a reason.
  *
@@ -418,7 +418,7 @@ export async function runChecks({
       id: 'token-pin',
       level: 'warn',
       title: 'A persistent Claude token pins every run to one account',
-      detail: `CLAUDE_CODE_OAUTH_TOKEN is set at ${pinScopes.join(' and ')} scope. It outranks the config-folder login, so account switching will not change what CLI runs bill until it is removed.` + (pinScopes.includes('machine') ? ' Machine scope must be removed from an admin terminal.' : ''),
+      detail: `CLAUDE_CODE_OAUTH_TOKEN is set at ${pinScopes.join(' and ')} scope. It outranks each account's own sign-in, so switching accounts will not change what command-line runs bill until it is removed.` + (pinScopes.includes('machine') ? ' Machine scope must be removed from an admin terminal.' : ''),
       fix: pinScopes.includes('user') ? { action: 'remove-user-env', args: { name: 'CLAUDE_CODE_OAUTH_TOKEN' }, label: 'Remove (user scope)', confirm: 'Remove CLAUDE_CODE_OAUTH_TOKEN from your user environment? New processes will use each account folder\'s own login instead, which is what makes switching real. Running processes keep working; anything that needs a fixed token should carry its own.' } : undefined,
     });
   }

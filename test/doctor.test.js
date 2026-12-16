@@ -274,7 +274,7 @@ test('epoch seconds and epoch milliseconds are both understood', () => {
 
 // ---- Login state on the Accounts page ----
 //
-// The card offers "Sign in / re-authenticate" whatever the state, so without this the link
+// The card offers "Sign in again" whatever the state, so without this the link
 // reads the same whether the login is good for a month or ran out yesterday.
 
 test('an account with no credential file reads as not signed in', () => {
@@ -874,7 +874,7 @@ test('Health says to restart T3 Code for a day after a real Claude was moved out
   const c = (await runChecks({ ...inputs, now })).find((x) => x.id === 't3-env-local');
   assert.equal(c.level, 'info', 'not a warning: Switchboard cannot tell whether T3 was restarted since');
   assert.match(c.title, /T3 Code may need a restart/);
-  assert.match(c.detail, /a copy of Claude was moved out of its wrapper folders 1 h ago \(kept in \/kept\/here\): restart T3 Code if its Switchboard entries do not start\.$/);
+  assert.match(c.detail, /a copy of Claude was moved out of its start-script folders 1 h ago \(kept in \/kept\/here\): restart T3 Code if its Switchboard entries do not start\.$/);
   assert.doesNotMatch(c.detail, /switchboard t3 setup/, 'setting up again would change nothing');
 
   assert.equal((await runChecks({ ...inputs, now: now + 25 * hour })).find((x) => x.id === 't3-env-local'), undefined);

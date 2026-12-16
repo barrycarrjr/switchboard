@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadRegistry, saveRegistry, addAccount, createAccount, removeAccount, renameAccount, setAccountColor, detectDefaults, detectCandidates, activeAccount, activeHome, setActive, normalizeHome, accountScopedEnv, configuredClaudeCredentialOverrides, PROVIDERS } from '../core/accounts.js';
 import { detectAll, detectInstalled, detectToolById, checkAllUpdates, uninstallCmdFor, installCmdFor, toolExecutable, TOOLS } from '../core/providers.js';
 import { runChecks, accountLoginState, verifiedAccountLoginState, claudePlanName, readClaudeRateLimitTier } from '../core/doctor.js';
-import { attentionSummary } from '../core/attention.js';
+import { attentionSummary, oneRunAtATime } from '../core/attention.js';
 import { DESKTOP_STALE_MS, heldReadingIsNewer, inheritResetTimes, providerQuota, readClaudeAccountIdentity, readDesktopUsage, fetchAntigravityQuota } from '../core/quota.js';
 import { lastSharedQuota, readSharedQuota, shareAntigravityQuota, sharedQuotaKey, writeSharedQuota } from '../core/quota-cache.js';
 import { createLoginRenewer } from '../core/claude-renew.js';
@@ -966,7 +966,7 @@ async function runQuotaWatch() {
         const label = registry().accounts.find((a) => a.id === accountId)?.label ?? r.laneId;
         new Notification({
           title: 'Switchboard: an account needs approval again',
-          body: `The approval (setup token) for ${label} was cancelled or has expired, so it cannot be lent until it is approved again. Click here, then Approve again on Health, Checks (or run: switchboard lane-token ${r.laneId}).`,
+          body: `The approval (setup token) for ${label} was cancelled or has expired. Until it is approved again it cannot be lent, and switchboard run on this computer uses the account's own sign-in. Click here to open the health checks, then click Approve again (or run: switchboard lane-token ${r.laneId}).`,
         }).on('click', () => showWindow('health')).show();
       }
     }
@@ -1557,7 +1557,7 @@ ipcMain.handle('sb:configImport', async () => {
   const imported = parseSwitchboardConfig(fs.readFileSync(filePath, 'utf8'));
   const summary = configSummary(imported);
   const filesPlan = imported.files ? planFilesImport(imported.files) : null;
-  let detail = `${summary.accounts} account registration(s), ${summary.customApps} custom app(s), and ${summary.mcpServers} custom MCP server(s) will be imported.`;
+  let detail = `${summary.accounts} account(s), ${summary.customApps} custom app(s), and ${summary.mcpServers} custom MCP server(s) will be imported.`;
   if (filesPlan) {
     const f = filesPlan.summary;
     detail += `\n\nFiles: ${f.folders} folder(s), ${f.files} file(s), ${formatBytes(f.bytes)}. A file already here with different text is kept beside it as <file>.before-import-<time>.`;
@@ -1567,7 +1567,7 @@ ipcMain.handle('sb:configImport', async () => {
     if (filesPlan.refused) detail += `\nThe backup names ${filesPlan.refused.folder} as its shared AI folder. That is not used, because ${filesPlan.refused.reason}.`;
     if (f.skipped) detail += `\n\nLeft out when the backup was made:\n${describeSkipped(imported.files.skipped, 15, imported.files.skippedMore).join('\n')}`;
   }
-  detail += '\n\nThis does not copy, delete, or change vendor credential folders. MCP client registrations and sign-ins also remain untouched.';
+  detail += '\n\nThis does not copy, delete, or change any tool\'s own sign-in folder. The MCP servers each tool already has, and every sign-in, stay as they are.';
   const buttons = filesPlan ? ['Import', 'Import into another folder...', 'Cancel'] : ['Import', 'Cancel'];
   const answer = await dialog.showMessageBox(win, {
     type: 'warning',
@@ -1700,7 +1700,7 @@ ipcMain.handle('sb:setActive', async (_e, id) => {
 // A brand-new account: Switchboard makes the folder, and the page then opens sign-in.
 ipcMain.handle('sb:createAccount', (_e, provider, label) => {
   const def = PROVIDERS[provider];
-  if (!def) throw new Error(`unknown provider: ${provider}`);
+  if (!def) throw new Error(`unknown tool: ${provider}`);
   const reg = registry();
   const account = createAccount(reg, { provider, label });
   saveRegistry(reg);
@@ -1713,9 +1713,9 @@ ipcMain.handle('sb:createAccount', (_e, provider, label) => {
 // An account whose folder already exists somewhere, picked by hand.
 ipcMain.handle('sb:addAccount', async (_e, provider) => {
   const def = PROVIDERS[provider];
-  if (!def) throw new Error(`unknown provider: ${provider}`);
+  if (!def) throw new Error(`unknown tool: ${provider}`);
   const picked = await dialog.showOpenDialog(win, {
-    title: `Choose (or create) a config folder for a ${def.name} account`,
+    title: `Choose (or create) the folder for a ${def.name} account`,
     defaultPath: path.dirname(def.defaultHome()),
     properties: ['openDirectory', 'createDirectory'],
   });
@@ -1803,9 +1803,9 @@ ipcMain.handle('sb:fix', async (_e, action, args) => {
   if (action === 'mint-lane-token') {
     const laneId = String(args?.laneId ?? '');
     const lane = loadSettings().lanes?.find((l) => l.id === laneId && l.harness === 'claude');
-    if (!lane) throw new Error(`no Claude lane with id "${laneId}"`);
+    if (!lane) throw new Error(`that row is no longer on the switching list (${laneId})`);
     const account = registry().accounts.find((a) => a.id === lane.accountId);
-    if (!account) throw new Error(`lane ${laneId} names an unregistered account (${lane.accountId})`);
+    if (!account) throw new Error(`that switching list row names an account that is no longer on Switchboard's list (${lane.accountId})`);
     if (!claudeExecutablePromise) claudeExecutablePromise = toolExecutable('claude');
     const claudePath = await claudeExecutablePromise;
     if (!claudePath) throw new Error('Claude Code is not installed or not on PATH');
@@ -1946,13 +1946,12 @@ ipcMain.handle('sb:install', (_e, toolId, mode = 'install') => {
   return { ok: true, cmd };
 });
 
-// The last health check answer and when it was made. The Health tab's dot asks whether
-// anything needs the person; when the Health tab itself has just run the checks, that
-// answer is reused rather than running every check a second time a moment later.
-let lastDoctor = { at: 0, checks: null };
+// The Health tab's dot asks whether anything needs the person. When the checks have just
+// run, or are running now, that answer is reused rather than running every check a second
+// time a moment later (core/attention.js).
 const DOCTOR_REUSE_MS = 60 * 1000;
 
-async function doctorChecks() {
+async function runDoctorChecks() {
   const accounts = registry().accounts;
   const loginStates = {};
   await Promise.all(accounts.map(async (account) => {
@@ -1961,18 +1960,14 @@ async function doctorChecks() {
   // Settings ride along so a dead lane token surfaces here; the checks only ever name
   // the lane and account, never the token value.
   const installedIds = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
-  const checks = await runChecks({ accounts, loginStates, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), ...t3HealthInputs() });
-  lastDoctor = { at: Date.now(), checks };
-  return checks;
+  return runChecks({ accounts, loginStates, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), ...t3HealthInputs() });
 }
+const doctorRuns = oneRunAtATime(runDoctorChecks);
 
-ipcMain.handle('sb:doctor', () => doctorChecks());
+ipcMain.handle('sb:doctor', () => doctorRuns.run());
 
 // Whether anything needs the person, decided in core/attention.js from the health checks.
-ipcMain.handle('sb:attention', async () => {
-  const fresh = lastDoctor.checks && Date.now() - lastDoctor.at < DOCTOR_REUSE_MS;
-  return attentionSummary({ checks: fresh ? lastDoctor.checks : await doctorChecks() });
-});
+ipcMain.handle('sb:attention', async () => attentionSummary({ checks: await doctorRuns.recent(DOCTOR_REUSE_MS) }));
 
 // A vendor status page belongs to the tool, not to any one account, so this needs
 // none of sb:doctor's account/settings gathering. `force` is what the Health tab's
@@ -2077,7 +2072,7 @@ ipcMain.handle('sb:customizationsMarketplace', (_e, opts = {}) => {
 
 ipcMain.handle('sb:customizationsInstall', async (_e, { target = '', clients = [] } = {}) => {
   const cleanTarget = String(target ?? '').trim();
-  if (!cleanTarget) throw new Error('specify a marketplace item name or a GitHub owner/repo');
+  if (!cleanTarget) throw new Error('name an item from Browse, or a GitHub owner/repo');
   const installedToolIds = await installedCustomizationToolIds();
   if (cleanTarget.includes('/') || cleanTarget.startsWith('http')) {
     return installFromGitHub(cleanTarget, { clients, installedToolIds });
@@ -2234,10 +2229,10 @@ ipcMain.handle('sb:automationsToggle', (_e, { id, enabled } = {}) => {
 ipcMain.handle('sb:automationsRun', (_e, id) => {
   const state = loadAutomations();
   const target = state.automations.find((a) => a.id === id);
-  if (!target) throw new Error(`Automation not found: ${id}`);
+  if (!target) throw new Error(`that scheduled prompt is no longer on the list (${id})`);
   recordAutomationRun(state, id, {
     status: 'launched',
-    summary: `Launched via Switchboard failover lane pool at ${new Date().toLocaleTimeString()}`,
+    summary: `Run noted at ${new Date().toLocaleTimeString()}; nothing runs saved prompts yet`,
   });
   saveAutomations(state);
   return { ok: true, item: target };
@@ -2301,7 +2296,7 @@ ipcMain.handle('sb:renameBridge', (_e, { id, label } = {}) => {
   if (problem) return { ok: false, error: problem };
   const settings = loadSettings();
   const bridge = settings.bridges.find((b) => b.id === id);
-  if (!bridge) return { ok: false, error: 'bridge not found' };
+  if (!bridge) return { ok: false, error: 'that background program is no longer on the list' };
   bridge.label = label.trim();
   saveSettings(settings);
   return { ok: true };
@@ -2640,7 +2635,7 @@ ipcMain.handle('sb:setUsageSource', async (_e, accountId) => {
   const account = registry().accounts.find((a) => a.id === accountId);
   if (!account) throw new Error(`no such account: ${accountId}`);
   const picked = await dialog.showOpenDialog(win, {
-    title: 'Choose the Claude Desktop profile folder for this account (it contains plan-usage-history.json)',
+    title: 'Choose the Claude Desktop folder that holds this account\'s usage (it contains plan-usage-history.json)',
     defaultPath: process.env.APPDATA ? path.join(process.env.APPDATA, 'Claude') : undefined,
     properties: ['openDirectory'],
   });
@@ -2650,7 +2645,7 @@ ipcMain.handle('sb:setUsageSource', async (_e, accountId) => {
     return { ok: false, error: 'Switchboard cannot identify this Claude account well enough to match Desktop usage safely.' };
   }
   if (!desktopFallbackIsUnambiguous(account)) {
-    return { ok: false, error: 'More than one registered Claude account belongs to this organization, so Desktop usage cannot be assigned to one card safely.' };
+    return { ok: false, error: 'More than one Claude account on Switchboard\'s list belongs to this organization, so Desktop usage cannot be assigned to one card safely.' };
   }
   const usage = readDesktopUsage(picked.filePaths[0], Date.now(), identity.organizationUuid);
   if (usage.error) {
@@ -2902,7 +2897,7 @@ ipcMain.handle('sb:gatewayInstallClient', async (_e, keyId = null) => {
     const entries = Object.values(map).filter((e) => e && typeof e.token === 'string' && !e.unreadable);
     const target = keyId ? map[keyId] : entries[0];
     if (!target || typeof target.token !== 'string') {
-      return { ok: false, error: 'No active client key found. Generate a client key first.' };
+      return { ok: false, error: 'There is no access key yet. Make an access key first.' };
     }
     const res = await provisionLocalAndWslClient({
       token: target.token,

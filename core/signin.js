@@ -28,7 +28,7 @@ export function signinTerminal(account) {
 }
 
 /**
- * The terminal the Health panel's "Get new token" button opens. The button exists because
+ * The terminal the Health panel's "Approve" and "Approve again" buttons open. The button exists because
  * the only way to mint was typing `switchboard lane-token <laneId>` with a lane id copied
  * from a warning (2026-11-02: a lane's token died and the person had no idea what to run).
  *

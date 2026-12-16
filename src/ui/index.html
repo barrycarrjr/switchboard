@@ -147,11 +147,13 @@
   .account-path{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:none;color:var(--muted);font:inherit;font-size:.74rem;text-align:left;padding:0;margin:2px 0 0;cursor:pointer}
   .account-path:hover{color:var(--accent);text-decoration:underline}
   .account-person{color:var(--ink);font-size:.74rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+  .account-person.wrap{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4}
   .account-actions{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex:0 1 auto;flex-wrap:wrap;margin-left:auto}
   .account-actions .btn{min-height:32px;padding:4px 9px}
   .account-actions .btn.ghost{padding:4px 7px}
   .account-area{border-top:1px solid var(--line);padding:8px 12px}
   .account-area.note-area .qnote{margin:0}
+  .qnote.area-line{margin:-2px 0 6px}
   .account-area.warn{background:var(--warn-bg)}
   .account-area.note-area .qnote + .qnote{margin-top:6px}
   .account-card > .account-area:first-child{border-top:0}
@@ -561,7 +563,15 @@ function applyThemeInfo(info) {
     const on = btn.dataset.themeMode === mode;
     btn.classList.toggle('on', on);
     btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    btn.tabIndex = on ? 0 : -1;
   });
+}
+
+/** How far an arrow key moves the Appearance choice: forward, back, or not at all. */
+function themeChoiceStep(key) {
+  if (key === 'ArrowRight' || key === 'ArrowDown') return 1;
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return -1;
+  return 0;
 }
 
 async function chooseTheme(mode) {
@@ -645,8 +655,10 @@ function resolveTab(name) {
     accounts: 'accounts', lanes: 'accounts', providers: 'providers', apps: 'providers', mcp: 'mcp', gateway: 'gateway',
     health: 'health', 'provider-status': 'health', settings: 'settings', alerts: 'settings', backup: 'settings', about: 'settings',
   };
-  const panel = ALIASES[head] || head;
-  if (!TOP[panel]) return { top: 'accounts', panel: 'accounts', view: null, browse: null };
+  // Own keys only, so a name such as "constructor" or "__proto__" is simply unknown.
+  const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : undefined);
+  const panel = own(ALIASES, head) || head;
+  if (!own(TOP, panel)) return { top: 'accounts', panel: 'accounts', view: null, browse: null };
   if (panel !== 'mcp') return { top: TOP[panel], panel, view: null, browse: null };
   // Add-ons sub-pages. With none named, the tab shows whichever was last open. The old
   // "Installed" opened on everything installed; its first part, rules, is now first.
@@ -656,7 +668,7 @@ function resolveTab(name) {
     active: ['rules', null], installed: ['rules', null],
     marketplace: ['browse', 'market'], catalog: ['browse', 'catalog'], 'browse-mcp': ['browse', 'catalog'],
   };
-  const [view, browse] = VIEWS[sub] || [null, null];
+  const [view, browse] = own(VIEWS, sub) || [null, null];
   return { top: 'mcp', panel: 'mcp', view, browse };
 }
 
@@ -1030,7 +1042,7 @@ function renderUsageWindows(host, summary, q, onRefresh = null, now = Date.now()
  * its sign-in is. A tool that cannot report usage says so inside the usage area
  * rather than getting a card shape of its own, so the page reads as one system.
  */
-function cardShell({ titleId, title, badge = null, person = null, folder = null, actions = [], accent = false, handle = false, compact = null, color = null, onColor = null }) {
+function cardShell({ titleId, title, badge = null, person = null, wrapPerson = false, folder = null, actions = [], accent = false, handle = false, compact = null, color = null, onColor = null }) {
   const shade = safeColor(color);
   const card = el('article', 'acct account-card' + (accent ? ' is-default' : '') + (shade ? ' has-color' : ''));
   if (shade) card.style.setProperty('--acct-color', shade);
@@ -1092,8 +1104,11 @@ function cardShell({ titleId, title, badge = null, person = null, folder = null,
   titleRow.appendChild(tog);
   identity.appendChild(titleRow);
   if (person) {
-    const personLine = el('div', 'account-person', esc(person));
-    personLine.title = person;
+    // A sign-in or a path is cut to one line, with the whole of it in the hover text. An
+    // explanation is wrapped instead, because the plan wants every one-line explanation
+    // readable in full in the narrowest window, never in hover text alone.
+    const personLine = el('div', 'account-person' + (wrapPerson ? ' wrap' : ''), esc(person));
+    if (!wrapPerson) personLine.title = person;
     identity.appendChild(personLine);
   }
   if (folder) {
@@ -2625,6 +2640,81 @@ function formatGatewayTimeAgo(ts) {
   return new Date(ts).toLocaleDateString();
 }
 
+// Why a request was refused, keyed by the reason code the lending server records. The codes
+// are also part of the server's answer to the other place, so they keep their spelling.
+const GATEWAY_REFUSALS = {
+  'invalid-key': 'Refused: wrong access key',
+  'missing-key': 'Refused: no access key',
+  'ip-outside-gateway-scope': 'Refused: not allowed from there',
+  'ip-outside-key-scope': 'Refused: not allowed from there',
+  'no-healthy-lane': 'Nothing ready to lend',
+  'needs-setup-token': 'Nothing approved to lend',
+  'no-matching-lanes': 'No account on the switching list fits',
+  'no-lanes-configured': 'The switching list is empty',
+};
+
+// What each request a place can make is for, by its address on the lending server.
+const GATEWAY_ASKED = {
+  '/v1/lease': 'An account',
+  '/v1/lease/report': 'How a job went',
+  '/v1/switchboard/status': 'What is ready',
+  '/v1/info': 'Where to connect',
+  '/v0/management/auth-files': 'The account list (T3 Code)',
+  '/v0/management/api-call': 'Usage (T3 Code)',
+  '/v1/messages': 'A pay-per-use request',
+  '/v1/responses': 'A pay-per-use request',
+};
+
+// How a finished job was reported, by the outcome word the other place sends.
+const GATEWAY_REPORTS = {
+  ok: 'Job done',
+  error: 'Job failed',
+  exhausted: 'Reached its limit',
+  'rate-limited': 'Slowed down by the AI service',
+  'auth-failed': 'Sign-in refused',
+};
+
+/**
+ * Plain words for one Recent activity row: { from, place, asked, tool, lent, result }.
+ * The lending server records each request with its own words (a reason code, a route,
+ * "Leased (lane-1)"), and those records stay in the list after an update, so the words a
+ * person reads are built here from the record's fields each time the row is drawn. The
+ * record itself is never changed.
+ */
+function gatewayEventView(ev) {
+  const route = String(ev?.path || '').split('?')[0];
+  const status = Number(ev?.status) || 0;
+  const outcome = String(ev?.outcome || '');
+  const lent = ev?.accountLabel && ev.vendor !== 'status' ? String(ev.accountLabel) : '';
+  const scope = String(ev?.scope || (ev?.remoteAddress ? '' : 'localhost')).toLowerCase();
+  const place = scope === 'localhost' || scope === 'local' ? 'This computer' : scope === 'wsl' ? 'WSL' : scope === 'lan' ? 'My network' : 'Somewhere else';
+  const browser = ev?.keyLabel === 'browser-rejected';
+  const from = browser ? 'A web page' : (!ev?.keyLabel || ev.keyLabel === 'unverified') ? 'No valid key' : String(ev.keyLabel);
+  const tool = ev?.vendor === 'claude' ? 'Claude Code' : ev?.vendor === 'codex' ? 'Codex' : (ev?.vendor && ev.vendor !== 'status' ? String(ev.vendor) : '');
+  const asked = GATEWAY_ASKED[route] || 'Something else';
+  const passThrough = route === '/v1/messages' || route === '/v1/responses';
+  let result;
+  if (browser) result = 'Refused: web pages may not ask';
+  else if (GATEWAY_REFUSALS[outcome]) result = GATEWAY_REFUSALS[outcome];
+  else if (route === '/v1/lease/report') {
+    const said = /^Report: ([a-z-]+)/.exec(outcome)?.[1] ?? 'ok';
+    result = GATEWAY_REPORTS[said] || 'Report received';
+    if (ev?.failoverFromLabel) result += `; ${ev.failoverFromLabel} is skipped for now`;
+  } else if (ev?.failoverFromLabel) result = `Moved from ${ev.failoverFromLabel} to ${lent || 'another account'}`;
+  else if (route === '/v1/lease') result = status === 200 ? `Lent ${lent || 'an account'}` : 'Nothing lent';
+  else if (route === '/v1/switchboard/status' || route === '/v1/info') result = 'Answered';
+  else if (route === '/v0/management/auth-files') result = 'Sent the account list';
+  else if (route === '/v0/management/api-call') result = lent ? `Sent the usage of ${lent}` : 'Sent the usage';
+  else if (passThrough && status === 400) result = 'Refused: only pay-per-use rows work this way';
+  else if (passThrough && status === 503) result = 'Nothing pay-per-use ready to lend';
+  else if (passThrough && status === 502) result = 'The AI service did not answer';
+  else if (passThrough && status >= 200 && status < 300) result = `Lent ${lent || 'an account'}`;
+  else if (passThrough) result = `The AI service answered ${status}`;
+  else if (status === 404) result = 'Refused: not something Switchboard offers';
+  else result = status >= 400 ? `Refused (${status})` : 'Answered';
+  return { from, place, asked, tool, lent, result };
+}
+
 function buildGatewayExportSnippet(endpointUrl, keyHintOrSecret) {
   const token = keyHintOrSecret || 'sb-key-YOUR_KEY';
   return `export SWITCHBOARD_BROKER_URL="${endpointUrl}" SWITCHBOARD_CLIENT_KEY="${token}"`;
@@ -2815,6 +2905,7 @@ async function renderGateway() {
     titleId: 'gw-keys',
     title: 'Access keys',
     person: 'A password for one other place. It lets that place borrow your accounts, and you can cancel it at any time. Your own sign-in files never leave this computer.',
+    wrapPerson: true,
   });
 
   const { area: keysArea } = cardArea(keysCard, 'Keys (' + (st.keys?.length || 0) + ')');
@@ -3054,7 +3145,8 @@ async function renderGateway() {
   const { card: t3Card } = cardShell({
     titleId: 'gw-t3',
     title: 'Connect T3 Code',
-    person: 'Point T3 Code in WSL or on another computer at these Claude Code accounts, so it needs no sign-in of its own. A T3 Code environment is one place T3 Code runs: this computer, WSL or another computer.',
+    person: 'Point T3 Code in WSL or on another computer at these Claude Code accounts, so it needs no sign-in of its own.',
+    wrapPerson: true,
   });
   let t3State = null;
   try { t3State = await sb.t3EnvState(); } catch { t3State = null; }
@@ -3072,6 +3164,7 @@ async function renderGateway() {
   };
   const envs = t3State?.environments ?? [];
   const { area: t3Area } = cardArea(t3Card, 'T3 Code environments (' + envs.length + ')');
+  t3Area.appendChild(el('div', 'qnote area-line', 'One place T3 Code runs: this computer, WSL or another computer.'));
   if (envs.length) {
     const table = el('table', 'gw-table');
     table.innerHTML = '<thead><tr><th>Environment</th><th>State</th><th>Detail</th><th></th></tr></thead>';
@@ -3139,6 +3232,7 @@ async function renderGateway() {
     titleId: 'gw-feed',
     title: 'Recent activity',
     person: 'The last 50 requests from other places. What was typed or answered is never recorded.',
+    wrapPerson: true,
   });
   const { area: feedArea } = cardArea(feedCard, 'Requests (' + (st.events?.length || 0) + ')');
   if (st.events && st.events.length > 0) {
@@ -3153,24 +3247,24 @@ async function renderGateway() {
     const feedBody = el('tbody');
     for (const ev of st.events.slice(0, 20)) {
       const tr = el('tr');
+      const view = gatewayEventView(ev);
       const isFailover = Boolean(ev.failoverFromLaneId || ev.failoverFromLabel);
       const isErr = ev.status >= 400;
       const badgeCls = 'gw-feed-outcome' + (isFailover ? ' failover' : isErr ? ' err' : '');
-      const scopeRaw = String(ev.scope || 'localhost').toLowerCase();
-      const scopeCls = scopeRaw === 'wsl' ? ' wsl' : scopeRaw === 'lan' ? ' lan' : '';
-      const vendorLabel = ev.vendor === 'claude' ? 'Claude' : ev.vendor === 'codex' ? 'Codex' : (ev.vendor ? String(ev.vendor) : null);
-      const routedHtml = ev.accountLabel
-        ? `${colorDot(ev.accountColor)}<b>${esc(vendorLabel ? `${vendorLabel} \u00b7 ${ev.accountLabel}` : ev.accountLabel)}</b>`
-        : (vendorLabel ? esc(vendorLabel) : '-');
+      const scopeCls = view.place === 'WSL' ? ' wsl' : view.place === 'My network' ? ' lan' : '';
+      const lentText = view.lent ? (view.tool ? `${view.tool} \u00b7 ${view.lent}` : view.lent) : '';
+      const routedHtml = lentText
+        ? `${colorDot(ev.accountColor)}<b>${esc(lentText)}</b>`
+        : (view.tool ? esc(view.tool) : '-');
       tr.innerHTML = `
         <td style="color:var(--muted)">${esc(formatGatewayTimeAgo(ev.time))}</td>
         <td>
-          <div><b>${esc(ev.keyLabel || 'unverified')}</b></div>
-          <div style="margin-top:2px"><span class="gw-scope-badge${scopeCls}">${esc(scopeRaw)}</span><span class="gw-code">${esc(ev.remoteAddress || 'local')}</span></div>
+          <div><b>${esc(view.from)}</b></div>
+          <div style="margin-top:2px"><span class="gw-scope-badge${scopeCls}">${esc(view.place)}</span><span class="gw-code">${esc(ev.remoteAddress || '')}</span></div>
         </td>
-        <td><span class="gw-code">${esc(ev.method)} ${esc(ev.path)}</span></td>
+        <td>${esc(view.asked)}</td>
         <td>${routedHtml}</td>
-        <td><span class="${badgeCls}">${esc(ev.outcome || String(ev.status))}</span></td>
+        <td><span class="${badgeCls}">${esc(view.result)}</span></td>
       `;
       feedBody.appendChild(tr);
     }
@@ -3384,7 +3478,7 @@ async function fillBackgroundPrograms(host) {
   try { bridges = await sb.bridges(); } catch { /* drawn empty; the poll fills states in */ }
   const rows = [];
   if (!bridges.length) {
-    rows.push(el('div', 'empty', 'None yet. A background program is a bot or script with no window. Add one here and Switchboard shows whether it is running.'));
+    rows.push(el('div', 'empty', 'None yet. Add one here and Switchboard shows whether it is running.'));
   }
   for (const b of bridges) {
     const row = el('div', 'prov');
@@ -3431,6 +3525,10 @@ function watchRunning(key, seq) {
   clearInterval(runningTimer);
   const tick = async () => {
     if (!isCurrentRender(key, seq) || !$('#tab-' + key).classList.contains('on')) { clearInterval(runningTimer); return; }
+    // Each answer costs a PowerShell process list. On Checks the answer only matters for
+    // background programs, so with none on the list nothing is asked; the next tick looks
+    // again, which covers the first one being added.
+    if (key === 'health' && !document.querySelector('#tab-health .prov[data-bridge-id]')) return;
     let r;
     try { r = await sb.running(); } catch { return; }
     if (!isCurrentRender(key, seq)) return;
@@ -3514,7 +3612,7 @@ function openBridgeModal() {
     list.innerHTML = '';
 
     if (!filtered.length) {
-      list.innerHTML = `<div style="padding:8px 10px;font-size:0.8rem;color:var(--muted)">${q ? 'No running processes match &ldquo;' + esc(q) + '&rdquo;' : 'No background processes detected'}</div>`;
+      list.innerHTML = `<div style="padding:8px 10px;font-size:0.8rem;color:var(--muted)">${q ? 'No running processes match &ldquo;' + esc(q) + '&rdquo;' : 'No programs running in the background were found'}</div>`;
       list.style.display = 'block';
       return;
     }
@@ -3746,7 +3844,7 @@ function attachMenu(row, items, primary) {
     menu.appendChild(b);
   }
   const toggle = el('button', primary ? 'caret' : 'kebab', primary ? '&#9662;' : '&#8943;');
-  toggle.title = 'More actions';
+  toggle.title = 'More';
   toggle.setAttribute('aria-haspopup', 'true');
   toggle.setAttribute('aria-expanded', 'false');
   toggle.addEventListener('click', (ev) => {
@@ -3863,6 +3961,7 @@ async function renderAbout() {
     titleId: 'about-version',
     title: `Version ${state.version}`,
     person: 'MIT licensed \u00b7 Multi-account manager for AI developer tools',
+    wrapPerson: true,
     actions: [checkBtn],
   });
   const { area: verArea } = cardArea(verCard, 'Updates', 'note-area');
@@ -3906,6 +4005,7 @@ async function renderSettings() {
     titleId: 'about-flyout-card',
     title: 'Tray icon interaction',
     person: 'Left-click toggles Usage Monitor \u00b7 Double-click opens Switchboard \u00b7 Right-click opens menu',
+    wrapPerson: true,
   });
   const { area: flyoutArea } = cardArea(flyoutCard, 'Dwell hover', 'note-area');
   const hoverLabel = el('label');
@@ -3967,9 +4067,21 @@ function appearanceCard() {
     btn.dataset.themeMode = mode;
     btn.setAttribute('role', 'radio');
     btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    btn.tabIndex = on ? 0 : -1;
     btn.addEventListener('click', () => chooseTheme(mode));
     group.appendChild(btn);
   }
+  // A radio group is one stop for Tab, and the arrow keys move the choice, as a person
+  // using the keyboard expects from any radio group.
+  group.addEventListener('keydown', (e) => {
+    const step = themeChoiceStep(e.key);
+    if (!step) return;
+    e.preventDefault();
+    const items = [...group.querySelectorAll('.choice')];
+    const next = items[(items.indexOf(document.activeElement) + step + items.length) % items.length];
+    next.focus();
+    next.click();
+  });
   row.appendChild(group);
   card.appendChild(row);
   return card;
@@ -4016,6 +4128,7 @@ async function renderBackup() {
     titleId: 'about-config',
     title: 'Switchboard configuration',
     person: 'Accounts, preferences, custom launchers, custom MCP servers, and the shared AI folder\'s files',
+    wrapPerson: true,
     actions: [exportBtn, importBtn],
   });
   cardNote(configCard, 'What is included', 'Exports contain folder paths, but no tokens or vendor credential files. On another machine, those folders and sign-ins must be set up separately. Import replaces Switchboard\'s current records after validation and saves a recovery backup first. The files of the ticked shared folders and Switchboard\'s own skills travel as text; a file here with different text is kept beside it before it is replaced.');
@@ -4084,6 +4197,7 @@ async function renderAlerts() {
     titleId: 'about-notif',
     title: 'Alerts',
     person: 'Sent when an account reaches the warning levels below',
+    wrapPerson: true,
     actions: [testBtn, saveHooksBtn],
   });
 
@@ -4196,7 +4310,7 @@ function moveRuleSource(list, index, delta) {
   return next;
 }
 
-// What the Settings card says about the shared AI folder, in one line.
+// What the shared AI folder card (Add-ons, Rules) says about the folder, in one line.
 function sharedFolderLine(st) {
   if (!st || !st.path) return 'Off. Rule files can live anywhere, and a backup carries no shared files.';
   if (st.problem) return st.path + ' cannot be used: ' + st.problem + '. Nothing reads from it or writes to it. Choose another folder.';
@@ -4559,6 +4673,7 @@ async function renderHealth() {
   panel.appendChild(foot);
 
   panel.appendChild(el('div', 'grouphead', 'Background programs'));
+  panel.appendChild(el('p', 'panelnote', 'A bot or script with no window. Switchboard shows whether it is running.'));
   const programs = el('div', 'bg-programs');
   await fillBackgroundPrograms(programs);
   if (!isCurrentRender('health', seq)) return;
@@ -4611,7 +4726,8 @@ let mktSource = 'all';
 let mktKind = 'all';
 let mktSearchTimer = null;
 let custSkillFilter = 'all';
-let custInstalledQuery = '';
+// Each sub-page keeps its own search text, so a filter typed on one never thins the other.
+const custInstalledQuery = { skills: '', mcp: '' };
 
 // A tick that means "signed out and broken" is worse than no tick, so registered and
 // working are shown differently wherever the client can tell us which it is.
@@ -5462,16 +5578,16 @@ async function renderMcp() {
     const toolbar = el('div', 'cust-toolbar');
     const searchIn = el('input', 'cust-search');
     searchIn.placeholder = mcpView === 'mcp' ? 'Filter MCP servers...' : 'Filter skills and plugins...';
-    searchIn.value = custInstalledQuery;
+    searchIn.value = custInstalledQuery[mcpView] ?? '';
     searchIn.addEventListener('input', () => {
-      custInstalledQuery = searchIn.value;
+      custInstalledQuery[mcpView] = searchIn.value;
       renderMcp();
     });
     toolbar.appendChild(searchIn);
     panel.appendChild(toolbar);
   }
 
-  const qLower = mcpView === 'rules' ? '' : custInstalledQuery.trim().toLowerCase();
+  const qLower = String(custInstalledQuery[mcpView] ?? '').trim().toLowerCase();
   const matchesQuery = (text) => !qLower || String(text || '').toLowerCase().includes(qLower);
 
   // 1. Installed Plugins section
@@ -5771,6 +5887,7 @@ async function renderAddonsBrowse(panel, mcpClients, custClients) {
   type.value = mcpBrowseKind;
   type.addEventListener('change', () => openTab(type.value === 'catalog' ? 'mcp:catalog' : 'mcp:marketplace'));
   bar.append(label, type);
+  panel.appendChild(el('p', 'panelnote', 'Ready-made skills, plugins and MCP servers you can add.'));
   panel.appendChild(bar);
   if (mcpBrowseKind === 'catalog') await renderMcpBrowse(panel, mcpClients);
   else await renderCustomizationsMarketplace(panel, mcpClients, custClients);
@@ -5935,6 +6052,17 @@ async function renderMcpBrowse(panel, clients) {
   await paint();
 }
 
+/**
+ * The line under a scheduled prompt after Run now. Built from when it was noted, not from
+ * its stored summary: older versions saved "Launched via ..." there, which promised a run
+ * that never happened, and those records are kept as they are.
+ */
+function automationRunNote(a) {
+  if (!a?.lastRunAt) return '';
+  const when = new Date(a.lastRunAt).toLocaleTimeString();
+  return `Run noted at ${when}; nothing runs saved prompts yet`;
+}
+
 async function renderCustomizationsAutomations(panel) {
   const note = el('div', 'hc info');
   note.appendChild(el('div', 'hi', 'i'));
@@ -5969,7 +6097,8 @@ async function renderCustomizationsAutomations(panel) {
     const bits = ['every ' + a.intervalMinutes + 'm'];
     if (a.cwd) bits.push(esc(a.cwd));
     bits.push(esc(a.prompt.slice(0, 110)));
-    if (a.lastSummary) bits.push(esc(a.lastSummary));
+    const runNote = automationRunNote(a);
+    if (runNote) bits.push(esc(runNote));
     row.appendChild(el('div', 'hm', esc(a.name) + '<span>' + bits.join(' &middot; ') + '</span>'));
     const runBtn = el('button', 'btn', 'Run now');
     runBtn.addEventListener('click', async () => {
@@ -6160,8 +6289,11 @@ document.addEventListener('visibilitychange', () => {
 sb.onRefresh(() => renderAccounts());
 sb.onNavigate((hash) => openTab(hash));
 renderAccounts();
-// After the first page has drawn, so the checks behind the dot never hold it up.
-setTimeout(refreshHealthDot, 1500);
+// After the first page has drawn, so the checks behind the dot never hold it up. The window
+// starts hidden in the tray, and then nobody would see the dot: it is filled in when the
+// window is first shown instead (the visibility handler above), so starting Switchboard at
+// sign-in runs no checks.
+setTimeout(() => { if (!document.hidden) refreshHealthDot(); }, 1500);
 </script>
 </body>
 </html>

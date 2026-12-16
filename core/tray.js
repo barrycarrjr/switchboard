@@ -242,7 +242,7 @@ export function trayWarnings({ accounts = [], overrideBlocking = false, stranded
     warnings.push({ kind: 'warning', label: 'No accounts set up yet, open Switchboard', action: 'open:accounts' });
   }
   if (overrideBlocking) {
-    warnings.push({ kind: 'warning', label: 'A sign-in override is blocking switching, open Health', action: 'open:health' });
+    warnings.push({ kind: 'warning', label: 'A sign-in setting is blocking switching: open the health checks', action: 'open:health' });
   }
   for (const name of strandedProviders) {
     warnings.push({ kind: 'warning', label: `${name} is pointed at a folder that is not one of your accounts`, action: 'open:accounts' });
@@ -703,9 +703,13 @@ export function trayFlyoutModel({
       const week = isSignedOut ? null : extractWindow(snapshot, 'week');
       const windows = isSignedOut ? [] : extractWindows(snapshot);
       let badge = null;
-      if (isCurrent) badge = 'NEW TERMINALS';
-      else if (isOut) badge = 'LIMIT REACHED';
-      else if (tooFull) badge = 'NEARLY AT LIMIT';
+      let badgeTone = null;
+      if (isCurrent) { badge = 'NEW TERMINALS'; badgeTone = 'current'; }
+      else if (isOut) { badge = 'LIMIT REACHED'; badgeTone = 'err'; }
+      else if (tooFull) { badge = 'NEARLY AT LIMIT'; badgeTone = 'warn'; }
+      // The note is shown beside the name only when no badge already says the same thing,
+      // decided here so the Usage Monitor never has to recognise the note's wording itself.
+      const saysWhatBadgeSays = isOut || noteSaysOut(rawNote) || rawNote === 'nearly at limit';
 
       return {
         id: account.id,
@@ -715,7 +719,9 @@ export function trayFlyoutModel({
         rank: index + 1,
         active: isCurrent,
         badge,
+        badgeTone,
         note: rawNote,
+        noteChip: rawNote && !saysWhatBadgeSays ? rawNote : null,
         signedIn: signedIn[account.id] ?? null,
         session,
         week,

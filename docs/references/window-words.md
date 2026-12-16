@@ -6,8 +6,41 @@ window shows under it, and the name the command line uses where that differs. Th
 line keeps its own words (`switchboard lanes`, `gateway`, `lane-token`), and so do settings
 keys and internal names.
 
-`test/window-words.test.js` fails when a retired word comes back into text a person reads
-in the window, the Usage Monitor or the tray menu.
+## What the word check covers
+
+`test/window-words.test.js` fails when a retired word (the "Command line" column, and the
+other old names listed in the test) comes back into text a person reads. It checks:
+
+- Every string a person can read in these whole files: `src/ui/index.html` (the window),
+  `src/ui/usage-monitor.html` (the Usage Monitor), `core/tray.js` (the tray menu and its
+  hover text), `src/main.js` (notices, dialog boxes, and error text the window shows as a
+  message), `core/doctor.js` (Health, Checks), `core/watch.js` (the notices when an account
+  runs out), `core/fixes.js`, `core/hooks.js` (Alerts and the Slack text), `core/quota.js`
+  (meter labels), `core/attention.js` and `core/provider-status.js` (Service status).
+- Text that is built while the app runs: the tray menu, hover text and Usage Monitor for
+  each "When an account runs out" setting; a Recent activity row for every kind of request
+  the lending server records, including records made by older versions; the reasons
+  Connect T3 Code gives for an account it cannot lend; the switching list explanation.
+
+It reads words between tags, the title, placeholder, aria-label and alt attributes, and
+string literals that read like words. It leaves alone ids, class names, function names,
+settings keys, lines written only to the log, and a command written for a person to type,
+such as "(switchboard lanes)". The few places an old word is still right are listed in the
+test, each with its reason (for example Windows' own "machine scope" for an environment
+variable).
+
+It does not check:
+
+- The rest of the Connect T3 Code setup log (`core/t3env.js`, `core/t3local.js`). Those
+  files mix the log with the shell script that runs on the other computer and with T3
+  Code's own menu names, so a whole-file check would mostly raise false alarms.
+- Error text from other `core/` files that normally reaches only the command line, such as
+  `core/lane-admin.js` and `core/gateway-keys.js`, even though a rare failure can show one
+  in the window.
+- Names a person chose (account and key labels), and text another program sends.
+- What the command line prints. It keeps its own words, except where it tells a person to
+  press a window control.
+- Whether a word is used in the right sense. It only proves that a retired word is absent.
 
 ## Tabs and pages
 
@@ -25,7 +58,7 @@ in the window, the Usage Monitor or the tray menu.
 | Permission to lend one Claude Code account | Approval (setup token), with the buttons Approve and Approve again | Your yes, given in the browser about once a year, that lets Switchboard lend one Claude Code account. Needed for lending; switchboard run uses it too. Terminals on this computer do not need it. | `switchboard lane-token` |
 | The command another place runs | the switchboard-lease command | In the other place, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude. | wrapper |
 | A place T3 Code runs | T3 Code environments, under Connect T3 Code | One place T3 Code runs: this computer, WSL or another computer. | `switchboard t3` |
-| What other places asked for | Recent activity | The last 50 requests from other places. What was typed or answered is never recorded. | |
+| What other places asked for | Recent activity (each row says where the request came from, such as This computer, WSL or My network, and what happened, such as Lent Work) | The last 50 requests from other places. What was typed or answered is never recorded. | |
 | A program on this computer | tool (Command-line tools, Your AI tools, On in 1 of 11 tools, Turn on for, Claude Code (Anthropic)) | A tool is an AI coding program on this computer, such as Claude Code or Codex. | provider, harness, client |
 | A maker's online service | AI service (Service status, usage limit) | Whether each maker's online service is up right now, from its public status page. | provider |
 | Installing and opening tools | Tools (tab), with Command-line tools and Desktop apps | Install, update and open the AI coding tools on this computer. | `switchboard providers` |
@@ -51,11 +84,11 @@ in the window, the Usage Monitor or the tray menu.
 | The account new terminals get | NEW TERMINALS (label), New terminals use: Work (line), Use for new terminals (button) | New terminals and newly opened apps use this account. Anything already open keeps the account it started on. | the default, `switchboard use` |
 | A sign-in Switchboard finds | Main is planned for new installs; accounts already called Default keep that name | Your own sign-in that Switchboard found on this computer. | |
 | One sign-in | account | One sign-in, kept in its own folder. Switchboard remembers only its name, folder and color. | registration, profile |
-| The two usage windows | new terminals; five-hour limit; week | The word session is no longer used for two different things. | 5h, wk |
+| The two usage windows | new terminals; five-hour limit; week | The word session is no longer used for two different things. | 5h, wk (the tray's short hover text keeps these too, because Windows gives it about 127 characters) |
 | How much is used | usage limit, LIMIT REACHED, NEARLY AT LIMIT | How much of the plan's limit is used, and when it resets. | quota |
 | Billing by use | Pay per use (API key), Spending limit, Set spending limit | Billed for what you use, not by a monthly plan. Switchboard skips the row until a spending limit above zero is set. | metered, budget |
 | The panel one tray click opens | Usage Monitor | The small panel that one click on the tray icon opens. It shows usage and changes nothing. | |
-| Taking something off a list | Remove (and Cancel key for an access key) | Takes it off Switchboard's list. The confirm box says what else goes with it. | unregister, forget |
+| Taking something off a list | Remove (and Cancel key for an access key) | Takes it off Switchboard's list. Where something else goes with it, a confirm box says what. | unregister, forget |
 | Signing in once more | Sign in again | Opens the tool's own sign-in for this account. | |
 | More on a card | Show details, Hide details, Details | Opens a card to show its sign-in and extra usage. | |
 
@@ -70,3 +103,5 @@ Each confirm box says what really goes, and what stays:
 - An MCP server added by hand: it leaves Switchboard's list; tools that already have it
   keep their own entry until it is switched off.
 - An access key (Cancel key): that place stops working with your accounts at once.
+- A background program or a desktop app you added: it leaves the list at once, with no
+  confirm box, because nothing else goes with it and it can be added again.

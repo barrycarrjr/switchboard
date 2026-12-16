@@ -211,7 +211,7 @@ switchboard t3 forget <local|wsl:<distro>|ssh:<host>>
   settings and never proves. Because it proves nothing and adds no account, it leaves the result
   of the last full setup as it was; if the refresh itself fails, the environment shows as not
   working with that reason until the next run. `t3 forget` stops listing one;
-  nothing on the machine is changed. The Other places tab's T3 Code Environments card does all of
+  nothing on the machine is changed. The Other places tab's Connect T3 Code card does all of
   this in clicks.
 - The lease wrapper itself passes `--version` and `--help` straight to claude without
   borrowing (T3 checks each provider with `--version` every few minutes), refuses to run

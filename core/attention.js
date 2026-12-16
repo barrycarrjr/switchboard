@@ -25,3 +25,36 @@ export function attentionSummary({ checks = [] } = {}) {
     .sort((a, b) => (a.level === b.level ? 0 : a.level === 'bad' ? -1 : 1));
   return { needed: items.length > 0, count: items.length, items };
 }
+
+/**
+ * Runs the health checks one at a time. A request made while a run is still working gets
+ * that run's answer rather than starting a second run beside it: the checks start one
+ * process per known tool, and a notice that opens Health asks for them twice at once (the
+ * page draws Checks, and the window being shown refreshes the dot). The last answer is
+ * kept with the time it finished, so a caller that can live with an answer of a given age
+ * (the dot) takes it without running anything.
+ *
+ * @param {() => Promise<any>} job
+ * @param {{ now?: () => number }} [opts]
+ */
+export function oneRunAtATime(job, { now = Date.now } = {}) {
+  let inFlight = null;
+  let last = null;
+  /** A run now, or the one already working. */
+  const run = () => {
+    if (!inFlight) {
+      inFlight = Promise.resolve()
+        .then(job)
+        .then((value) => { last = { at: now(), value }; return value; })
+        .finally(() => { inFlight = null; });
+    }
+    return inFlight;
+  };
+  /** The run already working, else an answer under `maxAgeMs` old, else a new run. */
+  const recent = (maxAgeMs) => {
+    if (inFlight) return inFlight;
+    if (last && now() - last.at < maxAgeMs) return Promise.resolve(last.value);
+    return run();
+  };
+  return { run, recent };
+}

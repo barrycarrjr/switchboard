@@ -129,13 +129,13 @@ test('an account and a vendor-managed tool build the same card', () => {
 test('the sign-in area carries both of its buttons, grouped together', () => {
   const { cardShell, cardSignIn } = load(['cardArea', 'cardShell', 'cardSignIn'], ['cardShell', 'cardSignIn']);
   const { card } = cardShell({ titleId: 'account-claude-1', title: 'Main Account' });
-  const reauth = { tag: 'button', className: 'btn', textContent: 'Re-authenticate' };
+  const reauth = { tag: 'button', className: 'btn', textContent: 'Sign in again' };
   const signout = { tag: 'button', className: 'btn ghost', textContent: 'Sign out' };
   const area = cardSignIn(card, { signedIn: true, detail: 'Signed in', buttons: [reauth, signout] });
 
   const status = area.children.find((c) => String(c.className).startsWith('signin-status'));
   const row = status.children.find((c) => c.className === 'signin-actions');
-  assert.deepEqual(row.children.map((c) => c.textContent), ['Re-authenticate', 'Sign out']);
+  assert.deepEqual(row.children.map((c) => c.textContent), ['Sign in again', 'Sign out']);
 
   // A card with one button keeps the same shape, so the two never sit differently.
   const { card: single } = cardShell({ titleId: 'account-tool-copilot', title: 'Copilot CLI' });

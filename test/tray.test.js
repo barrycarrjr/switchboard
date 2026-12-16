@@ -262,7 +262,7 @@ test('each thing that is wrong gets one row that leads to the right place', () =
   });
   assert.deepEqual(kinds(rows, 'warning').map((r) => [r.label, r.action]), [
     ['No accounts set up yet, open Switchboard', 'open:accounts'],
-    ['A sign-in override is blocking switching, open Health', 'open:health'],
+    ['A sign-in setting is blocking switching: open the health checks', 'open:health'],
     ['Claude Code is pointed at a folder that is not one of your accounts', 'open:accounts'],
     ['Update available: v0.10.4', 'open:about'],
   ]);
@@ -724,6 +724,30 @@ test('trayFlyoutModel badges 100%-used accounts as LIMIT REACHED instead of NEAR
   const exhausted = claude.accounts.find((a) => a.id === 'claude-default');
   assert.equal(exhausted.badge, 'LIMIT REACHED');
   assert.match(exhausted.note, /^out/);
+  assert.equal(exhausted.badgeTone, 'err');
+  assert.equal(exhausted.noteChip, null, 'the note says what the badge says, so no chip repeats it');
+});
+
+test('the Usage Monitor draws the badge words and colour the panel model gives it, and never matches on the words itself', () => {
+  const quotas = {
+    'claude-default': { windows: [{ key: 'session', usedPercent: 0, resetsAt: NOW + 2 * HOUR }, { key: 'week', usedPercent: 100, resetsAt: NOW + 2 * HOUR }] },
+    'claude-account-2': { windows: [{ key: 'session', usedPercent: 14, resetsAt: NOW + HOUR }, { key: 'week', usedPercent: 63, resetsAt: NOW + 3 * HOUR }] },
+  };
+  const flyout = trayFlyoutModel({
+    providers: PROVIDERS, accounts: ACCOUNTS, lanes: LANES, quotas, watchMode: 'auto', now: NOW,
+    activeIds: { claude: 'claude-account-2', codex: 'codex-default' },
+    signedIn: { 'claude-default': true, 'claude-account-2': true, 'codex-default': true },
+  });
+  for (const a of flyout.providers.flatMap((p) => p.accounts)) {
+    if (a.badge) assert.ok(['current', 'err', 'warn'].includes(a.badgeTone), `${a.badge} has a colour`);
+    else assert.equal(a.badgeTone, null);
+  }
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const panel = fs.readFileSync(path.join(root, 'src', 'ui', 'usage-monitor.html'), 'utf8');
+  assert.match(panel, /b\.textContent = a\.badge;/);
+  assert.match(panel, /n\.textContent = a\.noteChip;/);
+  assert.doesNotMatch(panel, /a\.badge === '|a\.note !== '|a\.note\.startsWith\(/,
+    'the panel does not repeat the wording rules core/tray.js decides');
 });
 
 test('when 600ms dwell hover flyout is enabled, the native hover tooltip is suppressed', () => {

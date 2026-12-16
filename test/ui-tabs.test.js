@@ -101,11 +101,13 @@ test('the old names of moved and renamed pages land on their new homes', () => {
 });
 
 test('a name nobody knows opens Accounts, never a blank page', () => {
-  for (const name of ['', null, undefined, 'nowhere', 'health & settings', 'tab-health']) {
+  for (const name of ['', null, undefined, 'nowhere', 'health & settings', 'tab-health', 'constructor', '__proto__', 'tostring']) {
     const d = resolveTab(name);
     assert.deepEqual([d.top, d.panel], ['accounts', 'accounts'], String(name));
   }
   assert.equal(resolveTab('mcp:nowhere').view, null, 'an unknown Add-ons sub-page keeps the current one');
+  assert.equal(resolveTab('mcp:constructor').view, null, 'a name every object has is still unknown');
+  assert.equal(resolveTab('mcp:__proto__').view, null);
 });
 
 test('every page the tray, the notices, the Usage Monitor and the window ask for exists', () => {
@@ -151,7 +153,53 @@ test('the window asks core whether anything needs the person, over the bridge', 
   assert.match(preload, /attention: \(\) => ipcRenderer\.invoke\('sb:attention'\)/);
   const handler = main.slice(main.indexOf("ipcMain.handle('sb:attention'"));
   assert.match(handler.slice(0, 400), /attentionSummary\(/);
-  assert.match(main, /import \{ attentionSummary \} from '\.\.\/core\/attention\.js';/);
+  assert.match(main, /import \{ attentionSummary, oneRunAtATime \} from '\.\.\/core\/attention\.js';/);
+});
+
+test('the checks run one at a time: Run checks again and the dot share a run that is still working', () => {
+  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  assert.match(main, /const doctorRuns = oneRunAtATime\(runDoctorChecks\);/);
+  assert.match(main, /ipcMain\.handle\('sb:doctor', \(\) => doctorRuns\.run\(\)\);/);
+  assert.match(main, /ipcMain\.handle\('sb:attention', async \(\) => attentionSummary\(\{ checks: await doctorRuns\.recent\(DOCTOR_REUSE_MS\) \}\)\);/);
+  assert.equal(main.split('runDoctorChecks(').length - 1, 1, 'nothing but its own definition calls the checks around the shared run');
+});
+
+test('starting Switchboard hidden in the tray runs no checks for the dot; showing the window does', () => {
+  assert.match(HTML, /setTimeout\(\(\) => \{ if \(!document\.hidden\) refreshHealthDot\(\); \}, 1500\);/);
+  assert.doesNotMatch(HTML, /setTimeout\(refreshHealthDot/);
+  const shown = HTML.slice(HTML.indexOf("document.addEventListener('visibilitychange'"));
+  assert.match(shown.slice(0, 1200), /\} else \{[\s\S]*refreshHealthDot\(\);/);
+});
+
+test('Checks asks for the process list only while it lists a background program', async () => {
+  let asked = 0;
+  let programRow = null;
+  const fakeDocument = {
+    querySelector: (sel) => (sel === '#tab-health .prov[data-bridge-id]' ? programRow : null),
+    querySelectorAll: () => [],
+  };
+  const make = new Function('document', '$', 'sb', 'isCurrentRender', 'setInterval', 'clearInterval', 'bridgeStateView',
+    `let runningTimer = null;
+${lift('watchRunning')}
+return watchRunning;`);
+  const watchRunning = make(
+    fakeDocument,
+    () => ({ classList: { contains: () => true } }),
+    { running: async () => { asked += 1; return { apps: {}, bridges: [], known: true }; } },
+    () => true, () => 1, () => {}, () => ({ text: '', cls: '' }),
+  );
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  watchRunning('health', 1);
+  await settle();
+  assert.equal(asked, 0, 'no background program, so nothing is asked');
+  programRow = {};
+  watchRunning('health', 1);
+  await settle();
+  assert.equal(asked, 1, 'one background program, so its state is asked for');
+  programRow = null;
+  watchRunning('apps', 1);
+  await settle();
+  assert.equal(asked, 2, 'Desktop apps always asks: its rows are the apps themselves');
 });
 
 test('background programs are watched from Health, Checks, and the desktop apps page no longer lists them', () => {
@@ -175,4 +223,19 @@ test('the shared AI folder is chosen on Add-ons, Rules, and Backup links there f
   assert.doesNotMatch(rules, /sharedFolderSetBackups/);
   assert.match(lift('renderMcp'), /sharedFolderSection\(sharedState\)/);
   assert.match(lift('renderBackup'), /backupFoldersSection\(sharedState\)/);
+});
+
+test('an Appearance choice saves the setting through the bridge, and the arrow keys move the choice', async () => {
+  const saved = [];
+  let applied = null;
+  const chooseTheme = new Function('sb', 'applyThemeInfo', `${lift('chooseTheme')}\nreturn chooseTheme;`)(
+    { setTheme: async (mode) => { saved.push(mode); return { mode, effective: mode }; } },
+    (info) => { applied = info; },
+  );
+  await chooseTheme('dark');
+  assert.deepEqual(saved, ['dark']);
+  assert.deepEqual(applied, { mode: 'dark', effective: 'dark' }, 'the page shows what was saved');
+  assert.match(lift('appearanceCard'), /btn\.addEventListener\('click', \(\) => chooseTheme\(mode\)\);/);
+  const step = new Function(`${lift('themeChoiceStep')}\nreturn themeChoiceStep;`)();
+  assert.deepEqual(['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Tab', 'Enter'].map(step), [1, 1, -1, -1, 0, 0]);
 });

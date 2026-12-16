@@ -23,6 +23,10 @@ import { createGatewayKey, normalizeGatewaySettings, publicGatewayKey } from './
 
 const WRAPPER_PREFIX = 't3-claude-';
 const ID_CHARS = /^[A-Za-z0-9._-]+$/;
+
+// How each stored approval state reads in a sentence. The states themselves ('none',
+// 'dead', 'unreadable') are settings values and keep their spelling.
+const TOKEN_STATE_WORDS = { none: 'not given yet', dead: 'cancelled or expired', unreadable: 'unreadable on this computer' };
 const TARGET_NAME = /^[A-Za-z0-9._@-]+$/;
 const MASKED_SECRET = '••••••';
 export const ANY_ACCOUNT_INSTANCE_ID = 'claudeAgent_sb_any';
@@ -83,20 +87,20 @@ export function lendableClaudeAccounts(registry, settings, { canLend = null } = 
   for (const account of registry?.accounts ?? []) {
     if (account?.provider !== 'claude') continue;
     if (!ID_CHARS.test(String(account.id ?? ''))) {
-      skipped.push({ id: account.id, label: account.label, reason: 'its id has characters a wrapper name cannot carry' });
+      skipped.push({ id: account.id, label: account.label, reason: 'its id has characters that cannot go in the name of its start script' });
       continue;
     }
     const lanes = (settings?.lanes ?? []).filter((l) => l?.accountId === account.id && l?.harness === 'claude');
     if (!lanes.length) {
-      skipped.push({ id: account.id, label: account.label, reason: 'no lane, so the broker cannot lend it (switchboard gateway provision-client offers to add one)' });
+      skipped.push({ id: account.id, label: account.label, reason: 'it is not on the switching list, so it cannot be lent (switchboard gateway provision-client offers to add it)' });
       continue;
     }
     const live = lanes.find((l) => lends(l, account));
     if (!live) {
       const state = laneTokenState(settings, lanes[0].id);
       const reason = state === 'live'
-        ? `its lane token was minted for a different sign-in than the folder now has (mint a new one with: switchboard lane-token ${lanes[0].id})`
-        : `its lane token is ${state} (mint one with: switchboard lane-token --missing)`;
+        ? `its approval (setup token) was given for a different sign-in than the folder now has (approve it again: switchboard lane-token ${lanes[0].id})`
+        : `its approval (setup token) is ${TOKEN_STATE_WORDS[state] ?? state} (approve it: switchboard lane-token --missing)`;
       skipped.push({ id: account.id, label: account.label, reason });
       continue;
     }
@@ -382,7 +386,7 @@ export function mergeT3EnvironmentSettings(current, { home, accounts, wrappers =
     leftovers.push({
       id,
       displayName: inst.displayName ?? id,
-      note: who ? `points at a wrapper for "${who}", an account Switchboard cannot lend right now` : 'uses this machine\'s own Claude sign-in, not Switchboard',
+      note: who ? `points at the start script for "${who}", an account Switchboard cannot lend right now` : 'uses this machine\'s own Claude sign-in, not Switchboard',
     });
   }
 
@@ -855,7 +859,7 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
   const { lendable, skipped } = lendableClaudeAccounts(deps.registry, deps.loadSettings(), { canLend: deps.canLend ?? null });
   report.skipped = skipped;
   report.accounts = lendable.map((a) => ({ id: a.id, label: a.label }));
-  if (!lendable.length) return fail('Switchboard has no Claude account it can lend (each needs a lane with a live setup token).');
+  if (!lendable.length) return fail('Switchboard has no Claude account it can lend (each needs a row on the switching list with a live approval (setup token)).');
 
   const port = report.port;
   // The start-up refresh writes no entries, so it neither checks nor records sign-ins.
@@ -885,29 +889,29 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
       if (!inspected.t3) return fail(`T3 Code has never run as this user on ${target.id} (no ~/.t3/userdata). Open that environment in T3 first.`);
       if (inspected.missingTools.length) return fail(`${target.id} lacks ${inspected.missingTools.join(', ')}, which the setup needs (GNU coreutils).`);
       if (!inspected.curl) return fail(`curl is not installed on ${target.id}.`);
-      if (inspected.json === 'none') return fail(`${target.id} has neither node nor python3, and the lease wrapper needs one to read the broker's reply.`);
+      if (inspected.json === 'none') return fail(`${target.id} has neither node nor python3, and the switchboard-lease command needs one to read Switchboard's reply.`);
       if (!inspected.claude) return fail(`Claude Code is not installed on ${target.id}. Install it there (curl -fsSL https://claude.ai/install.sh | bash), then run this again.`);
       if (!inspected.broker) {
         const tried = inspected.probes.map((p) => p.url).join(', ') || 'no address';
-        return fail(`${target.id} cannot reach Switchboard's broker (tried ${tried}). Check Switchboard is running, the gateway is on with scope lan, and Windows Firewall allows port ${port}.`);
+        return fail(`${target.id} cannot reach Switchboard's lending address (tried ${tried}). Check Switchboard is running, lending is on, Who may connect includes your network (switchboard gateway scope lan), and Windows Firewall allows port ${port}.`);
       }
-      step(`Reached ${target.id}: home ${inspected.home}, claude at ${inspected.claude}, broker at ${inspected.broker.url}.`);
+      step(`Reached ${target.id}: home ${inspected.home}, claude at ${inspected.claude}, Switchboard at ${inspected.broker.url}.`);
 
       // The key: keep the one on the target when the broker accepts it (other tools there, such as
       // a bridge, may share that file); otherwise give this environment its own, so it can be
       // revoked on its own. The start-up refresh never makes one: a refused key may be one a
       // person revoked on purpose to cut this machine off.
       if (inspected.broker.code === 200 && inspected.key === 'present') {
-        step('Kept the client key already on the target (the broker accepts it).');
+        step('Kept the access key already on the target (Switchboard accepts it).');
       } else if (refreshOnly) {
-        return fail(`the broker refuses ${target.id}'s client key (revoked?). Run the setup for it to issue a new one.`);
+        return fail(`Switchboard refuses ${target.id}'s access key (cancelled?). Run the setup for it to make a new one.`);
       } else {
         const made = deps.createKey(deps.loadSettings(), `T3 ${target.name}`);
         deps.saveSettings(made.settings);
         keySecret = made.secret;
         report.keyId = made.key?.id ?? null;
         report.keyCreated = Boolean(made.created);
-        step(`${inspected.key === 'present' ? 'The broker refused the key on the target, so it gets' : 'Gave the target'} its own client key "${made.key?.label ?? `T3 ${target.name}`}".`);
+        step(`${inspected.key === 'present' ? 'Switchboard refused the key on the target, so it gets' : 'Gave the target'} its own access key "${made.key?.label ?? `T3 ${target.name}`}".`);
       }
     }
 
@@ -956,7 +960,7 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
     const res2 = await deps.run(target, script, runOpts);
     const out = parseMarkedOutput(res2.stdout, ['wrapper', 'wrapperbackup']);
     if (out.key) {
-      step('Wrote the client key.');
+      step('Wrote the access key.');
       keySecret = null; // written; a second attempt must not write it again
     }
     if (out.conflict === '1') {
@@ -969,18 +973,18 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
     if (out.done !== '1') {
       return fail(`writing to ${target.id} failed: ${out.error || (res2.stderr || '').trim().split(/\r?\n/).pop() || 'no answer'}`);
     }
-    if (out.brokerurl) step(`Saved the broker address ${deps.brokerUrl} on the target.`);
-    if (out.brokerport) step(`Saved the broker port ${port} on the target.`);
-    if (out.lease === 'written') step('Installed the lease wrapper (~/.local/bin/switchboard-lease).');
-    else if (out.lease?.startsWith('symlink-kept')) step(`Left the lease wrapper alone: it is a link to ${out.lease.slice('symlink-kept '.length)}. Pass --replace-symlink to install a copy.`);
-    if (leaseCurrent) step('The lease wrapper there is already this version.');
-    step(out.wrapper.length ? `Wrote ${out.wrapper.length} account wrapper${out.wrapper.length === 1 ? '' : 's'}: ${out.wrapper.join(', ')}.` : 'The account wrappers there are already up to date.');
-    for (const b of out.wrapperbackup) step(`Kept a copy of the hand-written wrapper it replaced: ~/.local/bin/${b}.`);
+    if (out.brokerurl) step(`Saved Switchboard's lending address ${deps.brokerUrl} on the target.`);
+    if (out.brokerport) step(`Saved Switchboard's lending port ${port} on the target.`);
+    if (out.lease === 'written') step('Installed the switchboard-lease command (~/.local/bin/switchboard-lease).');
+    else if (out.lease?.startsWith('symlink-kept')) step(`Left the switchboard-lease command alone: it is a link to ${out.lease.slice('symlink-kept '.length)}. Pass --replace-symlink to install a copy.`);
+    if (leaseCurrent) step('The switchboard-lease command there is already this version.');
+    step(out.wrapper.length ? `Wrote ${out.wrapper.length} account start script${out.wrapper.length === 1 ? '' : 's'}: ${out.wrapper.join(', ')}.` : 'The account start scripts there are already up to date.');
+    for (const b of out.wrapperbackup) step(`Kept a copy of the hand-written start script it replaced: ~/.local/bin/${b}.`);
     if (out.xdgopen === 'written') step('Installed a browser opener (~/.local/bin/xdg-open), so T3\'s Antigravity sign-in opens in the Windows browser.');
     else if (out.xdgopen === 'kept') step('Left ~/.local/bin/xdg-open alone: someone else put it there.');
     else if (!refreshOnly && wantAntigravity && xdgOpen?.state === 'other') step(`Left the browser opener there alone (${xdgOpen.path}).`);
-    if (out.hubsecret === 'written') step('Saved the quota hub key for T3.');
-    if (out.hubsecret === 'failed') step('Could not save the quota hub key; add it in T3 (Settings, Providers, Usage providers).');
+    if (out.hubsecret === 'written') step('Saved the key T3 uses to read usage from Switchboard.');
+    if (out.hubsecret === 'failed') step('Could not save the key T3 uses to read usage from Switchboard; add it in T3 (Settings, Providers, Usage providers).');
     if (out.settings === 'written') {
       report.backup = out.backup ?? null;
       for (const c of merged.changes) step(`T3: ${c}.`);
@@ -1024,7 +1028,7 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
     const cooling = report.proof.filter((r) => r.cooling);
     if (bad.length) step(`Proof: ${bad.length} of ${report.proof.length} accounts did not answer.`);
     else step(`Proof: ${report.proof.length - cooling.length} of ${report.proof.length} accounts answered through Switchboard.`);
-    if (cooling.length) step(`Not proven, because the account is out of allowance right now (not a setup fault): ${cooling.map((r) => r.label).join(', ')}.`);
+    if (cooling.length) step(`Not proven, because the account is at its usage limit right now (not a setup fault): ${cooling.map((r) => r.label).join(', ')}.`);
     report.ok = bad.length === 0;
   } else {
     if (!refreshOnly) step('Skipped the proof run.');
@@ -1328,7 +1332,7 @@ export function t3EnvironmentStatus(settings, { leaseSha = null, localLeaseSha =
     } else if (wrapperOld || foldersDirty || missing.length || missingCodex.length || missingAntigravity || moved.length) {
       state = 'stale';
       detail = [wrapperOld ? 'the switchboard-lease command there is out of date' : null,
-        foldersDirty ? `its wrapper folders hold files this Switchboard does not write (${dirtyFolders.join(', ')})` : null,
+        foldersDirty ? `its start-script folders hold files this Switchboard does not write (${dirtyFolders.join(', ')})` : null,
         missing.length ? `not yet set up for ${missing.join(', ')}` : null,
         missingCodex.length ? `no Codex entry yet for ${missingCodex.join(', ')}` : null, missingAntigravity ? 'no Antigravity entry yet' : null, ...moved].filter(Boolean).join('; ');
     }
@@ -1341,7 +1345,7 @@ export function t3EnvironmentStatus(settings, { leaseSha = null, localLeaseSha =
     detail += `; set up ${ageText(e.lastSetupAt, now)}`;
     if (e.lastAttemptError) detail += `; could not reach it ${ageText(e.lastAttemptAt, now)} (${e.lastAttemptError})`;
     const restartT3 = Boolean(e.restartT3At && now >= e.restartT3At && now - e.restartT3At < RESTART_T3_NOTE_MS);
-    if (restartT3) detail += `; a copy of Claude was moved out of its wrapper folders ${ageText(e.restartT3At, now)}${e.setAside ? ` (kept in ${e.setAside})` : ''}: restart T3 Code if its Switchboard entries do not start`;
+    if (restartT3) detail += `; a copy of Claude was moved out of its start-script folders ${ageText(e.restartT3At, now)}${e.setAside ? ` (kept in ${e.setAside})` : ''}: restart T3 Code if its Switchboard entries do not start`;
     return { id: e.id, kind: e.kind, name: e.name, state, detail, wrapperOld, foldersDirty, restartT3, signInsMissing: e.signInsMissing ?? [], signInsTodo: (e.signInsTodo ?? []).filter((x) => x.how), signInsCheckedAt: e.signInsCheckedAt ?? null, lastSetupAt: e.lastSetupAt ?? null };
   });
 }

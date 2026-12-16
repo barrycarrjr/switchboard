@@ -1276,7 +1276,7 @@ async function main() {
         out(`${a.label} (${a.home})`);
         const q = await sharedProviderQuota(a, { usageSource: settings.usageSources[a.id] ?? null });
         if (q.error === 'no-credentials') out('  usage unavailable: no access credential or matching Claude Desktop sample');
-        else if (q.error === 'auth') out('  quota unavailable: the sign-in needs a refresh (run this account once, or re-authenticate it in Switchboard)');
+        else if (q.error === 'auth') out('  quota unavailable: the sign-in needs a refresh (run this account once, or click Sign in again on its card in Switchboard)');
         else if (q.error === 'no-usage-data') out('  no usage recorded yet: run this account once and the figures appear');
         else if (q.error) out('  quota unavailable right now');
         else {
@@ -2043,7 +2043,7 @@ async function main() {
         out(`  Issued keys:  ${st.keys.length}`);
         return;
       }
-      // One command for what the Gateway tab does in clicks: broker on, a key with the
+      // One command for what the window's Other places tab does in clicks: broker on, a key with the
       // gateway's scope, the key file here and in every WSL distro, the wrapper there.
       // Then the two things only a person may decide, each asked (or --yes): the tray
       // starting with Windows, and a lane for each Claude account without one. Prints

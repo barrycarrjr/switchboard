@@ -64,10 +64,10 @@ export function toEpochMs(value) {
 /**
  * The window each entry of the endpoint's `limits` array describes. The keys are the
  * contract the rest of the app reads by name (see core/lanes-util.js), so a limit that
- * is not one of these may never take their key.
+ * is not one of these may never take their key. The labels are what a person reads on
+ * every meter. The five-hour window is called "Five-hour" because the word session also
+ * meant a terminal and was retired for both.
  */
-// The labels are what a person reads on every meter. The five-hour window is called
-// "Five-hour" because the word session also meant a terminal and was retired for both.
 const LIMIT_KINDS = {
   session: ['session', 'Five-hour'],
   weekly_all: ['week', 'Week (all models)'],

@@ -678,7 +678,7 @@ test('an expiring lane jumps the lane order', () => {
 
 test('the detour undoes itself: after the reset, the default goes back to the lane that is now due', () => {
   const expected = {
-    notify: 'a is the first ready account on your switching list',
+    notify: 'a is the first ready account on your switching list (switchboard lanes)',
     auto: "a's weekly limit resets sooner than b's, so it is used first",
   };
   for (const [quotaWatch, kind] of BOTH) {
@@ -735,7 +735,7 @@ test('a spend-down lane holding the default keeps it while it drifts into the ba
 // through to the ordinary order produces a visible switch to the top lane. With the
 // default elsewhere, "fell through" and "selected nothing" would both read as [].
 const fellThrough = {
-  notify: 'a is the first ready account on your switching list',
+  notify: 'a is the first ready account on your switching list (switchboard lanes)',
   auto: 'a is the first ready account by soonest weekly reset',
 };
 
@@ -1189,7 +1189,7 @@ test('with no reset known for any account, lane order decides exactly as it alwa
     snapshots: { a: snap(5, 30), b: snap(5, 30), c: snap(5, 30) },
   });
   assert.equal(decision.to, 'a');
-  assert.equal(decision.reason, 'a is the first ready account on your switching list');
+  assert.equal(decision.reason, 'a is the first ready account on your switching list (switchboard lanes)');
 });
 
 // Found in review: a metered default has no reset, and was treated as a reading that had
@@ -1273,7 +1273,7 @@ test('two accounts whose weeks end together are settled by lane order', () => {
     },
   });
   assert.equal(decision.to, 'a');
-  assert.equal(decision.reason, "a's weekly limit resets at the same time as b's, and a comes first on your switching list");
+  assert.equal(decision.reason, "a's weekly limit resets at the same time as b's, and a comes first on your switching list (switchboard lanes)");
 });
 
 // Found in review: a tie that a reset decided was put down to lane order alone, which is
@@ -1363,7 +1363,7 @@ test('a switch onto a metered lane is never put down to a reset', () => {
     snapshots: { a: snap(10, 30, { weekReset: planBase.now + 4 * DAY }), m: snap(10, 97, { weekReset: planBase.now + DAY }) },
   });
   assert.equal(decision.to, 'm');
-  assert.equal(decision.reason, 'm is the first ready account on your switching list');
+  assert.equal(decision.reason, 'm is the first ready account on your switching list (switchboard lanes)');
 });
 
 // Found in review: ranked only among the lanes with room, a lane that dropped out of the
@@ -1415,7 +1415,7 @@ test('a default running low says so, and claims a reset only for a pick the rese
     snapshots: { a: snap(93, 30, { weekReset: planBase.now + 4 * DAY }), m: snap(5, 5, { weekReset: planBase.now + DAY }) },
   });
   assert.equal(decision.to, 'm');
-  assert.equal(decision.reason, 'a is close to its limit; m is the first ready account on your switching list');
+  assert.equal(decision.reason, 'a is close to its limit; m is the first ready account on your switching list (switchboard lanes)');
 });
 
 test('a default running low says so first, even when the next account was picked for its reset', () => {
@@ -1468,7 +1468,7 @@ test('a tool with nothing to rank is never told a reset decided its switch', () 
     snapshots: { c: snap(10, 30, { weekReset: planBase.now + 3 * DAY }) },
   });
   assert.equal(decision.to, 'c');
-  assert.equal(decision.reason, 'c is the first ready account on your switching list');
+  assert.equal(decision.reason, 'c is the first ready account on your switching list (switchboard lanes)');
 });
 
 // Found in review: the account holding the default is usually the one resetting soonest,
@@ -1527,7 +1527,7 @@ test('the reason names accounts the way the rest of the app does, never a lane i
     settings: { quotaWatch: 'notify', lanes, lastAutoSwitchAt: 0 },
     snapshots: { a: snap(3, 0), b: snap(8, 82) },
   });
-  assert.equal(back.reason, 'Main Account is the first ready account on your switching list');
+  assert.equal(back.reason, 'Main Account is the first ready account on your switching list (switchboard lanes)');
 
   const [away] = planDefaultSwitches({
     ...planBase,
@@ -1535,7 +1535,7 @@ test('the reason names accounts the way the rest of the app does, never a lane i
     settings: { quotaWatch: 'notify', lanes, lastAutoSwitchAt: 0 },
     snapshots: { a: snap(92, 10), b: snap(8, 20) },
   });
-  assert.equal(away.reason, 'Main Account is close to its limit; Secondary is the first ready account on your switching list');
+  assert.equal(away.reason, 'Main Account is close to its limit; Secondary is the first ready account on your switching list (switchboard lanes)');
 
   const [spend] = planDefaultSwitches({
     ...planBase,

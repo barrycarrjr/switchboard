@@ -116,6 +116,8 @@
   .flyout-title {
     font-weight: 700;
     font-size: 0.98rem;
+    white-space: nowrap;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -136,11 +138,13 @@
     background: var(--subtle);
     border: 1px solid var(--line);
     padding: 2px 9px;
-    border-radius: 99px;
+    border-radius: 9px;
     white-space: nowrap;
+    line-height: 1.35;
     align-self: center;
     margin-right: 4px;
   }
+  .flyout-mode .fm-line { display: block; }
   .win-controls {
     display: flex;
     align-items: stretch;
@@ -832,8 +836,16 @@ async function paint() {
   if (shell) {
     shell.classList.toggle('maximized', Boolean(model.maximized));
   }
+  // Two lines, broken after the colon, so the title beside it keeps its one line at the
+  // panel's own width of 480 px.
   const badge = document.getElementById('watchBadge');
-  badge.textContent = `When an account runs out: ${model.watchMode?.label ?? 'Do nothing'}`;
+  const lead = document.createElement('span');
+  lead.className = 'fm-line';
+  lead.textContent = 'When an account runs out:';
+  const mode = document.createElement('span');
+  mode.className = 'fm-line';
+  mode.textContent = model.watchMode?.label ?? 'Do nothing';
+  badge.replaceChildren(lead, mode);
 
   const pinBtn = document.getElementById('btnPin');
   if (pinBtn) {
@@ -921,20 +933,12 @@ async function paint() {
         left.appendChild(dot);
       }
 
-      if (a.badge === 'NEW TERMINALS') {
+      // The words and their colour both come from core/tray.js, so a change of wording there
+      // can never leave a card without its badge.
+      if (a.badge && ['current', 'err', 'warn'].includes(a.badgeTone)) {
         const b = document.createElement('span');
-        b.className = 'badge current';
-        b.textContent = 'NEW TERMINALS';
-        left.appendChild(b);
-      } else if (a.badge === 'LIMIT REACHED') {
-        const b = document.createElement('span');
-        b.className = 'badge err';
-        b.textContent = 'LIMIT REACHED';
-        left.appendChild(b);
-      } else if (a.badge === 'NEARLY AT LIMIT') {
-        const b = document.createElement('span');
-        b.className = 'badge warn';
-        b.textContent = 'NEARLY AT LIMIT';
+        b.className = 'badge ' + a.badgeTone;
+        b.textContent = a.badge;
         left.appendChild(b);
       }
 
@@ -942,10 +946,10 @@ async function paint() {
 
       const badges = document.createElement('div');
       badges.className = 'acct-badges';
-      if (a.note && a.note !== 'nearly at limit' && !a.note.startsWith('out until') && a.note !== 'limit reached') {
+      if (a.noteChip) {
         const n = document.createElement('span');
         n.className = 'badge note';
-        n.textContent = a.note;
+        n.textContent = a.noteChip;
         badges.appendChild(n);
       }
       const rank = document.createElement('span');

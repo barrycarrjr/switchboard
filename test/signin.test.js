@@ -96,11 +96,11 @@ test('a lane of every tool starts without API keys inherited from the calling sh
 });
 
 /**
- * The Get new token window. PowerShell runs Claude's sign-in tool and reads the paste
+ * The approval window (Approve, Approve again). PowerShell runs Claude's sign-in tool and reads the paste
  * itself, because the app run as Node has no console input and the tool drew nothing under
  * it (2026-11-02). Only the storing goes to Switchboard's own command.
  */
-test('the Get new token window runs setup-token on its own console and hands only the paste to Switchboard', () => {
+test('the approval window runs setup-token on its own console and hands only the paste to Switchboard', () => {
   const exePath = "C:\\Program Files\\Jo's apps\\Switchboard.exe";
   const cliPath = 'C:\\Program Files\\Switchboard\\resources\\app.asar\\bin\\cli.js';
   const claudePath = 'D:\\tools\\claude\\claude.exe';

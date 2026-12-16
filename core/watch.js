@@ -319,8 +319,8 @@ export function planDefaultSwitches({
         reason: spendDownOnly
           ? `${target} has room left in a week that resets soon; using it before ${active.label}`
           : isRunningOut(snapshots[active.id]) === true
-            ? `${active.label} is close to its limit; ${target} is the first ready account on your switching list`
-            : `${target} is the first ready account on your switching list`,
+            ? `${active.label} is close to its limit; ${target} is the first ready account on your switching list (switchboard lanes)`
+            : `${target} is the first ready account on your switching list (switchboard lanes)`,
       });
       continue;
     }
@@ -419,8 +419,8 @@ function autoSwitchReason({ selected, active, order, lanes, context, accounts, s
   // Accounts page say its lane order decides; the notification says the same.
   if (!ranks) {
     return isRunningOut(snapshots[active.id]) === true
-      ? `${active.label} is close to its limit; ${target} is the first ready account on your switching list`
-      : `${target} is the first ready account on your switching list`;
+      ? `${active.label} is close to its limit; ${target} is the first ready account on your switching list (switchboard lanes)`
+      : `${target} is the first ready account on your switching list (switchboard lanes)`;
   }
   const subscription = (lane) => Boolean(lane) && lane.billing !== 'metered';
   const stated = (lane) => (subscription(lane) ? weekTurnover(snapshots[lane.accountId], now) : null);
@@ -435,7 +435,7 @@ function autoSwitchReason({ selected, active, order, lanes, context, accounts, s
     return `${target}'s weekly limit resets sooner than ${active.label}'s, so it is used first`;
   }
   if (held && targetAt != null && heldAt != null && targetAt === heldAt) {
-    return `${target}'s weekly limit resets at the same time as ${active.label}'s, and ${target} comes first on your switching list`;
+    return `${target}'s weekly limit resets at the same time as ${active.label}'s, and ${target} comes first on your switching list (switchboard lanes)`;
   }
   // Lane order is named only when the pick really is the first account in it that could
   // take the default; otherwise the ranking put it there, and the ranking is named.
@@ -455,11 +455,11 @@ function autoSwitchReason({ selected, active, order, lanes, context, accounts, s
     }
     return byReset || ranked
       ? `${active.label} is close to its limit; ${target} is the next account with room`
-      : `${active.label} is close to its limit; ${target} is the first ready account on your switching list`;
+      : `${active.label} is close to its limit; ${target} is the first ready account on your switching list (switchboard lanes)`;
   }
   return byReset
     ? `${target} is the first ready account by soonest weekly reset`
-    : `${target} is the first ready account on your switching list`;
+    : `${target} is the first ready account on your switching list (switchboard lanes)`;
 }
 
 /** What makes two decisions the same piece of news, or null for a kind never repeated. */

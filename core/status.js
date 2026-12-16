@@ -226,7 +226,7 @@ function ago(ms, now) {
 
 const QUOTA_REASONS = {
   'no-credentials': 'usage unavailable: no access credential or matching Claude Desktop sample',
-  auth: 'usage unavailable: the sign-in needs a refresh (run this account once, or re-authenticate it in Switchboard)',
+  auth: 'usage unavailable: the sign-in needs a refresh (run this account once, or click Sign in again on its card in Switchboard)',
   'rate-limited': 'usage unavailable: the endpoint is rate-limiting checks; it returns on its own shortly',
   'no-usage-data': 'no usage recorded yet: run this account once and the figures appear',
   unsupported: 'no usage source for this tool',

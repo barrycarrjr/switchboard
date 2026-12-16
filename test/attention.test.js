@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attentionSummary } from '../core/attention.js';
+import { attentionSummary, oneRunAtATime } from '../core/attention.js';
 
 test('nothing needs the person when every check is green or only a note', () => {
   const r = attentionSummary({ checks: [
@@ -33,4 +33,36 @@ test('no checks, or an answer that is not a list, reads as nothing to do rather 
 test('the answer carries only the check id, level and title, never its detail text', () => {
   const r = attentionSummary({ checks: [{ id: 'x', level: 'warn', title: 'T', detail: 'D', fix: { action: 'a' } }] });
   assert.deepEqual(r.items, [{ id: 'x', level: 'warn', title: 'T' }]);
+});
+
+test('a second request while the checks are running shares that run instead of starting another', async () => {
+  let runs = 0;
+  let finish;
+  const checks = oneRunAtATime(() => { runs += 1; return new Promise((resolve) => { finish = resolve; }); });
+  const first = checks.run();
+  const second = checks.run();
+  const dot = checks.recent(60000);
+  await Promise.resolve();
+  finish(['answer']);
+  assert.deepEqual(await Promise.all([first, second, dot]), [['answer'], ['answer'], ['answer']]);
+  assert.equal(runs, 1);
+});
+
+test('the dot takes an answer younger than its limit, and a new run starts once it is older', async () => {
+  let clock = 1000;
+  let runs = 0;
+  const checks = oneRunAtATime(async () => { runs += 1; return runs; }, { now: () => clock });
+  assert.equal(await checks.recent(60000), 1);
+  clock += 59000;
+  assert.equal(await checks.recent(60000), 1, 'still fresh');
+  clock += 2000;
+  assert.equal(await checks.recent(60000), 2, 'too old, so the checks run again');
+  assert.equal(await checks.run(), 3, 'Run checks again always runs');
+});
+
+test('a run that fails lets the next request start a new one', async () => {
+  let runs = 0;
+  const checks = oneRunAtATime(async () => { runs += 1; if (runs === 1) throw new Error('boom'); return 'ok'; });
+  await assert.rejects(checks.run(), /boom/);
+  assert.equal(await checks.recent(60000), 'ok');
 });

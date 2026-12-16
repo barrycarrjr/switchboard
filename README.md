@@ -197,7 +197,8 @@ Six tabs, each with one line under the strip that says what it is for:
 - Accounts: your AI subscriptions, with the sub-pages Accounts and Switching list (the
   accounts Switchboard may move work between or lend; the command line calls each row a
   lane, `switchboard lanes`).
-- Tools: Command-line tools (install, update, terminals) and Desktop apps (the launchers).
+- Tools: Command-line tools (install and update) and Desktop apps (Open terminal, which
+  starts a tool on one account, and the app launchers).
 - Add-ons: Rules (shared rules, the shared AI folder and its rule files, each tool's rules
   file, custom agents), Skills & plugins, MCP servers, Browse (ready-made skills, plugins
   and MCP servers, picked with a Type list) and Scheduled.
@@ -218,8 +219,8 @@ list, so connecting one service to five clients means doing the same job five ti
 new machine repeats all of it.
 
 The MCP servers page (Add-ons tab) keeps the list in one place and registers it with each client you have. Claude
-Code, Codex, Antigravity, Junie and VS Code are supported today. "Active servers" shows what
-is switched on right now, with a chip per client, including anything a client was given
+Code, Codex, Antigravity, Junie and VS Code are supported today. The MCP servers page shows
+what is switched on right now, with a chip per client, including anything a client was given
 outside Switchboard; "Browse" is a catalogue of public servers with search and categories,
 and a short suggested list at the top of it.
 
@@ -309,7 +310,7 @@ switchboard mcp sync [--json]                       share servers across account
 means all of them. With `--json`, anything Switchboard has to say about a file it left
 alone goes to standard error, so standard output is only the JSON.
 
-## Customizations and automations
+## Add-ons and scheduled prompts
 
 The Add-ons tab (once called Customizations) extends that same single-source-of-truth model beyond MCP servers to
 plugins, skills (`SKILL.md`), global rules (`CLAUDE.md`, `GEMINI.md`, `AGENTS.md`), custom
@@ -324,8 +325,9 @@ agents, a multi-source marketplace, and provider-agnostic scheduled automations.
 - Browse (Add-ons, with Type set to "Skills & plugins") aggregates trusted catalogs from Google Antigravity, Anthropic
   Claude Code, OpenAI Codex, and the official MCP catalogue, and can also install skills or
   plugins directly from any GitHub `owner/repo`.
-- Low-level machine automations run scheduled prompts through Switchboard's lane pool so
-  recurring maintenance or audits can fail over across providers automatically.
+- Scheduled prompts (Add-ons, Scheduled; `switchboard automations`) are saved with a timer,
+  but nothing runs them yet. The page says "Not working yet", and its Run now button only
+  notes the time.
 
 ```
 switchboard customizations [list] [--json]          installed plugins, skills, rules, agents and MCP
@@ -333,13 +335,12 @@ switchboard customizations marketplace [query]      search the trusted multi-sou
 switchboard customizations install <name|owner/repo> [client|all]
 switchboard customizations enable-skill|disable-skill <name> <client>
 switchboard customizations enable-agent|disable-agent <name> <client>
-switchboard automations [list] [--json]             list scheduled provider-agnostic automations
-switchboard automations add "<name>" "<prompt>" [--every <minutes>] [--cwd <dir>]
-switchboard automations run <id>                    execute an automation immediately
-switchboard automations enable|disable|remove <id>
+switchboard automations [list] [--json]             list scheduled prompts (nothing runs them yet)
+switchboard automations add "<name>" "<prompt>" [<minutes>]
+switchboard automations toggle|remove <id>
 ```
 
-### Rules from one source
+### Shared rules
 
 Every tool keeps its own global rules file, and every account of a tool keeps its own copy.
 Kept by hand, those copies drift apart until no two tools follow the same rules. Instead,
@@ -394,7 +395,7 @@ switchboard rules restore <file> <version>       put one back (the version id, o
 ```
 
 A restore first keeps the file's current text in the history, so it can be undone the same
-way. The rule file list in Settings has a History button per file that does the same.
+way. The rule file list on Add-ons, Rules has a History button per file that does the same.
 
 ### Skills from the shared AI folder
 
@@ -462,7 +463,7 @@ switchboard settings backup-folders <name> [name ...]  which of its top-level fo
   nothing uses it and rule files can live anywhere.
 - It must be a folder inside your home folder: the home folder itself, a folder outside
   it (a link leading outside it included) and a network folder (`\\server\share`) are
-  refused, from Settings, the command line and an import alike. A stored value like that
+  refused, from the window (Add-ons, Rules), the command line and an import alike. A stored value like that
   (from a hand-edited settings file) is shown with the reason and treated as absent. A
   mapped drive letter that is really a network share is not detected.
 - "Back up these folders" lists the folders that exist inside it, each with a tick box. A
@@ -474,7 +475,7 @@ switchboard settings backup-folders <name> [name ...]  which of its top-level fo
 - Once the folder exists, a rule file added to the list must be inside it, and anything
   else is refused with its name. A rule file listed before then keeps working;
   `switchboard rules` and the Add-ons tab mark it as outside the shared folder.
-- The Settings card also holds the rule file list: add (the file chooser starts in the
+- The Shared AI folder card on Add-ons, Rules also holds the rule file list: add (the file chooser starts in the
   folder's `rules`), remove, and move up or down. It saves through the same code as
   `switchboard rules sources`, and syncs straight away.
 
@@ -498,12 +499,12 @@ Apps & Features, and running a newer setup upgrades in place. App data lives in
 `%APPDATA%\Switchboard` and is kept on uninstall.
 
 Settings, Backup can export the portable part of Switchboard's own configuration to a
-versioned JSON file and import it later: account registrations and active choices,
+versioned JSON file and import it later: accounts and which one new terminals use,
 preferences, custom app launchers, and custom MCP server definitions. It does not contain
 tokens, vendor credential files, MCP client sign-ins, or the environment values of a local
 MCP server (an import keeps the ones this machine already has for the same server), and
-it does not carry the lane pool, spend policies, lane tokens or notification hooks, which
-stay on the machine that set them up. Import
+it does not carry the switching list, spending limits, approvals (setup tokens, `switchboard
+lane-token`) or alerts, which stay on the machine that set them up. Import
 validates the complete file and writes a pre-import recovery backup under
 `%APPDATA%\Switchboard\backups` before replacing anything.
 An in-app upgrade writes the same kind of importable backup immediately before its setup
@@ -529,7 +530,7 @@ Importing a file with that section says how many folders, files and bytes it hol
 where the shared folder will go (the backup's own setting, resolved for this machine), with
 a button to choose another. It names that folder even when the backup holds no files,
 because the import stores it as the setting, and nothing is stored until you confirm. A
-backup naming a folder that Settings would refuse (the home folder itself, a folder outside
+backup naming a folder that the window would refuse (the home folder itself, a folder outside
 it, a network folder) is not used: the confirmation says so and offers `~/.ai` instead, and
 a folder chosen with the button is checked the same way. Only files inside the backup's own
 ticked folders are restored, and hidden ticks are refused; anything else is skipped and
@@ -674,7 +675,7 @@ refreshes the wrapper in each distro when the file differs from this version's, 
 symlinks alone. A key created on the Other places tab is installed the same way whatever its
 scope, `lan` included.
 
-`switchboard t3 setup [local|wsl:<distro>|ssh:<host> ...]` (or the T3 Code Environments card on
+`switchboard t3 setup [local|wsl:<distro>|ssh:<host> ...]` (or the Connect T3 Code card on
 the Other places tab) points T3 Code on a WSL distro or another machine at the Claude accounts
 the broker lends, so T3 there needs no Claude sign-in. It installs the key and wrapper as
 above, writes one small wrapper per Claude account, and adds one T3 provider per account,
@@ -765,8 +766,8 @@ leaves the default exactly where it already is. Without that gap a single mark a
 both directions, and the two usage sources do not always agree to the point: the live usage
 endpoint and the Claude Desktop fallback can read a couple of percent apart for the same
 account. A reading hovering around 90 percent then moved the default pass after pass, worst
-of all on a lane pool, where the order pulls the default back to the first lane the moment
-that lane looks roomy again, so it left and returned all day long. Three points is wider
+of all on a switching list (`switchboard lanes`), where the order pulls the default back to
+the first row the moment that account looks roomy again, so it left and returned all day long. Three points is wider
 than the two sources disagree by and small enough that an account which has genuinely
 recovered is preferred again well inside one window.
 
