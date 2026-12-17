@@ -40,6 +40,8 @@ export function makeDocument() {
       children: [],
       handlers: {},
       parentElement: null,
+      // renderAccounts moves a drawing across with `replaceChildren(...panel.childNodes)`.
+      get childNodes() { return node.children; },
       get innerHTML() { return node._html; },
       set innerHTML(v) { node._html = String(v); node.children = []; },
       get textContent() { return node._html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&') + node.children.map((c) => c.textContent).join(''); },

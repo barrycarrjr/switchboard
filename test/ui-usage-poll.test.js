@@ -66,6 +66,12 @@ function makeDom() {
         for (let at = other; at; at = at.parentElement) if (at === node) return true;
         return false;
       },
+      // keepFocus counts the controls under a card that share the focused one's label.
+      querySelectorAll: (sel) => {
+        if (sel !== '*') throw new Error(`unsupported selector: ${sel}`);
+        const under = (n) => (n.children ?? []).filter((c) => c.tag !== '#text').flatMap((c) => [c, ...under(c)]);
+        return under(node);
+      },
     };
     all.push(node);
     return node;
@@ -224,7 +230,7 @@ function loadSignIns({ fresh, current = true, focused = null, menus = [] }) {
   // A node counts as on the page when it says so; `menus` are the "..." menus drawn there.
   const panel = { contains: (node) => node?.inside === true, querySelectorAll: (sel) => (sel === '.menu' ? menus : []) };
   const api = load(
-    ['editingIn', 'signInSignature', 'listOrderSignature', 'accountsWatch', 'refreshAccountsIfChanged'],
+    ['editingIn', 'signInSignature', 'listOrderSignature', 'refreshAccountsIfChanged'],
     ['signInSignature', 'listOrderSignature', 'refreshAccountsIfChanged', 'setDrawn'],
     {
       sb: { state: async () => { if (fresh instanceof Error) throw fresh; return fresh; } },
@@ -311,77 +317,178 @@ test('a button a click left the focus on does not stop the page showing a sign-i
 const settle = async () => { for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r)); };
 
 /**
- * The real add form, tool list and minute check of Accounts, on the small page in
- * test-support/fake-card-page.js, with a bridge whose sign-ins have changed since the page
- * was drawn. `renderAccounts` is a stand-in that records being asked.
+ * The real Accounts drawing (renderAccounts) with its real add form, tool list, minute check
+ * and keyboard keeper, on the small page in test-support/fake-card-page.js. What the page
+ * draws around them (the account cards, Getting started, Antigravity) is stood in for, and
+ * each card is just an article named by its account with a Details button. `setAccounts`
+ * changes what the bridge says, as a sign-in finished elsewhere would.
  */
-function accountsPage() {
+function accountsDrawing({ tools = ['claude', 'codex', 'gemini'] } = {}) {
   const document = makeDocument();
-  const calls = [];
-  const panel = document.createElement('div');
-  const seqs = { accounts: 1 };
-  const names = ['el', 'esc', 'cardButton', 'ADD_ACCOUNT_NOTE', 'addAccountForm', 'foldRow', 'shelfNote', 'shelfSection',
-    'editingIn', 'signInSignature', 'listOrderSignature', 'accountsWatch', 'refreshAccountsIfChanged', 'accountsHoldOver'];
-  const pull = lifter(HTML);
-  const src = `let drawnSignIns = null;\nlet drawnOrder = null;\n${names.map(pull).join('\n')}\nreturn { ${names.join(', ')}, setDrawn(a, o) { drawnSignIns = a; drawnOrder = o; } };`;
+  const realPanel = document.createElement('div');
+  const ver = document.createElement('span');
+  const purpose = document.createElement('div');
+  const NAMES = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', qwen: 'Qwen Code' };
+  const providers = () => Object.fromEntries(tools.map((id) => [id, { id, name: NAMES[id] }]));
+  let accounts = [{ ...signedIn, provider: 'claude', label: 'Main' }];
   const page = {
-    sb: { state: async () => ({ accounts: [signedOut] }) },
+    sb: {
+      state: async () => ({ version: '0.0.0', accounts, providers: providers(), cards: {}, signInWaits: [] }),
+      candidates: async () => [],
+      antigravity: async () => ({ onAccounts: true }),
+      presence: async () => [],
+    },
+    beginRender: () => 1,
+    isCurrentRender: () => true,
+    renderSeqs: { accounts: 1 },
+    $: (sel) => ({ '#tab-accounts': realPanel, '#ver': ver, '#purpose': purpose })[sel] ?? null,
+    localStorage: { getItem: () => null, setItem: () => {} },
+    tabSubtabs: () => document.createElement('nav'),
+    accountsPageTop: () => ({}),
+    accountsPageHead: () => [],
+    ACCOUNTS_NOTE: '',
+    accountsInListOrder: (list) => list,
+    accountsSectionSummary: () => '',
+    putOnListButton: () => null,
+    copyT3ColorsLink: () => null,
+    runOutLineFor: () => null,
+    accountCard: (p, a) => {
+      const card = document.createElement('article');
+      card.setAttribute('aria-labelledby', `account-${p.id}-${a.id}`);
+      card.appendChild(document.createElement('button', 'Details'));
+      return card;
+    },
+    candidateCard: () => document.createElement('article'),
+    signInWaitCard: () => document.createElement('div'),
+    watchSignInWait: () => {},
+    antigravitySection: () => document.createElement('section'),
+    presenceSection: () => document.createElement('section'),
+    antigravityShelfRow: () => document.createElement('div'),
+    setCardFolded: () => {},
+    purposeShown: () => false,
+    watchAccountUsage: () => {},
     toast: () => {},
-    renderAccounts: () => calls.push('redraw'),
-    addToolAccount: () => calls.push('addToolAccount'),
-    isCurrentRender: (key, seq) => seqs[key] === seq,
-    renderSeqs: seqs,
-    $: (sel) => (sel === '#tab-accounts' ? panel : null),
+    addToolAccount: () => {},
   };
+  const names = ['el', 'esc', 'cardButton', 'ADD_ACCOUNT_NOTE', 'addAccountForm', 'accountsOpen', 'foldRow', 'shelfNote', 'shelfSection',
+    'toolSection', 'splitToolsByPresence', 'reopenAddForms', 'editingIn', 'keepFocus', 'signInSignature', 'listOrderSignature',
+    'refreshAccountsIfChanged', 'renderAccounts'];
+  const src = `let drawnSignIns = null;\nlet drawnOrder = null;\nlet t3Colors = {};\nlet gettingStartedShow = null;\n${names.map(lifter(HTML)).join('\n')}\nreturn { ${names.join(', ')} };`;
   const api = new Function('document', ...Object.keys(page), src)(document, ...Object.values(page));
-  api.setDrawn(api.signInSignature([signedIn]), api.listOrderSignature(undefined));
-  return { ...api, document, panel, calls };
+  return {
+    ...api,
+    document,
+    panel: realPanel,
+    setAccounts: (list) => { accounts = list; },
+    addTool: (id) => { tools = [...tools, id]; },
+  };
 }
 
-test('an open "+ Add ... account" form keeps its typed name through the minute check, whatever has the focus, and the change is drawn once it closes', async () => {
-  const page = accountsPage();
-  const section = page.document.createElement('section');
-  const add = page.el('button', 'addbtn', '+ Add Claude Code account');
-  section.appendChild(add);
-  page.panel.appendChild(section);
-  // A Details button on another card, somewhere else on the page.
-  const elsewhere = page.panel.appendChild(page.cardButton('Details', () => {}));
-  page.addAccountForm({ id: 'claude', name: 'Claude Code' }, add);
-  const form = byClass(page.panel, 'add-account-form')[0];
-  byClass(form, 'account-name-input')[0].value = 'Work';
-  for (const [where, focus] of [['Add and sign in', () => button(form, 'Add and sign in').focus()], ['Details', () => elsewhere.focus()], ['nothing', () => { page.document.activeElement = null; }]]) {
-    focus();
-    assert.equal(await page.refreshAccountsIfChanged(1), false, `held with the focus on ${where}`);
-  }
-  assert.deepEqual(page.calls, [], 'nothing drawn while the form is open');
-  assert.equal(byClass(page.panel, 'add-account-form')[0], form, 'the form is still there');
-  assert.equal(byClass(form, 'account-name-input')[0].value, 'Work', 'with the name typed in it');
-  await button(form, 'Cancel').click();
+test('every drawing of Accounts, the minute check included, draws an opened "+ Add another tool" list and an open add form again, with the name typed in it and the keyboard back in its box', async () => {
+  const page = accountsDrawing();
+  await page.renderAccounts();
+  const shelfList = () => byClass(page.panel, 'tool-shelf')[0];
+  const nameBox = () => byClass(page.panel, 'account-name-input')[0];
+  assert.equal(shelfList().classList.contains('open'), false, 'drawn closed while a tool has accounts');
+  await button(page.panel, '+ Add another tool').click();
+  await button(page.panel, '+ Add Claude Code account').click();
+  const typed = nameBox();
+  assert.equal(page.document.activeElement, typed, 'the form opens with the keyboard in its box');
+  typed.value = 'Work';
+  await typed.fire('input');
+
+  // A sign-in changes elsewhere while the keyboard is on a card's Details button.
+  const details = button(page.panel, 'Details');
+  details.focus();
+  page.setAccounts([{ ...signedOut, provider: 'claude', label: 'Main' }]);
+  assert.equal(await page.refreshAccountsIfChanged(1), true, 'the minute check draws the change at once');
   await settle();
-  assert.deepEqual(page.calls, ['redraw'], 'Cancel draws the change held back, once');
-  assert.equal(byClass(page.panel, 'add-account-form').length, 0);
+  assert.notEqual(nameBox(), typed, 'the page was drawn again');
+  assert.equal(shelfList().classList.contains('open'), true, 'the list the person opened is open in the new drawing');
+  assert.equal(button(page.panel, 'Hide other tools').attrs['aria-expanded'], 'true');
+  assert.equal(nameBox().value, 'Work', 'the form is open again with the name typed in it');
+  assert.equal(button(page.panel, '+ Add Claude Code account'), undefined, 'in place of its button');
+  assert.notEqual(page.document.activeElement, details);
+  assert.equal(page.document.activeElement, button(page.panel, 'Details'), 'the drawing did not take the keyboard into the form');
+  assert.equal(await page.refreshAccountsIfChanged(1), false, 'and the change is drawn only once');
+
+  // A drawing asked for by anything else (a refresh from the main process, a sign-in wait
+  // ending) while the person is typing in the box.
+  nameBox().focus();
+  const box = nameBox();
+  await page.renderAccounts();
+  assert.notEqual(nameBox(), box);
+  assert.equal(nameBox().value, 'Work');
+  assert.equal(page.document.activeElement, nameBox(), 'the keyboard is back in the name box');
+  assert.equal(shelfList().classList.contains('open'), true);
+
+  // What the person closes stays closed.
+  await button(page.panel, 'Cancel').click();
+  await button(page.panel, 'Hide other tools').click();
+  await page.renderAccounts();
+  assert.equal(byClass(page.panel, 'add-account-form').length, 0, 'a cancelled form is not drawn again');
+  assert.ok(button(page.panel, '+ Add Claude Code account'));
+  assert.equal(shelfList().classList.contains('open'), false, 'a list closed again is drawn closed');
 });
 
-test('a "+ Add another tool" list the person opened holds the minute check until it is closed, and one drawn open does not', async () => {
-  const page = accountsPage();
-  const shelf = page.panel.appendChild(page.shelfSection([{ id: 'qwen', name: 'Qwen Code', note: null }], false, []));
-  const [toggle, list] = shelf.children;
-  await toggle.click();
-  assert.equal(list.classList.contains('open'), true);
-  button(list, 'Add account').focus();
-  assert.equal(await page.refreshAccountsIfChanged(1), false, 'held with the focus on a button in the list');
-  page.document.activeElement = null;
-  assert.equal(await page.refreshAccountsIfChanged(1), false, 'held with the focus nowhere');
-  assert.deepEqual(page.calls, []);
-  await toggle.click();
-  await settle();
-  assert.deepEqual(page.calls, ['redraw'], 'closing it draws the change held back, once');
+test('with nothing registered, the tool list is drawn open until the person closes it', async () => {
+  const page = accountsDrawing();
+  page.setAccounts([]);
+  await page.renderAccounts();
+  const shelfList = () => byClass(page.panel, 'tool-shelf')[0];
+  assert.equal(shelfList().classList.contains('open'), true, 'the catalogue is the page');
+  await page.renderAccounts();
+  assert.equal(shelfList().classList.contains('open'), true);
+  await button(page.panel, 'Hide other tools').click();
+  await page.renderAccounts();
+  assert.equal(shelfList().classList.contains('open'), false);
+});
 
-  // With nothing registered the list is drawn open, and a drawing opens it again, so it holds nothing.
-  const fresh = accountsPage();
-  fresh.panel.appendChild(fresh.shelfSection([{ id: 'qwen', name: 'Qwen Code', note: null }], true, []));
-  assert.equal(await fresh.refreshAccountsIfChanged(1), true);
-  assert.deepEqual(fresh.calls, ['redraw']);
+test('two controls with the same label in one place keep the keyboard on the same one through a drawing, and on neither when their number changes', async () => {
+  // Every row under "+ Add another tool" has an "Add account" button, in no card of its own.
+  const page = accountsDrawing({ tools: ['claude', 'codex', 'gemini'] });
+  await page.renderAccounts();
+  await button(page.panel, '+ Add another tool').click();
+  const rowButton = (name) => byClass(page.panel, 'tool-row').find((row) => row.textContent.startsWith(name)).children[1];
+  const gemini = rowButton('Gemini CLI');
+  gemini.focus();
+  await page.renderAccounts();
+  assert.notEqual(page.document.activeElement, gemini);
+  assert.equal(page.document.activeElement, rowButton('Gemini CLI'), 'Gemini CLI\'s Add account, not Codex\'s');
+  // A tool joins the list: which "Add account" is the same one cannot be told, so the focus is left alone.
+  const before = page.document.activeElement;
+  page.addTool('qwen');
+  await page.renderAccounts();
+  assert.equal(byClass(page.panel, 'tool-row').length, 3);
+  assert.equal(page.document.activeElement, before, 'not moved onto another row\'s button');
+
+  // Two waiting cards of one tool, whose buttons share a label inside the tool's section.
+  const document = makeDocument();
+  const { keepFocus } = new Function('document', `${lifter(HTML)('keepFocus')}\nreturn { keepFocus };`)(document);
+  const area = document.createElement('div');
+  const waits = (ids) => {
+    const section = document.createElement('section');
+    section.setAttribute('aria-labelledby', 'provider-claude');
+    for (const id of ids) {
+      const box = section.appendChild(document.createElement('div'));
+      box.dataset.waitFor = id;
+      box.appendChild(document.createElement('button', 'Stop waiting'));
+    }
+    return section;
+  };
+  const draw = (ids) => {
+    const putFocusBack = keepFocus(area);
+    area.replaceChildren(waits(ids));
+    putFocusBack();
+  };
+  const stop = (id) => area.children[0].children.find((box) => box.dataset.waitFor === id).children[0];
+  draw(['work', 'personal']);
+  stop('personal').focus();
+  draw(['work', 'personal']);
+  assert.equal(document.activeElement, stop('personal'), 'Personal\'s Stop waiting, not Work\'s');
+  const kept = document.activeElement;
+  draw(['personal']);
+  assert.equal(document.activeElement, kept, 'one wait gone: left alone rather than guessed');
 });
 
 test('a drawing of Accounts puts the keyboard back on the same card\'s control without scrolling; a control that is gone, or a focus moved on, is left alone', () => {
@@ -476,6 +583,14 @@ test('a usage card read again by the minute check keeps the keyboard on the butt
   await settle();
   assert.equal(reads, 2);
   assert.equal(document.activeElement, kept);
+  // The focus waits for the card's drawing only because each real card's refreshUsage hands
+  // back fillQuota's promise, which settles once the card is drawn again. A block body that
+  // dropped it would put the focus back before the drawing, which then throws it away.
+  for (const card of ['accountCard', 'antigravitySection']) {
+    const body = lifter(HTML)(card);
+    assert.ok(body.includes('\n    usage.content.refreshUsage = () => fillQuota(1, false);\n'), `${card} hands back the reading's promise`);
+    assert.ok(body.includes('\n    const fillQuota = async ('), `${card}: a promise that settles after the drawing`);
+  }
 });
 
 /* --------------------- the reading against the clock ------------------------ */

@@ -679,7 +679,9 @@ test('Accounts draws each card from core, the waiting cards above Add, and Antig
   ].join('\n'));
   has('renderAccounts', [
     '  if (absent.length || !ag.onAccounts) {',
-    '    const shelf = shelfSection(absent, present.length === 0, state.accounts);',
+    '',
+    '',
+    '    const shelf = shelfSection(absent, accountsOpen.shelf ?? present.length === 0, state.accounts);',
     "    if (!ag.onAccounts) shelf.querySelector('.tool-shelf').appendChild(antigravityShelfRow());",
     '    panel.appendChild(shelf);',
     '  }',

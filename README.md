@@ -339,9 +339,15 @@ Six tabs, each with one line under the strip that says what it is for:
   change once that ends (a button that keeps the focus after a click, such as Sign in, never
   holds it off). After a drawing the keyboard is put back on the same button of the same row
   where that button is still there, without scrolling, as it is on Accounts and on a usage
-  card read again. Accounts likewise waits to draw itself again while an "+ Add ... account"
-  form is open or someone has opened "+ Add another tool", and draws the change once it
-  closes. An Antigravity row reads the same usage the tray menu shows and the card last read,
+  card read again. Where several buttons in one place share a label (the "Add account" of
+  each tool under "+ Add another tool", the buttons of two sign-ins being waited for), it
+  goes back to the same one only when the new drawing has as many of them, and is otherwise
+  not put back. Accounts does not wait for an open "+ Add ... account" form or an opened
+  "+ Add another tool" list: every drawing of it, whatever asks for one (its minute check, a
+  refresh the window gets, a sign-in wait ending), draws them again as they were left, with
+  the name typed in the form and the keyboard back in its box if it was there. Its minute
+  check skips a turn only while a "..." menu is open or someone is typing in a box. An
+  Antigravity row reads the same usage the tray menu shows and the card last read,
   and is judged nearly at its limit on its own five-hour and weekly windows, the same marks
   as any other account. Whether a tool reports usage at all is one answer in
   `core/usage-reading.js` that the account cards, the Antigravity card, the list and the tray
