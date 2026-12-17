@@ -155,8 +155,9 @@ is a fair way for me to see progress. "Start with Windows" changed from a comman
 there within about a minute while the panel shows, or as soon as I click into the window. It needs nothing from you; I can press "Hide" when we are finished.
 
 1. Run `switchboard accounts` and show me the list. Switchboard has already registered the
-   sign-in folders it found. Each one is named "Default", or after the end of its folder
-   name. It does not say which email a folder is signed in as, so ask me: "Which of your
+   sign-in folders it found. On a new install the tool's own folder is named after the part
+   of my Claude Code email before the @, or "Main"; an older install keeps "Default". Any
+   other folder is named after the end of its folder name. It does not say which email a folder is signed in as, so ask me: "Which of your
    subscriptions is each of these, do you have any that are not listed, and what short name
    do you want for each?"
 2. An account that is already listed needs no `add`. There is no command that renames an
@@ -244,8 +245,8 @@ than `docker-desktop` and `docker-desktop-data`; if it offers to install WSL, do
 2. Lane tokens are a step for me, in the Switchboard window, and you must not see it. I
    right-click the tray icon and choose "Run health checks". Each Claude lane without a
    token has a line "... has no approval (setup token) yet" with a button "Approve" (Approve in
-   step 2 of the setup box on the Other places tab opens the same window, without the
-   confirm). For each one I click the button and confirm. A window opens and my browser asks me to approve. I
+   step 2 of the setup box on the Other places tab, or on a Claude Code row of the Switching
+   list, asks the same question and opens the same window). For each one I click the button and confirm. A window opens and my browser asks me to approve. I
    copy the long token that window prints, paste it at the prompt in that same window, and
    close it once it says the token is stored. Without this, WSL and T3 Code get nothing
    from that lane. Switchboard's own messages suggest `switchboard lane-token --missing`:

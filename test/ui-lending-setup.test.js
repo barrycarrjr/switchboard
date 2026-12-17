@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { lendingSetup } from '../core/lending-steps.js';
+import { approvalFix } from '../core/lane-tokens.js';
 import { loadPage, makeNode, all, textOf, buttonsOf, buttonNamed } from '../test-support/fake-page.js';
 
 /**
@@ -117,8 +118,14 @@ test('Approve is greyed out before step 1 with the reason under it, and opens th
   const after = stepRow(p.lendingSetupBox(coreSetup({ settings: { lanes: [{ id: 'lane-1', accountId: 'claude-main', harness: 'claude', billing: 'subscription' }] } })), 'approve');
   assert.ok(textOf(after).includes('A window opens and your browser asks you to approve. Copy the code it shows and paste it back into that window.'));
   await buttonNamed(after, 'Approve').click();
+  // The same question as the Approve on a Switching list row, then the same window.
+  assert.deepEqual(p.asked, [approvalFix('lane-1', 'Main', false).confirm]);
   assert.deepEqual(p.calls, [['fix', 'mint-lane-token', { laneId: 'lane-1', label: 'Main' }]]);
   assert.deepEqual(p.toasts, ['A window has opened.']);
+  // A no opens nothing.
+  const no = page({ confirmAnswer: false });
+  await buttonNamed(stepRow(no.lendingSetupBox(coreSetup({ settings: { lanes: [{ id: 'lane-1', accountId: 'claude-main', harness: 'claude', billing: 'subscription' }] } })), 'approve'), 'Approve').click();
+  assert.deepEqual(no.calls, []);
 });
 
 test('Turn lending on is never greyed out, and shows the warning instead', () => {

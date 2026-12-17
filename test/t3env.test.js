@@ -6,6 +6,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
+import { tempDir } from '../test-support/tempdir.js';
 import {
   parseT3Target, lendableClaudeAccounts, accountWrapperName, accountWrapperScript, wrapperAccountId,
   t3HubSourceId, t3HubSecretFileName, mergeT3EnvironmentSettings, inspectScript, applyScript, proveScript,
@@ -70,6 +72,19 @@ test('only Claude accounts with a lane holding a live token can be lent, and the
   assert.match(skipped.find((x) => x.id === 'claude-account-2').reason, /cancelled or expired/);
   assert.match(skipped.find((x) => x.id === 'claude-third').reason, /not on the switching list/);
   assert.ok(!skipped.some((x) => x.id === 'codex-default'), 'other providers are not Claude accounts at all');
+});
+
+test('with no rule passed in, an account is lent only when its approval was given for the sign-in its folder holds now', () => {
+  const home = tempDir('sb-t3env-identity-');
+  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { organizationUuid: 'org-1', accountUuid: 'acct-1' } }));
+  const reg = { accounts: [{ id: 'claude-default', provider: 'claude', label: 'first', home }] };
+  const withEntry = (entry) => ({ lanes: [{ id: 'lane-a', accountId: 'claude-default', harness: 'claude' }], laneTokens: { 'lane-a': entry } });
+  const lent = (entry) => lendableClaudeAccounts(reg, withEntry(entry)).lendable.map((a) => a.id);
+  assert.deepEqual(lent({ token: 'tok-a', organizationUuid: 'org-1', accountUuid: 'acct-1' }), ['claude-default']);
+  assert.deepEqual(lent({ token: 'tok-a' }), [], 'an approval with no stamp is refused');
+  assert.deepEqual(lent({ token: 'tok-a', organizationUuid: 'org-2' }), [], 'an approval for another sign-in is refused');
+  const { skipped } = lendableClaudeAccounts(reg, withEntry({ token: 'tok-a', organizationUuid: 'org-2' }));
+  assert.match(skipped[0].reason, /different sign-in/);
 });
 
 test('wrapper names drop the claude- prefix, and the wrapper sets the account and runs the lease wrapper', () => {

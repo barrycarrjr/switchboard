@@ -507,6 +507,65 @@
   .account-head{cursor:pointer}
   .account-head-toggle{background:none;border:none;color:var(--muted);font-size:.78rem;cursor:pointer;padding:2px 4px;margin-left:4px;display:inline-flex;align-items:center;vertical-align:middle;line-height:1}
   .account-head-toggle:hover{color:var(--accent)}
+  /* Accounts: the card head with Details. The name and its buttons share one row, and the
+     lines under it say who the account is and what state its sign-in is in, so a folded
+     card still shows whether it needs anything. */
+  .account-head.stacked{display:block}
+  .head-row{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+  .head-row .account-title{flex:1 1 auto;min-width:0}
+  /* The buttons share the name's row while they fit, drop under it when they do not, and
+     wrap onto a second line when even a row of their own is too narrow, because the card
+     hides whatever spills past its edge. */
+  .head-row .account-actions{width:auto;margin-left:auto;justify-content:flex-end;flex-wrap:wrap;flex:0 1 auto;max-width:100%}
+  .head-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:3px;font-size:.74rem;line-height:1.4;min-width:0}
+  .head-line .account-person{margin-top:0;min-width:0}
+  .head-line.quiet{color:var(--muted)}
+  .state{display:inline-flex;align-items:center;gap:6px;font-size:.76rem;font-weight:600;color:var(--ink);white-space:nowrap}
+  .state i{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:0 0 auto}
+  .state.warn{color:var(--warn)}
+  .state.warn i{background:var(--warn)}
+  .state.unknown{color:var(--muted)}
+  .state.unknown i{background:var(--muted)}
+  .details-btn{font:inherit;font-size:.78rem;font-weight:500;min-height:32px;border:0;background:none;color:var(--muted);padding:0 0 0 3px;cursor:pointer;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+  .details-btn:hover{color:var(--accent)}
+  .details-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  .details-btn[aria-expanded="true"] svg{transform:rotate(180deg)}
+  .menu-holder{display:inline-flex}
+  .menu.floating{position:fixed;left:auto}
+  /* A sign-in being waited for, and what to do once it lands. */
+  .signin-wait{background:var(--card);border:1px dashed var(--accent);border-radius:8px;padding:9px 12px;margin:8px 0 2px;font-size:.82rem;line-height:1.42}
+  .signin-wait.late{border-color:var(--warn)}
+  .signin-wait.landed{border-style:solid}
+  .signin-wait-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+  .signin-wait-warn{color:var(--warn);font-size:.78rem;margin-top:5px}
+  .signin-wait-ask{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:8px;font-size:.78rem}
+  .add-account-note{flex-basis:100%;color:var(--muted);font-size:.76rem;line-height:1.42;margin:2px 2px 0}
+  /* The Switching list: the rule in force, what the list is used for, one line per row. */
+  .provider-head.sl-head{flex-direction:row;align-items:baseline;gap:10px;margin-top:4px}
+  .provider-head.sl-head .provider-summary{text-align:right;flex:0 0 auto}
+  .sl-lead{font-size:.84rem;line-height:1.45;color:var(--ink);margin:0 2px 9px}
+  .sl-rule{background:var(--subtle);border-radius:6px;padding:7px 9px;margin:0 0 10px;font-size:.8rem;line-height:1.5;color:var(--ink);text-wrap:pretty}
+  .sl-rule b{font-weight:600}
+  .sl-rule .linkbtn,.sl-uses .linkbtn,.linkbtn.in-sentence{font-size:inherit;text-decoration:underline;text-underline-offset:2px}
+  .sl-uses{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;row-gap:3px;margin:0 2px 12px;color:var(--muted);font-size:.78rem;line-height:1.45}
+  .sl-uses b{color:var(--ink);font-weight:600;white-space:nowrap}
+  .sl-list{display:grid;gap:6px;margin:0 0 8px}
+  .acct.sl-row{display:flex;align-items:center;gap:9px;min-height:52px;margin:0;padding:5px 8px 5px 11px}
+  .sl-num{flex:0 0 auto;width:12px;text-align:center;font-size:.86rem;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+  .sl-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+  .sl-line1{display:flex;align-items:center;flex-wrap:wrap;gap:2px 7px;min-width:0;line-height:1.3}
+  .sl-dot{display:inline-flex;align-items:center}
+  .sl-name{font-size:.94rem;font-weight:700;white-space:nowrap}
+  .sl-tool{color:var(--muted);font-size:.76rem;margin-left:2px}
+  .sl-line2{display:flex;align-items:center;flex-wrap:wrap;gap:3px 10px;min-width:0;min-height:22px}
+  .sl-line2 .state{min-width:150px;white-space:normal}
+  .sl-lending{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
+  .sl-lend{color:var(--muted);font-size:.76rem;white-space:nowrap}
+  .btn.sl-btn{font-size:.74rem;padding:1px 9px}
+  .sl-row .menu-holder{flex:0 0 auto;margin-left:auto}
+  .btn.sl-put{margin:0 0 6px}
+  .sl-add{margin:4px 0 2px}
+  .sl-foot{margin:14px 2px 2px;font-size:.72rem}
   .account-meter{display:none;width:100%;box-sizing:border-box;margin:0;margin-top:auto;padding:8px 12px;background:var(--subtle);border-top:1px solid var(--line)}
   .account-meter-row + .account-meter-row{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}
   .account-meter-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.76rem;margin-bottom:4px}
@@ -903,6 +962,10 @@ function openTab(name) {
     clearInterval(gatewayTimer);
     gatewayTimer = null;
   }
+  if (dest.panel !== 'lanes' && switchingWatch.timer) {
+    clearInterval(switchingWatch.timer);
+    switchingWatch.timer = null;
+  }
   if (dest.view) mcpView = dest.view;
   if (dest.browse) browseType = browseTypeFor(dest.browse);
   document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === dest.top));
@@ -1297,13 +1360,14 @@ function renderUsageWindows(host, summary, q, onRefresh = null, now = Date.now()
  * its sign-in is. A tool that cannot report usage says so inside the usage area
  * rather than getting a card shape of its own, so the page reads as one system.
  */
-function cardShell({ titleId, title, badge = null, person = null, wrapPerson = false, folder = null, actions = [], accent = false, handle = false, compact = null, color = null, onColor = null }) {
+function cardShell({ titleId, title, badge = null, person = null, wrapPerson = false, folder = null, actions = [], accent = false, handle = false, compact = null, color = null, onColor = null, details = false, titleExtra = null, lines = null }) {
   const shade = safeColor(color);
   const card = el('article', 'acct account-card' + (accent ? ' is-default' : '') + (shade ? ' has-color' : ''));
   if (shade) card.style.setProperty('--acct-color', shade);
   card.setAttribute('aria-labelledby', titleId);
   let isCompact = false;
   const storage = typeof localStorage !== 'undefined' ? localStorage : null;
+  if (details) return detailsCardShell(card, { titleId, title, badge, person, folder, actions, color: shade, onColor, compact, titleExtra, lines, storage });
   if (titleId && storage) {
     try {
       const saved = storage.getItem(`sb-card-compact:${titleId}`);
@@ -1382,6 +1446,81 @@ function cardShell({ titleId, title, badge = null, person = null, wrapPerson = f
   header.addEventListener('click', (ev) => {
     if (ev.target.closest && ev.target.closest('button, a, input, select, .drag-handle')) return;
     toggleCompact();
+  });
+  card.appendChild(header);
+  return { card, name };
+}
+
+/**
+ * Whether a card on Accounts starts folded. A card that needs the person (core says so with
+ * compact false) is always open; any other starts folded unless the person opened it last
+ * time (its saved state is 'false').
+ */
+function cardStartsFolded(compact, saved) {
+  if (compact === false) return false;
+  return saved !== 'false';
+}
+
+/** Fold or open one card, say so on its Details button, and remember it for the next drawing. */
+function setCardFolded(card, button, folded, storage) {
+  card.classList.toggle('compact', folded);
+  if (button) button.setAttribute('aria-expanded', folded ? 'false' : 'true');
+  const titleId = card.getAttribute('aria-labelledby');
+  if (titleId && storage) {
+    try { storage.setItem(`sb-card-compact:${titleId}`, folded ? 'true' : 'false'); } catch {}
+  }
+}
+
+/**
+ * The card head on Accounts: the name and its buttons share one row, ending in "..." and
+ * "Details" with an arrow; the lines under it say who it is and what state it is in. The
+ * word Details replaced a small triangle after the name that few people found, and it opens
+ * only its own card. See cardShell for the parts this shares with every other card.
+ */
+function detailsCardShell(card, { titleId, title, badge, person, folder, actions, color, onColor, compact, titleExtra, lines, storage }) {
+  let saved = null;
+  if (titleId && storage) {
+    try { saved = storage.getItem(`sb-card-compact:${titleId}`); } catch {}
+  }
+  const folded = cardStartsFolded(compact, saved);
+  if (folded) card.classList.add('compact');
+  const header = el('header', 'account-head stacked');
+  const row = el('div', 'head-row');
+  const titleRow = el('div', 'account-title');
+  const name = el('h3', 'account-name', esc(title));
+  name.id = titleId;
+  titleRow.appendChild(name);
+  const dot = accountDot(title, color, onColor);
+  if (dot) titleRow.appendChild(dot);
+  if (badge) titleRow.appendChild(el('span', 'badge default-badge' + (badge === 'LIMIT REACHED' ? ' out-badge' : ''), esc(badge)));
+  if (titleExtra) titleRow.appendChild(titleExtra);
+  row.appendChild(titleRow);
+  const actionRow = el('div', 'account-actions');
+  for (const action of actions) actionRow.appendChild(action);
+  const more = el('button', 'details-btn', 'Details<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>');
+  more.type = 'button';
+  more.setAttribute('aria-label', `Details for ${title}`);
+  more.setAttribute('aria-expanded', folded ? 'false' : 'true');
+  const toggle = () => setCardFolded(card, more, !card.classList.contains('compact'), storage);
+  more.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    toggle();
+  });
+  actionRow.appendChild(more);
+  row.appendChild(actionRow);
+  header.appendChild(row);
+  for (const line of lines ?? (person ? [el('div', 'head-line', `<div class="account-person">${esc(person)}</div>`)] : [])) header.appendChild(line);
+  if (folder) {
+    const open = el('button', 'account-path', esc(folder));
+    open.type = 'button';
+    open.title = `Open folder: ${folder}`;
+    open.setAttribute('aria-label', `Open ${title} folder: ${folder}`);
+    open.addEventListener('click', () => sb.openPath(folder));
+    header.appendChild(open);
+  }
+  header.addEventListener('click', (ev) => {
+    if (ev.target.closest && ev.target.closest('button, a, input, select, .menu')) return;
+    toggle();
   });
   card.appendChild(header);
   return { card, name };
@@ -1696,25 +1835,43 @@ async function addToolAccount(p) {
  * already exists on this machine. Someone who has just bought another subscription has
  * nothing to pick, so a name is the question and picking a folder is the side door.
  */
-function addAccountForm(p, button) {
+function addAccountForm(p, button, { name = '', focus = true } = {}) {
   const form = el('div', 'add-account-form');
   const input = el('input', 'account-name-input');
   input.placeholder = 'Name, for example Work';
   input.setAttribute('aria-label', `Name for the new ${p.name} account`);
-  const close = () => form.replaceWith(button);
+  // The form and the name typed in it are remembered on the page, so any drawing of Accounts
+  // draws them again (renderAccounts) instead of throwing them away; `name` and `focus` are
+  // how a drawing hands them back without taking the keyboard from wherever it is.
+  input.value = name;
+  // accountsOpen.forms.set(p.id, { tool: { id: p.id, name: p.name }, name });
+  // Where it was opened is kept too: a tool with no section of its own has a button both in
+  // Getting started and in its row under "+ Add another tool", and the form stays at the one used.
+  accountsOpen.forms.set(p.id, { tool: { id: p.id, name: p.name }, name, inShelf: Boolean(button.closest?.('.tool-shelf')) });
+  input.addEventListener('input', () => {
+    const open = accountsOpen.forms.get(p.id);
+    if (open) open.name = input.value;
+  });
+  // const close = () => form.replaceWith(button);
+  // // Closing the form ends the hold it put on drawing the page (refreshAccountsIfChanged).
+  // const close = () => {
+  //   form.replaceWith(button);
+  //   accountsHoldOver();
+  // };
+  const close = () => {
+    form.replaceWith(button);
+    accountsOpen.forms.delete(p.id);
+  };
   const create = async () => {
     const label = input.value.trim();
     if (!label) { input.focus(); return; }
     createButton.disabled = true;
     try {
       const r = await sb.createAccount(p.id, label);
-      await sb.signin(r.account.id);
-      toast(`Added "${r.account.label}". Finish signing in in the terminal that just opened.`);
-      pollUntil(
-        async () => (await sb.state(r.account.id)).accounts.find((a) => a.id === r.account.id)?.login?.signedIn === true,
-        () => { toast(`${r.account.label} is signed in.`); renderAccounts(); },
-        () => { toast(`Still waiting for ${r.account.label} to sign in. Use Sign in on its card to try again.`); renderAccounts(); },
-      );
+      // The waiting card core now holds for it takes over from here, and stays on screen.
+      await sb.signin(r.account.id, { added: true });
+      accountsOpen.forms.delete(p.id);
+      renderAccounts();
     } catch (e) {
       createButton.disabled = false;
       toast('Could not add that account: ' + (e.message || e));
@@ -1729,8 +1886,104 @@ function addAccountForm(p, button) {
   form.appendChild(createButton);
   form.appendChild(cardButton('Cancel', close, { ghost: true }));
   form.appendChild(cardButton('Use a folder that already has a login', () => { close(); addToolAccount(p); }, { link: true }));
+  form.appendChild(el('p', 'add-account-note', esc(ADD_ACCOUNT_NOTE)));
   button.replaceWith(form);
-  input.focus();
+  if (focus) input.focus();
+}
+
+/**
+ * What the person has open on Accounts that a drawing would otherwise close: whether they
+ * opened or closed "+ Add another tool" (null until they touch it), and each tool's open
+ * "+ Add ... account" form with the name typed in it. Every drawing reads it, so the minute
+ * check, a refresh from the main process and a finished sign-in wait can all draw the page
+ * without holding back and without losing either.
+ */
+const accountsOpen = { shelf: null, forms: new Map() };
+
+// What happens next, under the name box. The words are core's (core/account-cards.js,
+// ADD_ACCOUNT_NOTE); test/ui-account-cards.test.js keeps the two the same.
+const ADD_ACCOUNT_NOTE = 'Switchboard makes a new folder for this account and opens a terminal where you sign in with your browser. Your other accounts are not touched.';
+
+/**
+ * The card that waits for a sign-in, from state.signInWaits (core's signInWaitViews). It is
+ * held by the main process, so it stays on screen however often the page is drawn, until
+ * the person answers it or presses Stop waiting.
+ */
+function signInWaitCard(w, runOutChoices) {
+  const box = el('div', 'signin-wait ' + w.kind);
+  box.dataset.waitFor = w.accountId;
+  box.setAttribute('role', 'status');
+  const textId = `wait-${w.accountId}`.replace(/[^a-zA-Z0-9_-]/g, '-');
+  const text = el('div', 'signin-wait-text', esc(w.text));
+  text.id = textId;
+  box.appendChild(text);
+  if (w.sameEmail) box.appendChild(el('div', 'signin-wait-warn', esc(w.sameEmail)));
+  const row = el('div', 'signin-wait-actions');
+  for (const b of w.buttons) row.appendChild(cardButton(b.label, () => answerSignInWait(w, b.id), { primary: b.id === 'use' }));
+  box.appendChild(row);
+  if (w.ask) {
+    const ask = el('div', 'signin-wait-ask');
+    const label = el('span', null, esc(w.ask.text));
+    label.id = `${textId}-ask`;
+    ask.appendChild(label);
+    ask.appendChild(runOutChoiceGroup(runOutChoices, label.id));
+    box.appendChild(ask);
+  }
+  if (w.list) {
+    const ask = el('div', 'signin-wait-ask');
+    ask.appendChild(el('span', null, esc(w.list.text)));
+    const answer = async (yes) => {
+      try {
+        const r = await sb.answerListQuestion(w.list.toolId, yes);
+        if (r && r.ok === false) toast(r.error || 'That question no longer applies.');
+        else if (yes) toast('Added to the switching list.');
+      } catch (e) {
+        toast('Could not change the switching list: ' + (e.message || e));
+      }
+      renderAccounts();
+    };
+    ask.appendChild(cardButton('Yes', () => answer(true)));
+    ask.appendChild(cardButton('No', () => answer(false), { ghost: true }));
+    box.appendChild(ask);
+  }
+  return box;
+}
+
+/** What each button on the waiting card does. Every answer but Open the terminal again ends the wait. */
+async function answerSignInWait(w, id) {
+  try {
+    if (id === 'reopen') {
+      await sb.signin(w.accountId);
+    } else {
+      if (id === 'use') {
+        await sb.setActive(w.accountId);
+        toast('New terminals and apps will use it now. Running processes are unchanged.');
+      }
+      await sb.stopWaiting(w.accountId);
+    }
+  } catch (e) {
+    toast('Could not do that: ' + (e.message || e));
+  }
+  renderAccounts();
+}
+
+// The waiting cards being watched, so a drawing of the page starts no second watch.
+const signInWatches = new Set();
+
+/**
+ * Watch a waiting card until core says something else about it (the sign-in landed, or
+ * five minutes passed), then draw the page again. A card that says "Not signed in yet" is
+ * not watched every few seconds: the minute check (refreshAccountsIfChanged) notices a
+ * sign-in that lands later.
+ */
+function watchSignInWait(w) {
+  if (w.kind !== 'waiting' || signInWatches.has(w.accountId)) return;
+  signInWatches.add(w.accountId);
+  const over = () => {
+    signInWatches.delete(w.accountId);
+    renderAccounts();
+  };
+  pollUntil(async () => (await sb.state()).signInWaits?.find((x) => x.accountId === w.accountId)?.kind !== 'waiting', over, over);
 }
 
 /**
@@ -1744,11 +1997,12 @@ function addAccountForm(p, button) {
  * A status that could not be read is not a refusal. Only a confirmed signed-out account
  * is blocked, so a check that fails to run never strands anyone on one account.
  */
-function switchBlockedReason(label, login) {
-  if (login?.signedIn !== false) return null;
-  const detail = String(login.detail || 'Not signed in').replace(/\.+$/, '');
-  return `${detail}. Sign ${label} in before using it for new terminals.`;
-}
+// Nothing calls this since the account cards take their buttons from core (accountCardView); kept as the undo path.
+// function switchBlockedReason(label, login) {
+//   if (login?.signedIn !== false) return null;
+//   const detail = String(login.detail || 'Not signed in').replace(/\.+$/, '');
+//   return `${detail}. Sign ${label} in before using it for new terminals.`;
+// }
 
 /**
  * What a card offers for making its account the one new sessions use.
@@ -1761,28 +2015,29 @@ function switchBlockedReason(label, login) {
  * subscription accounts (see core's followsLanesNote), so its label does not claim the
  * lanes set it.
  */
-function switchControl(p, a, login) {
-  if (p.followsLanes) {
-    const label = p.hasQuota === false ? 'No usage reading' : (p.ranksByReset === false ? 'Set by the switching list' : 'Picked automatically');
-    return cardButton(label, () => openTab('lanes'), {
-      link: true,
-      title: p.followsLanesNote || 'New terminals use the ready account whose weekly limit resets soonest.',
-    });
-  }
-  const blocked = switchBlockedReason(a.label, login);
-  return cardButton('Use for new terminals', async () => {
-    try {
-      await sb.setActive(a.id);
-      toast(`New terminals and apps will use ${p.name}: ${a.label}. Running processes are unchanged.`);
-    } catch (e) {
-      toast('Switch failed: ' + (e.message || e));
-    }
-  }, {
-    primary: true,
-    disabled: Boolean(blocked),
-    title: blocked ?? `Use ${a.label} for new ${p.name} terminals`,
-  });
-}
+// Nothing calls this since the account cards take their buttons from core (accountCardView); kept as the undo path.
+// function switchControl(p, a, login) {
+//   if (p.followsLanes) {
+//     const label = p.hasQuota === false ? 'No usage reading' : (p.ranksByReset === false ? 'Set by the switching list' : 'Picked automatically');
+//     return cardButton(label, () => openTab('lanes'), {
+//       link: true,
+//       title: p.followsLanesNote || 'New terminals use the ready account whose weekly limit resets soonest.',
+//     });
+//   }
+//   const blocked = switchBlockedReason(a.label, login);
+//   return cardButton('Use for new terminals', async () => {
+//     try {
+//       await sb.setActive(a.id);
+//       toast(`New terminals and apps will use ${p.name}: ${a.label}. Running processes are unchanged.`);
+//     } catch (e) {
+//       toast('Switch failed: ' + (e.message || e));
+//     }
+//   }, {
+//     primary: true,
+//     disabled: Boolean(blocked),
+//     title: blocked ?? `Use ${a.label} for new ${p.name} terminals`,
+//   });
+// }
 
 /**
  * Whether a card offers to sign this account out.
@@ -1792,48 +2047,83 @@ function switchControl(p, a, login) {
  * login there to remove: on a signed-out or unreadable folder the button would either
  * do nothing or claim to have removed something nobody could see.
  */
-function offersSignOut(provider, login) {
-  return Boolean(provider?.canSignOut) && login?.signedIn === true;
+// Nothing calls this since the account cards take their "..." menu from core (accountCardView); kept as the undo path.
+// function offersSignOut(provider, login) {
+//   return Boolean(provider?.canSignOut) && login?.signedIn === true;
+// }
+
+/**
+ * The dot and its few words for an account's sign-in (core's accountCardView): green
+ * "Signed in", amber "Not signed in" or "Needs a new sign-in", grey "Sign-in not known" with
+ * when it was checked.
+ */
+function cardStateMark(view) {
+  const mark = el('span', 'state ' + view.tone);
+  mark.appendChild(el('i'));
+  const checked = view.checkedAt ? ` · checked ${new Date(view.checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
+  mark.appendChild(document.createTextNode(view.stateText + checked));
+  return mark;
 }
 
-/** One registered account: the only card here that can switch, rename and report usage. */
-function accountCard(p, account) {
+/**
+ * The lines under an account's name: who it is with its state at the end, or, when the
+ * state sits beside the name, who it is alone; then the quiet line core gave, if any.
+ */
+function cardLines(view) {
+  const lines = [];
+  const person = view.person ? el('div', 'account-person', esc(view.person)) : null;
+  if (person) person.title = view.person;
+  if (view.stateAt === 'line' || person) {
+    const line = el('div', 'head-line');
+    if (person) line.appendChild(person);
+    if (view.stateAt === 'line') line.appendChild(cardStateMark(view));
+    lines.push(line);
+  }
+  if (view.quiet) lines.push(el('div', 'head-line quiet', esc(view.quiet)));
+  return lines;
+}
+
+/**
+ * Open a "..." menu below its button, kept on screen. It is fixed to the window rather
+ * than the card, because a card clips anything that spills past its rounded corners, and
+ * it closes when the page scrolls away from it.
+ */
+function placeMenu(toggle, menu) {
+  if (!menu.classList.contains('open')) return;
+  menu.classList.add('floating');
+  const r = toggle.getBoundingClientRect();
+  const below = r.bottom + 4;
+  const high = menu.offsetHeight;
+  menu.style.top = `${below + high > window.innerHeight - 8 ? Math.max(8, r.top - high - 4) : below}px`;
+  menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
+  const close = () => {
+    closeMenus();
+    window.removeEventListener('scroll', close, true);
+  };
+  window.addEventListener('scroll', close, true);
+}
+
+/**
+ * One registered account, drawn from what core said about it (state.cards, see
+ * core/account-cards.js): its state at a glance, the buttons in view and the "..." menu.
+ * The only card here that can switch, rename and report usage.
+ */
+function accountCard(p, account, view) {
   const a = account;
+  const v = view;
   const isDefault = a.id === p.activeAccountId;
   const login = a.login || {
     signedIn: null, level: 'info', detail: 'Sign-in status unavailable', verified: false,
   };
-  const loginIdentity = (value) => JSON.stringify([
-    value?.authMethod ?? null,
-    value?.apiProvider ?? null,
-    value?.email ?? null,
-    value?.organizationUuid ?? null,
-  ]);
+  // The sign-in terminal opens and the page draws the waiting card core now holds for it.
   const openAccountSignin = async () => {
     try {
       await sb.signin(a.id);
-      toast(`Opened the ${a.label} sign-in terminal.`);
-      pollUntil(
-        async () => {
-          const refreshed = await sb.state(a.id);
-          const refreshedLogin = refreshed.accounts.find((candidate) => candidate.id === a.id)?.login;
-          if (refreshedLogin?.signedIn !== true) return false;
-          if (login.signedIn !== true) return true;
-          return refreshedLogin.credentialRevision !== login.credentialRevision
-            || loginIdentity(refreshedLogin) !== loginIdentity(login);
-        },
-        () => {
-          toast(`${a.label} is signed in.`);
-          renderAccounts();
-        },
-        () => {
-          toast(`Still waiting for ${a.label} to sign in. Check the terminal, then reopen Accounts.`);
-          renderAccounts();
-        },
-      );
     } catch (e) {
       toast('Could not open sign-in: ' + (e.message || e));
+      return;
     }
+    renderAccounts();
   };
 
   /**
@@ -1848,7 +2138,6 @@ function accountCard(p, account) {
       ? `\n\n${a.label} is the account new ${p.name} terminals use, so they will have no sign-in until it is signed in again.`
       : '';
     if (!confirm(`Sign "${a.label}" out of ${p.name}? The account stays on Switchboard's list and its folder is never deleted.${consequence}`)) return;
-    signOutButton.disabled = true;
     try {
       const result = await sb.signout(a.id);
       toast(result.detail);
@@ -1858,52 +2147,81 @@ function accountCard(p, account) {
     renderAccounts();
   };
 
-  const titleId = `account-${p.id}-${a.id}`.replace(/[^a-zA-Z0-9_-]/g, '-');
-  const actions = [];
-  if (!isDefault) actions.push(switchControl(p, a, login));
-  const rename = cardButton('Rename', () => startRename());
-  rename.setAttribute('aria-label', `Rename ${a.label}`);
-  actions.push(rename);
-  if (!isDefault) {
-    actions.push(cardButton('Remove', async () => {
-      if (!confirm(`Remove "${a.label}" from Switchboard's list? Its folder and sign-in stay on this computer. A switching list row for it stops working until that row is removed too.`)) return;
-      try {
-        await sb.removeAccount(a.id);
-      } catch (e) {
-        toast('Remove failed: ' + (e.message || e));
-      }
-    }, { ghost: true, title: "Take it off Switchboard's list (the folder is never deleted)" }));
-  }
+  const removeFromList = async () => {
+    if (!confirm(`Remove "${a.label}" from Switchboard's list? Its folder and sign-in stay on this computer. A switching list row for it stops working until that row is removed too.`)) return;
+    try {
+      await sb.removeAccount(a.id);
+    } catch (e) {
+      toast('Remove failed: ' + (e.message || e));
+    }
+  };
 
-  const person = [login.email, login.plan ? `${login.plan} plan` : null].filter(Boolean).join(' · ');
+  const useForNewTerminals = async () => {
+    try {
+      await sb.setActive(a.id);
+      toast(`New terminals and apps will use ${p.name}: ${a.label}. Running processes are unchanged.`);
+    } catch (e) {
+      toast('Switch failed: ' + (e.message || e));
+    }
+  };
+
+  const titleId = `account-${p.id}-${a.id}`.replace(/[^a-zA-Z0-9_-]/g, '-');
+  const menuHolder = el('span', 'menu-holder');
+  const run = (item) => ({
+    signin: openAccountSignin,
+    use: useForNewTerminals,
+    terminal: () => sb.openTerminal(item.bin, a.id),
+    rename: () => startRename(true),
+    color: () => openColorPicker(menuHolder.children[0], a, { t3Color: t3Colors[a.id] }),
+    signout: signOutAccount,
+    remove: removeFromList,
+  })[item.kind]();
+  const actions = v.buttons.map((b) => {
+    const button = cardButton(b.label, () => run(b), { primary: b.primary === true, title: b.title ?? null });
+    if (b.kind === 'rename') button.setAttribute('aria-label', `Rename ${a.label}`);
+    return button;
+  });
+  const renameButton = actions[v.buttons.findIndex((b) => b.kind === 'rename')] ?? null;
+  attachMenu(menuHolder, v.menu.map((item) => ({ label: item.label, danger: item.danger === true, onClick: () => run(item) })));
+  menuHolder.children[0].setAttribute('aria-label', `More for ${a.label}`);
+  menuHolder.children[0].addEventListener('click', () => placeMenu(menuHolder.children[0], menuHolder.children[1]));
+  actions.push(menuHolder);
+
   const { card, name } = cardShell({
     titleId,
     title: a.label,
     badge: accountBadge(p, a),
-    person: person || null,
     folder: a.home,
     actions,
     accent: isDefault,
     color: a.color,
     onColor: (anchor) => openColorPicker(anchor, a, { t3Color: t3Colors[a.id] }),
+    details: true,
+    compact: !v.open,
+    titleExtra: v.stateAt === 'name' ? cardStateMark(v) : null,
+    lines: cardLines(v),
   });
 
-  function startRename() {
+  // A name box that a new install opened (v.offerName) closes with any answer, even the
+  // name it offered, so it is saved unchanged too; Escape keeps that name.
+  function startRename(focus) {
     const input = el('input', 'account-name-input');
     input.id = titleId;
     input.value = a.label;
     input.setAttribute('aria-label', `New name for ${a.label}`);
     name.replaceWith(input);
-    rename.disabled = true;
-    input.focus();
-    input.select();
+    if (renameButton) renameButton.disabled = true;
+    if (focus) {
+      input.focus();
+      input.select();
+    }
     let done = false;
-    const commit = async () => {
+    const commit = async (typed) => {
       if (done) return;
       done = true;
-      const value = input.value.trim();
+      const value = typed.trim();
       let refreshExpected = false;
-      if (value && value !== a.label) {
+      if (value && (value !== a.label || v.offerName)) {
         try {
           await sb.rename(a.id, value);
           refreshExpected = true;
@@ -1914,11 +2232,19 @@ function accountCard(p, account) {
       if (!refreshExpected) renderAccounts();
     };
     input.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') commit();
-      if (ev.key === 'Escape') { ev.preventDefault(); done = true; renderAccounts(); }
+      if (ev.key === 'Enter') commit(input.value);
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        if (v.offerName) commit(a.label);
+        else {
+          done = true;
+          renderAccounts();
+        }
+      }
     });
-    input.addEventListener('blur', commit);
+    input.addEventListener('blur', () => commit(input.value));
   }
+  if (v.offerName) startRename(false);
 
   const accountBar = el('div', 'account-meter');
   accountBar.style.display = 'none';
@@ -2041,30 +2367,26 @@ function accountCard(p, account) {
     showLoading();
     fillQuota();
   } else {
+    // showUsageState(usage.content, usage.summary, {
+    //   title: 'Usage not reported',
+    //   summaryText: '',
+    //   detail: p.quotaNote || 'This tool has no usage reading Switchboard can read.',
+    // });
+    // The title and the reason are core's (usageReporting), the words the Switching list
+    // row of the same tool says.
     showUsageState(usage.content, usage.summary, {
-      title: 'Usage not reported',
+      title: p.usageTitle,
       summaryText: '',
-      detail: p.quotaNote || 'This tool has no usage reading Switchboard can read.',
+      detail: p.quotaNote,
     });
   }
 
-  const signAction = login.signedIn === true
-    ? 'Sign in again'
-    : (login.signedIn === false || login.level === 'warn') ? 'Sign in'
-      : login.signedIn == null ? 'Open account terminal' : 'Sign in again';
-  const signInButton = cardButton(signAction, openAccountSignin, { title: `Opens a terminal preset to ${a.label}` });
-  const signOutButton = offersSignOut(p, login)
-    ? cardButton('Sign out', signOutAccount, {
-      ghost: true,
-      title: `Runs ${p.name}'s own sign-out for ${a.label} (the folder is never deleted)`,
-    })
-    : null;
+  // The sign-in in full. Its buttons are on the card head and in the "..." menu.
   cardSignIn(card, {
     signedIn: login.signedIn,
     level: login.level,
     detail: login.detail,
     note: login.verified ? 'Status checked by Claude Code' : null,
-    buttons: [signInButton, signOutButton],
   });
   return card;
 }
@@ -2077,6 +2399,7 @@ function candidateCard(c) {
     title: c.label,
     badge: 'FOUND',
     folder: c.home,
+    details: true,
     actions: [cardButton('Add', async () => {
       try {
         await sb.register(c);
@@ -2099,21 +2422,25 @@ function candidateCard(c) {
  * Google's Antigravity. One login per machine by the vendor's design, so it can be
  * shown and opened but never switched, and it is a different tool from Gemini CLI.
  */
-async function antigravitySection() {
-  const ag = await sb.antigravity();
+function antigravitySection(ag) {
+  // const ag = await sb.antigravity();
   const section = toolSection('antigravity', 'Antigravity (Google)', 'One Google login per machine');
   const who = [ag.who, ag.plan ? `Google AI ${ag.plan}` : null].filter(Boolean).join(' · ');
   const { card } = cardShell({
     titleId: 'account-antigravity',
     title: 'Antigravity',
     person: ag.signedIn ? (who || 'Signed in with Google') : null,
+    details: true,
   });
   const agBar = el('div', 'account-meter');
   agBar.style.display = 'none';
   card.appendChild(agBar);
 
   const usage = cardUsage(card);
-  if (ag.signedIn && ag.cliInstalled) {
+  // if (ag.signedIn && ag.cliInstalled) {
+  // Whether its usage is read is core's answer (antigravityUsage), the one its switching
+  // list row takes, so the two say the same thing on a computer with only the desktop app.
+  if (ag.usage?.reported) {
     const retry = { label: 'Check now', onClick: () => fillQuota(1, true) };
     const showLoading = () => {
       showUsageState(usage.content, usage.summary, {
@@ -2163,10 +2490,15 @@ async function antigravitySection() {
     showLoading();
     fillQuota();
   } else {
+    // showUsageState(usage.content, usage.summary, {
+    //   title: 'Usage not reported',
+    //   summaryText: '',
+    //   detail: 'Sign in to Google Antigravity to view usage rate limits.',
+    // });
     showUsageState(usage.content, usage.summary, {
-      title: 'Usage not reported',
+      title: ag.usage?.title ?? '',
       summaryText: '',
-      detail: 'Sign in to Google Antigravity to view usage rate limits.',
+      detail: ag.usage?.note ?? '',
     });
   }
 
@@ -2182,19 +2514,7 @@ async function antigravitySection() {
       }
     });
   } else {
-    button = cardButton('Install CLI', async () => {
-      button.disabled = true;
-      const r = await sb.install('antigravity', 'install');
-      toast(`Opened a terminal running: ${r.cmd}`);
-      button.textContent = 'Waiting for install…';
-      pollUntil(async () => (await sb.antigravity()).cliInstalled, () => {
-        toast('Antigravity CLI installed. Sign in once from its terminal.');
-        renderAccounts();
-      }, () => {
-        toast('Still not seeing agy. Check the terminal output.');
-        renderAccounts();
-      });
-    }, { primary: true });
+    button = antigravityInstallButton();
   }
   const syncBtn = cardButton('Sync plan', async () => {
     syncBtn.disabled = true;
@@ -2236,6 +2556,39 @@ async function antigravitySection() {
   return section;
 }
 
+/**
+ * "Install CLI" for Antigravity: on its card, and on its row under "+ Add another tool"
+ * when it has no card because nothing of it is on this computer.
+ */
+function antigravityInstallButton() {
+  const button = cardButton('Install CLI', async () => {
+    button.disabled = true;
+    const r = await sb.install('antigravity', 'install');
+    toast(`Opened a terminal running: ${r.cmd}`);
+    button.textContent = 'Waiting for install…';
+    pollUntil(async () => (await sb.antigravity()).cliInstalled, () => {
+      toast('Antigravity CLI installed. Sign in once from its terminal.');
+      renderAccounts();
+    }, () => {
+      toast('Still not seeing agy. Check the terminal output.');
+      renderAccounts();
+    });
+  }, { primary: true });
+  return button;
+}
+
+/** Antigravity's row under "+ Add another tool", for a computer that has none of it. */
+function antigravityShelfRow() {
+  const row = el('div', 'tool-row');
+  row.dataset.tool = 'antigravity';
+  const text = el('div', 'tool-row-text');
+  text.appendChild(el('b', null, 'Antigravity (Google)'));
+  text.appendChild(el('span', null, 'One Google login per machine'));
+  row.appendChild(text);
+  row.appendChild(antigravityInstallButton());
+  return row;
+}
+
 /** Tools with one vendor sign-in and no usage to read: shown honestly, never switched. */
 function presenceSection(tools) {
   const section = toolSection('other-tools', 'Other tool accounts', 'One sign-in each, held by the vendor');
@@ -2245,6 +2598,7 @@ function presenceSection(tools) {
       titleId: `account-tool-${t.id}`,
       title: t.name,
       person: [t.account, t.who].filter(Boolean).join(' · '),
+      details: true,
     });
     const usage = cardUsage(card);
     showUsageState(usage.content, usage.summary, {
@@ -2298,6 +2652,17 @@ function foldRow(open, { closedLabel, openLabel }) {
 function shelfSection(absent, open, accounts = []) {
   const section = el('section', 'provider-section');
   const { toggle, list } = foldRow(open, { closedLabel: '+ Add another tool', openLabel: 'Hide other tools' });
+  // // A list the person opened holds the page back from drawing, which would close it again
+  // // (refreshAccountsIfChanged); closing it ends the hold.
+  // list.dataset.drawnOpen = open ? 'true' : 'false';
+  // toggle.addEventListener('click', () => {
+  //   if (!list.classList.contains('open')) accountsHoldOver();
+  // });
+  // Whether the person opened or closed it is remembered on the page, and the next drawing
+  // draws it the same way (renderAccounts), so no drawing has to wait for it to close.
+  toggle.addEventListener('click', () => {
+    accountsOpen.shelf = list.classList.contains('open');
+  });
   for (const p of absent) {
     const row = el('div', 'tool-row');
     // So "Add account" on the Tools tab can find this tool's row when it has no section.
@@ -2307,7 +2672,12 @@ function shelfSection(absent, open, accounts = []) {
     const note = shelfNote(p, accounts);
     if (note) text.appendChild(el('span', null, esc(note)));
     row.appendChild(text);
-    row.appendChild(cardButton('Add account', () => addToolAccount(p), { title: `Add a ${p.name} account from a folder you choose` }));
+    // row.appendChild(cardButton('Add account', () => addToolAccount(p), { title: `Add a ${p.name} account from a folder you choose` }));
+    const add = cardButton('Add account', () => addToolAccount(p), { title: `Add a ${p.name} account from a folder you choose` });
+    // "Add account" on the Tools tab opens the add form in place of this button (openAddAccount),
+    // so a drawing that puts open forms back (reopenAddForms) must be able to find it again.
+    add.dataset.addTool = p.id;
+    row.appendChild(add);
     list.appendChild(row);
   }
   section.appendChild(toggle);
@@ -2461,6 +2831,8 @@ function gettingStartedStep(step) {
     for (const tool of step.add) {
       const b = cardButton(tool.label, () => addFromGettingStarted(tool, b));
       b.setAttribute('aria-label', `Add a ${tool.name} account`);
+      // Where a drawing puts this tool's open add form back when it has no section yet (reopenAddForms).
+      b.dataset.addTool = tool.id;
       right.appendChild(b);
     }
     head.appendChild(right);
@@ -2618,14 +2990,7 @@ async function renderAccounts() {
     isCompact = !isCompact;
     localStorage.setItem('sb-compact-cards', isCompact ? 'true' : 'false');
     toggleBtn.textContent = isCompact ? 'Show details' : 'Hide details';
-    for (const c of realPanel.querySelectorAll('.account-card')) {
-      c.classList.toggle('compact', isCompact);
-      const tog = c.querySelector('.account-head-toggle');
-      if (tog) {
-        tog.innerHTML = isCompact ? '&#9656;' : '&#9662;';
-        tog.setAttribute('aria-expanded', isCompact ? 'false' : 'true');
-      }
-    }
+    for (const c of realPanel.querySelectorAll('.account-card')) setCardFolded(c, c.querySelector('.details-btn'), isCompact, localStorage);
   });
   toolbar.appendChild(toggleBtn);
   subrow.appendChild(toolbar);
@@ -2638,16 +3003,25 @@ async function renderAccounts() {
     const mine = accountsInListOrder(state.accounts.filter((a) => a.provider === p.id), p);
     const found = (state.candidates || []).filter((x) => x.provider === p.id);
     const active = mine.find((a) => a.id === p.activeAccountId);
-    const section = toolSection(p.id, p.name, accountsSectionSummary(mine.length, found.length, active, p.followsLanes === true && p.hasQuota !== false, p.ranksByReset !== false && p.activeOnMetered !== true));
+    // const section = toolSection(p.id, p.name, accountsSectionSummary(mine.length, found.length, active, p.followsLanes === true && p.hasQuota !== false, p.ranksByReset !== false && p.activeOnMetered !== true));
+    // Who new terminals use and why there is or is not something to switch to, worded in
+    // core (toolSummary). Only a tool none of whose accounts new terminals use keeps the
+    // count of accounts or folders, which needs the folders found on this page.
+    const summary = state.toolSummaries?.[p.id] ?? null;
+    const section = toolSection(p.id, p.name, summary ? summary.text : accountsSectionSummary(mine.length, found.length, active, p.followsLanes === true && p.hasQuota !== false, p.ranksByReset !== false && p.activeOnMetered !== true));
+    if (summary?.link) section.querySelector('.provider-summary').append(' ', putOnListButton(summary.link.label, summary.link.toolId, 'linkbtn in-sentence', renderAccounts));
     const t3Link = copyT3ColorsLink(mine);
     if (t3Link) section.querySelector('.provider-summary').append(' \u00b7 ', t3Link);
-    // What "When an account runs out" does for this tool, worded in core (runOutView).
-    const runOutLine = runOutLineFor(p);
+    // What "When an account runs out" does for this tool, worded in core (runOutView). The
+    // summary above says it now, so the line is kept only where there is no summary.
+    // const runOutLine = runOutLineFor(p);
+    // if (runOutLine) section.appendChild(runOutLine);
+    const runOutLine = summary ? null : runOutLineFor(p);
     if (runOutLine) section.appendChild(runOutLine);
 
     if (mine.length) {
       const accountGrid = el('div', 'account-grid');
-      for (const a of mine) accountGrid.appendChild(accountCard(p, a));
+      for (const a of mine) accountGrid.appendChild(accountCard(p, a, state.cards[a.id]));
       section.appendChild(accountGrid);
     }
 
@@ -2655,6 +3029,12 @@ async function renderAccounts() {
       const foundGrid = el('div', 'account-grid');
       for (const c of found) foundGrid.appendChild(candidateCard(c));
       section.appendChild(foundGrid);
+    }
+
+    // A sign-in being waited for, just above the button that started it.
+    for (const w of (state.signInWaits ?? []).filter((x) => x.provider === p.id)) {
+      section.appendChild(signInWaitCard(w, state.runOutChoices));
+      watchSignInWait(w);
     }
 
     const add = el('button', 'addbtn', `+ Add ${esc(p.name)} account`);
@@ -2665,33 +3045,72 @@ async function renderAccounts() {
     panel.appendChild(section);
   }
 
-  panel.appendChild(await antigravitySection());
+  // panel.appendChild(await antigravitySection());
+  // Antigravity has a card only where some of it is on this computer (core decides,
+  // onAccounts); otherwise it is a row under "+ Add another tool", with Install CLI.
+  const ag = await sb.antigravity();
+  if (ag.onAccounts) panel.appendChild(antigravitySection(ag));
 
   const presence = await sb.presence();
   if (presence.length) panel.appendChild(presenceSection(presence));
 
   // Nothing registered yet is the one case where the catalogue IS the page.
-  if (absent.length) panel.appendChild(shelfSection(absent, present.length === 0, state.accounts));
+  // if (absent.length) panel.appendChild(shelfSection(absent, present.length === 0, state.accounts));
+  if (absent.length || !ag.onAccounts) {
+    // const shelf = shelfSection(absent, present.length === 0, state.accounts);
+    // Drawn as the person last left it; until they touch it, open only while nothing is registered.
+    const shelf = shelfSection(absent, accountsOpen.shelf ?? present.length === 0, state.accounts);
+    if (!ag.onAccounts) shelf.querySelector('.tool-shelf').appendChild(antigravityShelfRow());
+    panel.appendChild(shelf);
+  }
 
-  if (isCompact) {
-    for (const c of panel.querySelectorAll('.account-card')) {
-      c.classList.add('compact');
-      const tog = c.querySelector('.account-head-toggle');
-      if (tog) {
-        tog.innerHTML = '&#9656;';
-        tog.setAttribute('aria-expanded', 'false');
-      }
-    }
+  // if (isCompact) {
+  //   for (const c of panel.querySelectorAll('.account-card')) {
+  //     c.classList.add('compact');
+  //     const tog = c.querySelector('.account-head-toggle');
+  //     if (tog) {
+  //       tog.innerHTML = '&#9656;';
+  //       tog.setAttribute('aria-expanded', 'false');
+  //     }
+  //   }
+  // }
+  // Each card starts folded unless it needs the person or was opened (cardStartsFolded);
+  // "Hide details" (all cards open) opens every one.
+  if (!isCompact) {
+    for (const c of panel.querySelectorAll('.account-card')) setCardFolded(c, c.querySelector('.details-btn'), false, null);
   }
 
   if (!isCurrentRender('accounts', seq)) return;
   if (!$('#ver').querySelector('button')) $('#ver').textContent = 'v' + state.version;
+  reopenAddForms(panel);
+  const putFocusBack = keepFocus(realPanel);
   realPanel.replaceChildren(...panel.childNodes);
+  putFocusBack();
   gettingStartedShow = gs?.show ?? null;
   if (realPanel.classList.contains('on')) $('#purpose').hidden = !purposeShown('accounts', gettingStartedShow);
   drawnSignIns = signInSignature(state.accounts);
   drawnOrder = listOrderSignature(state.providers);
   watchAccountUsage(seq);
+}
+
+/**
+ * Draw every "+ Add ... account" form the person had open (accountsOpen) into a new drawing of
+ * Accounts, with the name typed in it, in place of its tool's button: the one by the tool's
+ * cards, else the one it was opened at (Getting started's, as addFromGettingStarted chooses, or
+ * the tool's row under "+ Add another tool", where openAddAccount opens it). A form whose tool has no
+ * button left in the drawing is forgotten. The keyboard is not moved here: keepFocus puts it
+ * back in the name box if it was there.
+ */
+function reopenAddForms(panel) {
+  for (const [toolId, open] of [...accountsOpen.forms]) {
+    const buttons = [...panel.querySelectorAll('*')].filter((node) => node.dataset?.addTool === toolId);
+    // const at = buttons.find((node) => node.classList.contains('addbtn')) ?? buttons[0];
+    const at = buttons.find((node) => node.classList.contains('addbtn'))
+      ?? buttons.find((node) => Boolean(node.closest?.('.tool-shelf')) === Boolean(open.inShelf))
+      ?? buttons[0];
+    if (at) addAccountForm(open.tool, at, { name: open.name, focus: false });
+    else accountsOpen.forms.delete(toolId);
+  }
 }
 
 /**
@@ -2724,11 +3143,72 @@ function listOrderSignature(providers) {
 }
 
 /**
+ * Whether the person is typing or choosing in `host`: the focus is on a text box or a list
+ * to choose from inside it. A focused button, check box or switch never counts. A mouse
+ * click leaves the focus on whatever it clicked, so holding a redraw for any focus kept a
+ * switching list row offering a Sign in or Approve that was already done, for as long as
+ * the clicked button kept it.
+ */
+function editingIn(host) {
+  const focused = document.activeElement;
+  if (!focused || focused === host || !host.contains(focused)) return false;
+  const tag = String(focused.tagName ?? '').toLowerCase();
+  if (tag === 'select' || tag === 'textarea') return true;
+  return tag === 'input' && ['', 'text', 'search', 'number', 'email', 'url', 'tel', 'password'].includes(String(focused.type ?? '').toLowerCase());
+}
+
+/**
+ * Keep the keyboard's place through a drawing of `area`: call it just before the drawing
+ * replaces what is in `area`, and call what it gives back just after. When the focus was on a
+ * control inside `area` that the drawing replaced, it goes to the control in the new drawing
+ * with the same key, without scrolling. The key is the control's kind and label (its
+ * aria-label, else its words) inside the nearest card, row or section around it, named by
+ * that one's aria-labelledby, which each builds from its account's, row's or tool's id.
+ * Some controls still share a key (every "Add account" under "+ Add another tool", the
+ * buttons of two waiting cards of one tool), so the control's place among those that share
+ * it is part of the key too, and the focus is put back only when the new drawing has the
+ * same number of them: otherwise it cannot be told which one is the same, and a wrong row's
+ * button is worse than none. A control that is gone, or a focus the person has already moved
+ * elsewhere, is left alone. This never holds a drawing back: a focused button must not stop
+ * one (editingIn).
+ */
+function keepFocus(area) {
+  const before = document.activeElement;
+  if (!before || before === document.body || before === area || !area.contains(before)) return () => {};
+  const keyOf = (node) => {
+    let scope = '';
+    for (let at = node.parentElement; at && at !== area; at = at.parentElement) {
+      const id = at.getAttribute?.('aria-labelledby');
+      if (id) {
+        scope = id;
+        break;
+      }
+    }
+    return `${scope}|${node.getAttribute?.('aria-label') || String(node.textContent ?? '').trim()}`;
+  };
+  const key = keyOf(before);
+  const sharing = () => [...area.querySelectorAll('*')].filter((node) => node.tagName === before.tagName && keyOf(node) === key);
+  const was = sharing();
+  const place = was.indexOf(before);
+  return () => {
+    if (area.contains(before)) return;
+    const now = document.activeElement;
+    if (now && now !== document.body && now !== before) return;
+    // const match = [...area.querySelectorAll('*')].find((node) => node.tagName === before.tagName && keyOf(node) === key);
+    // if (match) match.focus({ preventScroll: true });
+    const found = sharing();
+    if (place >= 0 && found.length === was.length) found[place].focus({ preventScroll: true });
+  };
+}
+
+/**
  * Redraw the Accounts page when any sign-in, or the order accounts are listed in, has
  * changed since it was drawn. The main process caches each check and drops the cache the
- * moment a credential file changes, so a tick costs nothing at the vendor. Someone mid-way
- * through a form on the page is left alone, because a redraw would throw away what they
- * typed.
+ * moment a credential file changes, so a tick costs nothing at the vendor. An open
+ * "+ Add ... account" form (with the name typed in it) and an opened "+ Add another tool"
+ * list are drawn again as they were (accountsOpen), so neither stops the drawing. The page
+ * is left alone only for this tick while a "..." menu is open or someone is typing in a box
+ * (editingIn), and the next tick looks again.
  */
 async function refreshAccountsIfChanged(seq) {
   let state;
@@ -2740,11 +3220,35 @@ async function refreshAccountsIfChanged(seq) {
   if (!isCurrentRender('accounts', seq)) return false;
   if (signInSignature(state.accounts) === drawnSignIns && listOrderSignature(state.providers) === drawnOrder) return false;
   const panel = $('#tab-accounts');
-  const focused = document.activeElement;
-  if (focused && focused !== document.body && panel.contains(focused)) return false;
+  // const focused = document.activeElement;
+  // if (focused && focused !== document.body && panel.contains(focused)) return false;
+  // if (editingIn(panel) || [...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) return false;
+  // // A tool list drawn open (nothing registered yet) is drawn open again, so only one the
+  // // person opened is lost to a drawing.
+  // const opened = panel.querySelectorAll('.add-account-form').length > 0
+  //   || [...panel.querySelectorAll('.tool-shelf')].some((list) => list.classList.contains('open') && list.dataset.drawnOpen === 'false');
+  // if (opened || editingIn(panel) || [...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) {
+  //   accountsWatch.held = true;
+  //   return false;
+  // }
+  if (editingIn(panel) || [...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) return false;
   renderAccounts();
   return true;
 }
+
+// /** Whether a change to Accounts was held back while something was open (refreshAccountsIfChanged). */
+// const accountsWatch = { held: false };
+//
+// /**
+//  * An add form or a tool list on Accounts has closed: draw the change held back while it was
+//  * open, if there was one and nothing else still holds it, rather than leave it until the
+//  * minute check.
+//  */
+// function accountsHoldOver() {
+//   if (!accountsWatch.held) return;
+//   accountsWatch.held = false;
+//   refreshAccountsIfChanged(renderSeqs['accounts']);
+// }
 
 /**
  * How often the usage figures are re-read while their panel is on screen. The main
@@ -2787,15 +3291,20 @@ function watchAccountUsage(seq) {
 }
 
 /**
- * Re-read every usage card now drawn. A card holding the keyboard is left alone:
- * replacing its contents underneath someone would move focus off whatever they had
- * reached for.
+ * Re-read every usage card now drawn. A card is skipped only while someone types or
+ * chooses in it (editingIn). Any focus used to count, and a click on a card's usage area
+ * or its Retry button leaves the focus there, so that card's figures stopped being read
+ * until the person clicked somewhere else.
  */
 function refreshVisibleUsage() {
   for (const host of document.querySelectorAll('#tab-accounts .usage-content')) {
     if (typeof host.refreshUsage !== 'function') continue;
-    if (host.contains(document.activeElement)) continue;
-    host.refreshUsage();
+    // if (host.contains(document.activeElement)) continue;
+    if (editingIn(host)) continue;
+    // host.refreshUsage();
+    // A card read again is drawn again; the keyboard keeps its place on it (keepFocus).
+    const putFocusBack = keepFocus(host);
+    Promise.resolve(host.refreshUsage()).then(putFocusBack, putFocusBack);
   }
 }
 
@@ -3168,52 +3677,54 @@ function dragHandle() {
  * the ids ('claude', 'anthropic'), which are settings values and keep their spelling. A maker
  * with no name is left out rather than shown as its id.
  */
-function laneToolLabel(lane, toolName = null, vendorName = null) {
-  const tool = toolName || lane.harness;
-  return vendorName && vendorName !== tool ? `${tool} (${vendorName})` : tool;
-}
+// Nothing calls this since the Switching list is drawn from core (switchingListView); kept as the undo path.
+// function laneToolLabel(lane, toolName = null, vendorName = null) {
+//   const tool = toolName || lane.harness;
+//   return vendorName && vendorName !== tool ? `${tool} (${vendorName})` : tool;
+// }
 
 /**
  * One switching list row (a lane, to the command line): an account, the billing it runs
  * on, and what "switchboard run" may spend there. The same card as an account, because a
  * row IS an account, seen from the switching list rather than from new terminals.
  */
-function laneCard(lane, account, { budget = null, onSetBudget = null, onRemove = null, reorderable = false, compact = null, onColor = null, toolName = null, vendorName = null } = {}) {
-  const billing = lane.billing === 'metered' ? 'Pay per use (API key)' : 'Subscription';
-  const actions = [];
-  if (lane.billing === 'metered' && onSetBudget) {
-    actions.push(cardButton('Set spending limit', onSetBudget, { title: 'The most this row may spend' }));
-  }
-  if (onRemove) actions.push(cardButton('Remove', onRemove, { ghost: true, title: 'Take this row off the switching list' }));
-  const { card } = cardShell({
-    titleId: `lane-${lane.id}`.replace(/[^a-zA-Z0-9_-]/g, '-'),
-    title: account ? account.label : 'Account missing',
-    person: laneToolLabel(lane, toolName, vendorName),
-    actions,
-    handle: reorderable,
-    compact,
-    color: account?.color ?? null,
-    onColor,
-  });
-  // A lane that cannot be chosen is tinted like a signed-out account, so a problem
-  // looks the same wherever it appears.
-  const blocked = !account || (lane.billing === 'metered' && !budget);
-  const { area } = cardArea(card, 'Billing', 'note-area' + (blocked ? ' warn' : ''));
-  const line = el('div', 'lane-billing');
-  line.appendChild(el('strong', null, esc(billing)));
-  if (lane.billing === 'metered') {
-    const chip = el('span', 'chip', budget ? `Spending limit: $${esc(budget)}` : 'No spending limit set, so Switchboard skips this row');
-    if (!budget) chip.classList.add('bad');
-    line.appendChild(chip);
-  }
-  area.appendChild(line);
-  area.appendChild(el('div', 'qnote', account
-    ? (lane.billing === 'metered'
-      ? 'Billed for what you use, not by a monthly plan. Switchboard skips the row until a spending limit above zero is set.'
-      : 'Runs on this account\'s subscription, and is skipped while its usage limit is reached.')
-    : 'This row points at an account that is no longer on Switchboard\'s list, so it can never be picked. Remove it, or add that folder again.'));
-  return card;
-}
+// Nothing calls this since the Switching list is drawn from core (switchingListView); kept as the undo path.
+// function laneCard(lane, account, { budget = null, onSetBudget = null, onRemove = null, reorderable = false, compact = null, onColor = null, toolName = null, vendorName = null } = {}) {
+//   const billing = lane.billing === 'metered' ? 'Pay per use (API key)' : 'Subscription';
+//   const actions = [];
+//   if (lane.billing === 'metered' && onSetBudget) {
+//     actions.push(cardButton('Set spending limit', onSetBudget, { title: 'The most this row may spend' }));
+//   }
+//   if (onRemove) actions.push(cardButton('Remove', onRemove, { ghost: true, title: 'Take this row off the switching list' }));
+//   const { card } = cardShell({
+//     titleId: `lane-${lane.id}`.replace(/[^a-zA-Z0-9_-]/g, '-'),
+//     title: account ? account.label : 'Account missing',
+//     person: laneToolLabel(lane, toolName, vendorName),
+//     actions,
+//     handle: reorderable,
+//     compact,
+//     color: account?.color ?? null,
+//     onColor,
+//   });
+//   // A lane that cannot be chosen is tinted like a signed-out account, so a problem
+//   // looks the same wherever it appears.
+//   const blocked = !account || (lane.billing === 'metered' && !budget);
+//   const { area } = cardArea(card, 'Billing', 'note-area' + (blocked ? ' warn' : ''));
+//   const line = el('div', 'lane-billing');
+//   line.appendChild(el('strong', null, esc(billing)));
+//   if (lane.billing === 'metered') {
+//     const chip = el('span', 'chip', budget ? `Spending limit: $${esc(budget)}` : 'No spending limit set, so Switchboard skips this row');
+//     if (!budget) chip.classList.add('bad');
+//     line.appendChild(chip);
+//   }
+//   area.appendChild(line);
+//   area.appendChild(el('div', 'qnote', account
+//     ? (lane.billing === 'metered'
+//       ? 'Billed for what you use, not by a monthly plan. Switchboard skips the row until a spending limit above zero is set.'
+//       : 'Runs on this account\'s subscription, and is skipped while its usage limit is reached.')
+//     : 'This row points at an account that is no longer on Switchboard\'s list, so it can never be picked. Remove it, or add that folder again.'));
+//   return card;
+// }
 
 /**
  * What the watch setting adds to the lane order, in one sentence, or null when it adds
@@ -3226,166 +3737,402 @@ function laneCard(lane, account, { budget = null, onSetBudget = null, onRemove =
  * and that has more than one account to rank. Saying it of every tool was false for the
  * rest.
  */
-function lanesWatchNote(watchMode, rankedTools = [], keptTools = []) {
-  if (watchMode === 'auto') {
-    const list = (tools) => (tools.length > 1 ? `${tools.slice(0, -1).join(', ')} and ${tools[tools.length - 1]}` : tools[0]);
-    const kept = keptTools.length ? ` ${list(keptTools)} report no usage, so Switchboard never moves their new terminals between subscription accounts; it moves them only onto the first ready pay-per-use row, and only when the account in use is signed out or has no subscription row of its own.` : '';
-    const base = 'When an account runs out is set to Switch automatically, so new terminals follow this list too: each tool uses its first ready account in it, and the Accounts page does not offer to switch it by hand.' + kept;
-    if (!rankedTools.length) return base;
-    const names = list(rankedTools);
-    return `${base} For ${names}, runs and new terminals take the subscription accounts soonest weekly reset first instead, to use each week's limit before it resets, and the Accounts page lists them with room first in that order; this list still decides which tool comes first and settles accounts that reset at the same time.`;
-  }
-  if (watchMode === 'notify') return 'When an account runs out is set to Tell me, so Switchboard suggests moving each tool\'s new terminals to its first ready account in this list.';
-  return null;
+// Nothing calls this since the Switching list is drawn from core (switchingListView); kept as the undo path.
+// function lanesWatchNote(watchMode, rankedTools = [], keptTools = []) {
+//   if (watchMode === 'auto') {
+//     const list = (tools) => (tools.length > 1 ? `${tools.slice(0, -1).join(', ')} and ${tools[tools.length - 1]}` : tools[0]);
+//     const kept = keptTools.length ? ` ${list(keptTools)} report no usage, so Switchboard never moves their new terminals between subscription accounts; it moves them only onto the first ready pay-per-use row, and only when the account in use is signed out or has no subscription row of its own.` : '';
+//     const base = 'When an account runs out is set to Switch automatically, so new terminals follow this list too: each tool uses its first ready account in it, and the Accounts page does not offer to switch it by hand.' + kept;
+//     if (!rankedTools.length) return base;
+//     const names = list(rankedTools);
+//     return `${base} For ${names}, runs and new terminals take the subscription accounts soonest weekly reset first instead, to use each week's limit before it resets, and the Accounts page lists them with room first in that order; this list still decides which tool comes first and settles accounts that reset at the same time.`;
+//   }
+//   if (watchMode === 'notify') return 'When an account runs out is set to Tell me, so Switchboard suggests moving each tool\'s new terminals to its first ready account in this list.';
+//   return null;
+// }
+
+// Nothing draws this since the Switching list is drawn from core (switchingListView); kept as the undo path.
+// const SWITCHING_LIST_NOTE = 'The accounts Switchboard may move work between or lend, and how each is billed. On Switch automatically the account whose week resets soonest goes first, and this list decides the rest.';
+
+// The page before the Switching list was drawn from core (switchingListPage below). Kept
+// as the undo path.
+// async function renderLanes() {
+//   const seq = beginRender('lanes');
+//   const realPanel = $('#tab-lanes');
+//   let data, state;
+//   try {
+//     data = await sb.getLanes();
+//     state = await sb.state();
+//   } catch (e) {
+//     if (isCurrentRender('lanes', seq)) realPanel.innerHTML = `<div class="empty">Could not load the switching list: ${esc(e.message || e)}</div>`;
+//     return;
+//   }
+//   if (!isCurrentRender('lanes', seq)) return;
+//   t3Colors = state.t3Colors ?? {};
+//   const panel = el('div');
+//
+//   panel.appendChild(tabSubtabs('accounts', 'lanes'));
+//
+//   // Reordering takes two lanes, so a single lane gets neither the grip nor the hint.
+//   const reorderable = data.lanes.length > 1;
+//   const section = toolSection('lanes', 'Switching list', data.lanes.length
+//     ? `${data.lanes.length} row${data.lanes.length === 1 ? '' : 's'}${reorderable ? ' · drag to reorder' : ''}`
+//     : 'Nothing on the list yet');
+//   let isLanesCompact = localStorage.getItem('sb-compact-lanes') === 'true';
+//   const lanesToolbar = el('div', 'accounts-toolbar');
+//   const lanesToggleBtn = el('button', 'btn', isLanesCompact ? 'Show details' : 'Hide details');
+//   lanesToggleBtn.type = 'button';
+//   lanesToggleBtn.style.fontSize = '.74rem';
+//   lanesToggleBtn.addEventListener('click', () => {
+//     isLanesCompact = !isLanesCompact;
+//     try { localStorage.setItem('sb-compact-lanes', isLanesCompact ? 'true' : 'false'); } catch {}
+//     lanesToggleBtn.textContent = isLanesCompact ? 'Show details' : 'Hide details';
+//     for (const c of realPanel.querySelectorAll('.account-card')) {
+//       c.classList.toggle('compact', isLanesCompact);
+//       const tog = c.querySelector('.account-head-toggle');
+//       if (tog) {
+//         tog.innerHTML = isLanesCompact ? '&#9656;' : '&#9662;';
+//         tog.setAttribute('aria-expanded', isLanesCompact ? 'false' : 'true');
+//       }
+//       const titleId = c.querySelector('.account-name')?.id;
+//       if (titleId) {
+//         try { localStorage.setItem(`sb-card-compact:${titleId}`, isLanesCompact ? 'true' : 'false'); } catch {}
+//       }
+//     }
+//   });
+//   lanesToolbar.appendChild(lanesToggleBtn);
+//   section.appendChild(lanesToolbar);
+//   const rankedTools = Object.values(state.providers || {}).filter((p) => p.ranksByReset).map((p) => p.name);
+//   const byReset = data.lanes.length && rankedTools.length ? ', in the order the note below explains' : '';
+//   const lanesInfo = el('p', 'panelnote', SWITCHING_LIST_NOTE);
+//   lanesInfo.style.marginTop = '4px';
+//   section.appendChild(lanesInfo);
+//   section.appendChild(el('p', 'panelnote', '"switchboard run" gives a job to the first ready row' + byReset + ', and a job stopped by a usage limit starts again on the next one. Between two Claude accounts the conversation goes with it, so the next account carries on mid-task rather than starting over. For any other move between Claude and Codex, it writes a handoff from what the stopped run said it did.'));
+//   const keptTools = Object.values(state.providers || {}).filter((p) => p.followsLanes && p.hasQuota === false).map((p) => p.name);
+//   const watchNote = data.lanes.length ? lanesWatchNote(state.watchMode, rankedTools, keptTools) : null;
+//   if (watchNote) section.appendChild(el('p', 'panelnote', esc(watchNote)));
+//
+//   const laneIds = data.lanes.map((l) => l.id);
+//   let draggedId = null;
+//   const grid = el('div', 'account-grid one-column');
+//
+//   const laneAccounts = state.laneAccounts || state.accounts;
+//   for (const lane of data.lanes) {
+//     const account = laneAccounts.find((a) => a.id === lane.accountId);
+//     // A lane is an account, so its color is that account's. Only a registered account can
+//     // be given one: a lane can point at an account Switchboard found but does not keep.
+//     const registered = account && state.accounts.some((a) => a.id === account.id);
+//     const card = laneCard(lane, account, {
+//       onColor: registered
+//         ? (anchor) => openColorPicker(anchor, account, { t3Color: t3Colors[account.id], onSaved: renderLanes })
+//         : null,
+//       reorderable,
+//       compact: isLanesCompact,
+//       toolName: state.toolNames?.[lane.harness] ?? state.providers?.[lane.harness]?.name ?? null,
+//       vendorName: state.vendorNames?.[lane.provider] ?? null,
+//       budget: data.spendPolicies[lane.id]?.budget ?? null,
+//       onSetBudget: async () => {
+//         const current = data.spendPolicies[lane.id]?.budget || '';
+//         const amt = prompt('Spending limit for this row, in dollars (a number only):', current);
+//         if (amt === null) return;
+//         const num = parseFloat(amt);
+//         if (!isNaN(num) && num > 0) {
+//           await sb.setLaneBudget(lane.id, num);
+//           renderLanes();
+//         } else if (amt.trim() === '') {
+//           await sb.setLaneBudget(lane.id, null);
+//           renderLanes();
+//         } else {
+//           toast('That is not a spending limit Switchboard can use. Enter a number, or leave it empty to clear it.');
+//         }
+//       },
+//       onRemove: async () => {
+//         if (!confirm('Remove this row from the switching list? Its approval and spending limit are discarded. The account and its sign-in stay.')) return;
+//         await sb.removeLane(lane.id);
+//         renderLanes();
+//       },
+//     });
+//
+//     card.draggable = reorderable;
+//     card.addEventListener('dragstart', () => { draggedId = lane.id; card.classList.add('dragging'); });
+//     card.addEventListener('dragend', () => { draggedId = null; card.classList.remove('dragging'); });
+//     card.addEventListener('dragover', (ev) => { if (draggedId && draggedId !== lane.id) { ev.preventDefault(); card.classList.add('dragover'); } });
+//     card.addEventListener('dragleave', () => card.classList.remove('dragover'));
+//     card.addEventListener('drop', async (ev) => {
+//       ev.preventDefault();
+//       card.classList.remove('dragover');
+//       if (!draggedId || draggedId === lane.id) return;
+//       const order = laneIds.filter((id) => id !== draggedId);
+//       order.splice(order.indexOf(lane.id), 0, draggedId);
+//       await sb.updateLaneOrder(order);
+//       renderLanes();
+//     });
+//     grid.appendChild(card);
+//   }
+//
+//   if (data.lanes.length) section.appendChild(grid);
+//
+//   const addGrid = el('div', 'account-grid one-column');
+//   const { card: addCard } = cardShell({
+//     titleId: 'lane-add',
+//     title: 'Add an account to the list',
+//     person: 'An account and how it is billed',
+//   });
+//   const { area } = cardArea(addCard, 'New row', 'note-area');
+//   const form = el('div', 'card-form');
+//
+//   const select = el('select');
+//   select.appendChild(new Option('Select account...', ''));
+//   for (const a of laneAccounts) select.appendChild(new Option(`${a.label} (${state.toolNames?.[a.provider] ?? state.providers?.[a.provider]?.name ?? a.provider})`, a.id));
+//   form.appendChild(select);
+//
+//   const billing = el('select');
+//   billing.appendChild(new Option('Subscription', 'subscription'));
+//   billing.appendChild(new Option('Pay per use (API key)', 'metered'));
+//   form.appendChild(billing);
+//
+//   form.appendChild(cardButton('Add', async () => {
+//     const accountId = select.value;
+//     if (!accountId) {
+//       toast('Choose an account first.');
+//       return;
+//     }
+//     // Which harness and vendor an account implies is decided in core, so a lane added
+//     // here and one added with "switchboard lanes add" come out identical.
+//     try {
+//       const res = await sb.addLane({ accountId, billing: billing.value });
+//       if (!res?.ok) {
+//         toast('Could not add that account to the list: ' + (res?.error || 'unknown reason'));
+//         return;
+//       }
+//       renderLanes();
+//     } catch (e) {
+//       toast('Could not add that account to the list: ' + (e.message || e));
+//     }
+//   }, { primary: true }));
+//   area.appendChild(form);
+//   addGrid.appendChild(addCard);
+//   section.appendChild(addGrid);
+//
+//   // The window does not teach the word lane, but the command line keeps it, so the one
+//   // place a row is named for the command line is here, once, in small type.
+//   const cliWord = el('p', 'panelnote', 'The command line calls each row a lane (switchboard lanes).');
+//   cliWord.style.fontSize = '.72rem';
+//   section.appendChild(cliWord);
+//
+//   panel.appendChild(section);
+//   realPanel.replaceChildren(...panel.childNodes);
+// }
+
+/**
+ * The rule line at the top of the Switching list: which choice "When an account runs out"
+ * is set to and the order the rows are used in on it, worded in core (switchingListView),
+ * with the link to the setting on Settings, General.
+ */
+function switchingRuleLine(rule) {
+  const box = el('div', 'sl-rule');
+  for (const part of rule.parts) box.appendChild(part.bold ? el('b', null, esc(part.text)) : document.createTextNode(part.text));
+  box.appendChild(document.createTextNode(' '));
+  box.appendChild(switchingSettingLink(rule.link));
+  return box;
 }
 
-const SWITCHING_LIST_NOTE = 'The accounts Switchboard may move work between or lend, and how each is billed. On Switch automatically the account whose week resets soonest goes first, and this list decides the rest.';
+/** The link that opens "When an account runs out" on Settings, General. */
+function switchingSettingLink(label) {
+  const link = el('button', 'linkbtn', esc(label));
+  link.type = 'button';
+  link.addEventListener('click', () => openTab('settings'));
+  return link;
+}
 
-async function renderLanes() {
-  const seq = beginRender('lanes');
-  const realPanel = $('#tab-lanes');
-  let data, state;
-  try {
-    data = await sb.getLanes();
-    state = await sb.state();
-  } catch (e) {
-    if (isCurrentRender('lanes', seq)) realPanel.innerHTML = `<div class="empty">Could not load the switching list: ${esc(e.message || e)}</div>`;
-    return;
-  }
-  if (!isCurrentRender('lanes', seq)) return;
-  t3Colors = state.t3Colors ?? {};
-  const panel = el('div');
-
-  panel.appendChild(tabSubtabs('accounts', 'lanes'));
-
-  // Reordering takes two lanes, so a single lane gets neither the grip nor the hint.
-  const reorderable = data.lanes.length > 1;
-  const section = toolSection('lanes', 'Switching list', data.lanes.length
-    ? `${data.lanes.length} row${data.lanes.length === 1 ? '' : 's'}${reorderable ? ' · drag to reorder' : ''}`
-    : 'Nothing on the list yet');
-  let isLanesCompact = localStorage.getItem('sb-compact-lanes') === 'true';
-  const lanesToolbar = el('div', 'accounts-toolbar');
-  const lanesToggleBtn = el('button', 'btn', isLanesCompact ? 'Show details' : 'Hide details');
-  lanesToggleBtn.type = 'button';
-  lanesToggleBtn.style.fontSize = '.74rem';
-  lanesToggleBtn.addEventListener('click', () => {
-    isLanesCompact = !isLanesCompact;
-    try { localStorage.setItem('sb-compact-lanes', isLanesCompact ? 'true' : 'false'); } catch {}
-    lanesToggleBtn.textContent = isLanesCompact ? 'Show details' : 'Hide details';
-    for (const c of realPanel.querySelectorAll('.account-card')) {
-      c.classList.toggle('compact', isLanesCompact);
-      const tog = c.querySelector('.account-head-toggle');
-      if (tog) {
-        tog.innerHTML = isLanesCompact ? '&#9656;' : '&#9662;';
-        tog.setAttribute('aria-expanded', isLanesCompact ? 'false' : 'true');
-      }
-      const titleId = c.querySelector('.account-name')?.id;
-      if (titleId) {
-        try { localStorage.setItem(`sb-card-compact:${titleId}`, isLanesCompact ? 'true' : 'false'); } catch {}
-      }
+/** The three lines that say what the list is used for, each a bold label and core's words. */
+function switchingUses(uses) {
+  const box = el('div', 'sl-uses');
+  for (const use of uses) {
+    box.appendChild(el('b', null, esc(use.label)));
+    const text = el('span', null, esc(use.text));
+    if (use.link) {
+      text.appendChild(document.createTextNode(' '));
+      text.appendChild(switchingSettingLink(use.link));
     }
-  });
-  lanesToolbar.appendChild(lanesToggleBtn);
-  section.appendChild(lanesToolbar);
-  const rankedTools = Object.values(state.providers || {}).filter((p) => p.ranksByReset).map((p) => p.name);
-  const byReset = data.lanes.length && rankedTools.length ? ', in the order the note below explains' : '';
-  const lanesInfo = el('p', 'panelnote', SWITCHING_LIST_NOTE);
-  lanesInfo.style.marginTop = '4px';
-  section.appendChild(lanesInfo);
-  section.appendChild(el('p', 'panelnote', '"switchboard run" gives a job to the first ready row' + byReset + ', and a job stopped by a usage limit starts again on the next one. Between two Claude accounts the conversation goes with it, so the next account carries on mid-task rather than starting over. For any other move between Claude and Codex, it writes a handoff from what the stopped run said it did.'));
-  const keptTools = Object.values(state.providers || {}).filter((p) => p.followsLanes && p.hasQuota === false).map((p) => p.name);
-  const watchNote = data.lanes.length ? lanesWatchNote(state.watchMode, rankedTools, keptTools) : null;
-  if (watchNote) section.appendChild(el('p', 'panelnote', esc(watchNote)));
-
-  const laneIds = data.lanes.map((l) => l.id);
-  let draggedId = null;
-  const grid = el('div', 'account-grid one-column');
-
-  const laneAccounts = state.laneAccounts || state.accounts;
-  for (const lane of data.lanes) {
-    const account = laneAccounts.find((a) => a.id === lane.accountId);
-    // A lane is an account, so its color is that account's. Only a registered account can
-    // be given one: a lane can point at an account Switchboard found but does not keep.
-    const registered = account && state.accounts.some((a) => a.id === account.id);
-    const card = laneCard(lane, account, {
-      onColor: registered
-        ? (anchor) => openColorPicker(anchor, account, { t3Color: t3Colors[account.id], onSaved: renderLanes })
-        : null,
-      reorderable,
-      compact: isLanesCompact,
-      toolName: state.toolNames?.[lane.harness] ?? state.providers?.[lane.harness]?.name ?? null,
-      vendorName: state.vendorNames?.[lane.provider] ?? null,
-      budget: data.spendPolicies[lane.id]?.budget ?? null,
-      onSetBudget: async () => {
-        const current = data.spendPolicies[lane.id]?.budget || '';
-        const amt = prompt('Spending limit for this row, in dollars (a number only):', current);
-        if (amt === null) return;
-        const num = parseFloat(amt);
-        if (!isNaN(num) && num > 0) {
-          await sb.setLaneBudget(lane.id, num);
-          renderLanes();
-        } else if (amt.trim() === '') {
-          await sb.setLaneBudget(lane.id, null);
-          renderLanes();
-        } else {
-          toast('That is not a spending limit Switchboard can use. Enter a number, or leave it empty to clear it.');
-        }
-      },
-      onRemove: async () => {
-        if (!confirm('Remove this row from the switching list? Its approval and spending limit are discarded. The account and its sign-in stay.')) return;
-        await sb.removeLane(lane.id);
-        renderLanes();
-      },
-    });
-
-    card.draggable = reorderable;
-    card.addEventListener('dragstart', () => { draggedId = lane.id; card.classList.add('dragging'); });
-    card.addEventListener('dragend', () => { draggedId = null; card.classList.remove('dragging'); });
-    card.addEventListener('dragover', (ev) => { if (draggedId && draggedId !== lane.id) { ev.preventDefault(); card.classList.add('dragover'); } });
-    card.addEventListener('dragleave', () => card.classList.remove('dragover'));
-    card.addEventListener('drop', async (ev) => {
-      ev.preventDefault();
-      card.classList.remove('dragover');
-      if (!draggedId || draggedId === lane.id) return;
-      const order = laneIds.filter((id) => id !== draggedId);
-      order.splice(order.indexOf(lane.id), 0, draggedId);
-      await sb.updateLaneOrder(order);
-      renderLanes();
-    });
-    grid.appendChild(card);
+    box.appendChild(text);
   }
+  return box;
+}
 
-  if (data.lanes.length) section.appendChild(grid);
+/**
+ * One switching list row, on one line: the grip, its number in the order really used, the
+ * color, the account, its tool and billing, then its one state with the button that fixes
+ * it, whether it is approved for lending, and the "..." menu. Everything comes from core
+ * (switchingListView); `onAction(item, anchor)` runs a button or menu item.
+ */
+function switchingRow(row, { reorderable = false, onAction = () => {} } = {}) {
+  const card = el('article', 'acct sl-row');
+  const titleId = `lane-${row.id}`.replace(/[^a-zA-Z0-9_-]/g, '-');
+  card.setAttribute('aria-labelledby', titleId);
+  card.draggable = reorderable;
+  if (reorderable) card.appendChild(dragHandle());
+  card.appendChild(el('span', 'sl-num', esc(row.number)));
+  const main = el('div', 'sl-main');
+  const top = el('div', 'sl-line1');
+  top.appendChild(el('span', 'sl-dot', colorDot(row.color, true)));
+  const name = el('span', 'sl-name', esc(row.name));
+  name.id = titleId;
+  top.appendChild(name);
+  top.appendChild(el('span', 'sl-tool', esc(row.tool)));
+  main.appendChild(top);
+  const line = el('div', 'sl-line2');
+  const state = el('span', 'state ' + row.state.tone);
+  state.appendChild(el('i'));
+  state.appendChild(document.createTextNode(row.state.text));
+  line.appendChild(state);
+  const fix = row.state.action;
+  if (fix) line.appendChild(cardButton(fix.label, () => onAction(fix, card)));
+  if (row.lending) {
+    // The lending words and their Approve button wrap as one, so a row with a fix of its
+    // own never leaves Approve alone on a line under words it belongs to.
+    const lend = el('span', 'sl-lending');
+    lend.appendChild(el('span', 'sl-lend', esc(row.lending.text)));
+    const approve = row.lending.approve;
+    if (approve) lend.appendChild(cardButton(approve.label, () => onAction({ kind: 'approve', ...approve }, card)));
+    line.appendChild(lend);
+  }
+  for (const b of line.querySelectorAll('.btn')) b.classList.add('sl-btn');
+  main.appendChild(line);
+  card.appendChild(main);
+  const holder = el('span', 'menu-holder');
+  attachMenu(holder, row.menu.map((item) => ({ label: item.label, danger: item.danger === true, onClick: () => onAction(item, holder.children[0]) })));
+  holder.children[0].setAttribute('aria-label', `More for ${row.name}`);
+  holder.children[0].addEventListener('click', () => placeMenu(holder.children[0], holder.children[1]));
+  card.appendChild(holder);
+  return card;
+}
 
-  const addGrid = el('div', 'account-grid one-column');
-  const { card: addCard } = cardShell({
-    titleId: 'lane-add',
-    title: 'Add an account to the list',
-    person: 'An account and how it is billed',
+/**
+ * What a row's buttons and menu items do. Each ends by drawing the page again from what
+ * core now says, except Sign in and Approve: they open a terminal or a window and change
+ * nothing here until the person finishes there, so they watch that row until core says
+ * something else about it (watchSwitchingRow).
+ */
+async function switchingAction(item, row, anchor) {
+  if (item.kind === 'signin') {
+    try {
+      await sb.signin(row.accountId);
+    } catch (e) {
+      toast('Could not open sign-in: ' + (e.message || e));
+      return;
+    }
+    // renderLanes();
+    watchSwitchingRow(row);
+  } else if (item.kind === 'approve') {
+    if (!confirm(item.confirm)) return;
+    try {
+      const r = await sb.fix(item.action, item.args);
+      toast(r.did || 'Done.');
+    } catch (e) {
+      toast('Could not open the approval: ' + (e.message || e));
+      return;
+    }
+    watchSwitchingRow(row);
+  } else if (item.kind === 'color') {
+    openColorPicker(anchor, row.account, { t3Color: t3Colors[row.account.id], onSaved: renderLanes });
+  } else if (item.kind === 'budget') {
+    const amt = prompt('Spending limit for this row, in dollars (a number only):', row.budget ?? '');
+    if (amt === null) return;
+    const num = parseFloat(amt);
+    if (!isNaN(num) && num > 0) await sb.setLaneBudget(row.id, num);
+    else if (amt.trim() === '') await sb.setLaneBudget(row.id, null);
+    else {
+      toast('That is not a spending limit Switchboard can use. Enter a number, or leave it empty to clear it.');
+      return;
+    }
+    renderLanes();
+  } else if (item.kind === 'remove') {
+    if (!confirm(item.confirm)) return;
+    const r = await sb.removeLane(row.id);
+    if (r && r.ok === false) toast('Could not remove that row: ' + (r.error || 'unknown reason'));
+    renderLanes();
+  }
+}
+
+/** Drag one row onto another to put it in that place. The order is saved through core. */
+function switchingDrag(card, id, ids, drag) {
+  card.addEventListener('dragstart', () => { drag.id = id; card.classList.add('dragging'); });
+  // card.addEventListener('dragend', () => { drag.id = null; card.classList.remove('dragging'); });
+  card.addEventListener('dragend', () => {
+    drag.id = null;
+    card.classList.remove('dragging');
+    switchingHoldOver();
   });
-  const { area } = cardArea(addCard, 'New row', 'note-area');
+  card.addEventListener('dragover', (ev) => { if (drag.id && drag.id !== id) { ev.preventDefault(); card.classList.add('dragover'); } });
+  card.addEventListener('dragleave', () => card.classList.remove('dragover'));
+  card.addEventListener('drop', async (ev) => {
+    ev.preventDefault();
+    card.classList.remove('dragover');
+    if (!drag.id || drag.id === id) return;
+    const order = ids.filter((x) => x !== drag.id);
+    order.splice(order.indexOf(id), 0, drag.id);
+    await sb.updateLaneOrder(order);
+    renderLanes();
+  });
+}
+
+/**
+ * A button that puts accounts on the switching list through core (putAccountsOnList): every
+ * registered account from the Switching list ("Put my accounts on the list"), or one tool's
+ * from the line under its heading on Accounts ("Add both accounts"). `redraw` draws the
+ * page it sits on again.
+ */
+function putOnListButton(label, toolId, cls, redraw) {
+  const button = el('button', cls, esc(label));
+  button.type = 'button';
+  button.addEventListener('click', async () => {
+    try {
+      const r = await sb.putOnList(toolId);
+      if (r && r.ok === false) toast('Could not change the switching list: ' + (r.error || 'unknown reason'));
+      else toast('Added to the switching list.');
+    } catch (e) {
+      toast('Could not change the switching list: ' + (e.message || e));
+    }
+    redraw();
+  });
+  return button;
+}
+
+/**
+ * The form "+ Add an account to the list" opens in its place: an account, how it is billed,
+ * Add and Cancel. Which tool and maker an account implies is decided in core, so a row added
+ * here and one added with "switchboard lanes add" come out identical.
+ */
+function switchingAddForm(add, button) {
+  const box = el('div', 'sl-add acct');
   const form = el('div', 'card-form');
-
-  const select = el('select');
-  select.appendChild(new Option('Select account...', ''));
-  for (const a of laneAccounts) select.appendChild(new Option(`${a.label} (${state.toolNames?.[a.provider] ?? state.providers?.[a.provider]?.name ?? a.provider})`, a.id));
-  form.appendChild(select);
-
+  const account = el('select');
+  account.setAttribute('aria-label', 'Account');
+  const pick = el('option', null, 'Select account...');
+  pick.value = '';
+  account.appendChild(pick);
+  for (const a of add.accounts) {
+    const o = el('option', null, esc(a.label));
+    o.value = a.id;
+    account.appendChild(o);
+  }
+  form.appendChild(account);
   const billing = el('select');
-  billing.appendChild(new Option('Subscription', 'subscription'));
-  billing.appendChild(new Option('Pay per use (API key)', 'metered'));
+  billing.setAttribute('aria-label', 'Billed as');
+  for (const b of add.billing) {
+    const o = el('option', null, esc(b.label));
+    o.value = b.id;
+    billing.appendChild(o);
+  }
   form.appendChild(billing);
-
   form.appendChild(cardButton('Add', async () => {
-    const accountId = select.value;
-    if (!accountId) {
+    if (!account.value) {
       toast('Choose an account first.');
       return;
     }
-    // Which harness and vendor an account implies is decided in core, so a lane added
-    // here and one added with "switchboard lanes add" come out identical.
     try {
-      const res = await sb.addLane({ accountId, billing: billing.value });
+      const res = await sb.addLane({ accountId: account.value, billing: billing.value });
       if (!res?.ok) {
         toast('Could not add that account to the list: ' + (res?.error || 'unknown reason'));
         return;
@@ -3395,18 +4142,186 @@ async function renderLanes() {
       toast('Could not add that account to the list: ' + (e.message || e));
     }
   }, { primary: true }));
-  area.appendChild(form);
-  addGrid.appendChild(addCard);
-  section.appendChild(addGrid);
+  // form.appendChild(cardButton('Cancel', () => box.replaceWith(button), { ghost: true }));
+  // Closing the form ends the hold it put on drawing the page (switchingBusy).
+  form.appendChild(cardButton('Cancel', () => {
+    box.replaceWith(button);
+    switchingHoldOver();
+  }, { ghost: true }));
+  box.appendChild(form);
+  return box;
+}
 
-  // The window does not teach the word lane, but the command line keeps it, so the one
-  // place a row is named for the command line is here, once, in small type.
-  const cliWord = el('p', 'panelnote', 'The command line calls each row a lane (switchboard lanes).');
-  cliWord.style.fontSize = '.72rem';
-  section.appendChild(cliWord);
-
+/**
+ * The whole Switching list page from core's view (state.switchingList): the heading with
+ * its count, the first words, the rule line, what the list is used for, one row per entry,
+ * "Put my accounts on the list" while some account is not on it, the add button and, in
+ * small type at the foot, the one place the command line's word for a row is named.
+ */
+function switchingListPage(view) {
+  const panel = el('div');
+  panel.appendChild(tabSubtabs('accounts', 'lanes'));
+  const section = toolSection('lanes', 'Switching list', view.count);
+  section.querySelector('.provider-head').classList.add('sl-head');
+  if (view.intro) section.appendChild(el('p', 'sl-lead', esc(view.intro)));
+  section.appendChild(el('p', 'sl-lead', esc(view.lead)));
+  if (view.rule) section.appendChild(switchingRuleLine(view.rule));
+  section.appendChild(switchingUses(view.uses));
+  if (view.rows.length) {
+    const list = el('div', 'sl-list');
+    const ids = view.rows.map((r) => r.id);
+    const drag = { id: null };
+    for (const row of view.rows) {
+      const card = switchingRow(row, { reorderable: view.reorderable, onAction: (item, anchor) => switchingAction(item, row, anchor) });
+      if (view.reorderable) switchingDrag(card, row.id, ids, drag);
+      list.appendChild(card);
+    }
+    section.appendChild(list);
+  }
+  if (view.putMine) section.appendChild(putOnListButton(view.putMine.label, null, 'btn sl-put', renderLanes));
+  const add = el('button', 'addbtn', esc(view.add.label));
+  add.type = 'button';
+  add.addEventListener('click', () => add.replaceWith(switchingAddForm(view.add, add)));
+  section.appendChild(add);
+  section.appendChild(el('p', 'panelnote sl-foot', esc(view.foot)));
+  // The keyboard leaving the page lets a change held back while it was there be drawn.
+  // section.addEventListener('focusout', (ev) => {
+  //   if (!section.contains(ev.relatedTarget)) switchingHoldOver();
+  // });
+  // The focus leaving a box in the add form may end the hold (switchingBusy decides again).
+  section.addEventListener('focusout', () => switchingHoldOver());
   panel.appendChild(section);
-  realPanel.replaceChildren(...panel.childNodes);
+  return panel;
+}
+
+async function renderLanes() {
+  const seq = beginRender('lanes');
+  const realPanel = $('#tab-lanes');
+  // A page that cannot be read or drawn says so in place of a blank panel.
+  try {
+    const state = await sb.state();
+    if (!isCurrentRender('lanes', seq)) return;
+    t3Colors = state.t3Colors ?? {};
+    const putFocusBack = keepFocus(realPanel);
+    realPanel.replaceChildren(...switchingListPage(state.switchingList).childNodes);
+    putFocusBack();
+    switchingWatch.drawn = JSON.stringify(state.switchingList);
+    watchSwitchingList(seq);
+  } catch (e) {
+    // if (isCurrentRender('lanes', seq)) realPanel.innerHTML = `<div class="empty">Could not load the switching list: ${esc(e.message || e)}</div>`;
+    if (!isCurrentRender('lanes', seq)) return;
+    realPanel.innerHTML = `<div class="empty">Could not load the switching list: ${esc(e.message || e)}</div>`;
+    // Nothing is drawn from core now, so the minute check finds a change at its next tick
+    // and tries the page again, rather than leave the error until something else changes.
+    switchingWatch.drawn = null;
+    watchSwitchingList(seq);
+  }
+}
+
+/**
+ * What keeps the Switching list current, the way the minute check keeps Accounts current:
+ * `drawn` is core's view the page was last drawn from, as one comparable string; `timer` the
+ * minute check; `rows` the rows being watched after their own Sign in or Approve.
+ */
+const switchingWatch = { drawn: null, timer: null, rows: new Set(), held: false };
+
+/**
+ * Whether the person is in the middle of something on the Switching list that a drawing
+ * would throw away: the add form, an open "..." menu, a row being dragged (a new drawing
+ * makes new rows, which refuse the drop), or typing or choosing in a box on the page
+ * (editingIn). A focused button never counts: Sign in and Approve keep the focus after a
+ * click, and holding for it left the row offering the fix after it was done.
+ */
+function switchingBusy(panel) {
+  if (panel.querySelector('.sl-add') || panel.querySelector('.dragging')) return true;
+  if ([...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) return true;
+  // return keyboard && panel.contains(document.activeElement);
+  return editingIn(panel);
+}
+
+/**
+ * Draw the Switching list again when what core says about it has changed since it was
+ * drawn: a row's sign-in, limit, approval or place in the order, the account new terminals
+ * use, or a setting. Only while the page is on screen, and never while the person is in the
+ * middle of something (switchingBusy); a change held back that way is drawn once it ends
+ * (switchingHoldOver). Called on every refresh the window gets, when the window is shown
+ * again and by the minute check, so a change made in the tray, a terminal or a browser shows
+ * here too.
+ */
+async function refreshLanesIfChanged() {
+  const panel = $('#tab-lanes');
+  if (!panel.classList.contains('on')) return false;
+  const seq = renderSeqs['lanes'];
+  let state;
+  try {
+    state = await sb.state();
+  } catch {
+    return false;
+  }
+  if (!isCurrentRender('lanes', seq)) return false;
+  if (JSON.stringify(state.switchingList) === switchingWatch.drawn) return false;
+  // if (panel.querySelector('.sl-add') || [...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) return false;
+  if (switchingBusy(panel)) {
+    switchingWatch.held = true;
+    return false;
+  }
+  renderLanes();
+  return true;
+}
+
+/**
+ * Something that may have held the page back has ended (a drag, the add form, a menu, the
+ * focus leaving a box): draw the change that was held back meanwhile, if there was one and
+ * nothing else still holds it, rather than leave it until the minute check.
+ */
+function switchingHoldOver() {
+  if (!switchingWatch.held) return;
+  switchingWatch.held = false;
+  refreshLanesIfChanged();
+}
+
+/**
+ * The minute check, as watchAccountUsage does for Accounts: a limit that resets, or a sign-in
+ * or approval finished somewhere else, changes nothing the window is told about. One timer at
+ * a time, replaced by the next drawing; a tick does nothing while the page is off screen or
+ * the window is away in the tray, and leaving the page stops it (openTab).
+ */
+function watchSwitchingList(seq) {
+  clearInterval(switchingWatch.timer);
+  switchingWatch.timer = setInterval(() => {
+    if (!shouldPollUsage({
+      current: isCurrentRender('lanes', seq),
+      tabOn: $('#tab-lanes').classList.contains('on'),
+      hidden: document.hidden,
+    })) return;
+    refreshLanesIfChanged();
+  }, USAGE_POLL_MS);
+}
+
+/**
+ * After a row's own Sign in or Approve, watch that row until core says something else about
+ * it (the sign-in or the approval landed), then draw the page again, so the row never goes on
+ * offering a fix that is done. Once per row at a time, for about five minutes (pollUntil); a
+ * person who takes longer than the watch is caught by the minute check. The window going away
+ * to the tray ends the watch without reading anything more, because showing the window again
+ * draws the page anyway. Neither waits for the focus to leave the button that was clicked
+ * (switchingBusy).
+ */
+function watchSwitchingRow(row) {
+  if (switchingWatch.rows.has(row.id)) return;
+  switchingWatch.rows.add(row.id);
+  const drawn = JSON.stringify([row.state, row.lending]);
+  const over = () => {
+    switchingWatch.rows.delete(row.id);
+    // refreshLanesIfChanged();
+    // if (!document.hidden) refreshLanesIfChanged(false);
+    if (!document.hidden) refreshLanesIfChanged();
+  };
+  pollUntil(async () => {
+    if (document.hidden) return true;
+    const now = (await sb.state()).switchingList?.rows?.find((r) => r.id === row.id);
+    return !now || JSON.stringify([now.state, now.lending]) !== drawn;
+  }, over, over);
 }
 
 // The three answers to "Who may connect", in one wording wherever they are offered. The
@@ -3700,6 +4615,8 @@ async function runLendingAction(action, button) {
   }
   // Lending is on but Who may connect shuts the place out: ask, and change nothing on a no.
   if (action.kind === 'widen' && !confirm(action.ask)) return;
+  // Approve asks core's question first, as the Approve on a Switching list row does.
+  if (action.kind === 'approve' && action.confirm && !confirm(action.confirm)) return;
   if (button) button.disabled = true;
   try {
     if (action.kind === 'widen') {
@@ -3709,7 +4626,8 @@ async function runLendingAction(action, button) {
       const res = await sb.addLane({ accountId: action.accountId, billing: 'subscription' });
       toast(res?.ok ? `Put ${action.accountLabel} on the switching list.` : 'Could not put it on the switching list: ' + (res?.error || 'unknown error'));
     } else if (action.kind === 'approve') {
-      const res = await sb.fix('mint-lane-token', { laneId: action.laneId, label: action.accountLabel });
+      // const res = await sb.fix('mint-lane-token', { laneId: action.laneId, label: action.accountLabel });
+      const res = await sb.fix(action.action, action.args);
       toast(res?.did || 'Done.');
     } else if (action.kind === 'lending') {
       if (action.on && action.widen && confirm(action.widen.ask)) {
@@ -4800,6 +5718,13 @@ async function openApp(a, profileDir) {
   }
 }
 
+// The line at the foot of Desktop apps. It used to explain the terminal buttons too, which
+// are now on the account cards; a tool with no account card (most of the command-line tools
+// Switchboard installs) still opens from the tray menu, so the line says so.
+// const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it.';
+// const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it. A tool with no account card opens from Open a terminal in the tray menu.';
+const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it. A tool with no account card opens from Open terminal on its card on Command-line tools, or from Open a terminal in the tray menu.';
+
 async function renderApps() {
   const seq = beginRender('apps');
   const realPanel = $('#tab-apps');
@@ -4815,11 +5740,13 @@ async function renderApps() {
 
   panel.appendChild(tabSubtabs('providers', 'apps'));
 
-  panel.appendChild(el('div', 'grouphead', 'Open terminal'));
-  panel.appendChild(el('p', 'panelnote', 'Opens that tool on that account in a new terminal. Only that window uses it.'));
-  const terminals = el('div');
-  terminals.appendChild(el('div', 'empty', 'Looking for installed tools&hellip;'));
-  panel.appendChild(terminals);
+  // The Terminals strip is gone from here: Open terminal is on each account card on
+  // Accounts, and Open a terminal in the tray menu covers every tool, with or without a card.
+  // panel.appendChild(el('div', 'grouphead', 'Open terminal'));
+  // panel.appendChild(el('p', 'panelnote', 'Opens that tool on that account in a new terminal. Only that window uses it.'));
+  // const terminals = el('div');
+  // terminals.appendChild(el('div', 'empty', 'Looking for installed tools&hellip;'));
+  // panel.appendChild(terminals);
 
   panel.appendChild(el('div', 'grouphead', 'Applications'));
   const appIds = apps.map((x) => x.id);
@@ -4925,9 +5852,10 @@ async function renderApps() {
   add.addEventListener('click', openPicker);
   panel.appendChild(add);
 
-  panel.appendChild(el('p', 'panelnote', 'A terminal button opens that tool on the account named on it, for that window only: new terminals and every other running terminal stay as they are. Where a tool has more than one account, the arrow opens on one of the others. An app that keeps each account in its own data folder works the same way, and its arrow can add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now.'));
+  // panel.appendChild(el('p', 'panelnote', 'A terminal button opens that tool on the account named on it, for that window only: new terminals and every other running terminal stay as they are. Where a tool has more than one account, the arrow opens on one of the others. An app that keeps each account in its own data folder works the same way, and its arrow can add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now.'));
+  panel.appendChild(el('p', 'panelnote', APPS_NOTE));
   realPanel.replaceChildren(...panel.childNodes);
-  fillTerminals(terminals, seq);
+  // fillTerminals(terminals, seq);
   watchRunning('apps', seq);
 }
 
@@ -5199,42 +6127,43 @@ function openRenameBridgeModal(bridge) {
  * rest of the panel draws first. One row per installed CLI, and for the CLIs that
  * keep their sign-in in a config folder, one row per registered account.
  */
-async function fillTerminals(host, seq) {
-  let chips;
-  try {
-    chips = await sb.terminals();
-  } catch (e) {
-    host.replaceChildren(el('div', 'empty', `Could not detect terminals: ${esc(e.message || e)}`));
-    return;
-  }
-  if (!isCurrentRender('apps', seq)) return;
-  if (!chips.length) {
-    host.replaceChildren(el('div', 'empty', 'No AI tool installed yet. Install one under Tools, Command-line tools.'));
-    return;
-  }
-  const wrap = el('div', 'chips');
-  for (const c of chips) {
-    const on = c.openLabel ? `<em>${colorDot(c.openColor)}${esc(c.openLabel)}</em>` : '';
-    const open = el('button', 'btn term', `<i>&gt;_</i>${esc(c.name)}${on}`);
-    const home = c.accounts.find((a) => a.id === c.openAccountId)?.home;
-    open.title = c.openAccountId
-      ? `Opens ${c.name} on ${c.openLabel}\n${home}`
-      : `Runs ${c.bin} on this computer's own sign-in`;
-    open.addEventListener('click', () => sb.openTerminal(c.bin, c.openAccountId));
-    // The arrow only appears when there is genuinely another account to open on.
-    if (c.accounts.length > 1) {
-      attachMenu(wrap, c.accounts.map((a) => ({
-        label: a.label,
-        color: a.color,
-        sub: a.home,
-        onClick: () => sb.openTerminal(c.bin, a.id),
-      })), open);
-    } else {
-      wrap.appendChild(open);
-    }
-  }
-  host.replaceChildren(wrap);
-}
+// Nothing calls this since Open terminal moved onto each account card; kept as the undo path.
+// async function fillTerminals(host, seq) {
+//   let chips;
+//   try {
+//     chips = await sb.terminals();
+//   } catch (e) {
+//     host.replaceChildren(el('div', 'empty', `Could not detect terminals: ${esc(e.message || e)}`));
+//     return;
+//   }
+//   if (!isCurrentRender('apps', seq)) return;
+//   if (!chips.length) {
+//     host.replaceChildren(el('div', 'empty', 'No AI tool installed yet. Install one under Tools, Command-line tools.'));
+//     return;
+//   }
+//   const wrap = el('div', 'chips');
+//   for (const c of chips) {
+//     const on = c.openLabel ? `<em>${colorDot(c.openColor)}${esc(c.openLabel)}</em>` : '';
+//     const open = el('button', 'btn term', `<i>&gt;_</i>${esc(c.name)}${on}`);
+//     const home = c.accounts.find((a) => a.id === c.openAccountId)?.home;
+//     open.title = c.openAccountId
+//       ? `Opens ${c.name} on ${c.openLabel}\n${home}`
+//       : `Runs ${c.bin} on this computer's own sign-in`;
+//     open.addEventListener('click', () => sb.openTerminal(c.bin, c.openAccountId));
+//     // The arrow only appears when there is genuinely another account to open on.
+//     if (c.accounts.length > 1) {
+//       attachMenu(wrap, c.accounts.map((a) => ({
+//         label: a.label,
+//         color: a.color,
+//         sub: a.home,
+//         onClick: () => sb.openTerminal(c.bin, a.id),
+//       })), open);
+//     } else {
+//       wrap.appendChild(open);
+//     }
+//   }
+//   host.replaceChildren(wrap);
+// }
 
 function watchApp(a, btn, expectInstalled) {
   let ticks = 0;
@@ -6291,6 +7220,35 @@ async function appendBackgroundPrograms(panel, seq) {
   return true;
 }
 
+/**
+ * One health check as a row, with the button that fixes it on the same line. The window
+ * shows the check's windowDetail where core gave one: the same words without the terminal
+ * command, which stays in what `switchboard doctor` prints. A fix with nothing to confirm
+ * (opening a sign-in terminal) runs at once.
+ */
+function healthCheckRow(c) {
+  const row = el('div', 'hc ' + c.level);
+  row.appendChild(el('div', 'hi', MARK[c.level] || 'i'));
+  row.appendChild(el('div', 'hm', `${esc(c.title)}<span>${esc(c.windowDetail ?? c.detail)}</span>`));
+  if (c.fix) {
+    const btn = el('button', 'btn', esc(c.fix.label));
+    btn.addEventListener('click', async () => {
+      if (c.fix.confirm && !confirm(c.fix.confirm)) return;
+      btn.disabled = true;
+      try {
+        const r = await sb.fix(c.fix.action, c.fix.args);
+        toast(r.did || 'Done.');
+        renderHealth({ fresh: true });
+      } catch (e) {
+        btn.disabled = false;
+        toast('Fix failed: ' + (e.message || e));
+      }
+    });
+    row.appendChild(btn);
+  }
+  return row;
+}
+
 async function renderHealth({ fresh = false } = {}) {
   const seq = beginRender('health');
   const realPanel = $('#tab-health');
@@ -6338,28 +7296,7 @@ async function renderHealth({ fresh = false } = {}) {
     card.appendChild(head);
     const body = el('div', 'health-group-body');
     if (g.line) body.appendChild(el('div', 'qnote', esc(g.line)));
-    for (const c of g.items) {
-      const row = el('div', 'hc ' + c.level);
-      row.appendChild(el('div', 'hi', MARK[c.level] || 'i'));
-      row.appendChild(el('div', 'hm', `${esc(c.title)}<span>${esc(c.detail)}</span>`));
-      if (c.fix) {
-        const btn = el('button', 'btn', esc(c.fix.label));
-        btn.addEventListener('click', async () => {
-          if (!confirm(c.fix.confirm)) return;
-          btn.disabled = true;
-          try {
-            const r = await sb.fix(c.fix.action, c.fix.args);
-            toast(r.did || 'Done.');
-            renderHealth({ fresh: true });
-          } catch (e) {
-            btn.disabled = false;
-            toast('Fix failed: ' + (e.message || e));
-          }
-        });
-        row.appendChild(btn);
-      }
-      body.appendChild(row);
-    }
+    for (const c of g.items) body.appendChild(healthCheckRow(c));
     card.appendChild(body);
     groupsGrid.appendChild(card);
   }
@@ -8435,6 +9372,7 @@ document.addEventListener('visibilitychange', () => {
     }
   } else {
     if ($('#tab-accounts').classList.contains('on')) refreshVisibleUsage();
+    refreshLanesIfChanged();
     if ($('#tab-apps').classList.contains('on') && !runningTimer) {
       watchRunning('apps', renderSeqs['apps'] || 0);
     }
@@ -8446,7 +9384,18 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-sb.onRefresh(() => renderAccounts());
+// sb.onRefresh(() => renderAccounts());
+// The Switching list shows the same sign-ins, accounts and settings, so a refresh reaches it
+// too, while it is on screen (refreshLanesIfChanged).
+sb.onRefresh(() => {
+  renderAccounts();
+  refreshLanesIfChanged();
+});
+// A "..." menu on the Switching list closes on any click or Escape anywhere in the window
+// (closeMenus), so either one may end the hold the menu put on drawing the page. Captured,
+// because a menu's own buttons stop the click on its way up.
+document.addEventListener('click', () => switchingHoldOver(), true);
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') switchingHoldOver(); });
 // "When an account runs out" or "Start with Windows" changed somewhere (the tray menu, the
 // Accounts row, the command line). Accounts redraws on the refresh that comes with it.
 if (sb.onEverydayChanged) sb.onEverydayChanged(() => refreshEverydayCard());

@@ -1,4 +1,5 @@
-import { laneTokenState, laneTokenIdentityMatches } from './lane-tokens.js';
+// import { laneTokenState, laneTokenIdentityMatches } from './lane-tokens.js';
+import { approvalFix, laneApproval } from './lane-tokens.js';
 import { DEFAULT_GATEWAY_SCOPE, GATEWAY_SCOPES, LENDING_SCOPE_WORDS, listGatewayKeys, normalizeGatewaySettings, readWslKeyPut } from './gateway-keys.js';
 import { gatewayRequestKind } from './gateway.js';
 import { toolName } from './providers.js';
@@ -194,23 +195,26 @@ function listed(names) {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : String(names[0] ?? '');
 }
 
-/**
- * Whether one Claude Code row's approval (setup token) would really be used, in one word:
- * `approved`, `mismatch` (stored and alive, but given under another sign-in, or with no
- * record of who gave it, so lending refuses it), or laneTokenState's `none`, `dead` or
- * `unreadable`. `identity` is who the row's folder is signed in as now
- * (readClaudeAccountIdentity). It is the rule lending applies (inspectLaneLeaseCredential
- * in core/gateway.js), so a step is never ticked for an approval lending would refuse.
- *
- * This is the one place the setup steps judge an approval. The Switching list work brings
- * the same rule to core/lane-tokens.js as laneApproval, with this signature and these
- * words; when both are in one branch, this function becomes a call to that one.
- */
-export function lendingApproval(settings, laneId, identity) {
-  const state = laneTokenState(settings, laneId);
-  if (state !== 'live') return state;
-  return laneTokenIdentityMatches(settings?.laneTokens?.[laneId], identity) ? 'approved' : 'mismatch';
-}
+// Replaced by laneApproval in core/lane-tokens.js once the Switching list work and this work
+// were in one branch, so the Switching list, lending and these steps judge an approval by one
+// rule. The stand-in is kept below as the team keeps replaced code.
+// /**
+//  * Whether one Claude Code row's approval (setup token) would really be used, in one word:
+//  * `approved`, `mismatch` (stored and alive, but given under another sign-in, or with no
+//  * record of who gave it, so lending refuses it), or laneTokenState's `none`, `dead` or
+//  * `unreadable`. `identity` is who the row's folder is signed in as now
+//  * (readClaudeAccountIdentity). It is the rule lending applies (inspectLaneLeaseCredential
+//  * in core/gateway.js), so a step is never ticked for an approval lending would refuse.
+//  *
+//  * This is the one place the setup steps judge an approval. The Switching list work brings
+//  * the same rule to core/lane-tokens.js as laneApproval, with this signature and these
+//  * words; when both are in one branch, this function becomes a call to that one.
+//  */
+// export function lendingApproval(settings, laneId, identity) {
+//   const state = laneTokenState(settings, laneId);
+//   if (state !== 'live') return state;
+//   return laneTokenIdentityMatches(settings?.laneTokens?.[laneId], identity) ? 'approved' : 'mismatch';
+// }
 
 /** The words for a row whose approval does not count yet, by its state. */
 function approvalLine(name, state) {
@@ -253,7 +257,9 @@ function approveStep(claude, rows, settings, identityOf) {
   const plan = rows.filter((l) => l.billing !== 'metered');
   const judged = plan.map((l) => {
     const account = claude.find((a) => a.id === l.accountId);
-    return { lane: l, account, state: lendingApproval(settings, l.id, identityOf(account)) };
+    // return { lane: l, account, state: lendingApproval(settings, l.id, identityOf(account)) };
+    // laneApproval reads who the folder is signed in as only for a live approval.
+    return { lane: l, account, state: laneApproval(settings, l.id, () => identityOf(account)) };
   });
   const waiting = judged.filter((j) => j.state !== 'approved');
   const approved = judged.filter((j) => j.state === 'approved');
@@ -275,7 +281,10 @@ function approveStep(claude, rows, settings, identityOf) {
     done: false,
     note: `${base} ${lines.join(' ')}`,
     help: 'A window opens and your browser asks you to approve. Copy the code it shows and paste it back into that window.',
-    action: { kind: 'approve', laneId: next.lane.id, accountLabel: next.account.label, label: next.state === 'none' ? 'Approve' : 'Approve again' },
+    // action: { kind: 'approve', laneId: next.lane.id, accountLabel: next.account.label, label: next.state === 'none' ? 'Approve' : 'Approve again' },
+    // The same approval as on the Switching list rows and Health (approvalFix): the same
+    // window, the same Approve or Approve again, and the same question before it opens.
+    action: { kind: 'approve', laneId: next.lane.id, accountLabel: next.account.label, ...approvalFix(next.lane.id, next.account.label, next.state !== 'none') },
     waiting,
     approved,
   };

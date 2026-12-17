@@ -287,8 +287,12 @@ function accountsPage(build) {
     addToolAccount: () => { throw new Error('the folder picker is not the add form'); },
     cardButton: (label, onClick) => { const b = makeNode('button'); b.className = 'btn'; b.innerHTML = label; b.addEventListener('click', onClick); return b; },
     toast: (m) => calls.toasts.push(m),
+    // What the Accounts page remembers the person has open (index.html, accountsOpen): the
+    // fold's own button records there whether it is open.
+    accountsOpen: { shelf: null, forms: new Map() },
   };
   const page = loadPage(ADD_ACCOUNT, ['toolSection', 'shelfSection', 'openAddAccount'], { globals, roots: [tab] });
+  calls.open = globals.accountsOpen;
   return { page, tab, calls };
 }
 
@@ -302,6 +306,7 @@ test('Add account on a tool with no account yet opens the fold on the Accounts t
   assert.equal(calls.renders, 1, 'the page is drawn once, since the tool was not on it');
   const fold = tab.querySelector('.addbtn');
   assert.equal(fold.getAttribute('aria-expanded'), 'true', 'the fold is opened');
+  assert.equal(calls.open.shelf, true, 'and remembered as open, so the next drawing of Accounts keeps it open');
   assert.equal(calls.forms.length, 1, 'and the add form opens');
   assert.deepEqual([calls.forms[0].id, calls.forms[0].name], ['gemini', 'Gemini CLI']);
   assert.equal(calls.forms[0].button.parent.getAttribute('data-tool'), 'gemini', 'in Gemini CLI\'s own row, not another tool\'s');
@@ -531,7 +536,7 @@ test('a link to a Browse kind opens Browse on that kind', () => {
   let drawn = 0;
   const page = loadPage(['resolveTab', 'browseTypeFor', 'openTab'], ['openTab'], {
     lets: { mcpView: 'rules', browseType: 'all', runningTimer: null, gatewayTimer: null },
-    globals: { TOP_TABS: [{ id: 'mcp', purpose: 'Add-ons' }], renderMcp: () => { drawn++; } },
+    globals: { TOP_TABS: [{ id: 'mcp', purpose: 'Add-ons' }], renderMcp: () => { drawn++; }, switchingWatch: { timer: null } },
   });
   page.openTab('mcp:browse-mcp');
   assert.equal(page.vars().browseType, 'mcp', 'MCP servers chosen in the Type list');
@@ -549,7 +554,7 @@ test('Desktop apps draws every app: an installed one with Launch, one with an in
     { id: 'store', name: 'Store App', installed: false, install: { via: 'winget' } },
     { id: 'site', name: 'Site App', installed: false, install: { via: 'manual', url: 'https://example.com/get' } },
   ];
-  const { renderApps } = loadPage(['renderSeqs', 'beginRender', 'isCurrentRender', 'renderApps'], ['renderApps'], {
+  const { renderApps } = loadPage(['renderSeqs', 'beginRender', 'isCurrentRender', 'APPS_NOTE', 'renderApps'], ['renderApps'], {
     roots: [tab],
     globals: {
       sb: { apps: async () => apps, appInstall: async (id, how) => { calls.installs.push([id, how]); return { cmd: `${how} ${id}` }; }, openExternal: (u) => calls.opened.push(u) },

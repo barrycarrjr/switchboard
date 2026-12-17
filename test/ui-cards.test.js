@@ -31,6 +31,7 @@ function makeDom() {
       innerHTML: '',
       textContent: '',
       title: '',
+      dataset: {},
       style: { setProperty(k, v) { this[k] = v; } },
       attrs: {},
       children: [],
@@ -53,10 +54,13 @@ function makeDom() {
   return { document: { createElement, createTextNode: (text) => ({ tag: '#text', textContent: text, className: '' }) } };
 }
 
+// What the person has open on Accounts, as the page remembers it for its next drawing (accountsOpen).
+const accountsOpen = { shelf: null, forms: new Map() };
+
 function load(names, exports) {
   const { document } = makeDom();
-  const src = [lift('el'), lift('esc'), lift('safeColor'), lift('colorDot'), lift('accountDot'), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
-  return new Function('document', src)(document);
+  const src = [lift('el'), lift('esc'), lift('safeColor'), lift('colorDot'), lift('accountDot'), lift('cardStartsFolded'), lift('setCardFolded'), lift('detailsCardShell'), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
+  return new Function('document', 'accountsOpen', src)(document, accountsOpen);
 }
 
 const PROVIDERS = [{ id: 'claude', name: 'Claude Code' }, { id: 'codex', name: 'Codex' }, { id: 'gemini', name: 'Gemini CLI' }];
@@ -144,34 +148,18 @@ test('the sign-in area carries both of its buttons, grouped together', () => {
   assert.equal(onlyStatus.children.filter((c) => c.className === 'signin-actions').length, 1);
 });
 
-/**
- * Signing out removes something, so the button may only appear where it can actually do
- * that: a vendor with its own logout command, and a login that is really there. Gemini
- * CLI and Qwen Code sign out from inside their own sessions, and a button that quietly
- * did nothing would be worse than no button.
- */
-test('sign-out is offered only where the vendor has a logout command and a login to remove', () => {
-  const { offersSignOut } = load(['offersSignOut'], ['offersSignOut']);
-  const claude = { id: 'claude', canSignOut: true };
-  const gemini = { id: 'gemini', canSignOut: false };
-  assert.equal(offersSignOut(claude, { signedIn: true }), true);
-  assert.equal(offersSignOut(claude, { signedIn: false }), false, 'nothing to sign out of');
-  assert.equal(offersSignOut(claude, { signedIn: null }), false, 'an unreadable status is not a login');
-  assert.equal(offersSignOut(gemini, { signedIn: true }), false, 'no vendor command to run');
-  assert.equal(offersSignOut(undefined, { signedIn: true }), false);
-});
-
 test('a folder not on the list yet is offered as the same card, with Add on it', () => {
   const { candidateCard } = load(
     ['setUsageSummary', 'showUsageState', 'cardArea', 'cardShell', 'cardButton', 'cardUsage', 'candidateCard'],
     ['candidateCard'],
   );
   const card = candidateCard({ provider: 'claude', label: 'work', home: 'D:\\profiles\\work\\.claude' });
-  assert.equal(card.className, 'acct account-card');
+  assert.equal(card.className, 'acct account-card compact', 'folded, like every card on Accounts that needs nothing');
   const [head, usage] = card.children;
-  assert.deepEqual(head.children[1].children.map((b) => b.innerHTML), ['Add']);
+  const [row, folder] = head.children;
+  assert.deepEqual(row.children[1].children.map((b) => b.innerHTML.replace(/<svg.*$/, '')), ['Add', 'Details']);
   assert.deepEqual(
-    head.children[0].children.map((c) => c.className),
+    [row.children[0].className, folder.className],
     ['account-title', 'account-path'],
     'a folder nobody has registered has no person to name yet',
   );
@@ -190,13 +178,16 @@ test('the shelf lists only the tools you do not have, and the button opens it', 
   assert.deepEqual(list.children.map((row) => row.children[0].children[0].innerHTML), ['Qwen Code']);
   assert.equal(list.children[0].children[0].children[1].innerHTML, 'Signs in with Qwen OAuth.');
 
+  accountsOpen.shelf = null;
   toggle.click();
   assert.equal(list.classList.contains('open'), true);
   assert.equal(toggle.attrs['aria-expanded'], 'true');
   assert.equal(toggle.textContent, 'Hide other tools');
+  assert.equal(accountsOpen.shelf, true, 'the page remembers it was opened, so the next drawing draws it open');
   toggle.click();
   assert.equal(list.classList.contains('open'), false);
   assert.equal(toggle.attrs['aria-expanded'], 'false');
+  assert.equal(accountsOpen.shelf, false, 'and that it was closed again');
 });
 
 test('with nothing registered the shelf opens itself, because it is the whole page', () => {
@@ -233,73 +224,11 @@ test('a card carries as many labelled areas as the thing it describes has', () =
   assert.equal(included.children[1].className, 'qnote');
 });
 
-test('a lane is the same card as the account it points at', () => {
-  const { laneCard } = load(
-    ['cardArea', 'cardShell', 'cardButton', 'laneToolLabel', 'laneCard'],
-    ['laneCard'],
-  );
-  const lane = { id: 'lane-1', provider: 'anthropic', harness: 'claude', accountId: 'claude-1', billing: 'subscription' };
-  const card = laneCard(lane, { id: 'claude-1', label: 'Main Account' }, { onRemove() {}, toolName: 'Claude Code', vendorName: 'Anthropic' });
-
-  assert.equal(card.className, 'acct account-card');
-  const [head, billing] = card.children;
-  assert.equal(head.children[0].children[0].children[0].innerHTML, 'Main Account');
-  assert.equal(head.children[0].children[1].innerHTML, 'Claude Code (Anthropic)', 'the tool, then the AI service that makes it');
-  const bare = laneCard(lane, { id: 'claude-1', label: 'Main Account' }, { onRemove() {} });
-  assert.equal(bare.children[0].children[0].children[1].innerHTML, 'claude', 'with no names from core, the id stands in for the tool and no maker is guessed');
-  assert.deepEqual(head.children[1].children.map((b) => b.innerHTML), ['Remove'], 'no spending limit button on a subscription row');
-  assert.equal(billing.className, 'account-area note-area');
-  assert.equal(billing.children[1].children[0].innerHTML, 'Subscription');
-});
-
-// Lanes could always be dragged into a new order, but only a grab cursor said so, and only
-// once the pointer was over a card, so the order read as fixed. A reorderable lane now
-// carries a grip at its left edge.
-test('a lane that can be reordered shows a grip on its left, and one that cannot does not', () => {
-  const { laneCard } = load(['cardArea', 'dragHandle', 'cardShell', 'cardButton', 'laneToolLabel', 'laneCard'], ['laneCard']);
-  const lane = { id: 'lane-1', provider: 'anthropic', harness: 'claude', accountId: 'claude-1', billing: 'subscription' };
-
-  const [head] = laneCard(lane, { id: 'claude-1', label: 'Main Account' }, { onRemove() {}, reorderable: true }).children;
-  assert.deepEqual(head.children.map((c) => c.className), ['drag-handle', 'account-identity', 'account-actions'], 'the grip comes first, at the left');
-  const grip = head.children[0];
-  assert.equal(grip.title, 'Drag to reorder', 'hovering it says what it is for');
-  assert.equal(grip.attrs['aria-hidden'], 'true', 'a picture of what the mouse can do, not a control');
-
-  const [single] = laneCard(lane, { id: 'claude-1', label: 'Main Account' }, { onRemove() {} }).children;
-  assert.deepEqual(single.children.map((c) => c.className), ['account-identity', 'account-actions'], 'nothing to reorder, no grip');
-});
-
 test('the lanes and the apps list both draw the grip only when there are two to reorder', () => {
-  assert.match(HTML, /const reorderable = data\.lanes\.length > 1;/);
   assert.match(HTML, /card\.draggable = reorderable;/);
   assert.match(HTML, /const reorderable = apps\.length > 1;/);
   assert.match(HTML, /row\.draggable = reorderable;/);
   assert.match(HTML, /if \(reorderable\) row\.appendChild\(dragHandle\(\)\);/);
-});
-
-test('a metered lane with no budget says so, and offers the button that fixes it', () => {
-  const { laneCard } = load(['cardArea', 'cardShell', 'cardButton', 'laneToolLabel', 'laneCard'], ['laneCard']);
-  const lane = { id: 'lane-2', provider: 'openai', harness: 'codex', accountId: 'codex-1', billing: 'metered' };
-  const card = laneCard(lane, { id: 'codex-1', label: 'Work' }, { budget: null, onSetBudget() {}, onRemove() {} });
-
-  const [head, billing] = card.children;
-  assert.deepEqual(head.children[1].children.map((b) => b.innerHTML), ['Set spending limit', 'Remove']);
-  assert.equal(billing.className, 'account-area note-area warn', 'a lane that cannot be chosen is tinted');
-  const chip = billing.children[1].children[1];
-  assert.equal(chip.className, 'chip bad');
-  assert.equal(chip.innerHTML, 'No spending limit set, so Switchboard skips this row');
-  assert.equal(billing.children[1].children[0].innerHTML, 'Pay per use (API key)');
-  assert.equal(billing.children[2].innerHTML, 'Billed for what you use, not by a monthly plan. Switchboard skips the row until a spending limit above zero is set.',
-    'the one line for pay per use, in plain sight under the billing');
-});
-
-test('a lane whose account was unregistered says what is wrong instead of showing a blank', () => {
-  const { laneCard } = load(['cardArea', 'cardShell', 'cardButton', 'laneToolLabel', 'laneCard'], ['laneCard']);
-  const lane = { id: 'lane-3', provider: 'anthropic', harness: 'claude', accountId: 'gone', billing: 'subscription' };
-  const card = laneCard(lane, undefined, { onRemove() {} });
-  assert.equal(card.children[0].children[0].children[0].children[0].innerHTML, 'Account missing');
-  assert.match(card.children[1].children[2].innerHTML, /no longer on Switchboard's list/);
-  assert.equal(card.children[1].className, 'account-area note-area warn');
 });
 
 /**
@@ -310,74 +239,8 @@ test('a lane whose account was unregistered says what is wrong instead of showin
  */
 test('the marked account is named for what it does, new terminals, not as a default', () => {
   assert.match(HTML, /if \(a\.id === p\?\.activeAccountId\) return 'NEW TERMINALS';/, 'the badge says what the account is used for');
-  assert.match(HTML, /cardButton\('Use for new terminals'/, 'the button says what Switchboard does');
   assert.match(HTML, /`New terminals use: \$\{active\.label\}/, 'the section header says what the mark means');
   assert.doesNotMatch(HTML, /'DEFAULT'|Make default|Default for new sessions|'CURRENT'|Switch to this|New sessions use/, 'no default or current wording is left on the accounts page');
-});
-
-/**
- * Switching to an account nobody is signed into hands every new terminal a folder that
- * cannot run anything, and the usage watch already refuses to make such an account the
- * default by itself. These pin the two halves of that: what counts as a refusal, and
- * that a refused button really cannot act.
- */
-test('a confirmed signed-out account cannot be made the default', () => {
-  const { switchBlockedReason } = load(['switchBlockedReason'], ['switchBlockedReason']);
-  assert.equal(
-    switchBlockedReason('Main Account', { signedIn: false, detail: 'Not signed in' }),
-    'Not signed in. Sign Main Account in before using it for new terminals.',
-  );
-  assert.equal(
-    switchBlockedReason('Main Account', { signedIn: false, detail: 'Claude is using API-key authentication, not this Claude subscription login' }),
-    'Claude is using API-key authentication, not this Claude subscription login. Sign Main Account in before using it for new terminals.',
-    'the reason names what is actually wrong, not just "signed out"',
-  );
-});
-
-test('a sign-in that could not be read still allows the switch', () => {
-  const { switchBlockedReason } = load(['switchBlockedReason'], ['switchBlockedReason']);
-  assert.equal(switchBlockedReason('Secondary', { signedIn: true, detail: 'Signed in' }), null);
-  assert.equal(
-    switchBlockedReason('Secondary', { signedIn: null, detail: 'Sign-in status unavailable' }),
-    null,
-    'an unreachable check is not evidence of being signed out',
-  );
-  assert.equal(switchBlockedReason('Secondary', undefined), null, 'nor is a card drawn before any reading arrived');
-});
-
-test('the account card puts that refusal on the switch button', () => {
-  assert.match(HTML, /const blocked = switchBlockedReason\(a\.label, login\);/, 'the card asks before offering the switch');
-  assert.match(HTML, /disabled: Boolean\(blocked\)/, 'a refused switch is disabled, not merely explained');
-  assert.match(HTML, /title: blocked \?\?/, 'the reason becomes the hover text');
-});
-
-/**
- * With lanes and the watch switching automatically, a switch made on a card is put back
- * within five minutes, so the card says where the choice is made instead. Whether that
- * applies, and the words, come from core with the state; the card only draws them.
- */
-const SWITCH_HELPERS = ['cardButton', 'switchBlockedReason', 'switchControl'];
-
-test('with the default following the lanes, a card says so where the switch would be', () => {
-  const { switchControl } = load(SWITCH_HELPERS, ['switchControl']);
-  const note = 'While the watch is set to switch automatically, new Claude Code sessions use the ready account whose weekly quota resets soonest.';
-  const p = { id: 'claude', name: 'Claude Code', followsLanes: true, followsLanesNote: note };
-  const control = switchControl(p, { id: 'b', label: 'Secondary' }, { signedIn: true });
-  assert.equal(control.innerHTML, 'Picked automatically');
-  assert.equal(control.className, 'btn link', 'quiet, and not the primary action it replaces');
-  assert.equal(control.title, note, 'hovering it says why, and how to choose by hand');
-  assert.ok(!control.disabled, 'it takes you to the lanes rather than sitting there inert');
-});
-
-test('otherwise a card offers the switch exactly as before, refusal included', () => {
-  const { switchControl } = load(SWITCH_HELPERS, ['switchControl']);
-  const p = { id: 'claude', name: 'Claude Code', followsLanes: false, followsLanesNote: null };
-  const live = switchControl(p, { id: 'b', label: 'Secondary' }, { signedIn: true });
-  assert.equal(live.innerHTML, 'Use for new terminals');
-  assert.equal(live.className, 'btn primary');
-  assert.equal(live.title, 'Use Secondary for new Claude Code terminals');
-  const refused = switchControl(p, { id: 'b', label: 'Secondary' }, { signedIn: false, detail: 'Not signed in' });
-  assert.equal(refused.disabled, true);
 });
 
 test('the section summary says how the account in use is picked when the watch picks it', () => {
@@ -399,18 +262,6 @@ test('an account passed over for being near its limit is badged, and the one in 
   assert.equal(accountBadge(p, { id: 'second' }), null);
   assert.equal(accountBadge({ activeAccountId: 'main' }, { id: 'third' }), null, 'nothing is marked where the watch is not picking');
   assert.match(HTML, /badge: accountBadge\(p, a\),/, 'and the card uses it');
-});
-
-test('a tool whose lanes are not ranked by reset says the switching list sets it', () => {
-  const { switchControl } = load(SWITCH_HELPERS, ['switchControl']);
-  const p = { id: 'gemini', name: 'Gemini CLI', followsLanes: true, ranksByReset: false, followsLanesNote: 'New Gemini CLI sessions follow your lane order.' };
-  assert.equal(switchControl(p, { id: 'b', label: 'Work' }, { signedIn: true }).innerHTML, 'Set by the switching list');
-});
-
-test('a tool with no usage reading does not claim its lanes set the account', () => {
-  const { switchControl } = load(SWITCH_HELPERS, ['switchControl']);
-  const p = { id: 'gemini', name: 'Gemini CLI', hasQuota: false, followsLanes: true, ranksByReset: false, followsLanesNote: 'Switchboard reads no usage for Gemini CLI.' };
-  assert.equal(switchControl(p, { id: 'b', label: 'Work' }, { signedIn: true }).innerHTML, 'No usage reading');
 });
 
 // The wiring that keeps the page in step with the tray, pinned at source because
@@ -462,22 +313,6 @@ test('when the watch picks the account, cards are listed in the order the accoun
   assert.deepEqual(ids(accountsInListOrder(accounts, { activeAccountId: 'third', accountOrder: null })), ['third', 'main', 'second'],
     'when a person is choosing, the account in use comes first as it always has');
   assert.deepEqual(ids(accounts), ['main', 'second', 'third'], 'and the list it was given is left alone');
-});
-
-test('the lanes page says what the watch setting adds to the order', () => {
-  const { lanesWatchNote } = load(['lanesWatchNote'], ['lanesWatchNote']);
-  assert.match(lanesWatchNote('auto'), /new terminals follow this list too/);
-  assert.match(lanesWatchNote('auto'), /does not offer to switch it by hand/);
-  assert.doesNotMatch(lanesWatchNote('auto'), /weekly reset/, 'with no tool ranked, nothing is claimed about resets');
-  const ranked = lanesWatchNote('auto', ['Claude Code', 'Codex']);
-  assert.match(ranked, /For Claude Code and Codex, runs and new terminals take the subscription accounts soonest weekly reset first/);
-  assert.match(ranked, /still decides which tool comes first and settles accounts that reset at the same time/);
-  assert.match(lanesWatchNote('auto', ['Claude Code']), /For Claude Code, runs/);
-  assert.match(lanesWatchNote('auto', [], ['Gemini CLI']), /Gemini CLI report no usage, so Switchboard never moves their new terminals between subscription accounts/,
-    'a tool the watch leaves alone is named, so reordering it is not mistaken for changing its default');
-  assert.match(lanesWatchNote('notify'), /suggests moving/);
-  assert.equal(lanesWatchNote('off'), null, 'doing nothing adds nothing');
-  assert.equal(lanesWatchNote(undefined), null);
 });
 
 test('a disabled card button says why and cannot be clicked', () => {
@@ -551,18 +386,19 @@ test('the section summary says what it can, without claiming anything about inst
 
 test('adding an account asks for a name, makes the account, and opens its sign-in', async () => {
   const calls = [];
-  const src = [lift('el'), lift('esc'), lift('cardButton'), lift('addAccountForm'), 'return { addAccountForm };'].join('\n');
+  const src = [lift('el'), lift('esc'), lift('cardButton'), lift('ADD_ACCOUNT_NOTE'), lift('addAccountForm'), 'return { addAccountForm };'].join('\n');
   const { document } = makeDom();
   const createElement = document.createElement;
   document.createElement = (tag) => Object.assign(createElement(tag), { focus: () => {} });
   const sb = {
     createAccount: async (provider, label) => { calls.push(['create', provider, label]); return { ok: true, account: { id: 'claude-new', label } }; },
-    signin: async (id) => { calls.push(['signin', id]); return { ok: true }; },
+    signin: async (id, opts) => { calls.push(['signin', id, opts]); return { ok: true }; },
     addAccount: async () => { calls.push(['pick']); return { ok: false }; },
   };
   const toasts = [];
-  const { addAccountForm } = new Function('document', 'sb', 'toast', 'pollUntil', 'renderAccounts', 'addToolAccount', src)(
-    document, sb, (m) => toasts.push(m), () => calls.push(['poll']), () => {}, () => sb.addAccount(),
+  accountsOpen.forms.clear();
+  const { addAccountForm } = new Function('document', 'sb', 'toast', 'pollUntil', 'renderAccounts', 'addToolAccount', 'accountsOpen', src)(
+    document, sb, (m) => toasts.push(m), () => calls.push(['poll']), () => calls.push(['draw']), () => sb.addAccount(), accountsOpen,
   );
   const slot = { replaced: null };
   const button = { replaceWith: (form) => { slot.replaced = form; } };
@@ -579,14 +415,20 @@ test('adding an account asks for a name, makes the account, and opens its sign-i
   input.value = 'Work';
   create.click();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(calls, [['create', 'claude', 'Work'], ['signin', 'claude-new'], ['poll']]);
-  assert.match(toasts.at(-1), /Finish signing in/);
+  assert.deepEqual(calls, [['create', 'claude', 'Work'], ['signin', 'claude-new', { added: true }], ['draw']], 'the waiting card core holds takes over: no toast, no watch of its own');
+  assert.deepEqual(toasts, []);
+  assert.equal(accountsOpen.forms.has('claude'), false, 'an account made is no form left open for the next drawing');
 
-  const existing = form.children.at(-1);
+  const note = form.children.at(-1);
+  assert.equal(note.className, 'add-account-note');
+  assert.equal(note.innerHTML, 'Switchboard makes a new folder for this account and opens a terminal where you sign in with your browser. Your other accounts are not touched.');
+  const existing = form.children.at(-2);
   assert.match(existing.innerHTML, /already has a login/);
+  accountsOpen.forms.set('claude', { tool: { id: 'claude', name: 'Claude Code' }, name: 'Work' });
   existing.click();
   assert.equal(slot.replaced, button, 'picking a folder instead puts the add button back');
-  assert.deepEqual(calls.at(-1), ['pick']);
+  assert.deepEqual(calls.slice(-1), [['pick']]);
+  assert.equal(accountsOpen.forms.has('claude'), false, 'and the form is forgotten, so the next drawing does not open it again');
 });
 test('a colored account gets the top bar and a dot after its name, and nothing moves', () => {
   const { cardShell } = load(['cardArea', 'cardShell'], ['cardShell']);

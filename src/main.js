@@ -76,6 +76,9 @@ import { connectLineFor, keyConnectViews, lendingSetup } from '../core/lending-s
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
 import { writeGettingStarted } from '../core/getting-started.js';
 import { readStartupEntry, repairStartupEntry, secondStartShowsWindow, startupReader, wasSetUpBefore, writeStartupEntry } from '../core/startup.js';
+import { accountCardViews, antigravityForWindow, createSignInWaits, registerFoundAccounts, signInWaitViews, startSignIn, SIGN_IN_OPENED } from '../core/account-cards.js';
+import { putOnListFromWindow, switchingListView, toolSummaries } from '../core/switching-list.js';
+import { usageReadings, usageReporting } from '../core/usage-reading.js';
 import { answerListQuestionFromWindow, everydaySettingsFor, gettingStartedForAccounts, gettingStartedFromWindow, installedToolIds, judgeStart, quitFromWindow, startWithWindowsActions, startupTargetFor, stillRunningNotifier, takeInstallerMarkerFile, tellEverydayChanged, watchModeActions } from '../core/app-actions.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -165,6 +168,12 @@ function currentConfig() {
 const AUTH_TTL_MS = 2 * 60 * 1000;
 const authCache = new Map(); // accountId -> { at, stamp, result, pending? }
 let claudeExecutablePromise = null;
+
+// The sign-ins the Accounts page is waiting for, held here so the waiting card stays on
+// screen however often the page is drawn, and the accounts found at a new install's first
+// start whose cards open with their name box. See core/account-cards.js.
+const signInWaits = createSignInWaits();
+const nameOffers = new Set();
 
 function accountCacheKey(account) {
   return `${account?.provider ?? ''}:${path.resolve(account?.home ?? '').toLowerCase()}`;
@@ -278,6 +287,9 @@ async function stateSnapshot(forceAuthAccountId = null) {
     // when the tray and the switch itself would allow one. See defaultFollowsLanes.
     const followsLanes = defaultFollowsLanes(settings, p.id);
     const byReset = ranksByReset(settings, p.id, reg.accounts);
+    // Whether the tool reports usage, and what its cards say when it does not, from the one
+    // answer the Switching list and the tray menu also use.
+    const usage = usageReporting(p.id);
     providers[p.id] = {
       id: p.id,
       name: p.name,
@@ -288,12 +300,16 @@ async function stateSnapshot(forceAuthAccountId = null) {
       // Whether "soonest weekly reset first" is true of this tool, so the page words it
       // the way the tray does. See ranksByReset.
       ranksByReset: byReset,
-      followsLanesNote: followsLanes ? followsLanesNote(p.name, byReset, Boolean(p.quota)) : null,
+      // followsLanesNote: followsLanes ? followsLanesNote(p.name, byReset, Boolean(p.quota)) : null,
+      followsLanesNote: followsLanes ? followsLanesNote(p.name, byReset, usage.reported) : null,
       // Filled in below, once each account's sign-in has been read.
       accountOrder: null,
       activeHome: activeHome(p.id),
-      hasQuota: Boolean(p.quota),
-      quotaNote: p.quotaNote ?? null,
+      // hasQuota: Boolean(p.quota),
+      // quotaNote: p.quotaNote ?? null,
+      hasQuota: usage.reported,
+      quotaNote: usage.note,
+      usageTitle: usage.title,
       // Whether the vendor publishes a sign-out command of its own. A card only offers
       // the button for a tool that does; see core/signout.js.
       canSignOut: Boolean(p.logout),
@@ -302,7 +318,13 @@ async function stateSnapshot(forceAuthAccountId = null) {
       runOutLine: runOut.toolLines[p.id] ?? null,
     };
   }
-  const allAccounts = await resolveAllAccounts(reg);
+  // const allAccounts = await resolveAllAccounts(reg);
+  // Antigravity's presence, read once for this drawing: the Antigravity row's sign-in and
+  // whether its usage is reported both come from it, as fresh as the read its card is drawn
+  // from (sb:antigravity). A copy kept from start-up went stale after the card's own Install
+  // CLI or Sign in, and the row then said "Usage not reported" beside a card reading usage.
+  const antigravity = await antigravityPresence().catch(() => null);
+  const allAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });
   // Login state travels with each account so the Accounts page can say why its
   // sign-in link is there, rather than offering it identically in every state.
   const accounts = await Promise.all(reg.accounts.map(async (a) => ({
@@ -373,6 +395,9 @@ async function stateSnapshot(forceAuthAccountId = null) {
   // time because T3 is changed in T3, and the file is a few kilobytes.
   const t3Colors = matchT3Colors(reg, readT3Instances());
   const themeInfo = currentThemeInfo(settings.theme);
+  // When each sign-in was read: a Claude Code one when its cached check was made, the others
+  // just now. The cards and the Switching list say it beside a sign-in that is not known.
+  const checkedAt = (a) => authCache.get(a.id)?.at ?? Date.now();
   return {
     accounts,
     laneAccounts,
@@ -390,6 +415,22 @@ async function stateSnapshot(forceAuthAccountId = null) {
     // again for a panel that can show, at most once in STARTUP_PAGE_MAX_AGE_MS, because
     // the command line or Windows' own Startup apps page may have changed it.
     gettingStarted: await gettingStartedForAccounts({ settings, installed, accounts, reader: startup, maxAgeMs: STARTUP_PAGE_MAX_AGE_MS, unread: STARTUP_UNREAD }),
+    // What each account card says and offers, and the cards waiting for a sign-in, decided
+    // in core from the sign-ins read above. A Claude Code sign-in was read when its cached
+    // check was made; the others were read just now.
+    // cards: accountCardViews({ providers, accounts, checkedAt: (a) => authCache.get(a.id)?.at ?? Date.now(), nameOffers }),
+    cards: accountCardViews({ providers, accounts, checkedAt, nameOffers }),
+    signInWaits: signInWaitViews({ waits: signInWaits.list(), accounts, providers, settings, installed, stampOf: credentialStamp }),
+    // The line under each tool's heading on Accounts, and the whole Switching list page,
+    // worded in core from the sign-ins and readings above, the order the rows are really
+    // used in and their approvals, so the page draws and decides nothing.
+    toolSummaries: toolSummaries({ providers, accounts, mode: settings.quotaWatch, lanes: settings.lanes }),
+    // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES }),
+    // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),
+    // The list reads the same readings the tray menu shows, Antigravity's included.
+    // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),
+    // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt, antigravity: trayFacts.antigravity }),
+    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt, antigravity }),
     theme: themeInfo.theme,
     effectiveTheme: themeInfo.effectiveTheme,
     version: app.getVersion(),
@@ -712,6 +753,11 @@ async function refreshTrayFacts() {
       antigravityPresence(),
     ]);
     trayFacts.terminals = terminalChips(terminalRows({ tools, accounts: reg.accounts, activeHomes }));
+    // The Switching list's Antigravity row now takes a fresh presence at each drawing
+    // (stateSnapshot), as its card does, so no copy is kept here.
+    // Kept for the Switching list, whose Antigravity row says whether its usage is reported
+    // from the same presence its card is given (antigravityUsage).
+    // trayFacts.antigravity = antigravity;
     // Tools that hold one sign-in for the whole machine. There is nothing to pick
     // between, so these are shown as lines to read rather than things to click.
     const rows = presence.map((t) => ({ name: t.name, who: t.who, signedIn: t.signedIn }));
@@ -869,7 +915,8 @@ function buildTrayMenu(inputs = trayInputs()) {
 function manualSwitchRefusal(account) {
   const settings = loadSettings();
   if (!account || !defaultFollowsLanes(settings, account.provider)) return null;
-  return followsLanesNote(PROVIDERS[account.provider]?.name ?? account.provider, ranksByReset(settings, account.provider, registry().accounts), Boolean(PROVIDERS[account.provider]?.quota));
+  // return followsLanesNote(PROVIDERS[account.provider]?.name ?? account.provider, ranksByReset(settings, account.provider, registry().accounts), Boolean(PROVIDERS[account.provider]?.quota));
+  return followsLanesNote(PROVIDERS[account.provider]?.name ?? account.provider, ranksByReset(settings, account.provider, registry().accounts), usageReporting(account.provider).reported);
 }
 
 /**
@@ -1227,7 +1274,9 @@ app.whenReady().then(async () => {
   const installedIds = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
   const found = detectDefaults(reg, undefined, { isInstalled: (id) => installedIds.has(id) });
   if (found.length) {
-    for (const f of found) addAccount(reg, f);
+    // for (const f of found) addAccount(reg, f);
+    // A new install offers each found sign-in a name instead of "Default" (core/account-cards.js).
+    for (const id of registerFoundAccounts(reg, found, { newInstall: !setUpBefore }).offerNames) nameOffers.add(id);
     saveRegistry(reg);
   }
 
@@ -1850,6 +1899,8 @@ ipcMain.handle('sb:rename', (_e, id, label) => {
   const reg = registry();
   const account = renameAccount(reg, id, label);
   saveRegistry(reg);
+  // A name given in the box a new install opened, even the one offered, closes that box.
+  nameOffers.delete(id);
   refresh();
   return { ok: true, account };
 });
@@ -1909,6 +1960,12 @@ ipcMain.handle('sb:register', (_e, candidate) => {
 });
 
 ipcMain.handle('sb:fix', async (_e, action, args) => {
+  // Sign in on a Health line opens the account's sign-in terminal and waits for it, as the
+  // card's own button does.
+  if (action === 'signin') {
+    startSignIn(String(args?.id ?? ''), {}, signInDeps);
+    return { ok: true, did: SIGN_IN_OPENED };
+  }
   // Minting a lane token needs a person at a real console (see laneTokenTerminal), so this
   // fix opens one rather than changing anything itself. The window's own lane-token command
   // stores the token, and the settings watcher picks it up.
@@ -1943,15 +2000,15 @@ ipcMain.handle('sb:fix', async (_e, action, args) => {
   return result;
 });
 
-ipcMain.handle('sb:signin', (_e, accountId) => {
-  const account = registry().accounts.find((a) => a.id === accountId);
-  if (!account) throw new Error(`no such account: ${accountId}`);
+/**
+ * Open an account's sign-in terminal. A visible terminal with the account's folder
+ * preselected, so the vendor's own login flow lands in the right home. The folder travels
+ * in the child's environment, never in the command text: see core/signin.js for why.
+ */
+function openSigninTerminal(account) {
   // Preserve the last known usage while the interactive login runs, but invalidate
   // an old-token request so it cannot repopulate the cache after authentication.
-  quotaInflight.delete(accountId);
-  // A visible terminal with the account's folder preselected, so the vendor's own
-  // login flow lands in the right home. The folder travels in the child's environment,
-  // never in the command text: see core/signin.js for why.
+  quotaInflight.delete(account.id);
   const { command, env: signinEnv } = signinTerminal(account);
   spawn('cmd.exe', ['/c', 'start', 'powershell', '-NoExit', '-Command', command], {
     detached: true,
@@ -1959,8 +2016,22 @@ ipcMain.handle('sb:signin', (_e, accountId) => {
     windowsHide: false,
     env: { ...accountScopedEnv(account, process.env), ...signinEnv },
   }).unref();
-  return { ok: true };
-});
+}
+
+// What a sign-in needs from this process (core's startSignIn). `before` is what was known
+// of the sign-in when the terminal opened, so a second sign-in is noticed by its new file.
+const signInDeps = {
+  accounts: () => registry().accounts,
+  open: openSigninTerminal,
+  waits: signInWaits,
+  before: (account) => ({ signedIn: authCache.get(account.id)?.result?.signedIn ?? accountLoginState(account).signedIn ?? null, stamp: credentialStamp(account) }),
+};
+
+// `added` marks an account that "+ Add <tool> account" has just made.
+ipcMain.handle('sb:signin', (_e, accountId, opts) => startSignIn(accountId, { added: opts?.added === true }, signInDeps));
+
+// "Stop waiting" on the waiting card. The account stays listed, as not signed in.
+ipcMain.handle('sb:stopWaiting', (_e, accountId) => ({ ok: signInWaits.stop(String(accountId)) }));
 
 ipcMain.handle('sb:signout', async (_e, accountId) => {
   const account = registry().accounts.find((a) => a.id === accountId);
@@ -2525,9 +2596,18 @@ ipcMain.handle('sb:removeCustomApp', (_e, appId) => {
   return { ok: true };
 });
 
-ipcMain.handle('sb:antigravityQuota', (_e, force = false) => getAntigravityQuota(force));
+// ipcMain.handle('sb:antigravityQuota', (_e, force = false) => getAntigravityQuota(force));
+// The card's own reading is filed where the tray pass files its, so the Antigravity row on
+// the Switching list reads the figures the card has just drawn, not an older pass's.
+ipcMain.handle('sb:antigravityQuota', async (_e, force = false) => {
+  const reading = await getAntigravityQuota(force);
+  trayFacts.antigravityQuota = reading;
+  return reading;
+});
 
-ipcMain.handle('sb:antigravity', () => antigravityPresence());
+// ipcMain.handle('sb:antigravity', () => antigravityPresence());
+// With where Accounts shows it: a card only when it is installed or signed in.
+ipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));
 
 ipcMain.handle('sb:presence', () => detectPresence());
 
@@ -2843,6 +2923,10 @@ ipcMain.handle('sb:updateLaneOrder', (_e, laneIds) => {
   refresh();
   return { ok: true };
 });
+
+// "Put my accounts on the list" on the Switching list, and "Add both accounts" under a tool
+// on Accounts: core decides which accounts go on and adds each row as the add form does.
+ipcMain.handle('sb:putOnList', (_e, toolId) => putOnListFromWindow(toolId, { loadSettings, saveSettings, accounts: () => registry().accounts, laneAccounts: () => resolveAllAccounts(registry()), activeId: (id) => activeAccount(registry(), id)?.id ?? null, refresh }));
 
 ipcMain.handle('sb:setLaneBudget', (_e, laneId, budget) => {
   try {

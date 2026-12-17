@@ -75,6 +75,22 @@ export function laneTokenState(settings, laneId) {
 }
 
 /**
+ * The Approve button for one switching list row: it opens the same `lane-token` command in
+ * a window (the `mint-lane-token` action in src/main.js), so nobody has to copy a row id
+ * into a terminal. Health's approval rows and the row itself on the Switching list carry
+ * this one button, so the two cannot word it or confirm it differently. A row that was
+ * never approved says Approve; every other row says Approve again.
+ */
+export function approvalFix(laneId, label, again = true) {
+  return {
+    action: 'mint-lane-token',
+    args: { laneId, label },
+    label: again ? 'Approve again' : 'Approve',
+    confirm: `Approve ${label} for lending? A window opens and your browser asks you to approve. Then copy the setup token the window prints and paste it back into that window.`,
+  };
+}
+
+/**
  * The Claude lanes that hold no live token: what `lane-token --missing` mints one after
  * another, what the doctor warns about, and what `gateway provision-client` lists at the
  * end. Other harnesses carry no setup token, so they are never in this list.
@@ -107,6 +123,26 @@ export function laneTokenIdentityMatches(entry, identity) {
   const signedInAs = typeof identity.accountUuid === 'string' && identity.accountUuid.length > 0 ? identity.accountUuid : null;
   if (mintedAs && signedInAs && mintedAs !== signedInAs) return false;
   return true;
+}
+
+/**
+ * Whether a lane's approval would really be used, by the rule lending, `switchboard run`,
+ * Connect T3 Code and Health all apply: laneTokenState first, then, for a live token,
+ * laneTokenIdentityMatches against the identity its folder is signed in with now
+ * (readClaudeAccountIdentity). One word: `approved`, `mismatch` (live, but minted under a
+ * different sign-in, or with no stamp, so it is refused), or laneTokenState's `none`,
+ * `dead` or `unreadable`. The window words a row from this, so it can never call an
+ * approval good that lending refuses.
+ *
+ * `identity` may be a function that reads it, which is then called only for a live token, so
+ * a caller that asks for every row reads no folder that holds no approval.
+ */
+export function laneApproval(settings, laneId, identity) {
+  const state = laneTokenState(settings, laneId);
+  if (state !== 'live') return state;
+  // return laneTokenIdentityMatches(settings?.laneTokens?.[laneId], identity) ? 'approved' : 'mismatch';
+  const who = typeof identity === 'function' ? identity() : identity;
+  return laneTokenIdentityMatches(settings?.laneTokens?.[laneId], who) ? 'approved' : 'mismatch';
 }
 
 /**

@@ -2,9 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { lendingSetup, lendingApproval, LENDING_PLACES, connectLine, connectLineFor, keyConnectViews, KEY_IN_WSL, KEY_NOT_IN_WSL, KEY_WAITING, KEY_WHERE_UNKNOWN, KEY_FOR_ANOTHER, KEY_ALSO_IN_WSL, KEY_THIS_COMPUTER, KEY_THIS_COMPUTER_IN_WSL, WSL_KEY_UNKNOWN, WSL_FIRST, WSL_NOT_CHECKED, WSL_NONE, T3_NOT_READ } from '../core/lending-steps.js';
+import { lendingSetup, LENDING_PLACES, connectLine, connectLineFor, keyConnectViews, KEY_IN_WSL, KEY_NOT_IN_WSL, KEY_WAITING, KEY_WHERE_UNKNOWN, KEY_FOR_ANOTHER, KEY_ALSO_IN_WSL, KEY_THIS_COMPUTER, KEY_THIS_COMPUTER_IN_WSL, WSL_KEY_UNKNOWN, WSL_FIRST, WSL_NOT_CHECKED, WSL_NONE, T3_NOT_READ } from '../core/lending-steps.js';
 import { fileURLToPath } from 'node:url';
 import { inspectLaneLeaseCredential, makeAccessKeyForWindow, provisionLocalAndWslClient } from '../core/gateway.js';
+import { approvalFix, laneApproval } from '../core/lane-tokens.js';
+import { addLane } from '../core/lane-admin.js';
+import { putAccountsOnList } from '../core/switching-list.js';
 import { chooseProvisionKey, classifyRemoteAddress, createGatewayKey, readWslKeyPut, recordGatewayKeyUse, recordWslKeyPut, revokeGatewayKey } from '../core/gateway-keys.js';
 import { loadSettings, saveSettings } from '../core/settings.js';
 import { forgetWslDistros, lendingReadings } from '../core/t3env-run.js';
@@ -90,7 +93,9 @@ test('step 2 ticks only for an approval lending would use, and names what is wro
   assert.equal(s.done, false);
   assert.equal(s.note, 'About once a year. Your browser asks you to approve (this makes a setup token). Main is not approved yet.');
   assert.equal(s.help, 'A window opens and your browser asks you to approve. Copy the code it shows and paste it back into that window.');
-  assert.deepEqual(s.action, { kind: 'approve', laneId: 'lane-1', accountLabel: 'Main', label: 'Approve', primary: true });
+  // assert.deepEqual(s.action, { kind: 'approve', laneId: 'lane-1', accountLabel: 'Main', label: 'Approve', primary: true });
+  // The same Approve, window and question as the Switching list row for this account.
+  assert.deepEqual(s.action, { kind: 'approve', laneId: 'lane-1', accountLabel: 'Main', ...approvalFix('lane-1', 'Main', false), primary: true });
 
   const good = stepOf(setup({ settings: { lanes, laneTokens: { 'lane-1': approval('claude-main') } } }).views.wsl, 'approve');
   assert.equal(good.done, true);
@@ -552,7 +557,23 @@ test('every place has its own five steps, worked out at once', () => {
   for (const v of Object.values(views)) assert.equal(v.steps.length, 5);
 });
 
-test('the approval rule agrees with what lending itself would hand out, for every state', () => {
+test('step 1 is ticked by the Switching list\'s Put my accounts on the list, and its Add makes the row that button makes', () => {
+  const accounts = [main, work, codex];
+  const { settings } = putAccountsOnList({}, { accounts, now: 1000 });
+  const listed = stepOf(setup({ accounts, settings }).views.wsl, 'list');
+  assert.equal(listed.done, true);
+  assert.equal(listed.action, null, 'nothing is left to add');
+  // Add Main sends this to sb:addLane, which hands it to addLane as the button's core function does.
+  const fresh = stepOf(setup({ accounts }).views.wsl, 'list').action;
+  assert.equal(fresh.accountId, 'claude-main');
+  const ours = addLane({}, { accountId: fresh.accountId, billing: 'subscription' }, accounts, 1000).settings.lanes;
+  assert.deepEqual(ours, putAccountsOnList({}, { accounts: [main], now: 1000 }).settings.lanes);
+});
+
+// Step 2's line for each word laneApproval can give a row that does not count yet.
+const WAITING_LINE = { none: /is not approved yet\./, mismatch: /no longer matches its sign-in\./, dead: /was cancelled or has run out\./, unreadable: /cannot be read on this computer\./ };
+
+test('step 2 judges an approval by laneApproval, the Switching list\'s rule, which agrees with what lending would hand out, for every state', () => {
   // A real folder with a sign-in, read by lending's own credential check.
   const home = tempDir('sb-lending-steps-');
   fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: ME }));
@@ -569,10 +590,13 @@ test('the approval rule agrees with what lending itself would hand out, for ever
   for (const [name, laneTokens] of Object.entries(cases)) {
     const settings = { lanes: [lane], laneTokens };
     const lent = inspectLaneLeaseCredential(lane, account, settings).ready;
-    const ours = lendingApproval(settings, 'lane-1', ME) === 'approved';
-    assert.equal(ours, lent, `${name}: the step and lending agree`);
-    const ticked = stepOf(lendingSetup({ settings, accounts: [account], startWithWindows: off }).views.wsl, 'approve').done;
-    assert.equal(ticked, lent, `${name}: step 2 reads the folder the way lending does`);
+    // The Switching list rows and Health word an approval from laneApproval.
+    const state = laneApproval(settings, 'lane-1', ME);
+    assert.equal(state === 'approved', lent, `${name}: the Switching list's rule and lending agree`);
+    const step = stepOf(lendingSetup({ settings, accounts: [account], startWithWindows: off }).views.wsl, 'approve');
+    assert.equal(step.done, lent, `${name}: step 2 reads the folder the way lending does`);
+    // Not only the tick: the line for a row that still waits is the one for laneApproval's word.
+    if (state !== 'approved') assert.match(step.note, WAITING_LINE[state], `${name}: step 2 follows laneApproval`);
   }
 });
 
@@ -624,8 +648,13 @@ test('when lending has read what it would lend, that reading decides too', () =>
 
 test('who a folder is signed in as is read once per account, however many places ask', () => {
   let reads = 0;
-  lendingSetup({ accounts: [main], settings: { lanes: [row('lane-1', 'claude-main')] }, startWithWindows: off, identityOf: () => { reads += 1; return ME; } });
+  // lendingSetup({ accounts: [main], settings: { lanes: [row('lane-1', 'claude-main')] }, startWithWindows: off, identityOf: () => { reads += 1; return ME; } });
+  lendingSetup({ accounts: [main], settings: { lanes: [row('lane-1', 'claude-main')], laneTokens: { 'lane-1': approval('claude-main') } }, startWithWindows: off, identityOf: () => { reads += 1; return ME; } });
   assert.equal(reads, 1);
+  // laneApproval asks who the folder is signed in as only when an approval is stored and alive.
+  reads = 0;
+  lendingSetup({ accounts: [main], settings: { lanes: [row('lane-1', 'claude-main')] }, startWithWindows: off, identityOf: () => { reads += 1; return ME; } });
+  assert.equal(reads, 0);
 });
 
 test('each folded card says what its own reading holds', () => {

@@ -252,8 +252,8 @@ test('the Getting started panel is drawn in full exactly as core describes it', 
             b.step-title id=gs-step-second "2. Add a second account"
             span.step-opt "optional"
             span.step-right
-              button.btn type=button aria-label=Add a Claude Code account on:click "+ Claude Code"
-              button.btn type=button aria-label=Add a Codex account on:click "+ Codex"
+              button.btn type=button data-addTool=claude aria-label=Add a Claude Code account on:click "+ Claude Code"
+              button.btn type=button data-addTool=codex aria-label=Add a Codex account on:click "+ Codex"
           div.step-note "Switchboard switches between accounts of the same tool, so switching needs two."
       div.step data-step=runout
         span.step-mark.todo role=img aria-label=Not done yet

@@ -32,7 +32,8 @@ const UNKNOWN_CLIENT = 'unknown client: …';
 
 export const ALLOWED = [
   // The one line that tells a person the command line's word for a switching list row.
-  { file: 'src/ui/index.html', texts: ['The command line calls each row a lane (switchboard lanes).'] },
+  // It is worded in core with the rest of the Switching list page (switchingListView).
+  { file: 'core/switching-list.js', texts: ['The command line calls each row a lane (switchboard lanes).'] },
   // The start of two outcomes the lending server records, which Recent activity matches to
   // tell Switchboard's own refusals from the AI service's answers. Matched, never shown.
   { file: 'src/ui/index.html', texts: ['Use /v1/lease', 'No ready metered'] },

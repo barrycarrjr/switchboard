@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { laneTokenState, laneTokenIdentityMatches } from './lane-tokens.js';
+import { laneApproval, laneTokenState, laneTokenIdentityMatches } from './lane-tokens.js';
 import { readClaudeAccountIdentity } from './quota.js';
 import { normalizeColor } from './accounts.js';
 import { createGatewayKey, normalizeGatewaySettings, publicGatewayKey, readWslKeyPut, saveWslKeyPut } from './gateway-keys.js';
@@ -72,8 +72,9 @@ export function parseT3Target(spec, wslDistros = []) {
  * token whose stamped identity matches the folder's sign-in.
  */
 function defaultCanLend(lane, account, settings) {
-  if (laneTokenState(settings, lane.id) !== 'live') return false;
-  return laneTokenIdentityMatches(settings?.laneTokens?.[lane.id], readClaudeAccountIdentity(account.home));
+  // if (laneTokenState(settings, lane.id) !== 'live') return false;
+  // return laneTokenIdentityMatches(settings?.laneTokens?.[lane.id], readClaudeAccountIdentity(account.home));
+  return laneApproval(settings, lane.id, readClaudeAccountIdentity(account.home)) === 'approved';
 }
 
 /**
