@@ -992,7 +992,9 @@ changing them. Use Node 22.23 or later and an existing T3 settings file. The ser
 prompts and tool results. Use a trusted network for HTTP.
 
 Once configured, normal T3 setup from the Other places tab or CLI also distributes Pi.
-Use `--ollama-only` to leave account lending alone. Repeat setup after changing the address.
+Use `--ollama-only` to leave account lending alone. Repeat setup after changing the address;
+until then a chosen fallback cannot run on this computer, and `switchboard t3 ollama <url>`
+says so when it saves the new address.
 For explicit runs and optional fallback see the [CLI guide](docs/references/cli-commands.md).
 
 The window does the same on Tools, Local models. Its Ollama server row shows the saved
@@ -1006,17 +1008,25 @@ answered with an error or not as Ollama does. Each model reads Loaded and ready 
 has it in memory, what `t3 ollama` calls warm), On the server, not loaded (`available`), On
 the server with its loaded state not known (`warm state unknown`), Not on the server, or
 Not known with the age of the check when the server cannot be reached; a reading older than
-a minute says when it was taken. Use in T3 Code lists the T3 Code environments set up
+a minute says when it was taken. A page left on screen draws itself again once a minute from
+what it already knows, so every age stays true; that asks the server nothing. If the address
+cannot be saved because Switchboard's own settings file cannot be written, Check and save
+says that, with the reason. Use in T3 Code lists the T3 Code environments set up
 before, every environment Switchboard has given the models to (also with `switchboard t3
 setup <target> --ollama-only`), this computer and each WSL distro found, each with what
 Switchboard last did there ("Both models added 2 hours ago.", or why the last try did not
 finish). Where Switchboard has no record of its own (0.36.11 kept none), it says that
-whether the models are there is not known, and does not tick it. Another computer (ssh)
-takes a computer that already runs T3 Code by its ssh host, and gives it only the models,
-leaving account lending alone. Add the models to T3 Code runs `switchboard t3 setup
-<targets> --ollama-only` on the ticked ones, this computer's in a Node of its own so the
-window and the tray keep answering. `switchboard t3 forget <target>` also drops that
-record.
+whether the models are there is not known, and does not tick it. This computer is read
+directly instead: its row says whether both models are here for the saved address, the same
+reading the fallback below goes by, so the two always agree. Another computer (ssh) takes a
+computer that already runs T3 Code by its ssh host (`worker01` or `ssh:worker01`), and gives
+it only the models, leaving account lending alone. A computer listed only because of
+Switchboard's record (typed there, or given the models from the command line) has Remove
+from this list, which forgets only that record, as `switchboard t3 forget <target>` does,
+and changes nothing on the computer; one whose only try failed is shown as failed and is
+not ticked again. Add the models to T3 Code runs `switchboard t3 setup <targets>
+--ollama-only` on the ticked ones, this computer's in a Node of its own so the window and
+the tray keep answering. `switchboard t3 forget <target>` also drops that record.
 
 When no account can take a job chooses the model `switchboard run` uses when no account
 lane can start a job: Off (the default), Qwen2.5-Coder 14B or Qwen2.5-Coder 7B, the same
@@ -1026,7 +1036,11 @@ address (`switchboard t3 setup local --ollama-only`, which needs T3 Code on this
 until then the page says so. Only a run that is nothing but one quoted prompt of several
 words moves (`switchboard run -- "explain this project"`); every other run, such as one
 with a tool's own command or flags, stops as before. With it on, the Switching list's
-"switchboard run:" line says so too.
+"switchboard run:" line says so too. A chosen model that can no longer run here (the address
+changed, or this computer's Pi is gone) is said as that everywhere: the page ("is chosen,
+but cannot run on this computer now"), the Switching list, `switchboard t3 ollama fallback`
+and `dry-run`, and `switchboard run` then stops with the same reason instead of starting
+Pi.
 
 ### Local T3 on Windows
 
@@ -1171,8 +1185,10 @@ before the run moves on, so the work does not slip past an account of the same t
 has room. Because both commands rank on whatever the cache holds at the moment, `dry-run`
 names the lane `run` would take with the same arguments and the same readings. When no
 account lane can start the run and the saved Ollama fallback would take it (`switchboard t3
-ollama fallback`, below), `dry-run` still answers that no lane is available, with exit 1, and
-names the fallback beside it (a `fallback` field in `--json`). They go by
+ollama fallback`, in [Remote Ollama through Pi](#remote-ollama-through-pi)), `dry-run` still
+answers that no lane is available, with exit 1, and names the fallback beside it (a
+`fallback` field in `--json`); when that model cannot run on this computer now, it says so
+with the reason (and `--json` adds `fallbackCannotRun`), the line `run` then stops with. They go by
 the stored setting, so on a machine that runs `switchboard watch --mode auto` without
 storing it, runs keep the order as set. A tool with only one subscription account has
 nothing to rank: it follows its lane order, and the tray and the Accounts page say "set by
@@ -1270,7 +1286,7 @@ the same thing without a spec, which is what `dry-run` needs, since a caller usu
 which lane it will get before it has written one. `dry-run` reads `--spec` too, only for
 the tools it covers, so its answer is always the lane `run` would take with the same
 arguments and the same readings (or, when no account lane can, the saved Ollama fallback
-`run` would turn to). A narrowed `dry-run --json` answer carries a `harnesses` field listing the
+`run` would turn to; an explicit `--fallback-lane` is not part of the answer). A narrowed `dry-run --json` answer carries a `harnesses` field listing the
 tools it was narrowed to, because a version from before this existed ignores the flag
 and answers for every lane: a caller that named its tools and does not get them back
 knows the order still matters on that machine. A run says once which lanes it left out and

@@ -196,6 +196,7 @@ test('switchboard run hands a plain prompt to the saved fallback when no account
 
 test('dry-run names the saved fallback whenever run with the same arguments would take it, and only then', async () => {
   const m = machine({ ollamaEndpoint: 'http://127.0.0.1:1', ollamaFallback: 'qwen-7b' });
+  fakePi(m.home, 'http://127.0.0.1:1');
   const said = await m.run('dry-run', '--', 'explain this project');
   assert.equal(said.code, 1, 'still no account lane');
   assert.deepEqual(said.out.trim().split(/\r?\n/), ['No lanes are configured.', `Fallback: qwen-7b (switchboard run hands this prompt to Pi on this computer, with ${M7} from your Ollama server)`]);
@@ -247,4 +248,55 @@ test('the window reaches core\'s Local models functions through src/main.js, wit
     assert.ok(lines.includes(line), line);
   }
   assert.match(main, /import \{[^}]*\bhandOverModels\b[^}]*\} from '\.\.\/core\/t3env-run\.js';/);
+});
+
+test('a saved fallback that cannot run here now is said the same way by dry-run, run and t3 ollama fallback, and run stops with that reason', async () => {
+  const server = await ollamaServer({ tags: [M7, M14] });
+  try {
+    const cases = [
+      ['older', { ollamaEndpoint: server.origin }, 'http://127.0.0.1:2', 'This computer has the models for another server address. Run t3 setup local --ollama-only first.'],
+      ['missing', { ollamaEndpoint: server.origin }, null, 'This computer does not have the models yet. Run t3 setup local --ollama-only first.'],
+      ['not-set', {}, server.origin, 'Configure Ollama first with t3 ollama <url>.'],
+    ];
+    for (const [reason, saved, pi, message] of cases) {
+      const m = machine({ ...saved, ollamaFallback: 'qwen-7b' });
+      if (pi) fakePi(m.home, pi);
+      const line = `Fallback: qwen-7b is chosen, but cannot run on this computer now: ${message}`;
+      const dry = await m.run('dry-run', '--', 'explain this project');
+      assert.equal(dry.code, 1, reason);
+      assert.deepEqual(dry.out.trim().split(/\r?\n/), ['No lanes are configured.', line], reason);
+      const json = JSON.parse((await m.run('dry-run', '--json', '--', 'explain this project')).out);
+      assert.deepEqual(json, { available: false, reason: 'No lanes are configured.', fallback: { laneId: 'qwen-7b', harness: 'pi', model: M7 }, fallbackCannotRun: { reason, message } }, reason);
+      const run = await m.run('run', '--', 'explain this project');
+      assert.equal(run.code, 1, reason);
+      assert.deepEqual(run.out.trim().split(/\r?\n/), ['No lanes are configured.', line], `${reason}: run refuses with the same line`);
+      assert.doesNotMatch(run.out + run.err, /Using qwen|PI \[/, `${reason}: Pi is never announced or started`);
+      assert.equal((await m.run('t3', 'ollama', 'fallback')).out.trim(), line, reason);
+      assert.deepEqual(JSON.parse((await m.run('t3', 'ollama', 'fallback', '--json')).out), { fallback: 'qwen-7b', fallbackCannotRun: { reason, message } }, reason);
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+test('t3 ollama <url> says when the new address leaves the chosen fallback unable to run here', async () => {
+  const first = await ollamaServer({ tags: [M7, M14] });
+  const second = await ollamaServer({ tags: [M7, M14] });
+  try {
+    const m = machine({ ollamaEndpoint: first.origin, ollamaFallback: 'qwen-7b' });
+    fakePi(m.home, first.origin);
+    const same = await m.run('t3', 'ollama', first.origin);
+    assert.equal(same.code, 0, same.err);
+    assert.doesNotMatch(same.out, /Fallback/, 'the same address: the fallback still runs, so nothing more is said');
+    const moved = await m.run('t3', 'ollama', second.origin);
+    assert.equal(moved.code, 0, moved.err);
+    assert.equal(m.saved().ollamaEndpoint, second.origin);
+    assert.equal(moved.out.trim().split(/\r?\n/).at(-1), 'Fallback: qwen-7b is chosen, but cannot run on this computer now: This computer has the models for another server address. Run t3 setup local --ollama-only first.');
+    const json = await m.run('t3', 'ollama', second.origin, '--json');
+    assert.deepEqual(Object.keys(JSON.parse(json.out)), ['origin', 'lanes'], 'the released --json answer is unchanged');
+    assert.match(json.err, /^Fallback: qwen-7b is chosen, but cannot run on this computer now: /, 'the line goes to stderr there');
+  } finally {
+    await first.close();
+    await second.close();
+  }
 });

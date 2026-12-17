@@ -71,7 +71,8 @@ test('a worker receives the adapter and both profiles and reports a failed insta
 // ---- The window's Local models page and `switchboard t3 ollama` share these ----
 
 import { checkOllama, modelState, problemKind, savedFallback, setOllamaFallback, savedFallbackChoice, rememberOllamaHandover, localModelsState,
-  promptAfterDashes, localPiState, fallbackAvailability, runArgsOfDryRun, runNodeModule } from '../core/ollama.js';
+  promptAfterDashes, localPiState, fallbackAvailability, runArgsOfDryRun, runNodeModule, savedFallbackNow, fallbackCannotRunLine } from '../core/ollama.js';
+import { EventEmitter } from 'node:events';
 import { runT3Setup, handOverModels, resolveTargets, forgetT3 } from '../core/t3env-run.js';
 import { loadSettings, saveSettings, settingsFile } from '../core/settings.js';
 import http from 'node:http';
@@ -455,4 +456,95 @@ test('adding the models runs the setup that leaves lending alone, on the environ
   const refused = await handOverModels(['bad name'], { resolve: async () => { throw new Error('"bad name" is not a usable environment name'); }, setup, lock });
   assert.deepEqual(refused, { ok: false, error: '"bad name" is not a usable environment name' });
   assert.equal(seen.length, 1, 'nothing ran for the busy or refused ones');
+});
+
+// ---- Round 2: one answer about the fallback and about this computer ----
+
+test('the saved fallback and whether it can run here come as one answer, and a choice that cannot run has one line on the command line', () => {
+  const ready = savedFallbackNow({ ollamaEndpoint: origin, ollamaFallback: 'qwen-7b' }, { home: piHome(origin) });
+  assert.deepEqual([ready.fallback, ready.lane.id, ready.can, ready.reason], ['qwen-7b', 'qwen-7b', true, null]);
+  assert.equal(fallbackCannotRunLine(ready), null, 'one that can run needs no line');
+  const older = savedFallbackNow({ ollamaEndpoint: origin, ollamaFallback: 'qwen-7b' }, { home: piHome('http://before.test:11434') });
+  assert.deepEqual([older.can, older.reason], [false, 'older']);
+  assert.equal(fallbackCannotRunLine(older), 'Fallback: qwen-7b is chosen, but cannot run on this computer now: This computer has the models for another server address. Run t3 setup local --ollama-only first.');
+  const missing = savedFallbackNow({ ollamaEndpoint: origin, ollamaFallback: 'qwen-14b' }, { home: piHome(null) });
+  assert.equal(fallbackCannotRunLine(missing), 'Fallback: qwen-14b is chosen, but cannot run on this computer now: This computer does not have the models yet. Run t3 setup local --ollama-only first.');
+  const unset = savedFallbackNow({ ollamaFallback: 'qwen-7b' }, { home: piHome(origin) });
+  assert.equal(fallbackCannotRunLine(unset), 'Fallback: qwen-7b is chosen, but cannot run on this computer now: Configure Ollama first with t3 ollama <url>.');
+  const off = savedFallbackNow({ ollamaEndpoint: origin }, { home: piHome(null) });
+  assert.deepEqual([off.fallback, off.lane, off.can, off.reason], [null, null, false, 'missing'], 'off still says whether a model could be chosen');
+  assert.equal(fallbackCannotRunLine(off), null, 'and off needs no line');
+  for (const home of [piHome(origin), piHome(null), piHome('http://before.test:11434')]) {
+    const settings = { ollamaEndpoint: origin, ollamaFallback: 'qwen-7b' };
+    const state = localModelsState({ settings, home });
+    const now = savedFallbackNow(settings, { home });
+    assert.deepEqual(state.fallbackAvailable, { can: now.can, reason: now.reason }, 'the page reads the same answer');
+  }
+});
+
+test('this computer\'s row carries core\'s own reading of its Pi, the very fact the fallback reads, and is suggested only where T3 Code is known to be', () => {
+  const settings = { ollamaEndpoint: origin };
+  const local = (s, home) => localModelsState({ settings: s, local: true, home }).targets.find((t) => t.id === 'local');
+  for (const [home, ready, reason] of [[piHome(origin), true, null], [piHome(null), false, 'missing'], [piHome('http://before.test:11434'), false, 'older']]) {
+    const row = local(settings, home);
+    const state = localModelsState({ settings, local: true, home });
+    assert.deepEqual(row.here, { ready, reason });
+    assert.deepEqual([state.fallbackAvailable.can, state.fallbackAvailable.reason], [ready, reason], 'the row and the fallback can never disagree');
+  }
+  assert.equal(local(settings, piHome(null)).suggested, false, 'only found here, with no record: T3 Code may not be installed, so not ticked');
+  assert.equal(local(settings, piHome('http://before.test:11434')).suggested, true, 'set up for an older address: T3 Code was there, so ticked');
+  const setUp = { ...settings, t3Environments: { local: { id: 'local', kind: 'local', name: 'this computer' } } };
+  assert.equal(local(setUp, piHome(null)).suggested, true, 'set up from Other places and missing the models');
+  const given = rememberOllamaHandover(setUp, 'local', { ok: true, origin }, 1);
+  assert.equal(local(given, piHome(origin)).suggested, false, 'the models are here');
+  assert.equal(local(given, piHome(null)).suggested, true, 'a record says they were added, but they are not here now: the reading wins');
+  assert.equal(localModelsState({ settings: { ...setUp, ollamaEndpoint: undefined }, local: true, home: piHome(null) }).targets[0].suggested, false, 'nothing before a server is saved');
+});
+
+test('a computer known only by Switchboard\'s record can be removed, and one whose only record is a failed try is never suggested', () => {
+  let settings = { ollamaEndpoint: origin, t3Environments: { 'ssh:worker': { id: 'ssh:worker', kind: 'ssh', name: 'worker' } } };
+  settings = rememberOllamaHandover(settings, 'ssh:gpu-bx', { ok: false, error: 'ssh: Could not resolve hostname gpu-bx', origin }, 1);
+  settings = rememberOllamaHandover(settings, 'ssh:retired', { ok: true, origin: 'http://before.test:11434' }, 2);
+  settings = rememberOllamaHandover(settings, 'ssh:worker', { ok: false, error: 'Missing models: x', origin }, 3);
+  settings = rememberOllamaHandover(settings, 'wsl:Debian', { ok: false, error: 'Missing models: x', origin }, 4);
+  const state = localModelsState({ settings, distros: ['Debian'], local: false, home: piHome(null) });
+  assert.deepEqual(state.targets.map((t) => [t.id, t.onlyRecord, t.suggested]), [
+    ['wsl:Debian', false, true],
+    ['ssh:gpu-bx', true, false],
+    ['ssh:retired', true, true],
+    ['ssh:worker', false, true],
+  ], 'a distro found here and one set up are not record-only; a mistyped host is not tried again unasked');
+});
+
+test('Check and save that cannot write Switchboard\'s settings says so with the command line\'s words, never as something the server did', async () => {
+  const store = memory();
+  const save = () => { throw Object.assign(new Error('EPERM: operation not permitted, rename settings.json'), { code: 'EPERM' }); };
+  const r = await checkOllama(origin, { load: store.load, save, request: ollama({ tags: [M7, M14] }).request });
+  assert.deepEqual([r.ok, r.saved, r.complete, r.problem.kind, r.problem.message], [false, false, true, 'save', 'EPERM: operation not permitted, rename settings.json']);
+  assert.deepEqual(r.lanes.map((l) => l.available), [true, true], 'what the server said is kept');
+  const real = await checkOllama(origin, { load: store.load, save: store.save, request: ollama({ tags: [M7, M14] }).request });
+  assert.equal(real.saved, true, 'a writable file saves as before');
+});
+
+test('a settings file that cannot be replaced leaves no temp file beside it', () => {
+  const dir = tempDir('sb-ollama-');
+  const target = path.join(dir, 'settings.json');
+  // A folder in the file's place cannot be replaced by a rename on any system.
+  fs.mkdirSync(target);
+  assert.throws(() => writeJsonAtomic(target, { a: 1 }));
+  assert.deepEqual(fs.readdirSync(dir), ['settings.json']);
+});
+
+test('this computer\'s add without Node says so plainly, not as a raw spawn error', async () => {
+  const spawnChild = () => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.stdin = Object.assign(new EventEmitter(), { end: () => {} });
+    child.kill = () => {};
+    setImmediate(() => child.emit('error', Object.assign(new Error('spawn node ENOENT'), { code: 'ENOENT' })));
+    return child;
+  };
+  const res = await runNodeModule('1', { spawnChild, timeoutMs: 5000 });
+  assert.deepEqual([res.code, res.stderr], [1, 'Node.js was not found on this computer, and adding the models here needs it.']);
 });

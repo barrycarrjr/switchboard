@@ -122,12 +122,6 @@ export function modelState(lane) {
   return lane.warm ? 'warm' : 'available';
 }
 
-/**
- * Why a check of the server failed, as one kind the window can word: timeout (no answer in
- * time), refused (it answered with an HTTP error), unreachable (nothing answered, or the
- * connection was turned away), or unexpected (it answered, but not with Ollama's model list).
- * Matched on the error's name and on the exact message checkModels writes, never on a word.
- */
 // Node's codes for a connection that nothing at that address took.
 const NOTHING_ANSWERED = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN',
   'EADDRNOTAVAIL', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT']);
@@ -166,8 +160,9 @@ export function problemKind(error) {
  * Check the Ollama server, and save a typed address once both models are on it: the one rule
  * for `switchboard t3 ollama [url]` and the window's Check and Check and save. With no address
  * typed it checks the saved one and saves nothing. It never throws: a failure comes back as
- * `problem` ({ kind, message }), where kind is not-set, address, or one of problemKind's, and
- * message is the text the command line has always printed for it.
+ * `problem` ({ kind, message }), where kind is not-set, address, save (the server has both
+ * models, but the address could not be written to Switchboard's settings) or one of
+ * problemKind's, and message is the text the command line has always printed for it.
  */
 export async function checkOllama(value, { load = loadSettings, save = saveSettings, request = fetch, now = () => Date.now() } = {}) {
   // Any string is a typed address, handed to endpoint() as given: a blank one has always been
@@ -182,20 +177,25 @@ export async function checkOllama(value, { load = loadSettings, save = saveSetti
   } catch (e) {
     return { ...base, ok: false, checkedAt: now(), problem: { kind: typed !== null || saved ? 'address' : 'not-set', message: e.message } };
   }
+  let lanes;
   try {
-    const lanes = await checkModels(origin, ollamaLanes, request);
-    const complete = lanes.every(l => l.available);
-    const states = Object.fromEntries(lanes.map(l => [l.id, modelState(l)]));
-    let wrote = false;
-    if (typed !== null && complete) {
-      save({ ...load(), ollamaEndpoint: origin });
-      wrote = true;
-    }
-    return { ...base, ok: true, origin, lanes, states, complete, saved: wrote, checkedAt: now() };
+    lanes = await checkModels(origin, ollamaLanes, request);
   } catch (e) {
     const status = /HTTP (\d{3})$/.exec(String(e?.message ?? ''))?.[1];
     return { ...base, ok: false, origin, checkedAt: now(), problem: { kind: problemKind(e), message: String(e?.message ?? e), status: status ? Number(status) : null } };
   }
+  const complete = lanes.every(l => l.available);
+  const states = Object.fromEntries(lanes.map(l => [l.id, modelState(l)]));
+  if (typed === null || !complete) return { ...base, ok: true, origin, lanes, states, complete, saved: false, checkedAt: now() };
+  // Saved outside the check, so a settings file that cannot be written (held by a sync tool,
+  // or read-only) is said as that, kind `save`, and never read as something the server did.
+  // The message stays the one the command line has always printed for it.
+  try {
+    save({ ...load(), ollamaEndpoint: origin });
+  } catch (e) {
+    return { ...base, ok: false, origin, lanes, states, complete, checkedAt: now(), problem: { kind: 'save', message: String(e?.message ?? e), status: null } };
+  }
+  return { ...base, ok: true, origin, lanes, states, complete, saved: true, checkedAt: now() };
 }
 
 /** The model `switchboard run` turns to when no account can start a run savedFallbackChoice takes, or null: off. */
@@ -214,6 +214,28 @@ export function fallbackAvailability(settings, { home = os.homedir() } = {}) {
   if (!settings?.ollamaEndpoint) return { can: false, reason: 'not-set', message: 'Configure Ollama first with t3 ollama <url>.' };
   const pi = localPiState(settings.ollamaEndpoint, { home });
   return pi.ready ? { can: true, reason: null, message: null } : { can: false, reason: pi.reason, message: pi.message };
+}
+
+/**
+ * The saved fallback and whether it can run on this computer now: the one answer every
+ * description of it reads (the Local models page, the Switching list, dry-run, `t3 ollama
+ * fallback`, `t3 ollama <url>`) and the one `switchboard run` obeys, so a choice that cannot
+ * run is said the same way everywhere. `can`, `reason` and `message` are fallbackAvailability's,
+ * also when the fallback is off (then they say whether a model could be chosen).
+ */
+export function savedFallbackNow(settings, { home = os.homedir() } = {}) {
+  const id = savedFallback(settings);
+  const can = fallbackAvailability(settings, { home });
+  return { fallback: id, lane: id ? ollamaLanes.find(l => l.id === id) : null, ...can };
+}
+
+/**
+ * The command line's line for a chosen fallback that cannot run here now, or null when none is
+ * chosen or it can run: printed by dry-run, run, `t3 ollama fallback` and `t3 ollama <url>`.
+ */
+export function fallbackCannotRunLine(now) {
+  if (!now?.fallback || now.can) return null;
+  return 'Fallback: ' + now.fallback + ' is chosen, but cannot run on this computer now: ' + now.message;
 }
 
 /**
@@ -300,9 +322,17 @@ function targetFromId(id) {
  *
  * `handover` is Switchboard's own record of the last time it gave that environment the
  * models, or null when it has none: then whether they are there is not known (0.36.11 gave
- * them out and kept no record). `suggested` marks the ones the record says lack both models
- * for the saved address (the last try failed, or was for another address), never one with no
- * record. `home` exists for tests.
+ * them out and kept no record). This computer is the exception: `here` is core's own reading
+ * of whether its Pi has both models for the saved address, the very fact that decides whether
+ * the fallback can run (fallbackAvailable), so the two can never disagree.
+ *
+ * `suggested` marks the ones known to lack both models for the saved address: for this
+ * computer `here` says so (and T3 Code is known to be on it: it was set up, given the models
+ * before, or holds them for an older address); elsewhere the record says the last try failed
+ * or was for another address. Never one with no record, and never one known only by a record
+ * of a try that failed (a mistyped host would be tried again on every add). `onlyRecord` marks
+ * one listed for no reason but Switchboard's record, which the window can remove from the list
+ * (forgetT3, as `t3 forget` does). `home` exists for tests.
  */
 export function localModelsState({ settings, distros = [], local = false, home = os.homedir() }) {
   const endpointNow = settings?.ollamaEndpoint || null;
@@ -311,26 +341,40 @@ export function localModelsState({ settings, distros = [], local = false, home =
   const known = Object.values(settings?.t3Environments ?? {}).filter(e => e && typeof e.id === 'string')
     .map(e => ({ id: e.id, kind: e.kind, name: e.name, setUp: true }));
   const ids = new Set(known.map(t => t.id));
-  const recorded = Object.keys(handovers).map(targetFromId).filter(t => t && !ids.has(t.id));
-  for (const t of recorded) ids.add(t.id);
   const found = [
     ...(local ? [{ id: 'local', kind: 'local', name: 'this computer' }] : []),
     ...distros.map(d => ({ id: 'wsl:' + d, kind: 'wsl', name: d })),
   ].filter(t => !ids.has(t.id));
-  const targets = [...known, ...recorded.map(t => ({ ...t, setUp: false })), ...found.map(t => ({ ...t, setUp: false }))]
+  for (const t of found) ids.add(t.id);
+  // Listed for no reason but the record: neither set up nor found on this computer.
+  const recorded = Object.keys(handovers).map(targetFromId).filter(t => t && !ids.has(t.id));
+  // One reading of this computer's Pi, for its row and for the fallback alike.
+  const now = savedFallbackNow(settings, { home });
+  const here = { ready: now.can, reason: now.reason };
+  const targets = [
+    ...known,
+    ...recorded.map(t => ({ ...t, setUp: false, onlyRecord: true })),
+    ...found.map(t => ({ ...t, setUp: false })),
+  ]
     .sort((a, b) => (TARGET_ORDER[a.kind] ?? 3) - (TARGET_ORDER[b.kind] ?? 3) || String(a.name).localeCompare(String(b.name)))
     .map(t => {
       const h = handovers[t.id];
       const handover = h && typeof h === 'object'
         ? { at: Number(h.at) || null, ok: h.ok === true, error: h.error ?? null, current: Boolean(endpointNow) && h.origin === endpointNow }
         : null;
-      return { ...t, label: targetLabel(t), handover, suggested: Boolean(endpointNow) && Boolean(handover) && !(handover.ok && handover.current) };
+      const onlyRecord = t.onlyRecord === true;
+      let suggested;
+      if (t.kind === 'local') {
+        suggested = Boolean(endpointNow) && !here.ready && (t.setUp || Boolean(handover) || here.reason === 'older');
+      } else {
+        suggested = Boolean(endpointNow) && Boolean(handover) && !(handover.ok && handover.current) && !(onlyRecord && !handover.ok);
+      }
+      return { ...t, onlyRecord, label: targetLabel(t), handover, ...(t.kind === 'local' ? { here } : {}), suggested };
     });
-  const can = fallbackAvailability(settings, { home });
   return {
     endpoint: endpointNow,
-    fallback: savedFallback(settings),
-    fallbackAvailable: { can: can.can, reason: can.reason },
+    fallback: now.fallback,
+    fallbackAvailable: { can: now.can, reason: now.reason },
     models: ollamaLanes.map(({ id, name, model }) => ({ id, name, model })),
     targets,
   };
@@ -434,6 +478,9 @@ async function installPi(origin, lanes, extension) {
   return status;
 }
 
+// What a person reads when this computer has no Node to start the installer with.
+const NO_NODE = 'Node.js was not found on this computer, and adding the models here needs it.';
+
 /**
  * Run a Node module given as text in a Node of its own on this computer, and answer its exit
  * code and output once it ends. Started without waiting on it, so the process that asks (the
@@ -461,7 +508,8 @@ export function runNodeModule(source, { timeoutMs = 200000, spawnChild = spawn }
     const timer = setTimeout(() => { try { child.kill(); } catch { /* already gone */ } finish(1, 'Pi setup took too long and was stopped.'); }, timeoutMs);
     child.stdout.on('data', (d) => { stdout += d; });
     child.stderr.on('data', (d) => { stderr += d; });
-    child.on('error', (e) => finish(1, String(e?.message || e)));
+    // Without Node on PATH the raw "spawn node ENOENT" would be all a person reads.
+    child.on('error', (e) => finish(1, e?.code === 'ENOENT' ? NO_NODE : String(e?.message || e)));
     child.on('close', (code) => finish(code ?? 1));
     child.stdin.on('error', () => { /* a child that ends early closes its input; its exit says why */ });
     child.stdin.end(source);

@@ -126,6 +126,16 @@ address"). A blank or unknown value is refused ("Choose qwen-14b, qwen-7b or off
 read as off. With no value it prints the choice (`Fallback: qwen-7b`, or `Fallback: off`);
 `--json` prints `{ "fallback": "qwen-7b" }`, with `null` for off.
 
+A chosen model can stop being able to run later: the address changed, or this computer's Pi
+is gone. Then every command says it in one line, `Fallback: qwen-7b is chosen, but cannot
+run on this computer now: <reason>`, with the same reasons as above: `t3 ollama fallback`
+prints that line in place of `Fallback: qwen-7b` (`--json` adds `"fallbackCannotRun": {
+"reason": "older", "message": "..." }`, where reason is `not-set`, `missing` or `older`),
+`t3 ollama <url>` prints it after the model lines when the address it saved leaves the
+fallback unable to run (on stderr with `--json`, so that answer is unchanged), and `run`
+prints the reason no account lane could start the run and then that line, with exit 1,
+instead of starting Pi.
+
 Only a run that is nothing but one quoted argument of several words after `--` moves
 (`run -- "explain this project"`). Without `--fallback-lane` a run hands its words to the
 account's tool one by one, so anything else could mean the tool's own command or flag
@@ -137,7 +147,9 @@ flag, joined into one prompt for either lane). `switchboard dry-run` names the s
 fallback whenever `run` with the same arguments would take it: the text form adds a
 `Fallback: qwen-7b (...)` line under the reason, `--json` adds a `fallback` field
 (`laneId`, `harness`, `model`), and `available` stays false with exit 1, since no account
-lane is free.
+lane is free. When that model cannot run on this computer now, the added line is the one
+`run` stops with, and `--json` also carries `fallbackCannotRun` beside `fallback`. An
+explicit `--fallback-lane` is not part of the `dry-run` answer.
 
 The window's Tools, Local models page sets the same value, and checks the server, adds the
 models to T3 Code and changes the address with the same code as `t3 ollama` and
@@ -146,7 +158,8 @@ with its time, address and outcome, and the window lists every environment so re
 (an ssh computer given the models with `t3 setup ssh:<host> --ollama-only` too). A
 settings file that cannot be written costs only that note: every environment is still
 tried, and the report adds a line saying the note was not kept. `t3 forget <target>` drops
-the note too, and forgets an environment known only by it. `switchboard t3 ollama ""` and
+the note too, and forgets an environment known only by it; the window's Remove from this
+list does the same for such an environment. `switchboard t3 ollama ""` and
 an address of spaces are refused as they always were.
 
 - A bare name is a WSL distro when one by that name exists, otherwise an ssh host (an alias

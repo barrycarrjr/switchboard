@@ -7,7 +7,7 @@ import { runChecks, accountLoginState } from '../core/doctor.js';
 import { lastSharedQuota, sharedProviderQuota } from '../core/quota-cache.js';
 import { collectStatus, formatStatus } from '../core/status.js';
 import { loadSettings, saveSettings } from '../core/settings.js';
-import { ollamaLanes, qwenChoice, runQwen, checkOllama, savedFallback, setOllamaFallback, savedFallbackChoice, runArgsOfDryRun } from '../core/ollama.js';
+import { ollamaLanes, qwenChoice, runQwen, checkOllama, setOllamaFallback, savedFallbackChoice, runArgsOfDryRun, savedFallbackNow, fallbackCannotRunLine } from '../core/ollama.js';
 import { addLane, removeLane, reorderLanes, setLaneBudget, unknownLaneIds, setLaneToken, removeLaneToken, BILLING_KINDS, resolveAllAccounts } from '../core/lane-admin.js';
 import { laneTokenFor, laneTokenIdentityMatches, validateLaneTokens, mergeLaneTokenResults, extractSetupToken, probeSetupToken, laneTokenState, claudeLanesWithoutToken } from '../core/lane-tokens.js';
 import { readClaudeAccountIdentity } from '../core/quota.js';
@@ -546,12 +546,15 @@ async function main() {
         // The model chosen with `t3 ollama fallback`, named whenever `run` with the same
         // arguments would turn to it, so this answer stays the run's own. Still exit 1 and
         // available false: no account lane is free, and a caller that reads this to pick an
-        // account's tool must not be handed Pi.
+        // account's tool must not be handed Pi. A chosen model that cannot run here now is
+        // said with core's reason (savedFallbackNow), as run then refuses with it.
         const fallback = savedFallbackChoice(settings, runArgsOfDryRun(args));
         if (fallback) {
           const said = { laneId: fallback.lane.id, harness: fallback.lane.harness, model: fallback.lane.model };
-          out(asJson ? JSON.stringify({ available: false, reason, ...narrowedTo, fallback: said })
-            : `${reason}\nFallback: ${fallback.lane.id} (switchboard run hands this prompt to Pi on this computer, with ${fallback.lane.model} from your Ollama server)`);
+          const now = savedFallbackNow(settings);
+          const cannot = fallbackCannotRunLine(now);
+          out(asJson ? JSON.stringify({ available: false, reason, ...narrowedTo, fallback: said, ...(cannot ? { fallbackCannotRun: { reason: now.reason, message: now.message } } : {}) })
+            : `${reason}\n${cannot ?? `Fallback: ${fallback.lane.id} (switchboard run hands this prompt to Pi on this computer, with ${fallback.lane.model} from your Ollama server)`}`);
         } else {
           out(asJson ? JSON.stringify({ available: false, reason, ...narrowedTo }) : reason);
         }
@@ -652,6 +655,15 @@ async function main() {
         // `t3 ollama fallback` (off unless someone chose one) takes a run that is only
         // `-- "<prompt of several words>"` (savedFallbackChoice).
         const fallback = choice?.fallback ? choice : savedFallbackChoice(settings, args);
+        // A saved choice that cannot run here now stops with core's reason, the words dry-run,
+        // `t3 ollama fallback` and the window give, rather than announcing Pi and then failing.
+        const cannot = fallback && !choice?.fallback ? fallbackCannotRunLine(savedFallbackNow(settings)) : null;
+        if (cannot) {
+          say(selectionFailure(settings.lanes, currentPool));
+          say(cannot);
+          process.exitCode = 1;
+          return;
+        }
         if (fallback) {
           say('No account lane is available. Using ' + fallback.lane.id);
           process.exitCode = await runQwen(settings.ollamaEndpoint, fallback);
@@ -2218,7 +2230,15 @@ async function main() {
         // (savedFallbackChoice says which runs). The window's Local models page sets the same
         // value, through the same function and its same refusals.
         const value = args.slice(2).find(a => !a.startsWith('--'));
-        const result = value === undefined ? { fallback: savedFallback(loadSettings()) } : setOllamaFallback(value);
+        if (value === undefined) {
+          // Shown with core's answer about whether it can run here now (savedFallbackNow).
+          const now = savedFallbackNow(loadSettings());
+          const cannot = fallbackCannotRunLine(now);
+          if (asJson) out(JSON.stringify({ fallback: now.fallback, ...(cannot ? { fallbackCannotRun: { reason: now.reason, message: now.message } } : {}) }, null, 2));
+          else out(cannot ?? 'Fallback: ' + (now.fallback ?? 'off'));
+          return;
+        }
+        const result = setOllamaFallback(value);
         if (asJson) out(JSON.stringify(result, null, 2));
         else out('Fallback: ' + (result.fallback ?? 'off'));
         return;
@@ -2233,6 +2253,10 @@ async function main() {
         const words = { missing: 'missing', unknown: 'warm state unknown', warm: 'warm', available: 'available' };
         if (asJson) out(JSON.stringify({ origin: result.origin, lanes: result.lanes }, null, 2));
         else for (const l of result.lanes) out(`${l.id}  ${l.model}  ${words[result.states[l.id]]}`);
+        // A new address can leave a chosen fallback unable to run until this computer gets the
+        // models for it. Said once; on stderr with --json, so the released answer is unchanged.
+        const cannot = result.saved ? fallbackCannotRunLine(savedFallbackNow(loadSettings())) : null;
+        if (cannot) (asJson ? process.stderr.write(cannot + '\n') : out(cannot));
         return;
       }
       if (sub === 'status') {

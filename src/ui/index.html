@@ -389,6 +389,10 @@
   .lm-box .lm-host-label{flex:0 0 auto;font-weight:600;font-size:.82rem}
   .lm-box .lm-host-note{color:var(--muted);font-size:.76rem;line-height:1.45;margin:4px 0 0;overflow-wrap:anywhere}
   .lm-fallback-why{color:var(--muted);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}
+  .lm-box .lm-target{display:flex;align-items:flex-start;gap:8px}
+  .lm-box .lm-target + .lm-target{margin-top:8px}
+  .lm-box .lm-target .opt{flex:1 1 auto;min-width:0}
+  .lm-box .lm-target .btn{flex:0 0 auto;min-height:28px;padding:3px 8px}
   /* The folded row: the "+ Add another tool" fold, with an arrow at its left that turns
      when it opens, and a taste of what is inside at its right. */
   .addbtn.fold-row{display:flex;align-items:center;gap:8px;text-align:left;padding:8px 12px;margin:8px 0 2px}
@@ -5261,6 +5265,8 @@ function localModelsProblemText(problem) {
   if (kind === 'certificate') return 'Something answered over https, but its certificate was not accepted.';
   if (kind === 'failed') return 'The connection to that address did not work.';
   if (kind === 'refused') return `It answered with ${problem.status ? `error ${problem.status}` : 'an error'}, so it is not working as an Ollama server.`;
+  // The server was fine; Switchboard's own settings file could not be written.
+  if (kind === 'save') return `Both models are on the server, but Switchboard could not save the address to its settings file: ${problem.message || 'no reason given'}`;
   return 'Something answered, but not the way an Ollama server does.';
 }
 
@@ -5289,11 +5295,11 @@ function localModelsModelView(model, state, check, now) {
   return { tone: 'off', icon: '?', label: 'Not known', text: said('The check said nothing about this model.') };
 }
 
-/** Whether Add the models to T3 Code can run, and the line that says why not. */
-function localModelsAddView(state, check) {
+/** Whether Add the models to T3 Code can run, and the line that says why not, with the check's age. */
+function localModelsAddView(state, check, now) {
   if (!state.endpoint) return { can: false, why: 'Set up the server first.' };
   if (check && check.ok && !check.complete) return { can: false, why: 'Both models have to be on the server first.' };
-  if (check && !check.checking && !check.ok) return { can: true, why: 'The check from this computer did not succeed just now. An environment that can reach the server still gets the models.' };
+  if (check && !check.checking && !check.ok) return { can: true, why: `The check from this computer did not succeed (${localModelsAge(check.checkedAt, now)}). An environment that can reach the server still gets the models.` };
   return { can: true, why: null };
 }
 
@@ -5307,13 +5313,21 @@ function localModelsNextStep(state, check, editing) {
 /**
  * What Switchboard last did for one T3 Code environment, with its age. With no record of its
  * own, Switchboard does not know: 0.36.11 gave the models out and kept no record, and so does
- * anything done by hand.
+ * anything done by hand. This computer is read directly instead (core's `here`, the reading the
+ * fallback section words too), so its row and the fallback can never disagree.
  */
 function localModelsTargetText(target, now) {
   const h = target.handover;
   const unset = target.setUp ? '' : ' T3 Code here was not set up from Other places, so it may not be installed.';
+  const age = h ? localModelsAge(h.at, now) : '';
+  const here = target.here;
+  if (here && here.reason !== 'not-set') {
+    const failed = h && !h.ok ? ` The last try did not finish (${age}): ${h.error || 'no reason given'}` : '';
+    if (here.ready) return h && h.ok && h.current ? `Both models added ${age}.` : 'Both models are here, for the saved server address.';
+    if (here.reason === 'older') return 'The models here are for an older server address. Add them again to use the saved one.' + failed;
+    return 'The models are not on this computer yet.' + (failed || unset);
+  }
   if (!h) return 'Switchboard has no record of adding the models here, so whether they are here is not known.' + unset;
-  const age = localModelsAge(h.at, now);
   if (!h.ok) return `The last try did not finish (${age}): ${h.error || 'no reason given'}`;
   if (!h.current) return `Added ${age} for an older server address. Add them again to use the saved one.`;
   return `Both models added ${age}.`;
@@ -5400,7 +5414,8 @@ function localModelsModelsSection(state, check, now) {
 /** The environments Add the models to T3 Code sends: the ticked ones and a typed ssh host. */
 function localModelsChosen(state, picked, host) {
   const ids = state.targets.filter((t) => picked.has(t.id)).map((t) => t.id);
-  const typed = String(host || '').trim();
+  // The command line's own form (ssh:worker01) is taken as well as the bare host.
+  const typed = String(host || '').trim().replace(/^ssh:/, '');
   if (typed && !ids.includes('ssh:' + typed)) ids.push('ssh:' + typed);
   return ids;
 }
@@ -5418,7 +5433,7 @@ function localModelsT3Section(state, check, now, actions) {
     wrap.appendChild(el('p', 'panelnote lead', 'Each T3 Code environment you tick gets both models. In a new T3 Code chat, choose Ollama VM, then the model.'));
   }
   if (!localModelsPicked) localModelsPicked = new Set(state.targets.filter((t) => t.suggested).map((t) => t.id));
-  const add = localModelsAddView(state, check);
+  const add = localModelsAddView(state, check, now);
   const usable = add.can && !localModelsBusy;
   const box = el('div', 'lm-box');
   const foot = el('div', 'lm-foot');
@@ -5433,6 +5448,7 @@ function localModelsT3Section(state, check, now, actions) {
   };
   for (const t of state.targets) {
     const opt = el('label', 'opt' + (usable ? '' : ' off'));
+    const line = el('div', 'lm-target');
     const tick = el('input');
     tick.type = 'checkbox';
     tick.value = t.id;
@@ -5448,7 +5464,12 @@ function localModelsT3Section(state, check, now, actions) {
     text.appendChild(el('b', null, esc(t.label)));
     text.appendChild(el('span', null, esc(localModelsTargetText(t, now))));
     opt.appendChild(text);
-    box.appendChild(opt);
+    line.appendChild(opt);
+    // Listed only because of Switchboard's own record (a host typed here, or given the models
+    // from the command line), so it can be taken off the list here, as `switchboard t3 forget`
+    // does. Outside the label, so pressing it never ticks the row.
+    if (t.onlyRecord) line.appendChild(cardButton('Remove from this list', () => actions.forget(t), { disabled: localModelsBusy }));
+    box.appendChild(line);
   }
   // A computer that already runs T3 Code gets the models without being set up for lending,
   // as `switchboard t3 setup ssh:<host> --ollama-only` does.
@@ -5476,7 +5497,7 @@ function localModelsT3Section(state, check, now, actions) {
     head.appendChild(el('b', null, 'Last add'));
     head.appendChild(cardButton('Dismiss', () => { localModelsResult = null; localModelsRedraw(); }));
     done.appendChild(head);
-    for (const line of localModelsResult) {
+    for (const line of localModelsResultLines(localModelsResult, state.targets)) {
       const row = el('div', 'mcp-added-line ' + (line.ok ? 'ok' : 'bad'));
       row.appendChild(el('div', 'hi', line.ok ? '✓' : '!'));
       row.appendChild(el('div', null, esc(line.text)));
@@ -5495,7 +5516,7 @@ function localModelsFallbackWhy(state) {
   const can = state.fallbackAvailable || { can: false, reason: 'not-set' };
   if (can.can) return null;
   const chosen = state.fallback ? (state.models.find((m) => m.id === state.fallback) || { name: state.fallback }).name : null;
-  const lead = chosen ? `${chosen} is chosen, but cannot run now: ` : 'Not available yet: ';
+  const lead = chosen ? `${chosen} is chosen, but cannot run on this computer now: ` : 'Not available yet: ';
   if (can.reason === 'not-set') return lead + 'set up the server first.';
   const fix = 'Tick This computer under Use in T3 Code and press Add the models to T3 Code (switchboard t3 setup local --ollama-only). That needs T3 Code on this computer.';
   if (can.reason === 'older') return lead + 'this computer has the models for another server address. ' + fix;
@@ -5552,6 +5573,7 @@ function drawLocalModels(realPanel, state) {
     save: (input, button) => localModelsSave(input, button),
     add: (ids, button) => localModelsAdd(state, ids, button),
     fallback: (choice) => localModelsChooseFallback(choice),
+    forget: (target) => localModelsForget(target),
   };
   panel.appendChild(localModelsServerSection(state, localModelsCheck, now, actions));
   panel.appendChild(localModelsModelsSection(state, localModelsCheck, now));
@@ -5615,8 +5637,11 @@ async function localModelsSave(input, button) {
     localModelsEditing = false;
     localModelsTyped = '';
     localModelsPicked = null;
-    toast('Saved. Both models are on the server.');
     await renderLocalModels(false);
+    // A new address can leave a chosen fallback unable to run here (core decides; the fallback
+    // section says why), as `switchboard t3 ollama <url>` says it.
+    const blocked = localModelsShown && localModelsShown.fallback && localModelsShown.fallbackAvailable && !localModelsShown.fallbackAvailable.can;
+    toast(blocked ? 'Saved. Both models are on the server. The chosen fallback cannot run on this computer until it has the models for this address.' : 'Saved. Both models are on the server.');
     return;
   }
   localModelsRedraw();
@@ -5634,10 +5659,29 @@ async function localModelsAdd(state, ids, button) {
     res = { ok: false, error: String(e.message || e) };
   }
   localModelsBusy = false;
-  localModelsResult = localModelsResultLines(res, state.targets);
+  // Kept as core answered it and worded at each draw from the list then drawn, so a computer
+  // typed by its ssh host is named as its new row names it, not by its id.
+  localModelsResult = res || { ok: false, error: null };
   localModelsPicked = null;
   localModelsHost = '';
   toast(res && res.ok ? 'Both models added to T3 Code.' : 'Not every environment got the models. The page says why.');
+  await renderLocalModels(false);
+}
+
+/** Remove a computer Switchboard knows only by its own record from the list; nothing on it is touched. */
+async function localModelsForget(target) {
+  let r;
+  try {
+    r = await sb.t3EnvForget(target.id);
+  } catch (e) {
+    r = { ok: false, error: String(e.message || e) };
+  }
+  if (r && r.ok) {
+    if (localModelsPicked) localModelsPicked.delete(target.id);
+    toast(`Removed ${target.label} from this list. Switchboard forgot only its own record; nothing on that computer was changed.`);
+  } else {
+    toast('Not removed: ' + ((r && r.error) || 'no answer'));
+  }
   await renderLocalModels(false);
 }
 
@@ -5701,6 +5745,23 @@ async function localModelsWindowShown(now = Date.now()) {
   localModelsShownAt = now;
   await renderLocalModels(false);
   if (localModelsShown && localModelsShown.endpoint && !localModelsSaving) await localModelsAsk();
+}
+
+/**
+ * Once a minute: with Local models on screen in a shown window, draw it again from what is
+ * already known, so every age ("Checked 4 min ago", "added 2 hours ago") stays true on a page
+ * left open. Nothing is read and the server is not asked. A redraw replaces the controls, so
+ * while the keyboard is on one of them (other than the two text boxes, which a redraw gives
+ * back) it waits for the next minute. Answers whether it drew.
+ */
+function localModelsMinuteTick() {
+  const panel = $('#tab-local-models');
+  if (!panel || !panel.classList.contains('on') || !localModelsShown || document.hidden) return false;
+  const focused = document.activeElement;
+  const held = focused && typeof focused.closest === 'function' && focused.closest('#tab-local-models');
+  if (held && focused.type !== 'text') return false;
+  localModelsRedraw();
+  return true;
 }
 
 /**
@@ -9250,6 +9311,8 @@ sb.onNavigate((hash) => openTab(hash));
 if (sb.onWindowShown) sb.onWindowShown(() => refreshHealthDot());
 // Local models reads again when the window is shown with it on screen (localModelsWindowShown).
 if (sb.onWindowShown) sb.onWindowShown(() => localModelsWindowShown());
+// And a page left on screen keeps its ages true (localModelsMinuteTick): a redraw, no request.
+setInterval(localModelsMinuteTick, 60000);
 renderAccounts();
 // After the first page has drawn, so the checks behind the dot never hold it up. Only if the
 // window is really shown: the page reports itself visible even while the window waits hidden

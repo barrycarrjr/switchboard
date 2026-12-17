@@ -22,7 +22,7 @@ const PAGE = ['renderSeqs', 'beginRender', 'isCurrentRender', 'cardButton', 'LOC
   'localModelsAddView', 'localModelsNextStep', 'localModelsTargetText', 'localModelsResultLines', 'localModelsSaveNote',
   'localModelsForm', 'localModelsServerSection', 'localModelsModelsSection', 'localModelsT3Section', 'localModelsFallbackSection',
   'drawLocalModels', 'localModelsRedraw', 'localModelsAsk', 'localModelsSave', 'localModelsAdd', 'localModelsChooseFallback',
-  'renderLocalModels', 'localModelsChosen', 'localModelsFallbackWhy', 'localModelsWindowShown'];
+  'renderLocalModels', 'localModelsChosen', 'localModelsFallbackWhy', 'localModelsWindowShown', 'localModelsForget', 'localModelsMinuteTick'];
 const LETS = {
   localModelsCheck: null, localModelsShown: null, localModelsEditing: false, localModelsTyped: '', localModelsFormNote: null,
   localModelsSaving: false, localModelsPicked: null, localModelsBusy: false, localModelsResult: null, localModelsProbeSeq: 0,
@@ -66,7 +66,7 @@ function needingModels(extra = {}) {
  */
 function page({ settings = {}, distros = [], local = false, check = null, handOver = null, fallback = null, pi = null } = {}) {
   const home = piHome(pi);
-  const calls = { state: 0, checks: [], fallback: [], handOver: [], toasts: [], tabs: [] };
+  const calls = { state: 0, checks: [], fallback: [], handOver: [], toasts: [], tabs: [], forget: [] };
   const panel = makeNode('div');
   panel.id = 'tab-local-models';
   panel.className = 'panel on';
@@ -82,13 +82,21 @@ function page({ settings = {}, distros = [], local = false, check = null, handOv
         return { ok: true, fallback: choice === 'off' ? null : choice };
       },
       localModelsHandOver: async (ids) => { calls.handOver.push(ids); return handOver ? handOver(ids) : { ok: true, reports: ids.map((id) => ({ target: id, ok: true, steps: [] })) }; },
+      // As core's forgetT3 does for an environment known only by its record: the record goes.
+      t3EnvForget: async (id) => {
+        calls.forget.push(id);
+        const notes = { ...(held.ollamaHandovers || {}) };
+        delete notes[id];
+        held = { ...held, ollamaHandovers: notes };
+        return { ok: true };
+      },
     },
     tabSubtabs: () => makeNode('nav'),
     toast: (m) => calls.toasts.push(m),
     openTab: (name) => calls.tabs.push(name),
   };
-  const p = loadPage(PAGE, ['renderLocalModels', 'drawLocalModels', 'localModelsAge', 'localModelsTargetText', 'localModelsResultLines', 'localModelsWindowShown', 'localModelsProblemText', 'localModelsFallbackWhy'], { globals, lets: LETS, roots: [panel] });
-  return { ...p, panel, calls, setSettings: (s) => { held = { ...held, ...s }; } };
+  const p = loadPage(PAGE, ['renderLocalModels', 'drawLocalModels', 'localModelsAge', 'localModelsTargetText', 'localModelsResultLines', 'localModelsWindowShown', 'localModelsProblemText', 'localModelsFallbackWhy', 'localModelsMinuteTick'], { globals, lets: LETS, roots: [panel] });
+  return { ...p, panel, calls, setSettings: (s) => { held = { ...held, ...s }; }, held: () => held };
 }
 
 const filled = (node) => buttonsOf(node).filter((b) => String(b.className).split(' ').includes('primary'));
@@ -112,6 +120,7 @@ test('with no server set up, the page says what it is for, offers the address bo
   assert.ok(words.includes('Not available yet: set up the server first.'));
   assert.equal(buttonNamed(panel, 'Add the models to T3 Code').disabled, true);
   assert.ok(ticks(panel).every((t) => !t.checked && t.disabled));
+  assert.equal(hostInput(panel).disabled, true, 'nor can a computer be typed while Add cannot run');
   assert.ok(words.includes('Set up the server first.'));
 });
 
@@ -142,6 +151,7 @@ test('a model missing from the server says what the server needs, and adding wai
   assert.ok(textOf(seven).includes(`Not on the server. The server needs a model named exactly ${M7}.`));
   assert.equal(buttonNamed(panel, 'Add the models to T3 Code').disabled, true);
   assert.ok(textOf(panel).includes('Both models have to be on the server first.'));
+  assert.equal(hostInput(panel).disabled, true, 'the ssh box waits too');
   assert.deepEqual(filled(panel), [], 'no filled button: there is no next step here');
 });
 
@@ -157,7 +167,7 @@ test('a server that cannot be reached is said with why and when, and each model 
     assert.doesNotMatch(textOf(rowOf(panel, id)), /Loaded and ready|Not on the server/);
   }
   assert.equal(buttonNamed(panel, 'Add the models to T3 Code').disabled, false, 'an environment may reach a server this computer cannot');
-  assert.ok(textOf(panel).includes('The check from this computer did not succeed just now. An environment that can reach the server still gets the models.'));
+  assert.ok(textOf(panel).includes('The check from this computer did not succeed (3 min ago). An environment that can reach the server still gets the models.'), 'with the check\'s own age');
   assert.deepEqual(filled(panel), []);
 });
 
@@ -397,7 +407,7 @@ test('environments with no record of being given the models say it is not known,
   const lineOf = (label) => { const b = all(panel).find((n) => n.tag === 'b' && n.innerHTML === label); return b ? textOf(b.parent) : ''; };
   assert.ok(lineOf('WSL: Ubuntu').includes('Switchboard has no record of adding the models here, so whether they are here is not known.'), 'set up, but no record');
   assert.doesNotMatch(lineOf('WSL: Ubuntu'), /may not be installed/);
-  assert.ok(lineOf('This computer').includes('Switchboard has no record of adding the models here, so whether they are here is not known. T3 Code here was not set up from Other places, so it may not be installed.'));
+  assert.ok(lineOf('This computer').includes('The models are not on this computer yet. T3 Code here was not set up from Other places, so it may not be installed.'), 'this computer is read directly instead');
   assert.doesNotMatch(words, /Not added yet/, 'never a clean "no"');
   assert.deepEqual(filled(panel), [], 'Add is not the next step for places Switchboard knows nothing about');
 });
@@ -434,7 +444,7 @@ test('a fallback model cannot be chosen until this computer has the models, and 
   assert.ok(textOf(missing.panel).includes('Not available yet: the fallback runs Pi on this computer, and this computer does not have the models. Tick This computer under Use in T3 Code and press Add the models to T3 Code (switchboard t3 setup local --ollama-only). That needs T3 Code on this computer.'));
   const older = page({ settings: { ollamaEndpoint: ORIGIN, ollamaFallback: 'qwen-7b' }, check: await coreCheck(), pi: 'http://old-host:11434' });
   await older.renderLocalModels();
-  assert.ok(textOf(older.panel).includes('Qwen2.5-Coder 7B is chosen, but cannot run now: this computer has the models for another server address.'));
+  assert.ok(textOf(older.panel).includes('Qwen2.5-Coder 7B is chosen, but cannot run on this computer now: this computer has the models for another server address.'));
   assert.equal(radios(older.panel).find((r) => r.value === 'off').disabled, false, 'and Off can still be chosen');
   const ready = page({ settings: { ollamaEndpoint: ORIGIN }, check: await coreCheck(), pi: ORIGIN });
   await ready.renderLocalModels();
@@ -543,6 +553,10 @@ const STYLE_RUN = [
   '.lm-box .lm-host-label{flex:0 0 auto;font-weight:600;font-size:.82rem}',
   '.lm-box .lm-host-note{color:var(--muted);font-size:.76rem;line-height:1.45;margin:4px 0 0;overflow-wrap:anywhere}',
   '.lm-fallback-why{color:var(--muted);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}',
+  '.lm-box .lm-target{display:flex;align-items:flex-start;gap:8px}',
+  '.lm-box .lm-target + .lm-target{margin-top:8px}',
+  '.lm-box .lm-target .opt{flex:1 1 auto;min-width:0}',
+  '.lm-box .lm-target .btn{flex:0 0 auto;min-height:28px;padding:3px 8px}',
 ];
 
 test('every stylesheet rule the Local models page added is in the page exactly as written', () => {
@@ -551,4 +565,141 @@ test('every stylesheet rule the Local models page added is in the page exactly a
   const at = rules.indexOf(STYLE_RUN[0]);
   assert.ok(at >= 0, 'found: ' + STYLE_RUN[0]);
   assert.deepEqual(rules.slice(at, at + STYLE_RUN.length), STYLE_RUN);
+});
+
+// ---- Round 2: one answer about this computer, removing a record, ages that keep up ----
+
+const lineOf = (panel, label) => { const b = all(panel).find((n) => n.tag === 'b' && n.innerHTML === label); return b ? textOf(b.parent) : ''; };
+
+test('the This computer row and the fallback section read the same fact, so they never disagree', async () => {
+  const cases = [
+    [null, 'The models are not on this computer yet.', 'this computer does not have the models.', false],
+    ['http://old-host:11434', 'The models here are for an older server address. Add them again to use the saved one.', 'this computer has the models for another server address.', true],
+  ];
+  for (const [pi, row, why, ticked] of cases) {
+    const { renderLocalModels, panel } = page({ settings: { ollamaEndpoint: ORIGIN, t3Environments: ENVS }, local: true, pi, check: await coreCheck() });
+    await renderLocalModels();
+    assert.ok(lineOf(panel, 'This computer').includes(row), row);
+    assert.doesNotMatch(lineOf(panel, 'This computer'), /not known/, 'never "not known" where core can read it');
+    assert.ok(textOf(panel.querySelector('.lm-fallback-why')).includes(why), why);
+    assert.equal(ticks(panel).find((t) => t.value === 'local').checked, ticked, `ticked: ${ticked}`);
+  }
+  const ready = page({ settings: { ollamaEndpoint: ORIGIN, ollamaFallback: 'qwen-7b' }, local: true, pi: ORIGIN, check: await coreCheck() });
+  await ready.renderLocalModels();
+  assert.ok(lineOf(ready.panel, 'This computer').includes('Both models are here, for the saved server address.'));
+  assert.equal(ready.panel.querySelector('.lm-fallback-why'), null, 'and the fallback can run on them');
+  assert.ok(radios(ready.panel).every((r) => !r.disabled));
+  assert.equal(ticks(ready.panel).find((t) => t.value === 'local').checked, false);
+  const setUp = page({ settings: { ollamaEndpoint: ORIGIN, t3Environments: { local: { id: 'local', kind: 'local', name: 'this computer' } } }, local: true, pi: null, check: await coreCheck() });
+  await setUp.renderLocalModels();
+  assert.equal(ticks(setUp.panel).find((t) => t.value === 'local').checked, true, 'set up here and missing the models: ticked');
+  assert.deepEqual(filled(setUp.panel).map((b) => b.innerHTML), ['Add the models to T3 Code']);
+});
+
+test('a computer known only by Switchboard\'s record can be removed from the list, which forgets only that record and says so', async () => {
+  let settings = needingModels();
+  settings = rememberOllamaHandover(settings, 'ssh:gpu-bx', { ok: false, error: 'ssh: Could not resolve hostname gpu-bx', origin: ORIGIN }, Date.now() - 60000);
+  settings = rememberOllamaHandover(settings, 'ssh:gpu-box', { ok: true, origin: ORIGIN }, Date.now() - 60000);
+  const { renderLocalModels, panel, calls } = page({ settings, distros: ['Debian'], local: true, check: await coreCheck() });
+  await renderLocalModels();
+  const removes = buttonsOf(panel).filter((b) => b.innerHTML === 'Remove from this list');
+  assert.equal(removes.length, 2, 'one on each computer known only by its record; none on a place set up or found here');
+  assert.ok(removes.every((b) => b.parent.className === 'lm-target' && !b.closest('label')), 'outside the row\'s label, so pressing it never ticks the row');
+  assert.equal(ticks(panel).find((t) => t.value === 'ssh:gpu-bx').checked, false, 'a failed first try is not ticked again');
+  assert.ok(lineOf(panel, 'Another computer: gpu-bx').includes('The last try did not finish (1 min ago): ssh: Could not resolve hostname gpu-bx'), 'and is shown as failed');
+  const gpuBx = all(panel).find((n) => n.tag === 'b' && n.innerHTML === 'Another computer: gpu-bx').closest('.lm-target');
+  await buttonNamed(gpuBx, 'Remove from this list').click();
+  assert.deepEqual(calls.forget, ['ssh:gpu-bx']);
+  assert.deepEqual(calls.toasts, ['Removed Another computer: gpu-bx from this list. Switchboard forgot only its own record; nothing on that computer was changed.']);
+  assert.equal(lineOf(panel, 'Another computer: gpu-bx'), '', 'drawn again without it');
+  assert.ok(lineOf(panel, 'Another computer: gpu-box'), 'the other one stays');
+  assert.deepEqual(calls.checks, [null], 'removing asks the server nothing');
+});
+
+test('a host typed in the ssh box that fails is shown failed, unticked, with Remove, never as a filled Add, and the last add names it as its row does', async () => {
+  let held = { ollamaEndpoint: ORIGIN, t3Environments: ENVS };
+  const p = page({
+    settings: held,
+    check: await coreCheck(),
+    handOver: (ids) => {
+      held = rememberOllamaHandover(held, ids[0], { ok: false, error: 'ssh: Could not resolve hostname gpu-bx', origin: ORIGIN });
+      p.setSettings(held);
+      return { ok: false, reports: [{ target: ids[0], ok: false, error: 'Ollama: ssh: Could not resolve hostname gpu-bx' }] };
+    },
+  });
+  await p.renderLocalModels();
+  const host = hostInput(p.panel);
+  host.value = ' ssh:gpu-bx ';
+  for (const fn of host.handlers.input) fn();
+  await buttonNamed(p.panel, 'Add the models to T3 Code').click();
+  assert.deepEqual(p.calls.handOver, [['ssh:gpu-bx']], 'the command line\'s form of a host is taken as the host');
+  assert.ok(textOf(p.panel.querySelector('.mcp-added-line')).includes('Another computer: gpu-bx: not added. ssh: Could not resolve hostname gpu-bx'), 'named as its row names it, not by its id');
+  assert.equal(ticks(p.panel).find((t) => t.value === 'ssh:gpu-bx').checked, false);
+  assert.deepEqual(filled(p.panel), [], 'Add is not offered again as the next step');
+  assert.ok(buttonNamed(all(p.panel).find((n) => n.tag === 'b' && n.innerHTML === 'Another computer: gpu-bx').closest('.lm-target'), 'Remove from this list'), 'with a way off the list');
+  await p.renderLocalModels();
+  assert.equal(ticks(p.panel).find((t) => t.value === 'ssh:gpu-bx').checked, false, 'nor ticked on the next opening');
+});
+
+test('Check and save that cannot write Switchboard\'s settings says so, never that the server answered wrongly', async () => {
+  const request = async (url) => ({ ok: url.endsWith('/api/tags'), status: url.endsWith('/api/tags') ? 200 : 404, json: async () => ({ models: [{ name: M7 }, { name: M14 }] }) });
+  const save = () => { throw Object.assign(new Error('EPERM: operation not permitted, rename settings.json'), { code: 'EPERM' }); };
+  const { renderLocalModels, panel, calls } = page({ settings: {}, check: (address) => checkOllama(address, { load: () => ({}), save, request }) });
+  await renderLocalModels();
+  const input = panel.querySelector('.lm-form input');
+  input.value = ORIGIN;
+  for (const fn of input.handlers.input) fn();
+  await buttonNamed(panel, 'Check and save').click();
+  const note = textOf(panel.querySelector('.lm-form-note'));
+  assert.ok(note.includes('Not saved. Both models are on the server, but Switchboard could not save the address to its settings file: EPERM: operation not permitted, rename settings.json'), note);
+  assert.doesNotMatch(note, /not the way an Ollama server does/);
+  assert.deepEqual(calls.toasts, []);
+  assert.equal(panel.querySelector('.lm-form input').value, ORIGIN, 'the typing is kept');
+});
+
+test('saving a new address that leaves the chosen fallback unable to run says so', async () => {
+  const p = page({
+    settings: { ollamaEndpoint: ORIGIN, ollamaFallback: 'qwen-7b' },
+    pi: ORIGIN,
+    check: async (address) => {
+      if (address === null) return coreCheck();
+      p.setSettings({ ollamaEndpoint: 'http://new-host:11434' });
+      return { ...(await coreCheck()), typed: true, saved: true };
+    },
+  });
+  await p.renderLocalModels();
+  await buttonNamed(p.panel, 'Change address').click();
+  const input = p.panel.querySelector('.lm-form input');
+  input.value = 'http://new-host:11434';
+  for (const fn of input.handlers.input) fn();
+  await buttonNamed(p.panel, 'Check and save').click();
+  assert.deepEqual(p.calls.toasts, ['Saved. Both models are on the server. The chosen fallback cannot run on this computer until it has the models for this address.']);
+  assert.ok(textOf(p.panel).includes('Qwen2.5-Coder 7B is chosen, but cannot run on this computer now: this computer has the models for another server address.'));
+});
+
+test('a page left on screen draws its ages again each minute from what it knows, asking nothing, and waits while the keyboard is on a control', async () => {
+  const down = { ok: false, typed: false, origin: ORIGIN, lanes: [], states: {}, complete: false, saved: false, checkedAt: Date.now() - 3 * 60000, problem: { kind: 'unreachable', message: 'fetch failed', status: null } };
+  const p = page({ settings: needingModels(), check: down });
+  await p.renderLocalModels();
+  assert.ok(textOf(p.panel).includes('Checked 3 min ago.'));
+  // Ten minutes pass: the page words every age from the time it is drawn.
+  down.checkedAt -= 10 * 60000;
+  const before = { state: p.calls.state, checks: p.calls.checks.length };
+  assert.equal(p.localModelsMinuteTick(), true);
+  assert.ok(textOf(p.panel).includes('Nothing answered at that address. Check that the server is on and that the address is right. Checked 13 min ago.'));
+  assert.ok(textOf(p.panel).includes('The check from this computer did not succeed (13 min ago).'), 'the Add line too');
+  assert.deepEqual({ state: p.calls.state, checks: p.calls.checks.length }, before, 'nothing read, the server not asked');
+  down.checkedAt -= 60000;
+  p.document.activeElement = ticks(p.panel)[0];
+  assert.equal(p.localModelsMinuteTick(), false, 'a tick box held by the keyboard keeps its place');
+  assert.ok(textOf(p.panel).includes('Checked 13 min ago.'));
+  p.document.activeElement = hostInput(p.panel);
+  assert.equal(p.localModelsMinuteTick(), true, 'a text box is given back by the redraw, so it does not hold it up');
+  p.document.activeElement = null;
+  p.document.hidden = true;
+  assert.equal(p.localModelsMinuteTick(), false, 'a hidden window draws nothing');
+  p.document.hidden = false;
+  p.panel.className = 'panel';
+  assert.equal(p.localModelsMinuteTick(), false, 'nor does another page');
+  assert.match(HTML, /\nsetInterval\(localModelsMinuteTick, 60000\);\n/, 'and it is started once, with the page');
 });

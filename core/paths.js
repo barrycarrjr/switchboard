@@ -48,7 +48,14 @@ export function writeJsonAtomic(file, value) {
   ensureDir(path.dirname(file));
   const tmp = `${file}.tmp-${process.pid}`;
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n');
-  fs.renameSync(tmp, file);
+  try {
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    // A target that cannot be replaced (read-only, or held by a sync tool) would otherwise
+    // leave the temp file beside it on every try.
+    try { fs.rmSync(tmp, { force: true }); } catch { /* the rename's error is the one to report */ }
+    throw e;
+  }
 }
 
 /** Case-insensitive path equality with separators and trailing slashes normalized. */
