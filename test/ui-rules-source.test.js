@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pageWithoutComments } from '../test-support/code-only.js';
 
 // The Customizations tab's one line about rules from one source, lifted out of the page.
-const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+// Read as code, with comments out, so a commented-out line cannot pass (test-support/code-only.js).
+const HTML = pageWithoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8'));
 
 function lift(name) {
   const lines = HTML.split('\n');

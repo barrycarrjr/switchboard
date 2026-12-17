@@ -305,7 +305,7 @@ keep their own.
    settings file. Tell me a browser page may open asking me to sign in to that service.
    Then, for each one: `switchboard mcp register <name> all` (allow up to 5 minutes). If it
    ends with an error that names one client, the other clients still got the server: tell
-   me which client refused and carry on.
+   me which client could not add it, with the reason the error gives, and carry on.
 3. Some servers are built in, so nothing needs adding first: `atlassian` (Jira and
    Confluence), `sentry`, `linear`, `notion`, `zapier`, and `slack` (Claude Code only). Ask
    me whether I want any of them. For example: `switchboard mcp register atlassian all`,

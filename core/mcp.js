@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { accountsFile, mcpFile, samePath, writeJsonAtomic } from './paths.js';
-import { readUserEnv } from './env.js';
+import { readUserEnv, readMachineEnv } from './env.js';
 
 const run = promisify(execFile);
 
@@ -184,7 +184,7 @@ export const CLIENTS = {
     configFile: claudeUserConfigFile,
     // Claude records which servers it has signed in to, by url. Reading the names tells
     // us whether a registered server actually works; the tokens are never touched.
-    authFile: () => path.join(readUserEnv('CLAUDE_CONFIG_DIR') || path.join(os.homedir(), '.claude'), '.credentials.json'),
+    authFile: () => path.join(terminalEnv('CLAUDE_CONFIG_DIR') || path.join(os.homedir(), '.claude'), '.credentials.json'),
     parseAuth: parseClaudeAuthorizedUrls,
   },
   codex: {
@@ -198,7 +198,7 @@ export const CLIENTS = {
     listArgs: () => ['mcp', 'list'],
     site: 'https://developers.openai.com/codex',
     format: 'toml',
-    configFile: () => path.join(readUserEnv('CODEX_HOME') || path.join(os.homedir(), '.codex'), 'config.toml'),
+    configFile: () => codexConfigFile(),
   },
   /**
    * Antigravity's `agy` CLI. Its flags must come before the server name; a flag placed
@@ -277,18 +277,52 @@ export const CLIENTS = {
 };
 
 /**
+ * A variable as a new terminal gets it on Windows: the per-user value, else the
+ * machine-wide one. Each tool's folder (CLAUDE_CONFIG_DIR, CODEX_HOME, GEMINI_HOME) is read
+ * this way, because a value set machine-wide moves the folder for every terminal just as a
+ * per-user one does, and reading the per-user value alone looked in the wrong folder then.
+ * The readers can be handed in, which is how the tests keep away from the registry.
+ */
+export function terminalEnv(name, { user = readUserEnv, machine = readMachineEnv } = {}) {
+  return user(name) || machine(name) || null;
+}
+
+/** Codex's own config. CODEX_HOME moves the folder it sits in. */
+export function codexConfigFile(envReader = terminalEnv, home = os.homedir()) {
+  return path.join(envReader('CODEX_HOME') || path.join(home, '.codex'), 'config.toml');
+}
+
+/**
+ * The config a tool's own command writes to, for the environment the command ran with.
+ * The command inherits that environment, so a terminal Switchboard opened on a second
+ * Codex account (its own CODEX_HOME) adds the server to that account's config.toml, which
+ * is not the one the saved default points at. Only the tools whose own command writes the
+ * config are here; Switchboard writes the others itself, into the file it reads.
+ */
+export function commandConfigFiles(clientId, env = process.env, home = os.homedir()) {
+  const get = (name) => {
+    const key = Object.keys(env ?? {}).find((k) => (process.platform === 'win32' ? k.toUpperCase() === name : k === name));
+    return key && env[key] ? String(env[key]) : null;
+  };
+  if (clientId === 'claude') return [claudeUserConfigFile(get, home)];
+  if (clientId === 'codex') return [codexConfigFile(get, home)];
+  if (clientId === 'antigravity') return [antigravityConfigFile(get, home)];
+  return [];
+}
+
+/**
  * Claude Code keeps user-scope servers in `.claude.json`, but where that file lives
  * depends on CLAUDE_CONFIG_DIR: set, and it sits inside that folder; unset, and it sits
  * in the home directory. Getting this wrong reads a stale file and reports servers the
  * client is not actually loading, so the two cases are handled apart rather than joined.
  */
-export function claudeUserConfigFile(envReader = readUserEnv, home = os.homedir()) {
+export function claudeUserConfigFile(envReader = terminalEnv, home = os.homedir()) {
   const dir = envReader('CLAUDE_CONFIG_DIR');
   return dir ? path.join(dir, '.claude.json') : path.join(home, '.claude.json');
 }
 
 /** Antigravity's own MCP list. GEMINI_HOME moves the folder it sits in. */
-export function antigravityConfigFile(envReader = readUserEnv, home = os.homedir()) {
+export function antigravityConfigFile(envReader = terminalEnv, home = os.homedir()) {
   return path.join(envReader('GEMINI_HOME') || path.join(home, '.gemini'), 'config', 'mcp_config.json');
 }
 
@@ -308,7 +342,7 @@ function uniquePaths(files) {
  * another. The home folder's copy stays on the list because something may still start
  * Claude without the variable set.
  */
-export function claudeAllConfigFiles({ envReader = readUserEnv, home = os.homedir(), accounts = accountsFile() } = {}) {
+export function claudeAllConfigFiles({ envReader = terminalEnv, home = os.homedir(), accounts = accountsFile() } = {}) {
   const candidates = [claudeUserConfigFile(envReader, home), path.join(home, '.claude.json')];
   try {
     const parsed = JSON.parse(fs.readFileSync(accounts, 'utf8'));
@@ -327,7 +361,7 @@ export function claudeAllConfigFiles({ envReader = readUserEnv, home = os.homedi
  * runs (`~/.t3/userdata/providers/antigravity/<id>/config`). Each reads only its own file,
  * so a server added to one is invisible to the others until it is copied across.
  */
-export function antigravityAllConfigFiles({ envReader = readUserEnv, home = os.homedir() } = {}) {
+export function antigravityAllConfigFiles({ envReader = terminalEnv, home = os.homedir() } = {}) {
   const candidates = [antigravityConfigFile(envReader, home), path.join(home, '.gemini', 'config', 'mcp_config.json')];
   const ideDir = path.join(home, '.gemini', 'antigravity-ide');
   if (fs.existsSync(ideDir)) candidates.push(path.join(ideDir, 'mcp_config.json'));
@@ -1021,25 +1055,32 @@ export function addFailureReason(kind, clientName) {
 
 /**
  * Register one server with one tool, then read the tool's config back. Both front ends
- * add through here, so they give the same answer for the same state: a tool's command
- * can exit cleanly and still have written somewhere Switchboard does not read (Codex
- * started with an older CODEX_HOME, for one), and then "registered" would be a guess.
+ * add through here, so they give the same answer for the same state.
  *
- * Listed afterwards: the result says `confirmed: true`. Not listed, in a config that
- * could be read: a failure, thrown like any other with `kind` 'not-listed', so the
- * command line ends the way it ends for a failed register. A config that could not be
- * read: `confirmed: null` with the reason, which is not a failure, because nobody knows.
+ * Two configs are read back: the ones Switchboard reads for that tool, and the one the
+ * tool's command was pointed at by the environment it ran with (commandConfigFiles). They
+ * differ in a terminal Switchboard opened on a second Codex account, or a run through a
+ * lane on one: the command adds the server to that account's config, which is true, and
+ * reading only the saved default's config called that a failure. Found in either counts
+ * as added (`confirmed: true`). Found in neither, with both read: a failure, thrown like
+ * any other with `kind` 'not-listed', so the command line ends the way it ends for a
+ * failed register. Found in neither, with one that could not be read: `confirmed: null`
+ * with the reason, which is not a failure, because nobody knows.
  *
- * `register` and `readList` exist for the tests, which must not reach a real tool or a
- * real config file.
+ * `register`, `readList` and `env` exist for the tests, which must not reach a real tool
+ * or a real config file. `env` is the environment the tool's command ran with: this
+ * process's own, which the command inherits.
  */
-export async function registerAndConfirm(clientId, server, { register = registerServer, readList = readServerNames } = {}) {
+export async function registerAndConfirm(clientId, server, { register = registerServer, readList = readServerNames, env = process.env } = {}) {
   const res = await register(clientId, server);
   const name = CLIENTS[clientId]?.name ?? String(clientId);
-  let after;
-  try { after = readList(clientId); } catch { after = { names: [], unreadable: true }; }
-  if (after.names.includes(server.name)) return { ...res, confirmed: true };
-  if (after.unreadable) {
+  const readBack = (...args) => {
+    try { return readList(clientId, ...args); } catch { return { names: [], unreadable: true }; }
+  };
+  const own = commandConfigFiles(clientId, env);
+  const reads = [readBack(), ...(own.length ? [readBack(own)] : [])];
+  if (reads.some((r) => r.names.includes(server.name))) return { ...res, confirmed: true };
+  if (reads.some((r) => r.unreadable)) {
     return { ...res, confirmed: null, reason: `${name} said it added it, but its config could not be read afterwards.` };
   }
   const err = new Error(`${name} could not add ${server.name}: ${addFailureReason('not-listed', name)}`);
@@ -1063,6 +1104,7 @@ export async function addServerToClients(server, clientIds, {
   register = registerServer,
   readList = readServerNames,
   readAuth = authorizedUrls,
+  env = process.env,
 } = {}) {
   const results = [];
   for (const id of clientIds) {
@@ -1079,7 +1121,7 @@ export async function addServerToClients(server, clientIds, {
         result = { ...base, outcome: 'already', signIn: signInState(server, id, readAuth) };
       } else {
         try {
-          const res = await registerAndConfirm(id, server, { register, readList });
+          const res = await registerAndConfirm(id, server, { register, readList, env });
           result = res.confirmed === null
             ? { ...base, outcome: 'unknown', reason: res.reason }
             : { ...base, outcome: 'added', signIn: signInState(server, id, readAuth) };
@@ -1483,7 +1525,9 @@ export function registeredNames(clientId, files) {
  * every list that could be read; `unreadable` is true when a list that exists could not
  * be read, is empty, will not parse, or holds something other than a server map (an
  * empty JSON file is most likely one its tool is part way through writing). A list that
- * does not exist yet is simply empty.
+ * does not exist yet is simply empty. `partial` is true when one list could not be read
+ * and another of the same tool could (Claude Code and Antigravity keep several), so what
+ * is named is known and only the rest is not.
  *
  * registeredServers keeps its old answer, an unreadable list counting as empty, for the
  * callers that only show what is there. A yes or no about one server reads this instead,
@@ -1493,6 +1537,7 @@ export function readServerNames(clientId, files = clientConfigFiles(clientId)) {
   const c = client(clientId);
   const names = new Set();
   let unreadable = false;
+  let read = 0;
   for (const file of c.format === 'toml' ? files.slice(0, 1) : files) {
     let text;
     try {
@@ -1503,6 +1548,7 @@ export function readServerNames(clientId, files = clientConfigFiles(clientId)) {
     }
     if (c.format === 'toml') {
       for (const s of parseCodexServerEntries(text)) names.add(s.name);
+      read += 1;
       continue;
     }
     let doc = null;
@@ -1514,20 +1560,52 @@ export function readServerNames(clientId, files = clientConfigFiles(clientId)) {
       continue;
     }
     for (const s of parseJsonServerEntries(text, c.rootKey)) names.add(s.name);
+    read += 1;
   }
-  return { names: [...names], unreadable };
+  return { names: [...names], unreadable, partial: unreadable && read > 0 };
 }
 
 /**
- * One line for each tool whose MCP list could not be read, so the window says it does
- * not know which servers that tool has instead of showing every one as off.
+ * One line for each tool whose MCP list could not be read, for the top of the window's
+ * MCP servers and Browse. A tool that keeps several lists and could read some of them
+ * (`partial`) is said so: the servers read from those are known, the rest are not. The
+ * window's rows then show that tool as not known for each server it was not read to have
+ * (withUnknownTools). `switchboard mcp list` prints neither: its lines and its `--json`
+ * are as they were, so there such a tool's servers still read as off.
  */
 export function unreadableConfigLines(clientIds, readList = readServerNames) {
-  return (clientIds ?? []).filter((id) => {
-    try { return readList(id).unreadable === true; } catch { return true; }
-  }).map((id) => {
+  const lines = [];
+  for (const id of clientIds ?? []) {
+    let read;
+    try { read = readList(id); } catch { read = { unreadable: true, partial: false }; }
+    if (read?.unreadable !== true) continue;
     const clientName = CLIENTS[id]?.name ?? String(id);
-    return { clientId: id, clientName, line: `Not known which MCP servers ${clientName} has: Switchboard could not read its config.` };
+    const line = read.partial === true
+      ? `Not known which other MCP servers ${clientName} has: Switchboard could not read one of its configs.`
+      : `Not known which MCP servers ${clientName} has: Switchboard could not read its config.`;
+    lines.push({ clientId: id, clientName, line });
+  }
+  return lines;
+}
+
+/**
+ * The window's copy of the rows, with each tool whose list could not be read shown as not
+ * known rather than off: a server that tool was not read to have gets the state 'unknown'
+ * and, in `unknown`, one sentence for the row. A server it was read to have keeps its
+ * state, because that much is known. Kept apart from registrationMatrix for the same
+ * reason as withCannotReasons: `switchboard mcp list --json` prints those rows as they are.
+ */
+export function withUnknownTools(rows, unreadableIds = []) {
+  const ids = Array.isArray(unreadableIds) ? unreadableIds : [];
+  return (rows ?? []).map((s) => {
+    const unknown = {};
+    const state = { ...(s.state ?? {}) };
+    for (const id of ids) {
+      if (state[id] !== 'off') continue;
+      state[id] = 'unknown';
+      unknown[id] = `Not known whether ${CLIENTS[id]?.name ?? String(id)} has it.`;
+    }
+    return { ...s, state, unknown };
   });
 }
 
@@ -1727,11 +1805,12 @@ export function withCannotReasons(rows, clientIds = Object.keys(CLIENTS)) {
 
 /**
  * What the MCP servers page draws (sb:mcpState): every server against every tool here,
- * each row with the reasons for the tools that cannot take it (withCannotReasons), the
- * servers on Switchboard's own list, the tools, and a line for each tool whose list could
- * not be read. Opening the page is when someone wants to see every account's servers, so
- * it is when they are shared across accounts first; a failure there must not stop the
- * page from opening. `sync` and `read` exist for the tests.
+ * each row with the reasons for the tools that cannot take it (withCannotReasons) and with
+ * a tool whose list could not be read shown as not known (withUnknownTools), the servers
+ * on Switchboard's own list, the tools, and a line for each tool whose list could not be
+ * read. Opening the page is when someone wants to see every account's servers, so it is
+ * when they are shared across accounts first; a failure there must not stop the page from
+ * opening. `sync` and `read` exist for the tests.
  */
 export function mcpWindowState({ registry = loadServers(), clients = [], sync = syncClientAccountMirrors, read = {} } = {}) {
   try { sync(registry); } catch { /* the page still shows what each file has */ }
@@ -1739,17 +1818,19 @@ export function mcpWindowState({ registry = loadServers(), clients = [], sync = 
   // not installed would report nothing anyway.
   const usable = (Array.isArray(clients) ? clients : []).filter((c) => c.available).map((c) => c.id);
   const rows = registrationMatrix(activeServers(registry, usable, read.servers ?? registeredServers), usable, read);
+  const unreadable = unreadableConfigLines(usable, read.list ?? readServerNames);
   return {
-    servers: withCannotReasons(rows, usable),
+    servers: withUnknownTools(withCannotReasons(rows, usable), unreadable.map((u) => u.clientId)),
     local: registry.servers,
     clients,
-    unreadable: unreadableConfigLines(usable, read.list ?? readServerNames),
+    unreadable,
   };
 }
 
 /**
  * Browse's MCP servers (sb:mcpBrowse): the whole catalogue, filtered, with the categories
- * to filter by, and the same line as MCP servers for a tool whose list could not be read.
+ * to filter by, and, as on MCP servers, a tool whose list could not be read shown as not
+ * known on each row and named in a line of its own.
  * The catalogue ships with the application and is a few dozen rows, so it is sent whole.
  * It was once capped at sixty, which hid four servers behind a search box on a screen
  * whose whole job is to show what is available.
@@ -1758,12 +1839,13 @@ export function mcpBrowseState({ registry = loadServers(), clients = [], query =
   const all = browseServers(registry);
   const usable = (Array.isArray(clients) ? clients : []).filter((c) => c.available).map((c) => c.id);
   const matched = searchCatalog(all, { query, category });
+  const unreadable = unreadableConfigLines(usable, read.list ?? readServerNames);
   return {
     total: all.length,
     matched: matched.length,
     categories: categoriesOf(all),
-    servers: withCannotReasons(registrationMatrix(matched, usable, read), usable),
-    unreadable: unreadableConfigLines(usable, read.list ?? readServerNames),
+    servers: withUnknownTools(withCannotReasons(registrationMatrix(matched, usable, read), usable), unreadable.map((u) => u.clientId)),
+    unreadable,
   };
 }
 

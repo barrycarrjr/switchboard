@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withoutComments } from '../test-support/code-only.js';
 
 /**
  * The window's six tabs: their order and names, the line under the strip that says what
@@ -112,8 +113,8 @@ test('a name nobody knows opens Accounts, never a blank page', () => {
 });
 
 test('every page the tray, the notices, the Usage Monitor and the window ask for exists', () => {
-  const tray = fs.readFileSync(path.join(root, 'core', 'tray.js'), 'utf8');
-  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  const tray = withoutComments(fs.readFileSync(path.join(root, 'core', 'tray.js'), 'utf8'));
+  const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   const monitor = fs.readFileSync(path.join(root, 'src', 'ui', 'usage-monitor.html'), 'utf8');
   const asked = new Set([
     ...[...tray.matchAll(/action: 'open:([a-z-]+)'/g)].map((m) => m[1]),
@@ -153,7 +154,7 @@ test('the Health tab shows its dot only while something needs the person, and sa
 
 test('the window asks core whether anything needs the person, over the bridge', () => {
   const preload = fs.readFileSync(path.join(root, 'src', 'preload.cjs'), 'utf8');
-  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   assert.match(preload, /attention: \(\) => ipcRenderer\.invoke\('sb:attention'\)/);
   const handler = main.slice(main.indexOf("ipcMain.handle('sb:attention'"));
   assert.match(handler.slice(0, 400), /attentionSummary\(/);
@@ -161,7 +162,7 @@ test('the window asks core whether anything needs the person, over the bridge', 
 });
 
 test('the checks run one at a time: Run checks again and the dot share a run that is still working', () => {
-  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   assert.match(main, /const doctorRuns = oneRunAtATime\(runDoctorChecks\);/);
   assert.match(main, /ipcMain\.handle\('sb:doctor', \(_e, opts\) => \(opts\?\.fresh \? doctorRuns\.fresh\(\) : doctorRuns\.run\(\)\)\);/);
   // Run checks again and the redraw after a fix ask for a run that starts after any in progress.
@@ -209,7 +210,7 @@ test('the main process tells the page when the window is shown, and answers whet
   listeners['sb:windowShown']({});
   assert.equal(shown, 1, 'the message reaches the page');
   // The other end, in the main process. It needs Electron, so it is read rather than run.
-  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   assert.match(main, /win\.on\('show', \(\) => \{ if \(win && !win\.isDestroyed\(\)\) win\.webContents\.send\('sb:windowShown'\); \}\);/);
   assert.match(main, /ipcMain\.handle\('sb:isWindowShown', \(\) => Boolean\(win && !win\.isDestroyed\(\) && win\.isVisible\(\)\)\);/);
   assert.doesNotMatch(main, /paintWhenInitiallyHidden/, 'the window is made as before');

@@ -16,6 +16,7 @@ import {
   serviceStatusEntries,
   loadServiceStatus,
 } from '../core/provider-status.js';
+import { withoutComments } from '../test-support/code-only.js';
 
 function tmpFile() {
   return path.join(tempDir('sb-provider-status-'), 'status-cache.json');
@@ -161,6 +162,7 @@ test('the Ollama card points at the Ollama check only when that check exists', a
   assert.doesNotMatch(without.summary, /See the Ollama check/, 'no pointer at a check that is not shown');
   assert.match(without.summary, /once Ollama is installed/);
   assert.doesNotMatch(STATIC_SOURCES.ollama.summary, /below/, 'the check is on another page, not below');
+  assert.deepEqual(STATIC_SOURCES.ollama, { tier: 'local', pageUrl: null, summary: 'Ollama runs on this machine, so there is no vendor status page to check. See the Ollama check under Health, Checks.' }, 'the whole entry: a local tool with no status page to link to');
 });
 
 test('when what is installed cannot be read, every service says unknown rather than not installed', async () => {
@@ -179,6 +181,6 @@ test('Service status reads the status pages and what is installed side by side, 
   const failed = await loadServiceStatus(TOOLS, { fetchHealth: async () => health, readInstalled: async () => { throw new Error('could not look'); } });
   assert.ok(failed.every((e) => e.installed === null), 'every service shown, none called not installed');
   // Pinned at source because main.js needs the whole app to run.
-  const main = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main.js'), 'utf8');
+  const main = withoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main.js'), 'utf8'));
   assert.match(main, /ipcMain\.handle\('sb:providerHealth', \(_e, force = false\) => loadServiceStatus\(TOOLS, \{ fetchHealth: \(\) => fetchAllProviderStatus\(\{ force \}\), readInstalled: installedCustomizationToolIds \}\)\);/);
 });

@@ -31,6 +31,7 @@ import {
   registrationMatrix,
   serverRuntime,
 } from '../core/mcp.js';
+import { withoutComments } from '../test-support/code-only.js';
 
 function makeTempEnv() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-cust-test-'));
@@ -435,6 +436,6 @@ test('Browse counts its skills and plugins before a search, without the MCP serv
   assert.deepEqual(page.items.map((i) => i.name), ['b-plugin']);
   assert.ok(Array.isArray(page.sources) && page.sources.length > 0, 'and the sources to filter by');
   // Pinned at source because main.js needs the whole app to run.
-  const main = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main.js'), 'utf8');
+  const main = withoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main.js'), 'utf8'));
   assert.match(main, /ipcMain\.handle\('sb:customizationsMarketplace', \(_e, opts = \{\}\) => marketplacePage\(loadMarketplaceCatalog\(\), opts\)\);/);
 });

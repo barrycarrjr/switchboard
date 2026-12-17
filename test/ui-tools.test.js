@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TOOLS, holdsSeveralAccounts } from '../core/providers.js';
 import { loadPage, makeNode, textOf, buttonNamed } from '../test-support/fake-page.js';
+import { pageWithoutComments } from '../test-support/code-only.js';
 
 /**
  * The Tools tab and Health, Service status live in the single-file UI, so there is nothing
@@ -12,7 +13,8 @@ import { loadPage, makeNode, textOf, buttonNamed } from '../test-support/fake-pa
  * them: which tools are cards and which wait in the folded row, what the folded row says,
  * which of the three update states a card is in, and which service cards are shown.
  */
-const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+// Read as code, with comments out, so a commented-out line cannot pass (test-support/code-only.js).
+const HTML = pageWithoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8'));
 
 function lift(name) {
   const lines = HTML.split('\n');
@@ -430,6 +432,7 @@ test('the "..." menu opens a terminal on each other account, reinstalls, uninsta
   installedToolCard(CLAUDE, CHIP);
   const [items] = calls.menus;
   assert.deepEqual(items.map((i) => i.label), ['Open terminal on Home', 'Reinstall', 'Uninstall', 'Vendor site'], 'the account Open terminal opens is not offered twice');
+  assert.deepEqual(items.map((i) => i.danger === true), [false, false, true, false], 'only Uninstall is drawn in red');
   assert.equal(items[0].color, '#123456');
   await items[0].onClick();
   assert.deepEqual(calls.terminals, [['claude', 'home']]);
@@ -533,4 +536,53 @@ test('a link to a Browse kind opens Browse on that kind', () => {
   page.openTab('mcp:browse-mcp');
   assert.equal(page.vars().browseType, 'mcp', 'MCP servers chosen in the Type list');
   assert.equal(drawn, 1);
+});
+
+// ---- Desktop apps, drawn ----
+
+test('Desktop apps draws every app: an installed one with Launch, one with an install with Install, a manual one with Get', async () => {
+  const tab = makeNode('div');
+  tab.id = 'tab-apps';
+  const calls = { opened: [], installs: [], watched: [], toasts: [] };
+  const apps = [
+    { id: 'desk', name: 'Desk App', installed: true },
+    { id: 'store', name: 'Store App', installed: false, install: { via: 'winget' } },
+    { id: 'site', name: 'Site App', installed: false, install: { via: 'manual', url: 'https://example.com/get' } },
+  ];
+  const { renderApps } = loadPage(['renderSeqs', 'beginRender', 'isCurrentRender', 'renderApps'], ['renderApps'], {
+    roots: [tab],
+    globals: {
+      sb: { apps: async () => apps, appInstall: async (id, how) => { calls.installs.push([id, how]); return { cmd: `${how} ${id}` }; }, openExternal: (u) => calls.opened.push(u) },
+      tabSubtabs: () => makeNode('nav'),
+      dragHandle: () => makeNode('span'),
+      APP_COLORS: {},
+      appLaunchPlan: () => ({ openLabel: null, openDir: null, items: [] }),
+      colorDot: () => '',
+      openApp: (a) => calls.opened.push(a.id),
+      attachMenu: () => {},
+      openPicker: () => {},
+      fillTerminals: () => {},
+      watchRunning: () => {},
+      watchApp: (...a) => calls.watched.push(a),
+      toast: (m) => calls.toasts.push(m),
+      confirm: () => true,
+    },
+  });
+  await renderApps();
+  const rows = tab.querySelectorAll('.prov');
+  assert.equal(rows.length, 3, 'one row per app');
+  const launch = buttonNamed(rows[0], 'Launch');
+  assert.ok(launch, 'an installed app can be launched');
+  assert.equal(launch.className, 'btn', 'outlined, as every button repeated on each card');
+  await launch.click();
+  assert.deepEqual(calls.opened, ['desk']);
+  const install = buttonNamed(rows[1], 'Install');
+  assert.equal(install.className, 'btn');
+  await install.click();
+  assert.deepEqual(calls.installs, [['store', 'install']]);
+  assert.equal(install.disabled, true, 'pressed once');
+  assert.deepEqual(calls.toasts, ['Opened a terminal running: install store']);
+  assert.equal(calls.watched.length, 1);
+  await buttonNamed(rows[2], 'Get').click();
+  assert.deepEqual(calls.opened.slice(-1), ['https://example.com/get']);
 });

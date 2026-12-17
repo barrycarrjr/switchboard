@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pageWithoutComments } from '../test-support/code-only.js';
 
 /**
  * The MCP panel lives in the single-file UI, so there is nothing to import. These tests
@@ -10,7 +11,8 @@ import { fileURLToPath } from 'node:url';
  * enough to read. What they protect is the promise the panel makes: a row says what the
  * server actually is, and a button is offered only when pressing it can work.
  */
-const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+// Read as code, with comments out, so a commented-out line cannot pass (test-support/code-only.js).
+const HTML = pageWithoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8'));
 
 /** Pull one top-level const (single line or block) or function out of the page. */
 function lift(name) {

@@ -408,6 +408,7 @@
   .mcp-choose-item input{margin-top:2px}
   .mcp-choose-item.cannot{color:var(--muted);cursor:default}
   .mcp-choose-item small{display:block;font-size:.74rem;color:var(--muted)}
+  .cust-pop-item small{display:block;font-size:.74rem;font-weight:400;color:var(--muted)}
   .mcp-added{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:6px 0 10px;font-size:.82rem}
   .mcp-added-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
   .mcp-added-line{display:flex;align-items:flex-start;gap:8px;margin:6px 0;line-height:1.4;overflow-wrap:anywhere}
@@ -5373,6 +5374,14 @@ function mcpChip(server, client, onDone) {
     dead.title = mcpWhyNotAddable(server, client);
     return dead;
   }
+  // Its config could not be read, so whether it has the server is not known: neither on
+  // nor something to add, and core's sentence says so.
+  if (state === 'unknown') {
+    const unsure = el('button', 'btn', '? ' + esc(client.name));
+    unsure.disabled = true;
+    unsure.title = (server.unknown && server.unknown[client.id]) || '';
+    return unsure;
+  }
   const look = MCP_CHIP[state] || MCP_CHIP.off;
   const btn = el('button', look.cls, look.mark + ' ' + esc(client.name));
   const on = state !== 'off';
@@ -5406,7 +5415,8 @@ function mcpChip(server, client, onDone) {
 
 function mcpProviderControl(server, clients, onDone) {
   const wrap = el('div', 'cust-targets');
-  const activeClients = clients.filter((c) => ((server.state && server.state[c.id]) || 'off') !== 'off');
+  // A tool whose config could not be read ('unknown') is not counted as having it.
+  const activeClients = clients.filter((c) => !['off', 'unknown'].includes((server.state && server.state[c.id]) || 'off'));
   const visibleActive = activeClients.slice(0, 3);
 
   for (const c of visibleActive) {
@@ -5466,7 +5476,8 @@ function mcpProviderControl(server, clients, onDone) {
       pop.classList.remove('open');
       const missingIds = writableClients.filter((c) => ((server.state && server.state[c.id]) || 'off') === 'off').map((c) => c.id);
       if (!missingIds.length) {
-        toast((server.label || server.title || server.name) + ' is already on in every tool that can use it.');
+        const unsure = writableClients.some((c) => server.state && server.state[c.id] === 'unknown');
+        toast((server.label || server.title || server.name) + (unsure ? ' is on in every tool whose config Switchboard could read.' : ' is already on in every tool that can use it.'));
         return;
       }
       allBtn.disabled = true;
@@ -5479,7 +5490,10 @@ function mcpProviderControl(server, clients, onDone) {
 
   for (const c of clients) {
     const state = (server.state && server.state[c.id]) || 'off';
-    const on = state !== 'off';
+    // Not known: its config could not be read. Neither on nor offered, with core's sentence
+    // in plain sight under the tool's name.
+    const unsure = state === 'unknown' ? ((server.unknown && server.unknown[c.id]) || '') : null;
+    const on = state !== 'off' && unsure === null;
     const usable = !Array.isArray(server.only) || server.only.includes(c.id);
     const writable = server.addable !== false;
     const look = MCP_CHIP[state] || MCP_CHIP.off;
@@ -5488,7 +5502,10 @@ function mcpProviderControl(server, clients, onDone) {
     itemBtn.type = 'button';
     itemBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
 
-    if ((!usable || !writable) && !on) {
+    if (unsure !== null) {
+      itemBtn.disabled = true;
+      itemBtn.title = unsure;
+    } else if ((!usable || !writable) && !on) {
       itemBtn.disabled = true;
       itemBtn.title = mcpWhyNotAddable(server, c);
     } else {
@@ -5497,7 +5514,7 @@ function mcpProviderControl(server, clients, onDone) {
         : 'Add ' + server.name + ' to ' + c.name;
     }
 
-    const left = el('span', null, esc(c.name));
+    const left = el('span', null, esc(c.name) + (unsure ? '<small>' + esc(unsure) + '</small>' : ''));
     const chk = el('span', 'cust-pop-check', on ? look.mark : ((!usable || !writable) ? '&ndash;' : ''));
     itemBtn.appendChild(left);
     itemBtn.appendChild(chk);
@@ -5598,6 +5615,9 @@ function mcpToolTicks(server, clients) {
   const ticks = [];
   for (const c of clients) {
     const why = server && server.cannot ? server.cannot[c.id] || '' : '';
+    // A tool whose config could not be read stays ticked (core asks it and says what it
+    // found), with core's sentence that whether it has the server is not known.
+    const unsure = !why && server && server.unknown ? server.unknown[c.id] || '' : '';
     const label = el('label', 'mcp-choose-item' + (why ? ' cannot' : ''));
     const tick = el('input');
     tick.type = 'checkbox';
@@ -5605,7 +5625,7 @@ function mcpToolTicks(server, clients) {
     tick.checked = !why;
     tick.disabled = Boolean(why);
     label.appendChild(tick);
-    label.appendChild(el('span', null, esc(c.name) + (why ? '<small>' + esc(why) + '</small>' : '')));
+    label.appendChild(el('span', null, esc(c.name) + (why || unsure ? '<small>' + esc(why || unsure) + '</small>' : '')));
     box.appendChild(label);
     ticks.push(tick);
   }
@@ -5746,7 +5766,7 @@ function mcpActionsLabel(count) {
 function mcpRow(server, clients, onDone, opts) {
   opts = opts || {};
   const off = Boolean(server.disabled);
-  const anyOn = clients.some((c) => ((server.state && server.state[c.id]) || 'off') !== 'off');
+  const anyOn = clients.some((c) => !['off', 'unknown'].includes((server.state && server.state[c.id]) || 'off'));
   const pending = clients.some((c) => server.state && server.state[c.id] === 'needs-auth');
   const still = off ? mcpStillOn(server, clients) : [];
   // Switched off but running somewhere is a warning, not "off": greying it out would tell
@@ -5768,6 +5788,8 @@ function mcpRow(server, clients, onDone, opts) {
       ? ', kept so it can go back to ' + mcpClientNames(server.disabledClients, clients)
       : ', kept so it can be switched back on'));
   }
+  // A tool whose config could not be read, in core's words: not known, rather than off.
+  for (const c of clients) if (server.unknown && server.unknown[c.id]) bits.push(esc(server.unknown[c.id]));
   // What it is, then where it points. The address used to give way to a description, and
   // once Browse listed MCP servers only here, nothing on screen said which address a tool
   // would connect to.
@@ -6369,8 +6391,8 @@ function rulesSetupBox(plan) {
 }
 
 /**
- * A warning row for each tool whose MCP list could not be read (core's line), so the page
- * says it does not know which servers that tool has rather than showing them all as off.
+ * A warning row for each tool whose MCP list could not be read (core's line), above the
+ * rows, which show that tool as not known for each server it was not read to have.
  */
 function mcpUnreadableRows(list) {
   return (Array.isArray(list) ? list : []).map((u) => {
@@ -6396,7 +6418,7 @@ function mcpMissingShelf(missing) {
   toggle.setAttribute('aria-expanded', mcpMissingOpen ? 'true' : 'false');
   toggle.innerHTML = '<svg class="fold-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
   const count = missing.length;
-  toggle.appendChild(el('span', 'fold-title', esc(count + ' more tool' + (count === 1 ? '' : 's') + ' that take MCP servers')));
+  toggle.appendChild(el('span', 'fold-title', esc(count + (count === 1 ? ' more tool that takes' : ' more tools that take') + ' MCP servers')));
   toggle.appendChild(el('span', 'fold-hint', esc(missing.map((c) => c.name).join(', '))));
   toggle.addEventListener('click', () => {
     mcpMissingOpen = !list.classList.contains('open');
@@ -6930,8 +6952,10 @@ async function renderCustomizationsMarketplace(panel, mcpClients, custClients, k
     if (!isCurrentRender('custmkt', seq)) return;
     const filtered = Boolean(browseQuery.trim()) || mktSource !== 'all';
     const total = data.kindTotal ?? data.total;
-    const what = kind === 'skill' ? 'skills' : kind === 'plugin' ? 'plugins' : 'skills and plugins';
-    count.textContent = filtered ? data.matched + ' of ' + total + ' ' + what + ' match' : total + ' ' + what;
+    // The noun follows the total and the verb follows what matched: "1 of 1 skill matches".
+    const nouns = kind === 'skill' ? ['skill', 'skills'] : kind === 'plugin' ? ['plugin', 'plugins'] : ['skill or plugin', 'skills and plugins'];
+    const what = nouns[total === 1 ? 0 : 1];
+    count.textContent = filtered ? data.matched + ' of ' + total + ' ' + what + (data.matched === 1 ? ' matches' : ' match') : total + ' ' + what;
     const items = data.items || [];
     if (!items.length) {
       grid.replaceChildren(addonsEmptyRow('market', filtered ? (browseQuery.trim() || true) : ''));

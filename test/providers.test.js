@@ -82,6 +82,13 @@ test('detectTool reports a missing binary as not installed, without throwing', a
   assert.equal(out.installed, false);
   assert.equal(out.onPath, false);
   assert.equal(out.version, null);
+  // The whole record the Tools tab draws from, field by field as the cards read it.
+  const install = { via: 'npm', cmd: 'npm install -g ghost' };
+  const claude = await detectTool({ id: 'claude', name: 'Claude Code', url: 'https://example.com/claude', note: 'A note.', bin: 'switchboard-no-such-binary-xyz', install });
+  assert.deepEqual(claude, {
+    id: 'claude', name: 'Claude Code', url: 'https://example.com/claude', note: 'A note.', bin: 'switchboard-no-such-binary-xyz',
+    installed: false, onPath: false, version: null, path: null, install, uninstallCmd: 'npm uninstall -g ghost', severalAccounts: true,
+  });
 });
 
 test('detectInstalled answers for every tool in the table, without running any of them', async () => {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pageWithoutComments } from './code-only.js';
 
 /**
  * A page small enough to read, for running the window's own drawing code in a test.
@@ -14,7 +15,9 @@ import { fileURLToPath } from 'node:url';
  * kept as text and never parsed: a test reads it, the code under test does not look
  * inside it.
  */
-export const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+// Comments are taken out first, so a line switched off by commenting it out is gone here
+// too, as it is on the real page (test-support/code-only.js).
+export const HTML = pageWithoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8'));
 
 /** One top-level const, let or function, by the column-0 rule the page keeps. */
 export function lift(name) {
@@ -84,6 +87,7 @@ export function makeNode(tag) {
     placeholder: '',
     attrs: {},
     style: {},
+    dataset: {},
     children: [],
     handlers: {},
     parent: null,

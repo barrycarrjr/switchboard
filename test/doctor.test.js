@@ -126,6 +126,15 @@ test('with Ollama installed the check runs as before, for the window and the com
   assert.equal(running.find((x) => x.id === 'ollama')?.level, 'ok');
 });
 
+test('the Ollama check says the same words as before, whole, and gives up on a service that does not answer', async () => {
+  const signals = [];
+  const running = await runChecks({ env: envNone, fetchImpl: async (url, opts) => { signals.push(opts && opts.signal); return { ok: true }; }, isInstalled: (id) => id === 'ollama' });
+  assert.deepEqual(running.find((x) => x.id === 'ollama'), { id: 'ollama', level: 'ok', title: 'Ollama service is running', detail: 'Local models are available' });
+  assert.ok(signals[0] instanceof AbortSignal, 'the request can be stopped, so a service that hangs does not hold up every check');
+  const stopped = await runChecks({ env: envNone, fetchImpl: noFetch, isInstalled: (id) => id === 'ollama' });
+  assert.deepEqual(stopped.find((x) => x.id === 'ollama'), { id: 'ollama', level: 'info', title: 'Ollama service not running', detail: 'Start it to use local models' });
+});
+
 test('without a way to tell what is installed, the Ollama check still runs', async () => {
   const checks = await runChecks({ env: envNone, fetchImpl: noFetch, isInstalled: null });
   assert.ok(checks.find((x) => x.id === 'ollama'), 'not knowing is no reason to hide it');

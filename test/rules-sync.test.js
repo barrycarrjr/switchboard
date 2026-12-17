@@ -14,6 +14,7 @@ import {
   saveRulesSources,
   syncRules,
 } from '../core/rules-sync.js';
+import { withoutComments } from '../test-support/code-only.js';
 
 // A fake machine: a home folder holding the rule sources and whichever tool
 // folders a test asks for, plus Switchboard's own files beside it.
@@ -314,6 +315,55 @@ test('Set up says a file is replaced only when one really is, and says what is t
   assert.equal(none.title, 'Turning on shared rules changes no file yet');
 });
 
+// Field by field, a field the window draws could go with no test failing (a Set up box with
+// no heading). So every case is compared whole: the five keys, word for word.
+test('the words for Set up are the whole answer in every case, each field as the box draws it', () => {
+  const next = 'Next, choose the file you keep your rules in; every tool\'s rules file is then built from it, and more files can be added afterwards under Shared AI folder.';
+  const replace = { clientId: 'codex', clientNames: ['Codex'], shown: '~/.codex/AGENTS.md', action: 'replace' };
+  const create = { clientId: 'claude', clientNames: ['Claude Code'], shown: '~/.claude/CLAUDE.md', action: 'create' };
+  const unknown = { clientId: 'antigravity', clientNames: ['Antigravity', 'Gemini CLI'], shown: '~/.gemini/GEMINI.md', action: 'unknown' };
+  assert.deepEqual(describeRulesSetup([]), {
+    title: 'Turning on shared rules changes no file yet',
+    items: [],
+    empty: 'None of your AI tools that read a rules file is on this computer, so nothing changes until one is.',
+    warning: null,
+    note: next,
+  });
+  assert.deepEqual(describeRulesSetup([unknown, create]), {
+    title: 'Turning on shared rules changes these files',
+    items: ['Antigravity and Gemini CLI: ~/.gemini/GEMINI.md could not be read, so whether it is replaced is not known', 'Claude Code: ~/.claude/CLAUDE.md is made (it does not exist yet)'],
+    empty: null,
+    warning: 'Some of these files could not be read, so it is not known whether they are replaced. A copy of each file that is replaced is kept.',
+    note: `The copy sits beside the file it came from. ${next}`,
+  });
+  assert.deepEqual(describeRulesSetup([create]), {
+    title: 'Turning on shared rules makes these files',
+    items: ['Claude Code: ~/.claude/CLAUDE.md is made (it does not exist yet)'],
+    empty: null,
+    warning: null,
+    note: `Each of these files is new, so nothing is replaced. ${next}`,
+  });
+  assert.deepEqual(describeRulesSetup([replace]), {
+    title: 'Turning on shared rules changes these files',
+    items: ['Codex: ~/.codex/AGENTS.md is replaced'],
+    empty: null,
+    warning: 'This replaces the current rules file of each tool. A copy of the old one is kept.',
+    note: `The copy sits beside the file it came from. ${next}`,
+  });
+  assert.deepEqual(describeRulesSetup([replace, create]).warning, 'This replaces the rules files marked "is replaced"; the others are new. A copy of each old one is kept.');
+});
+
+test('Set up and a sync both find a tool\'s rules file in the folder its variable names, as a new terminal would', () => {
+  const m = machine();
+  const second = path.join(m.home, 'codex-two');
+  fs.mkdirSync(second, { recursive: true });
+  const envReader = (name) => (name === 'CODEX_HOME' ? second : null);
+  const setup = planRulesSetup(m.opts({ envReader }));
+  assert.deepEqual(setup.targets.map((t) => t.file), [path.join(second, 'AGENTS.md')], 'Set up lists the file in that folder');
+  const sync = planRulesSync(m.opts({ envReader, sources: [m.source('global.md', '# Shared\n')] }));
+  assert.deepEqual(sync.targets.map((t) => t.file), [path.join(second, 'AGENTS.md')], 'and a sync writes there');
+});
+
 test('the setup plan carries its own words, worked out from the files it found', () => {
   const m = machine({ tools: ['.codex'] });
   const plan = planRulesSetup(m.opts());
@@ -338,6 +388,6 @@ test('a rules file that cannot be read is listed as not known, never as new', ()
 
 // Pinned at source because main.js needs the whole app to run.
 test('Set up asks core for its plan, with the tools that are installed', () => {
-  const main = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main.js'), 'utf8');
+  const main = withoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main.js'), 'utf8'));
   assert.match(main, /ipcMain\.handle\('sb:rulesSetupPlan', async \(\) => planRulesSetup\(\{ installedToolIds: await installedCustomizationToolIds\(\) \}\)\);/);
 });

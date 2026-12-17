@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeRulesSetup } from '../core/rules-sync.js';
 import { loadPage, makeNode as pageNode, textOf, buttonNamed } from '../test-support/fake-page.js';
+import { pageWithoutComments } from '../test-support/code-only.js';
 
 /**
  * The Add-ons tab's pages (Rules, Skills & plugins, MCP servers, Browse, Scheduled) are
@@ -14,7 +15,8 @@ import { loadPage, makeNode as pageNode, textOf, buttonNamed } from '../test-sup
  * that nothing matches, Set up lists what will change before anything does, and filled
  * blue is kept for the one next step.
  */
-const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+// Read as code, with comments out, so a commented-out line cannot pass (test-support/code-only.js).
+const HTML = pageWithoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8'));
 
 /** One top-level const or function, by the column-0 rule the page keeps. */
 function lift(name) {
@@ -474,6 +476,75 @@ test('"Add..." on an empty rule file list goes through Set up and adds nothing y
   assert.deepEqual(calls, ['set up', 'added'], 'once shared rules are on, Add... adds straight away');
 });
 
+test('on a computer without the shared folder, its card says in full, wrapped, that the folder is optional and which one will be used', () => {
+  const shells = [];
+  const button = (label, onClick) => { const b = pageNode('button'); b.innerHTML = label; b.addEventListener('click', onClick); return b; };
+  const { sharedFolderSection } = loadPage(['toolSection', 'sharedFolderLine', 'sharedFolderCardView', 'sharedFolderSection'], ['sharedFolderSection'], {
+    globals: {
+      sb: {},
+      sharedFolderAction: () => (btn, act) => act(),
+      cardButton: button,
+      cardShell: (opts) => { shells.push(opts); return { card: pageNode('div') }; },
+      cardArea: (card) => { const area = pageNode('div'); const head = pageNode('div'); card.append(head, area); return { area, head }; },
+      cardNote: () => {},
+      oneColumn: (card) => card,
+      openRulesSetup: () => {},
+      renderMcp: () => {},
+      confirm: () => false,
+    },
+  });
+  sharedFolderSection({ setting: '~/.ai', path: 'X:\home\.ai', exists: false, rulesSources: [] });
+  assert.equal(shells.length, 1);
+  assert.equal(shells[0].person, 'Optional. One folder for the rules and skills that all your AI tools share. Switchboard will use ~/.ai once it exists.', 'quick win 14, word for word, under the title');
+  assert.equal(shells[0].wrapPerson, true, 'wrapped, so the narrow window keeps which folder will be used');
+  assert.equal(shells[0].title, 'Shared AI folder');
+  assert.deepEqual(shells[0].actions.map((b) => b.innerHTML), ['Choose another folder', 'Do not use a shared folder']);
+});
+
+test('Add to my tools cannot be pressed twice: it says "Adding..." while the tools answer, and comes back if the call fails', async () => {
+  let release;
+  let fail = false;
+  const { mcpAddControl, calls } = mcpEnv({
+    sb: {
+      mcpAddToTools: (name, ids) => new Promise((resolve, reject) => {
+        calls.added.push([name, ids]);
+        release = () => (fail ? reject(new Error('the window lost its connection')) : resolve({ title: name, results: [] }));
+      }),
+    },
+  });
+  const control = mcpAddControl({ name: 'sentry', cannot: {} }, TWO);
+  const add = buttonNamed(control, 'Add to my tools');
+  const pressed = add.click();
+  await settle();
+  assert.equal(add.disabled, true, 'switched off while the tools answer');
+  assert.equal(add.innerHTML || add.textContent, 'Adding...');
+  release();
+  await pressed;
+  assert.deepEqual(calls.tabs, ['mcp:mcp']);
+
+  fail = true;
+  const again = mcpAddControl({ name: 'sentry', cannot: {} }, TWO);
+  const btn = buttonNamed(again, 'Add to my tools');
+  const second = btn.click();
+  await settle();
+  release();
+  await second;
+  assert.equal(btn.disabled, false, 'a failed call gives the button back');
+  assert.equal(btn.innerHTML || btn.textContent, 'Add to my tools');
+  assert.deepEqual(calls.toasts, ['the window lost its connection']);
+});
+
+test('every empty Add-ons list carries the "i" mark, and a Browse search that finds nothing names its own list', () => {
+  const { addonsEmptyRow, addonsEmptyText } = load(EMPTY, ['addonsEmptyRow', 'addonsEmptyText']);
+  for (const kind of ['plugins', 'skills', 'mcp', 'agents', 'rules', 'scheduled', 'market', 'catalog']) {
+    const row = addonsEmptyRow(kind, '', null);
+    assert.equal(row.className, 'hc info');
+    assert.equal(row.children[0].innerHTML, 'i', `${kind} has its mark`);
+  }
+  assert.equal(addonsEmptyText('market', 'x').title, 'No skills or plugins match');
+  assert.equal(addonsEmptyText('catalog', 'x').title, 'No MCP servers match');
+});
+
 // ---- Quick win 12: Recent activity ----
 
 test('on Recent activity a result label never splits or runs off the card, a place label stays on one line, and the account dot keeps clear of the name', () => {
@@ -524,7 +595,7 @@ test('MCP tools that are not on this computer wait in a fold while a tool is her
   await folded.renderMcp();
   const toggle = folded.tab.querySelector('.fold-row');
   assert.ok(toggle, 'one folded row');
-  assert.ok(textOf(toggle).includes('1 more tool that take MCP servers'));
+  assert.equal(textOf(toggle.querySelector('.fold-title')), '1 more tool that takes MCP servers', 'the verb follows the count');
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   const shelf = folded.tab.querySelector('.tool-shelf');
   assert.ok(!shelf.classList.contains('open'), 'folded');
@@ -532,6 +603,11 @@ test('MCP tools that are not on this computer wait in a fold while a tool is her
   await toggle.click();
   assert.ok(shelf.classList.contains('open'), 'and it opens');
   assert.equal(folded.vars().mcpMissingOpen, true);
+
+  const four = [...THREE, { id: 'vscode', name: 'VS Code', available: false, site: 'https://code.visualstudio.com/' }];
+  const two = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers: [], local: [], clients: four }) } });
+  await two.renderMcp();
+  assert.equal(textOf(two.tab.querySelector('.fold-title')), '2 more tools that take MCP servers', 'and with two, the plural verb');
 
   const none = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers: [], local: [], clients: [THREE[2]] }) } });
   await none.renderMcp();
@@ -545,14 +621,63 @@ test('MCP tools that are not on this computer wait in a fold while a tool is her
   assert.ok(!words.includes('Add your own'));
 });
 
-test('a tool whose list could not be read is named on MCP servers, rather than its servers all looking off', async () => {
+test('a tool whose list could not be read shows as not known on MCP servers: never off, never offered, with core\'s words', async () => {
   const unreadable = [{ clientId: 'codex', clientName: 'Codex', line: 'Not known which MCP servers Codex has: Switchboard could not read its config.' }];
-  const page = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers: [], local: [], clients: TWO, unreadable }) } });
+  const sentence = 'Not known whether Codex has it.';
+  const servers = [
+    { name: 'sentry', label: 'Sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, state: { claude: 'on', codex: 'unknown' }, cannot: {}, unknown: { codex: sentence } },
+    { name: 'tracker', label: 'Tracker', url: 'https://mcp.example.com/mcp', addable: true, state: { claude: 'off', codex: 'unknown' }, cannot: {}, unknown: { codex: sentence } },
+  ];
+  const added = [];
+  const page = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers, local: [], clients: TWO, unreadable }), mcpAddToTools: async (name, ids) => { added.push([name, ids]); return { title: name, results: [] }; } } });
   await page.renderMcp();
-  const row = page.tab.querySelectorAll('.hc').find((n) => textOf(n).includes('Not known which MCP servers Codex has'));
-  assert.ok(row, 'the line is drawn');
-  assert.match(row.className, /warn/, 'as a warning');
-  assert.equal(row.firstChild.innerHTML, '!', 'with the warning mark');
+  const warn = page.tab.querySelectorAll('.hc').find((n) => textOf(n).includes('Not known which MCP servers Codex has'));
+  assert.ok(warn, 'the line is drawn');
+  assert.match(warn.className, /warn/, 'as a warning');
+  assert.equal(warn.firstChild.innerHTML, '!', 'with the warning mark');
+  assert.ok(page.tab.children.indexOf(warn) < page.tab.children.indexOf(page.tab.querySelectorAll('.hc').find((n) => textOf(n).includes('Sentry'))), 'above the rows');
+
+  const sentry = page.tab.querySelectorAll('.hc').find((n) => textOf(n).includes('Sentry<span>'));
+  const sentryText = all(sentry).find((n) => n.className === 'hm');
+  assert.ok(textOf(sentryText).includes(sentence), 'the row says Codex is not known, in plain sight, not only in the list behind a button');
+  assert.ok(textOf(sentry).includes('On in 1 of 2'), 'Codex is not counted as having it');
+  const item = all(sentry).find((n) => String(n.className).startsWith('cust-pop-item') && textOf(n).includes('Codex'));
+  assert.equal(item.disabled, true, 'and is not offered to add');
+  assert.equal(item.getAttribute('aria-pressed'), 'false');
+  assert.ok(textOf(item).includes('<small>' + sentence + '</small>'), 'with the sentence under its name');
+  assert.equal(item.title, sentence);
+  await buttonNamed(sentry, 'Turn on for all').click();
+  assert.deepEqual(added, [], 'Turn on for all does not count a tool nobody could read as missing');
+
+  const tracker = page.tab.querySelectorAll('.hc').find((n) => textOf(n).includes('Tracker<span>'));
+  assert.ok(textOf(all(tracker).find((n) => n.className === 'hm')).includes(sentence));
+  assert.ok(buttonNamed(tracker, 'Add to my tools'), 'no tool is known to have it, so the one way in is offered');
+  await buttonNamed(tracker, 'Choose tools').click();
+  const codexTick = all(tracker).find((n) => n.tag === 'label' && textOf(n).includes('Codex'));
+  assert.ok(textOf(codexTick).includes('<small>' + sentence + '</small>'), 'its tick says it is not known');
+  assert.equal(all(codexTick).find((n) => n.tag === 'input').checked, true, 'and stays ticked: core asks it and says what it found');
+});
+
+test('Turn on for all with only a not-known tool left says it is on wherever its config could be read, and adds nothing', async () => {
+  const { mcpProviderControl, mcpRow, calls } = mcpEnv();
+  const server = { name: 'sentry', label: 'Sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, state: { claude: 'on', codex: 'unknown' }, unknown: { codex: 'Not known whether Codex has it.' } };
+  await buttonNamed(mcpProviderControl(server, TWO, () => {}), 'Turn on for all').click();
+  assert.deepEqual(calls.added, []);
+  assert.deepEqual(calls.toasts, ['Sentry is on in every tool whose config Switchboard could read.']);
+  const everywhere = { ...server, state: { claude: 'on', codex: 'on' }, unknown: {} };
+  await buttonNamed(mcpProviderControl(everywhere, TWO, () => {}), 'Turn on for all').click();
+  assert.equal(calls.toasts[1], 'Sentry is already on in every tool that can use it.');
+  const none = mcpRow({ ...server, state: { claude: 'off', codex: 'unknown' } }, TWO, () => {});
+  assert.match(none.className, /\binfo\b/, 'a server only a not-known tool might have is not drawn as on');
+  assert.ok(buttonNamed(none, 'Add to my tools'));
+});
+
+test('a chip for a tool whose config could not be read is neither on nor something to add', () => {
+  const { mcpChip } = loadPage(MCP_ROW, ['mcpChip'], { globals: { sb: {}, toast: () => {}, confirm: () => true } });
+  const chip = mcpChip({ name: 'sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, state: { codex: 'unknown' }, unknown: { codex: 'Not known whether Codex has it.' } }, TWO[1], () => {});
+  assert.equal(chip.innerHTML, '? Codex');
+  assert.equal(chip.disabled, true);
+  assert.equal(chip.title, 'Not known whether Codex has it.');
 });
 
 test('the box after Add to my tools sits at the top of MCP servers until it is hidden', async () => {
@@ -652,7 +777,7 @@ test('Browse on All shows the search box, the Type list, skills and plugins with
   assert.deepEqual(where.options.map((o) => o.text), ['All Trusted Sources', 'Google Antigravity', 'Anthropic Claude', 'OpenAI Codex', 'Official MCP Registry']);
   assert.ok(buttonNamed(page.panel, 'Install from GitHub'), 'with the GitHub box');
   assert.ok(all(page.panel).find((n) => n.tag === 'input' && n.placeholder === 'GitHub owner/repo or link'));
-  assert.ok(words.includes('1 of 2 skills and plugins match'), 'a search counts what matched out of all');
+  assert.ok(words.includes('1 of 2 skills and plugins matches'), 'a search counts what matched out of all');
   assert.ok(words.includes('Code audit'), 'the card is drawn');
   assert.ok(words.includes('trusted: Anthropic Claude'), 'naming the catalogue that vouches for it');
   assert.deepEqual(page.panel.querySelectorAll('h2').map((h) => h.innerHTML), ['Skills and plugins', 'MCP servers'], 'one heading over each list');
@@ -661,6 +786,19 @@ test('Browse on All shows the search box, the Type list, skills and plugins with
   assert.ok(words.includes('Sentry'), 'the server row is drawn');
   assert.deepEqual(page.calls.market, [{ query: 'audit', source: 'all', kind: 'skills-and-plugins' }]);
   assert.deepEqual(page.calls.catalog, [{ query: 'audit', category: '' }]);
+});
+
+test('the count of skills and plugins on Browse agrees with its numbers, so one reads in the singular', async () => {
+  const one = browsePage({ type: 'skill', market: { items: [{ name: 'code-audit', title: 'Code audit', kind: 'skill', sources: ['anthropic'] }], total: 1, kindTotal: 1, matched: 1 } });
+  await one.draw();
+  assert.ok(textOf(one.panel).includes('1 skill'), 'one skill in all is "1 skill"');
+  assert.ok(!textOf(one.panel).includes('1 skills'));
+  const searched = browsePage({ type: 'plugin', query: 'x', market: { total: 1, kindTotal: 1, matched: 1 } });
+  await searched.draw();
+  assert.ok(textOf(searched.panel).includes('1 of 1 plugin matches'));
+  const two = browsePage({ query: 'x', market: { total: 5, kindTotal: 5, matched: 2 } });
+  await two.draw();
+  assert.ok(textOf(two.panel).includes('2 of 5 skills and plugins match'), 'two that match take the plural verb');
 });
 
 test('without a search, Browse counts everything, and an empty catalogue says so', async () => {
@@ -724,7 +862,7 @@ test('a source or category chosen on Browse redraws that list with it', async ()
   await settle();
   assert.equal(page.vars().mktSource, 'openai');
   assert.equal(page.calls.market.at(-1).source, 'openai');
-  assert.ok(textOf(page.panel).includes('1 of 2 skills and plugins match'), 'a source counts as a filter');
+  assert.ok(textOf(page.panel).includes('1 of 2 skills and plugins matches'), 'a source counts as a filter');
   const cat = page.panel.querySelector('[aria-label="Category"]');
   cat.value = 'Monitoring';
   for (const fn of cat.handlers.change) await fn();
@@ -756,6 +894,13 @@ test('Install from GitHub asks for an address first, then installs it into every
   const page = browsePage();
   await page.draw();
   const gh = buttonNamed(page.panel, 'Install from GitHub');
+  // The box sits on its own wrapping line under the heading, on the card colour, so it reads
+  // as a field to type into rather than a second heading.
+  const box = all(page.panel).find((n) => n.tag === 'input' && n.placeholder === 'GitHub owner/repo or link');
+  assert.equal(box.parent, gh.parent, 'the box and its button share one bar');
+  assert.deepEqual({ ...gh.parent.style }, { flexWrap: 'wrap', gap: '6px', marginTop: '0', marginBottom: '8px' });
+  assert.equal(box.style.background, 'var(--card)');
+  assert.equal(box.style.color, 'var(--ink)');
   await gh.click();
   assert.deepEqual(page.calls.toasts, ['Enter a GitHub owner/repo or URL first.']);
   assert.deepEqual(page.calls.installs, []);
@@ -891,11 +1036,14 @@ test('custom agents are listed with their model and can be switched per tool, wh
   const toasts = [];
   const set = [];
   let toggle = null;
+  let custReads = 0;
   const page = addonsPage({
     view: 'rules',
     without: ['customizationProviderControl'],
-    cust: { agents: [{ name: 'reviewer', title: 'Reviewer', description: 'Reads diffs' }] },
-    sb: { customizationsSetAgent: async (...a) => { set.push(a); } },
+    sb: {
+      customizationsSetAgent: async (...a) => { set.push(a); },
+      customizationsState: async () => { custReads++; return { clients: TWO, plugins: [], skills: [], agents: [{ name: 'reviewer', title: 'Reviewer', description: 'Reads diffs' }], rules: { instructionFiles: [] } }; },
+    },
     globals: {
       toast: (m) => toasts.push(m),
       customizationProviderControl: (item, clients, onToggle) => { toggle = onToggle; const n = pageNode('div'); n.innerHTML = 'switches'; return n; },
@@ -913,8 +1061,12 @@ test('custom agents are listed with their model and can be switched per tool, wh
   assert.deepEqual(set, [['reviewer', 'codex', true]]);
   assert.equal(btn.disabled, true, 'the switch waits while it works');
   assert.deepEqual(toasts, ['Turned the agent reviewer on in Codex.']);
+  await settle();
+  assert.equal(custReads, 2, 'a switch that worked draws the page again, so the row shows its new state');
   await toggle(TWO[1], false, btn, { silent: true });
   assert.equal(toasts.length, 1, 'a silent switch says nothing');
+  await settle();
+  assert.equal(custReads, 2, 'and a silent one leaves the drawing to whoever asked for it');
 
   const none = addonsPage({ view: 'rules' });
   await none.renderMcp();
@@ -1190,5 +1342,98 @@ test('every page-level value the Tools and Add-ons pages keep is declared, with 
   for (const line of ['let toolShelfOpen = null;', 'let serviceStatusShowAll = false;', 'let mcpLastAdd = null;', 'let rulesSetupOpen = false;',
     'let mcpMissingOpen = false;', "let browseType = 'all';", "let browseQuery = '';", 'let browseSearchTimer = null;']) {
     assert.ok(HTML.split('\n').includes(line), line);
+  }
+});
+
+// ---- The stylesheet rules this slice added, pinned whole ----
+
+// No test can draw the stylesheet, so each rule the Tools and Add-ons pages added is pinned
+// here as written, in runs that sit together in the page. A rule commented out, dropped or
+// changed fails this, which a test that asks for one property at a time cannot promise.
+const SLICE_STYLE_RUNS = [
+  [
+    '.panelnote.lead{margin:0 2px 2px}',
+    '.prov.tool-card{display:grid;grid-template-columns:26px minmax(0,1fr) auto;column-gap:10px;row-gap:3px;align-items:center;margin:8px 0}',
+    '.prov.tool-card .pi{grid-column:1;grid-row:1}',
+    '.prov.tool-card .pm{grid-column:2;grid-row:1;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}',
+    '.prov.tool-card .pm b{display:inline}',
+    '.prov.tool-card .pm .ext{margin-left:-4px}',
+    '.prov.tool-card .pm .src-pill{font-size:.68rem;color:var(--muted);white-space:nowrap}',
+    '.prov.tool-card .pm .chip{margin:0;white-space:nowrap}',
+    '.prov.tool-card .tool-actions{grid-column:3;grid-row:1;display:flex;align-items:center;gap:5px}',
+    '.prov.tool-card .tool-actions .btn{min-height:32px;padding:4px 9px}',
+    '.prov.tool-card .tool-status{grid-column:2 / span 2;grid-row:2;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.77rem;line-height:1.45}',
+    '.prov.tool-card .tool-status-text{flex:1 1 auto;min-width:0}',
+    '.prov.tool-card .tool-status .tick{color:var(--ok);font-weight:700;margin-right:5px}',
+    '.prov.tool-card .tool-status .good{color:var(--ok);font-weight:600}',
+    '.prov.tool-card .tool-status .warn{color:var(--warn)}',
+    '.prov.tool-card .tool-status .btn{flex:0 0 auto}',
+    '.tool-shelf .prov.tool-card{margin:0}',
+    '.tool-shelf .panelnote{margin-top:4px}',
+  ],
+  [
+    '.addbtn.fold-row{display:flex;align-items:center;gap:8px;text-align:left;padding:8px 12px;margin:8px 0 2px}',
+    '.addbtn.fold-row .fold-arrow{flex:0 0 auto;width:13px;height:13px;stroke:var(--muted);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}',
+    '.addbtn.fold-row[aria-expanded="true"] .fold-arrow{transform:rotate(90deg)}',
+    '.addbtn.fold-row .fold-title{flex:0 0 auto;color:var(--ink);font-weight:600}',
+    '.addbtn.fold-row .fold-hint{flex:1 1 auto;min-width:0;text-align:right;color:var(--muted);font-size:.76rem}',
+  ],
+  [
+    '.phc-head .phc-title{white-space:normal;overflow:visible;overflow-wrap:anywhere}',
+    '.phc-pill{white-space:nowrap}',
+    '.phc-row{align-items:flex-start}',
+    '.phc-row .phc-name{flex:1 1 auto;min-width:0}',
+    '.phc-row .dot{margin:.42em 2px 0 0}',
+    '.phc-more{margin:0 2px 12px}',
+    '.phc-foot span:first-child{white-space:nowrap}',
+    '.phc-foot span:last-child{text-align:right}',
+  ],
+  [
+    '.mcp-add{display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin-left:auto;max-width:100%}',
+    '.mcp-add-buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}',
+    '.mcp-choose{display:flex;flex-direction:column;gap:4px;font-size:.8rem;max-width:100%}',
+    '.mcp-choose[hidden]{display:none}',
+    '.mcp-choose-item{display:flex;align-items:flex-start;gap:7px;cursor:pointer}',
+    '.mcp-choose-item input{margin-top:2px}',
+    '.mcp-choose-item.cannot{color:var(--muted);cursor:default}',
+    '.mcp-choose-item small{display:block;font-size:.74rem;color:var(--muted)}',
+    '.cust-pop-item small{display:block;font-size:.74rem;font-weight:400;color:var(--muted)}',
+    '.mcp-added{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:6px 0 10px;font-size:.82rem}',
+    '.mcp-added-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}',
+    '.mcp-added-line{display:flex;align-items:flex-start;gap:8px;margin:6px 0;line-height:1.4;overflow-wrap:anywhere}',
+    '.mcp-added-line.ok .hi{background:var(--ok-bg);color:var(--ok)}',
+    '.mcp-added-line.warn .hi{background:var(--warn-bg);color:var(--warn)}',
+    '.mcp-added-line.bad .hi{background:var(--bad-bg);color:var(--bad)}',
+    '.mcp-added-line.info .hi{background:var(--info-bg);color:var(--info)}',
+    '.healthfoot.mcp-add-form{flex-wrap:wrap;gap:6px;align-items:flex-start}',
+    '.hm .linkbtn.mcp-details{display:inline-block;font-size:.74rem;padding:0;margin-top:2px}',
+  ],
+  [
+    '.rules-setup{background:var(--card);border:1px solid var(--accent);border-radius:8px;padding:10px 12px;margin:6px 0 10px;font-size:.82rem;line-height:1.45}',
+    '.rules-setup ul{margin:6px 0 8px 18px;padding:0}',
+    '.rules-setup li{margin:2px 0;overflow-wrap:anywhere}',
+    '.rules-setup .rules-setup-warn{font-weight:600;margin:8px 0 2px}',
+    '.rules-setup .rules-setup-actions{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}',
+    '.browse-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 2px 6px}',
+    '.browse-head .grouphead{margin:0}',
+    '.browse-head select{font:inherit;font-size:.78rem;padding:3px 6px;border:1px solid var(--line);border-radius:6px}',
+  ],
+  [
+    '.btn.btn-off[disabled]{opacity:.4;border-style:dashed}',
+  ],
+  [
+    '.gw-scope-badge{white-space:nowrap}',
+    '.gw-feed-outcome{display:inline-block;line-height:1.35;border-radius:10px}',
+    '.gw-table td > .color-dot{margin-right:6px}',
+  ],
+];
+
+test('every stylesheet rule the Tools and Add-ons pages added is in the page exactly as written', () => {
+  const css = HTML.slice(HTML.indexOf('<style>') + '<style>'.length, HTML.indexOf('</style>'));
+  const rules = css.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  for (const run of SLICE_STYLE_RUNS) {
+    const at = rules.indexOf(run[0]);
+    assert.ok(at >= 0, 'found: ' + run[0]);
+    assert.deepEqual(rules.slice(at, at + run.length), run, 'the run that starts ' + run[0]);
   }
 });
