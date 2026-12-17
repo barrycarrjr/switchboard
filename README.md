@@ -208,8 +208,48 @@ Six tabs, each with one line under the strip that says what it is for:
   watched) and Service status (each AI service's public status page). The tab shows a small
   amber dot while a check is a warning or a failure; the tray's "Run health checks" and the
   notices that point at problems open Checks.
-- Settings: General (the tray icon clicks and Appearance: Light, Dark or Match Windows),
-  Alerts, Backup (export, import, and which shared folders travel with a backup) and About.
+- Settings: General, Alerts (Send to Slack and Run a command, folded behind one row),
+  Backup (export, import, and which shared folders travel with a backup) and About.
+  General opens with the Everyday settings card: "Start with Windows", "When an account
+  runs out" (Do nothing, Tell me or Switch automatically; one setting for all tools, with a
+  note on what it cannot do on this computer, such as Codex switching only once its
+  accounts are on the switching list) and the two warning levels ("Warn me at 80% of the
+  five-hour limit and 85% of the weekly limit"). Below it: the tray icon clicks, Appearance
+  (Light, Dark or Match Windows) and "Quit Switchboard". Both settings used to be only in
+  the tray menu, which keeps them as shortcuts; the window, the tray menu and the command
+  line (`switchboard settings watch`, `switchboard settings start-with-windows`) read and
+  write them the same way. A change made in the window or the tray menu shows in both at
+  once. "When an account runs out" changed from the command line shows as soon as the
+  settings file changes. "Start with Windows" lives in Windows itself, so a change made from
+  the command line or in Windows' own Startup apps page is read again: when the pointer
+  reaches the tray icon, when the window is shown or brought forward, when Settings, General
+  opens, about once a minute while Accounts shows the Getting started panel, and every five
+  minutes. When it cannot be read at all, the window, the tray menu ("Start
+  with Windows (could not read it)") and the command line say so rather than showing it as
+  off.
+- Accounts opens with the Getting started panel: one paragraph on what Switchboard does,
+  then four steps that tick themselves from what Switchboard can read. "1. Your sign-ins"
+  ticks when every account found is signed in ("Found and signed in: Claude Code (email,
+  Pro plan) and Codex."; with no AI tool installed it says so and links to Tools). "2. Add a
+  second account" is optional and has "+ Claude Code" and "+ Codex", which open the usual
+  name form. "3. Choose what happens when an account runs out" is the same setting as
+  Settings, General and ticks on "Tell me" or "Switch automatically"; on "Switch
+  automatically" with two Codex accounts it asks once whether to put both on the switching
+  list. "4. Keep Switchboard running" is the "Start with Windows" switch. The top row counts
+  steps 1, 3 and 4 ("1 of 3 done") and always has "Hide". Once those three are ticked the
+  panel shrinks to one line, "You are set up. ...", with "Got it", unless the switching list
+  question is still waiting for its answer: then it stays in full until Yes or No (Yes puts
+  each account on the list as a row of its own). The round "?" beside the
+  version in the title bar, and "Show Getting started again" on Settings, About, bring it
+  back. While it shows in full it replaces the line under the tab strip, the row below and
+  the note about accounts. A computer that used Switchboard before the panel existed starts
+  with it hidden. What the person chose is saved (`gettingStarted` in settings.json).
+- Once the panel is shrunk or hidden, the top of Accounts has the same "When an account runs
+  out" choice as one row, and the
+  line under each tool's heading says what it does for that tool (for example "Codex only
+  switches by itself from the switching list."). The Usage Monitor shows the setting as a
+  link, "When an account runs out: Do nothing. Change", that opens Settings, General; the
+  Usage Monitor itself still changes nothing.
 
 ## MCP servers
 
@@ -459,7 +499,12 @@ user name and still means your own folder on another machine.
 switchboard settings [--json]                          the folder, whether it exists, and the ticks
 switchboard settings shared-folder <folder>|--clear    choose it (a folder under home is stored as ~/...) or turn it off
 switchboard settings backup-folders <name> [name ...]  which of its top-level folders a backup carries; --clear for none
+switchboard settings watch [off|notify|auto]           When an account runs out: Do nothing, Tell me or Switch automatically
+switchboard settings start-with-windows [on|off]       whether Switchboard starts when you sign in to Windows
 ```
+
+The last two are the Everyday settings from Settings, General, under the command line's own
+words. `switchboard settings` (without `--json`) lists them too.
 
 - Switchboard never creates the folder because the setting names it. Until it exists,
   nothing uses it and rule files can live anywhere.
@@ -487,8 +532,33 @@ switchboard settings backup-folders <name> [name ...]  which of its top-level fo
    `Switchboard-Setup-<version>.exe` (under Assets).
 2. Run it. Windows shows a SmartScreen warning because the app is not code-signed yet:
    choose **More info**, then **Run anyway**.
-3. That's it. No admin rights needed. Switchboard appears in your system tray, detects
-   your installed AI tools, and registers your existing accounts if you have them.
+3. That's it. No admin rights needed. Switchboard opens its window, appears by the clock
+   (Windows sometimes tucks the icon behind the small arrow), detects your installed AI
+   tools, and registers your existing accounts if you have them.
+
+How it starts after that:
+
+- The very first start opens the window by itself, on Accounts with the Getting started
+  panel showing. A computer that already held Switchboard accounts when this arrived counts
+  as past its first start, so an update does not open the window for someone already using
+  it, and the panel starts hidden there (the "?" beside the version brings it back).
+- A start by a person (the desktop or Start menu shortcut) always opens the window. A start
+  by Windows at sign-in ("Start with Windows", which writes the entry with a `--hidden`
+  marker) and the start the installer makes after an update or a re-install stay quiet by
+  the clock. An entry written by an older version has no marker; Switchboard adds it at its
+  next start, and that start stays quiet in case Windows made it. To decide that the entry
+  is its own, it reads the entry exactly once (`reg export` of the Run key to a file in the
+  system temp folder, removed straight after), because the quick reading can change letters
+  outside plain ASCII in a folder name, and compares it letter for letter with its own
+  program path, letter case and quotes aside. It then writes the entry again from that
+  path. An entry that points at any other program, folder or copy is left alone. When the
+  exact reading fails, nothing is written and that start counts as a person's. If Windows
+  refuses the repair, each start that finds the old entry stays quiet the same way;
+  double-click the icon to open the window.
+- The first time the window is closed, one Windows notice says "Switchboard is still
+  running" and how to get back: click the S icon by the clock for the Usage Monitor,
+  double-click it for the window. Closing only hides the window; "Quit Switchboard" on
+  Settings, General and Quit in the tray menu stop it.
 
 What to set up after that depends on what you have: how many accounts, whether you work in
 WSL, whether you use T3 Code. An AI coding assistant can do it with you:
@@ -857,7 +927,8 @@ rather than bounced on a blip.
 
 On "Tell me", the tray says each suggestion once instead of on every five-minute pass, and
 "no account has room" once for each time it ends. A suggestion is said again only after the
-account in use has changed, or after the watch setting is chosen again in the tray. A
+account in use has changed, or after "When an account runs out" is chosen again (in the
+window, the tray menu or `switchboard settings watch`). A
 switch the watch makes on "Switch automatically" is always reported. `switchboard watch`
 prints every pass's decisions to its own output, which is its log, but what it sends to
 the notification hooks follows the same once-only rule. What has already been said is kept
@@ -890,8 +961,9 @@ made on "Tell me" do not. Payloads include standard `text` (Slack) and `content`
 (Discord) fields, whose sentence names the tool and the limit in words ("Work (Claude Code)
 reached 82% of its five-hour limit"), along with structured JSON, where the tool keeps its id
 (`"provider": "claude"`), delivered to command hooks via stdin and the
-`SWITCHBOARD_EVENT` environment variable. The same settings can also be configured from
-Settings, Alerts in the desktop app.
+`SWITCHBOARD_EVENT` environment variable. The same settings can also be configured in the
+desktop app: Send to Slack and Run a command on Settings, Alerts, and the `session` and
+`week` levels on Settings, General ("Warn me at ...").
 
 `switchboard run` is the execution broker. It walks the lanes in order (soonest weekly reset
 first within each tool on "Switch automatically", as described above), takes the first

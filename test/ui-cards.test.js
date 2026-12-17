@@ -180,7 +180,7 @@ test('a folder not on the list yet is offered as the same card, with Add on it',
 });
 
 test('the shelf lists only the tools you do not have, and the button opens it', () => {
-  const { shelfSection } = load(['cardButton', 'shelfNote', 'shelfSection'], ['shelfSection']);
+  const { shelfSection } = load(['cardButton', 'shelfNote', 'foldRow', 'shelfSection'], ['shelfSection']);
   const section = shelfSection([{ id: 'qwen', name: 'Qwen Code', note: 'Signs in with Qwen OAuth.' }], false);
   const [toggle, list] = section.children;
 
@@ -200,7 +200,7 @@ test('the shelf lists only the tools you do not have, and the button opens it', 
 });
 
 test('with nothing registered the shelf opens itself, because it is the whole page', () => {
-  const { shelfSection } = load(['cardButton', 'shelfNote', 'shelfSection'], ['shelfSection']);
+  const { shelfSection } = load(['cardButton', 'shelfNote', 'foldRow', 'shelfSection'], ['shelfSection']);
   const [toggle, list] = shelfSection([{ id: 'claude', name: 'Claude Code', note: null }], true).children;
   assert.equal(list.classList.contains('open'), true);
   assert.equal(toggle.innerHTML, 'Hide other tools');

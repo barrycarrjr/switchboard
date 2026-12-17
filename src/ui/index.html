@@ -46,7 +46,81 @@
   .choice.on{background:var(--seg-active);border-color:var(--btn-border);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
   .choice svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .setting-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 12px;flex-wrap:wrap}
+  /* Settings, General: the Everyday settings card. A control at the left, a bold name and
+     its one line at the right; the line wraps rather than being cut. */
+  .everyday-card .account-area{padding-top:7px;padding-bottom:7px}
+  .opt{display:grid;grid-template-columns:32px minmax(0,1fr);column-gap:10px;align-items:start;cursor:pointer}
+  .opt + .opt{margin-top:8px}
+  .opt input[type=radio]{width:16px;height:16px;margin:1px 0 0;accent-color:var(--accent)}
+  .opt-text b{display:block;font-size:.82rem;line-height:1.4;font-weight:600;color:var(--ink)}
+  .opt-text span{display:block;color:var(--muted);font-size:.76rem;line-height:1.4;margin-top:1px}
+  .opt.lead .opt-text b{font-size:.86rem;font-weight:700}
+  .opt.off{cursor:default}
+  /* An on/off switch: a tick box drawn as a track and a knob, so it keeps the tick box's
+     keyboard and screen reader behaviour. */
+  .sw{appearance:none;-webkit-appearance:none;width:32px;height:18px;margin:1px 0 0;border-radius:99px;background:var(--bar-track);border:1px solid var(--btn-border);position:relative;cursor:pointer;flex:0 0 auto}
+  .sw::before{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--muted);transition:left .12s ease,background .12s ease}
+  .sw:checked{background:var(--accent);border-color:var(--accent)}
+  .sw:checked::before{left:16px;background:var(--card)}
+  .sw:disabled{opacity:.55;cursor:default}
+  .sw:focus-visible,.opt input[type=radio]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .runout-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:7px;flex-wrap:wrap}
+  .runout-head h4{margin:0;font-size:.86rem;line-height:1.4;font-weight:700;color:var(--ink)}
+  .runout-head span{color:var(--muted);font-size:.74rem}
+  .runout-note{margin-top:8px}
+  .warn-levels{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.8rem}
+  .warn-levels input{font:inherit;font-size:.8rem;width:42px;padding:3px 6px;text-align:center;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+  .tick{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px}
+  .tick input{margin:0;accent-color:var(--accent)}
+  .quit-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 2px 0;flex-wrap:wrap}
+  .quit-row span{color:var(--muted);font-size:.76rem;line-height:1.4}
+  .quit-row .btn{flex:0 0 auto;min-height:32px;padding:4px 9px}
+  /* Accounts: the same setting as one row at the top, and its result under each tool heading. */
+  .runout-row{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;margin:0 2px 8px}
+  .runout-row .runout-label{font-weight:600;font-size:.82rem}
+  .runout-row .runout-hint{color:var(--muted);font-size:.74rem}
+  .runout-line{color:var(--muted);font-size:.76rem;line-height:1.4;margin:-2px 2px 6px}
   .titlebar .ver{color:var(--muted);font-size:.75rem;background:var(--card);border:1px solid var(--line);padding:2px 7px;border-radius:5px}
+  /* The round ? beside the version: brings the Getting started panel back. */
+  .helpbtn{flex:0 0 auto;width:22px;height:22px;border-radius:50%;border:1px solid var(--btn-border);background:var(--btn-bg);color:var(--muted);font:inherit;font-size:.76rem;font-weight:700;line-height:1;padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+  .helpbtn:hover{border-color:var(--accent);color:var(--accent)}
+  .helpbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  /* Accounts: the sub-page buttons at the left and Show details at the right, on one row. */
+  .subrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 10px;flex-wrap:wrap}
+  .subrow .subtabs{margin:0}
+  .subrow .accounts-toolbar{margin:0;padding:0}
+  /* The Getting started panel at the top of Accounts. Its gaps are kept small so that, on a
+     new install at the window's real size, the whole panel and the top of the first account
+     card fit without scrolling. */
+  .gs{background:var(--card);border:1px solid var(--accent);border-radius:8px;overflow:hidden;margin:0 0 2px}
+  .gs-top{display:flex;align-items:baseline;gap:12px;padding:9px 12px 0}
+  .gs-top h2{font-size:.98rem;line-height:1.3;font-weight:700;margin:0;flex:1}
+  .gs-count{color:var(--muted);font-size:.76rem}
+  .gs-top .linkbtn{font-size:.82rem;text-decoration:underline;text-underline-offset:2px}
+  .gs-lead{font-size:.9rem;line-height:1.42;margin:3px 12px 6px}
+  .step{display:flex;align-items:flex-start;gap:10px;border-top:1px solid var(--line);padding:5px 12px 6px}
+  .step-mark{flex:0 0 18px;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .step-mark.todo{border:1.5px solid var(--muted)}
+  .step-mark.done{background:var(--ok-bg);color:var(--ok)}
+  .step-mark.done svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  .step-body{flex:1;min-width:0}
+  .step-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .step-title{font-size:.86rem;font-weight:600;line-height:1.35}
+  .step-opt{color:var(--muted);font-size:.74rem}
+  .step-right{margin-left:auto;display:flex;align-items:center;gap:6px;flex:0 0 auto}
+  .step-right .btn{padding:2px 9px}
+  .step-note{color:var(--muted);font-size:.76rem;line-height:1.42}
+  .step-note .linkbtn{font-size:.76rem;margin-left:4px}
+  .step-pick{display:flex;margin:3px 0}
+  .step-switch{display:inline-flex;align-items:center;gap:8px;font-size:.8rem;white-space:nowrap;cursor:pointer}
+  .step-ask{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:3px;font-size:.78rem;line-height:1.42}
+  .step-ask .btn{padding:2px 9px}
+  .gs-later{border-top:1px solid var(--line);background:var(--subtle);padding:5px 12px 6px;color:var(--muted);font-size:.74rem;line-height:1.42}
+  .gs-later h3{font-size:.74rem;line-height:1.42;font-weight:600;margin:0 0 1px;color:var(--muted)}
+  .gs-later b{font-weight:600}
+  /* The one line the panel shrinks to once steps 1, 3 and 4 are ticked. */
+  .gs-line{display:flex;align-items:center;gap:10px;padding:8px 12px}
+  .gs-line span{flex:1;font-size:.82rem;line-height:1.42}
   /* The strip never scrolls. Six labels need about 510 px of the 544 px the window has, so
      they sit on one line at the real size. A narrower window first takes the side space
      off every tab (the clamp below: 12 px at full size, down to 4 px), and only past that
@@ -458,6 +532,7 @@
     <div class="appicon">S</div>
     <div class="name">Switchboard</div>
     <div class="titlebar-spacer"></div>
+    <button type="button" class="helpbtn" id="gsHelp" title="Show Getting started" aria-label="Show Getting started">?</button>
     <div class="ver" id="ver" title="Check for updates" style="cursor:pointer"></div>
   </div>
   <div id="updateOverlay" style="display:none;position:fixed;inset:0;background:rgba(20,25,35,.55);z-index:8">
@@ -691,6 +766,7 @@ function openTab(name) {
   const top = TOP_TABS.find((t) => t.id === dest.top);
   const purpose = $('#purpose');
   if (purpose && top) purpose.textContent = top.purpose;
+  if (purpose) purpose.hidden = !purposeShown(dest.panel, gettingStartedShow);
   const panel = dest.panel;
   // Accounts is the one panel that is not rebuilt on return, so its figures are the
   // one thing that could still be from whenever the tab was last left.
@@ -706,6 +782,22 @@ function openTab(name) {
   if (panel === 'alerts') renderAlerts();
   if (panel === 'backup') renderBackup();
   if (panel === 'about') renderAbout();
+}
+
+/**
+ * How the Getting started panel was last drawn on Accounts ('full', 'line' or 'hidden', as
+ * core decided), or null before Accounts has drawn. The purpose line under the tab strip
+ * reads it.
+ */
+let gettingStartedShow = null;
+
+/**
+ * Whether the purpose line under the tab strip shows. On the Accounts sub-page, while the
+ * Getting started panel shows in full, the panel says what the tab is for, so the line
+ * would only repeat it; it comes back when the panel is hidden or shrunk to its one line.
+ */
+function purposeShown(panel, show) {
+  return !(panel === 'accounts' && show === 'full');
 }
 
 /** The sub-page buttons of one top tab, with one of them lit. */
@@ -2039,19 +2131,29 @@ function presenceSection(tools) {
   return section;
 }
 
-/** The tools you do not have, one line each, out of the way until you want one. */
-function shelfSection(absent, open, accounts = []) {
-  const section = el('section', 'provider-section');
+/**
+ * A row that shows or hides what is under it: a dashed button whose words say what a click
+ * does, over a list that is hidden until it is opened. Used by "+ Add another tool" on
+ * Accounts and by Send to Slack and Run a command on Alerts.
+ */
+function foldRow(open, { closedLabel, openLabel }) {
   const list = el('div', 'tool-shelf' + (open ? ' open' : ''));
-  const toggle = el('button', 'addbtn', open ? 'Hide other tools' : '+ Add another tool');
+  const toggle = el('button', 'addbtn', esc(open ? openLabel : closedLabel));
   toggle.type = 'button';
   toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
   toggle.addEventListener('click', () => {
     const nowOpen = !list.classList.contains('open');
     list.classList.toggle('open', nowOpen);
     toggle.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
-    toggle.textContent = nowOpen ? 'Hide other tools' : '+ Add another tool';
+    toggle.textContent = nowOpen ? openLabel : closedLabel;
   });
+  return { toggle, list };
+}
+
+/** The tools you do not have, one line each, out of the way until you want one. */
+function shelfSection(absent, open, accounts = []) {
+  const section = el('section', 'provider-section');
+  const { toggle, list } = foldRow(open, { closedLabel: '+ Add another tool', openLabel: 'Hide other tools' });
   for (const p of absent) {
     const row = el('div', 'tool-row');
     const text = el('div', 'tool-row-text');
@@ -2088,6 +2190,262 @@ function copyT3ColorsLink(accounts) {
   return link;
 }
 
+/**
+ * "When an account runs out" as one row at the top of Accounts: the same three choices as
+ * Settings, General, named by core (state.runOutChoices), and the same setting, so a change
+ * here shows there and in the tray menu at once.
+ */
+function runOutRow(choices) {
+  const row = el('div', 'runout-row');
+  const label = el('span', 'runout-label', 'When an account runs out');
+  label.id = 'accounts-runout';
+  row.appendChild(label);
+  row.appendChild(runOutChoiceGroup(choices, 'accounts-runout'));
+  row.appendChild(el('span', 'runout-hint', 'One setting for all tools'));
+  return row;
+}
+
+/**
+ * The three choices for "When an account runs out" side by side, saved through
+ * chooseWatchMode. The Accounts row and step 3 of Getting started both use it, so the two
+ * cannot behave differently.
+ */
+function runOutChoiceGroup(choices, labelledBy) {
+  const group = el('div', 'choices');
+  group.setAttribute('role', 'radiogroup');
+  group.setAttribute('aria-labelledby', labelledBy);
+  for (const c of choices ?? []) {
+    const btn = el('button', 'choice' + (c.on ? ' on' : ''), esc(c.label));
+    btn.type = 'button';
+    btn.dataset.watchMode = c.id;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', c.on ? 'true' : 'false');
+    btn.tabIndex = c.on ? 0 : -1;
+    btn.addEventListener('click', () => { if (!btn.classList.contains('on')) chooseWatchMode(c.id, c.label); });
+    group.appendChild(btn);
+  }
+  // One stop for Tab, and the arrow keys move the choice, as on the Appearance row.
+  group.addEventListener('keydown', (e) => {
+    const step = themeChoiceStep(e.key);
+    if (!step) return;
+    e.preventDefault();
+    const items = [...group.querySelectorAll('.choice')];
+    const next = items[(items.indexOf(document.activeElement) + step + items.length) % items.length];
+    next.focus();
+    next.click();
+  });
+  return group;
+}
+
+// The panel's fixed words. What changes with the state (each step's line, the ticks, the
+// count, whether the panel shows) comes from core, in state.gettingStarted.
+const GETTING_STARTED_LEAD = 'Every AI subscription has a usage limit. Switchboard is like an old telephone switchboard operator: when you open a terminal, it plugs you into whichever of your accounts has room, then steps out of the way. The AI tool talks straight to its maker, exactly as if you had signed in yourself. You can let it choose, or choose yourself.';
+const GETTING_STARTED_LATER = [['Switching list:', 'the accounts Switchboard may move work between or lend.'], ['Other places:', 'lends your Claude Code accounts to WSL, T3 Code or another computer.'], ['Add-ons:', 'rules, skills and MCP servers for the tools you choose.']];
+const GETTING_STARTED_DONE = 'You are set up. Switchboard keeps working from the icon by the clock: click it to see your usage, double-click it to open this window.';
+
+/** Save what the person did with the panel (Hide, Got it, the ? button), then draw Accounts again. */
+async function setGettingStartedPanel(panel) {
+  try {
+    await sb.setGettingStarted({ panel });
+  } catch (e) {
+    toast('Could not save that: ' + (e.message || e));
+  }
+  renderAccounts();
+}
+
+/** The ? button and Settings, About: open Accounts with the Getting started panel in full. */
+async function showGettingStarted() {
+  try {
+    await sb.setGettingStarted({ panel: 'open' });
+  } catch (e) {
+    toast('Could not save that: ' + (e.message || e));
+  }
+  openTab('accounts');
+  renderAccounts();
+}
+
+/**
+ * Step 2's "+ Claude Code" and "+ Codex": the same name form as the tool's own
+ * "+ Add ... account" button. It opens down there, by the tool's cards, when the tool has a
+ * section on the page, and in place of the small button when it has none yet.
+ */
+function addFromGettingStarted(tool, button) {
+  const below = [...document.querySelectorAll('#tab-accounts .addbtn')].find((b) => b.dataset.addTool === tool.id);
+  if (below) {
+    below.scrollIntoView({ block: 'center' });
+    addAccountForm(tool, below);
+    return;
+  }
+  addAccountForm(tool, button);
+}
+
+/** The ring, the tick, or nothing at the left of a step. */
+function stepMark(step) {
+  if (step.done) {
+    const mark = el('span', 'step-mark done', '<svg viewBox="0 0 16 16"><path d="M3.4 8.6l3 3 6.2-6.8"/></svg>');
+    mark.setAttribute('role', 'img');
+    mark.setAttribute('aria-label', 'Done');
+    return mark;
+  }
+  // Step 2 is optional, so it carries no ring that could read as something left undone.
+  if (step.optional) {
+    const none = el('span', 'step-mark');
+    none.setAttribute('aria-hidden', 'true');
+    return none;
+  }
+  const mark = el('span', 'step-mark todo');
+  mark.setAttribute('role', 'img');
+  mark.setAttribute('aria-label', 'Not done yet');
+  return mark;
+}
+
+/** One step of the panel, drawn from what core said about it. */
+function gettingStartedStep(step) {
+  const row = el('div', 'step');
+  row.dataset.step = step.id;
+  row.appendChild(stepMark(step));
+  const body = el('div', 'step-body');
+  const head = el('div', 'step-row');
+  const title = el('b', 'step-title', esc(step.title));
+  title.id = `gs-step-${step.id}`;
+  head.appendChild(title);
+  if (step.optional) head.appendChild(el('span', 'step-opt', 'optional'));
+  if (step.add?.length) {
+    const right = el('span', 'step-right');
+    for (const tool of step.add) {
+      const b = cardButton(tool.label, () => addFromGettingStarted(tool, b));
+      b.setAttribute('aria-label', `Add a ${tool.name} account`);
+      right.appendChild(b);
+    }
+    head.appendChild(right);
+  }
+  if (step.switch) {
+    const right = el('span', 'step-right');
+    const label = el('label', 'step-switch');
+    label.appendChild(el('span', null, esc(step.switch.label)));
+    const sw = el('input', 'sw');
+    sw.type = 'checkbox';
+    sw.setAttribute('role', 'switch');
+    sw.checked = step.switch.on === true;
+    sw.disabled = step.switch.disabled === true;
+    sw.addEventListener('change', async () => {
+      sw.disabled = true;
+      try {
+        const r = await sb.setStartWithWindows(sw.checked);
+        toast(r.on ? 'Switchboard now starts with Windows.' : 'Switchboard no longer starts with Windows.');
+      } catch (e) {
+        toast('Could not change Start with Windows: ' + (e.message || e));
+      }
+      renderAccounts();
+    });
+    label.appendChild(sw);
+    right.appendChild(label);
+    head.appendChild(right);
+  }
+  body.appendChild(head);
+  if (step.choices) {
+    const pick = el('div', 'step-pick');
+    pick.appendChild(runOutChoiceGroup(step.choices, title.id));
+    body.appendChild(pick);
+  }
+  if (step.line) {
+    const note = el('div', 'step-note', esc(step.line));
+    if (step.link) {
+      const link = el('button', 'linkbtn', esc(step.link.label));
+      link.type = 'button';
+      link.addEventListener('click', () => openTab(step.link.tab));
+      note.appendChild(link);
+    }
+    body.appendChild(note);
+  }
+  if (step.note) body.appendChild(el('div', 'step-note', esc(step.note)));
+  if (step.question) {
+    const ask = el('div', 'step-ask');
+    ask.appendChild(el('span', null, esc(step.question.text)));
+    const answer = async (yes) => {
+      try {
+        const r = await sb.answerListQuestion(step.question.toolId, yes);
+        if (r && r.ok === false) toast(r.error || 'That question no longer applies.');
+        else if (yes) toast('Added to the switching list.');
+      } catch (e) {
+        toast('Could not change the switching list: ' + (e.message || e));
+      }
+      renderAccounts();
+    };
+    ask.appendChild(cardButton('Yes', () => answer(true)));
+    ask.appendChild(cardButton('No', () => answer(false), { ghost: true }));
+    body.appendChild(ask);
+  }
+  row.appendChild(body);
+  return row;
+}
+
+/**
+ * The Getting started panel at the top of Accounts, from state.gettingStarted. In full: the
+ * heading, the count and Hide, the paragraph, the four steps and what can wait. As one line
+ * once steps 1, 3 and 4 are ticked. Nothing when hidden.
+ */
+function gettingStartedPanel(view) {
+  if (!view || view.show === 'hidden') return null;
+  if (view.show === 'line') {
+    const box = el('section', 'gs gs-line');
+    box.setAttribute('aria-label', 'Getting started');
+    box.appendChild(el('span', null, GETTING_STARTED_DONE));
+    box.appendChild(cardButton('Got it', () => setGettingStartedPanel('hidden')));
+    return box;
+  }
+  const box = el('section', 'gs');
+  box.setAttribute('aria-labelledby', 'gs-title');
+  const top = el('div', 'gs-top');
+  const h = el('h2', null, 'Getting started');
+  h.id = 'gs-title';
+  top.appendChild(h);
+  top.appendChild(el('span', 'gs-count', esc(view.countText)));
+  const hide = el('button', 'linkbtn', 'Hide');
+  hide.type = 'button';
+  hide.addEventListener('click', () => setGettingStartedPanel('hidden'));
+  top.appendChild(hide);
+  box.appendChild(top);
+  box.appendChild(el('p', 'gs-lead', GETTING_STARTED_LEAD));
+  for (const step of view.steps ?? []) box.appendChild(gettingStartedStep(step));
+  const later = el('div', 'gs-later');
+  later.appendChild(el('h3', null, 'You can ignore these for now'));
+  for (const [name, line] of GETTING_STARTED_LATER) later.appendChild(el('div', null, `<b>${name}</b> ${line}`));
+  box.appendChild(later);
+  return box;
+}
+
+/**
+ * What the top of Accounts shows around the Getting started panel. While the panel shows in
+ * full, its step 3 is the run-out setting with the same three choices, so the row would say
+ * it twice on one screen, and the note about accounts gives way to the panel, which explains
+ * the page in its place and needs the room to fit above the first account card. Both come
+ * back once the panel is shrunk to its one line or hidden.
+ */
+function accountsPageTop(show) {
+  const full = show === 'full';
+  return { runOutRow: !full, accountsNote: !full };
+}
+
+/**
+ * What goes at the top of Accounts under the sub-page buttons, from the state core sent:
+ * the Getting started panel (when it shows) and the "When an account runs out" row (when
+ * accountsPageTop says so), in that order.
+ */
+function accountsPageHead(state) {
+  const gs = state?.gettingStarted ?? null;
+  const nodes = [];
+  const gsBox = gettingStartedPanel(gs);
+  if (gsBox) nodes.push(gsBox);
+  if (accountsPageTop(gs?.show).runOutRow) nodes.push(runOutRow(state?.runOutChoices));
+  return nodes;
+}
+
+/** The line under a tool's heading on Accounts: what "When an account runs out" does for it, worded in core (runOutView). */
+function runOutLineFor(p) {
+  return p?.runOutLine ? el('p', 'runout-line', esc(p.runOutLine)) : null;
+}
+
 const ACCOUNTS_NOTE = 'Each account is one sign-in, kept in its own folder. Switchboard remembers only its name, folder and color. New terminals and newly opened apps use the account marked NEW TERMINALS. Anything already open keeps the account it started on.';
 
 async function renderAccounts() {
@@ -2098,7 +2456,12 @@ async function renderAccounts() {
   const realPanel = $('#tab-accounts');
   const panel = el('div');
 
-  panel.appendChild(tabSubtabs('accounts', 'accounts'));
+  const subrow = el('div', 'subrow');
+  subrow.appendChild(tabSubtabs('accounts', 'accounts'));
+  panel.appendChild(subrow);
+  const gs = state.gettingStarted ?? null;
+  const top = accountsPageTop(gs?.show);
+  for (const node of accountsPageHead(state)) panel.appendChild(node);
 
   let isCompact = localStorage.getItem('sb-compact-cards') !== 'false';
   const toolbar = el('div', 'accounts-toolbar');
@@ -2119,10 +2482,10 @@ async function renderAccounts() {
     }
   });
   toolbar.appendChild(toggleBtn);
-  panel.appendChild(toolbar);
+  subrow.appendChild(toolbar);
   // The two words this page is built on, said once where they first appear: what an
   // account is, and what the NEW TERMINALS label on one of them means.
-  panel.appendChild(el('p', 'panelnote', ACCOUNTS_NOTE));
+  if (top.accountsNote) panel.appendChild(el('p', 'panelnote', ACCOUNTS_NOTE));
   const { present, absent } = splitToolsByPresence(Object.values(state.providers), state.accounts, state.candidates || []);
 
   for (const p of present) {
@@ -2132,6 +2495,9 @@ async function renderAccounts() {
     const section = toolSection(p.id, p.name, accountsSectionSummary(mine.length, found.length, active, p.followsLanes === true && p.hasQuota !== false, p.ranksByReset !== false && p.activeOnMetered !== true));
     const t3Link = copyT3ColorsLink(mine);
     if (t3Link) section.querySelector('.provider-summary').append(' \u00b7 ', t3Link);
+    // What "When an account runs out" does for this tool, worded in core (runOutView).
+    const runOutLine = runOutLineFor(p);
+    if (runOutLine) section.appendChild(runOutLine);
 
     if (mine.length) {
       const accountGrid = el('div', 'account-grid');
@@ -2147,6 +2513,7 @@ async function renderAccounts() {
 
     const add = el('button', 'addbtn', `+ Add ${esc(p.name)} account`);
     add.type = 'button';
+    add.dataset.addTool = p.id;
     add.addEventListener('click', () => addAccountForm(p, add));
     section.appendChild(add);
     panel.appendChild(section);
@@ -2174,6 +2541,8 @@ async function renderAccounts() {
   if (!isCurrentRender('accounts', seq)) return;
   if (!$('#ver').querySelector('button')) $('#ver').textContent = 'v' + state.version;
   realPanel.replaceChildren(...panel.childNodes);
+  gettingStartedShow = gs?.show ?? null;
+  if (realPanel.classList.contains('on')) $('#purpose').hidden = !purposeShown('accounts', gettingStartedShow);
   drawnSignIns = signInSignature(state.accounts);
   drawnOrder = listOrderSignature(state.providers);
   watchAccountUsage(seq);
@@ -4064,6 +4433,10 @@ async function renderAbout() {
     links.appendChild(mkLink('All releases', `https://github.com/${repo}/releases`));
     linkArea.appendChild(links);
   }
+  // Getting started can be hidden from Accounts; this is the second way back, after the
+  // ? button beside the version.
+  const { area: startArea } = cardArea(verCard, 'Getting started', 'note-area');
+  startArea.appendChild(cardButton('Show Getting started again', showGettingStarted));
   install.appendChild(oneColumn(verCard));
   panel.appendChild(install);
 
@@ -4071,32 +4444,200 @@ async function renderAbout() {
 }
 
 /**
- * Settings, General. A column of cards; a later card for everyday settings goes first,
- * at the top of `cards`, so keep the tray icon card and Appearance below it.
+ * Settings, General: the Everyday settings card first (the two settings that used to be
+ * only in the tray menu, and the warning levels), then the tray icon and Appearance, then
+ * the way to quit, which the tray menu used to keep to itself too.
  */
 async function renderSettings() {
   const seq = beginRender('settings');
   const realPanel = $('#tab-settings');
-  const flyoutSettings = await (sb.trayFlyoutSettings ? sb.trayFlyoutSettings() : Promise.resolve({ trayHoverFlyout: false }));
+  const [flyoutSettings, everyday] = await Promise.all([
+    sb.trayFlyoutSettings ? sb.trayFlyoutSettings() : Promise.resolve({ trayHoverFlyout: false }),
+    sb.everydaySettings(),
+  ]);
   if (!isCurrentRender('settings', seq)) return;
   const panel = el('div');
   panel.appendChild(tabSubtabs('settings', 'settings'));
 
   const cards = el('div', 'account-grid one-column');
+  cards.appendChild(everydayCard(everyday));
+  cards.appendChild(trayIconCard(flyoutSettings));
+  cards.appendChild(appearanceCard());
+  panel.appendChild(cards);
 
-  const { card: flyoutCard } = cardShell({
-    titleId: 'about-flyout-card',
-    title: 'Tray icon interaction',
-    person: 'Left-click toggles Usage Monitor \u00b7 Double-click opens Switchboard \u00b7 Right-click opens menu',
+  const quit = el('div', 'quit-row');
+  quit.appendChild(el('span', null, 'Closing this window keeps Switchboard running by the clock.'));
+  quit.appendChild(cardButton('Quit Switchboard', () => {
+    if (!confirm('Quit Switchboard? Usage, alerts, switching and lending stop until it is started again.')) return;
+    sb.quit();
+  }));
+  panel.appendChild(quit);
+
+  realPanel.replaceChildren(...panel.childNodes);
+}
+
+/**
+ * Draw the Everyday settings card again in place, after either setting changed anywhere
+ * (the tray menu, the Accounts row, the command line). Someone typing a warning level is
+ * left alone, because a redraw would throw away what they typed.
+ */
+async function refreshEverydayCard() {
+  const card = $('#tab-settings .everyday-card');
+  if (!card || !$('#tab-settings').classList.contains('on')) return;
+  if (card.contains(document.activeElement) && document.activeElement.matches('input[type=text]')) return;
+  const seq = renderSeqs['settings'];
+  const everyday = await sb.everydaySettings();
+  if (!isCurrentRender('settings', seq) || !card.isConnected) return;
+  card.replaceWith(everydayCard(everyday));
+}
+
+/** The Everyday settings card, from sb.everydaySettings(): core words every choice and the note. */
+function everydayCard(data) {
+  const card = el('article', 'acct account-card everyday-card');
+  card.setAttribute('aria-labelledby', 'settings-everyday');
+  const head = el('header', 'account-head');
+  const identity = el('div', 'account-identity');
+  const titleRow = el('div', 'account-title');
+  const title = el('h3', 'account-name', 'Everyday settings');
+  title.id = 'settings-everyday';
+  titleRow.appendChild(title);
+  identity.appendChild(titleRow);
+  head.appendChild(identity);
+  card.appendChild(head);
+
+  // Start with Windows.
+  const st = data?.startWithWindows ?? {};
+  const startArea = el('section', 'account-area');
+  const startRow = el('label', 'opt lead' + (st.supported === false ? ' off' : ''));
+  const sw = el('input', 'sw');
+  sw.type = 'checkbox';
+  sw.setAttribute('role', 'switch');
+  sw.checked = st.on === true;
+  sw.disabled = st.supported === false;
+  sw.addEventListener('change', async () => {
+    sw.disabled = true;
+    try {
+      const r = await sb.setStartWithWindows(sw.checked);
+      toast(r.on ? 'Switchboard now starts with Windows.' : 'Switchboard no longer starts with Windows.');
+    } catch (e) {
+      toast('Could not change Start with Windows: ' + (e.message || e));
+      refreshEverydayCard();
+    } finally {
+      sw.disabled = false;
+    }
+  });
+  startRow.appendChild(sw);
+  const startText = el('span', 'opt-text');
+  startText.appendChild(el('b', null, 'Start with Windows'));
+  startText.appendChild(el('span', null, 'Keeps usage, alerts, switching and lending working after a restart.'));
+  // The second line for a state the switch cannot show, worded in core (startWithWindowsNote).
+  if (st.note) startText.appendChild(el('span', null, esc(st.note)));
+  startRow.appendChild(startText);
+  startArea.appendChild(startRow);
+  card.appendChild(startArea);
+
+  // When an account runs out: one setting for all tools.
+  const runOut = data?.runOut ?? { choices: [], note: null };
+  const runArea = el('section', 'account-area');
+  const runHead = el('div', 'runout-head');
+  const runTitle = el('h4', null, 'When an account runs out');
+  runTitle.id = 'settings-runout';
+  runHead.appendChild(runTitle);
+  runHead.appendChild(el('span', null, 'One setting for all tools'));
+  runArea.appendChild(runHead);
+  const group = el('div');
+  group.setAttribute('role', 'radiogroup');
+  group.setAttribute('aria-labelledby', 'settings-runout');
+  for (const c of runOut.choices ?? []) {
+    const opt = el('label', 'opt');
+    const radio = el('input');
+    radio.type = 'radio';
+    radio.name = 'runout';
+    radio.value = c.id;
+    radio.checked = Boolean(c.on);
+    radio.addEventListener('change', () => chooseWatchMode(c.id, c.label));
+    opt.appendChild(radio);
+    const text = el('span', 'opt-text');
+    text.appendChild(el('b', null, esc(c.label)));
+    text.appendChild(el('span', null, esc(c.line)));
+    opt.appendChild(text);
+    group.appendChild(opt);
+  }
+  runArea.appendChild(group);
+  if (runOut.note) runArea.appendChild(el('div', 'usage-state runout-note', esc(runOut.note)));
+  card.appendChild(runArea);
+
+  // The two warning levels, moved here from Alerts. Saved as each box is left.
+  const levels = el('section', 'account-area warn-levels');
+  const levelBox = (key, value, label) => {
+    const input = el('input');
+    input.type = 'text';
+    input.inputMode = 'numeric';
+    input.value = String(value);
+    input.setAttribute('aria-label', label);
+    input.dataset.saved = String(value);
+    const save = async () => {
+      const next = warningLevel(input.value);
+      if (next === null) {
+        toast('A warning level is a whole number from 1 to 100.');
+        input.value = input.dataset.saved;
+        return;
+      }
+      input.value = String(next);
+      if (String(next) === input.dataset.saved) return;
+      try {
+        await sb.setNotifySettings({ thresholds: { [key]: next } });
+        input.dataset.saved = String(next);
+        toast('Warning level saved.');
+      } catch (e) {
+        toast('Could not save the warning level: ' + (e.message || e));
+        input.value = input.dataset.saved;
+      }
+    };
+    input.addEventListener('change', save);
+    input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') input.blur(); });
+    return input;
+  };
+  const th = data?.thresholds ?? {};
+  levels.appendChild(el('span', null, 'Warn me at'));
+  levels.appendChild(levelBox('session', th.session ?? 80, 'Five-hour limit warning level'));
+  levels.appendChild(el('span', null, '% of the five-hour limit and'));
+  levels.appendChild(levelBox('week', th.week ?? 85, 'Weekly limit warning level'));
+  levels.appendChild(el('span', null, '% of the weekly limit.'));
+  card.appendChild(levels);
+  return card;
+}
+
+/** A warning level typed into a box, as a whole number from 1 to 100, or null when it is not one. */
+function warningLevel(text) {
+  const t = String(text ?? '').trim().replace(/%$/, '').trim();
+  if (!/^\d+$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 1 && n <= 100 ? n : null;
+}
+
+/** Change "When an account runs out", from the Settings card or the Accounts row. */
+async function chooseWatchMode(id, label) {
+  try {
+    await sb.setWatchMode(id);
+    toast(`When an account runs out: ${label}. One setting for all tools.`);
+  } catch (e) {
+    toast('Could not change the setting: ' + (e.message || e));
+    refreshEverydayCard();
+    renderAccounts();
+  }
+}
+
+/** The tray icon card: what each click does, and the hover choice. */
+function trayIconCard(flyoutSettings) {
+  const { card } = cardShell({
+    titleId: 'settings-tray',
+    title: 'Tray icon',
+    person: 'Click: Usage Monitor. Double-click: this window. Right-click: menu.',
     wrapPerson: true,
   });
-  const { area: flyoutArea } = cardArea(flyoutCard, 'Dwell hover', 'note-area');
-  const hoverLabel = el('label');
-  hoverLabel.style.display = 'flex';
-  hoverLabel.style.alignItems = 'center';
-  hoverLabel.style.gap = '8px';
-  hoverLabel.style.cursor = 'pointer';
-  hoverLabel.style.fontSize = '12.5px';
+  const area = el('section', 'account-area note-area');
+  const hoverLabel = el('label', 'tick');
   const hoverCheck = el('input');
   hoverCheck.type = 'checkbox';
   hoverCheck.checked = Boolean(flyoutSettings?.trayHoverFlyout);
@@ -4106,7 +4647,7 @@ async function renderSettings() {
       if (sb.setTrayFlyoutSettings) {
         await sb.setTrayFlyoutSettings({ trayHoverFlyout: hoverCheck.checked });
       }
-      toast(hoverCheck.checked ? 'Usage Monitor dwell-hover (600ms) enabled.' : 'Usage Monitor dwell-hover disabled.');
+      toast(hoverCheck.checked ? 'The Usage Monitor now opens when the pointer rests on the tray icon.' : 'The Usage Monitor now opens on a click only.');
     } catch (e) {
       toast('Could not update setting: ' + (e.message || e));
     } finally {
@@ -4114,14 +4655,13 @@ async function renderSettings() {
     }
   });
   hoverLabel.appendChild(hoverCheck);
-  hoverLabel.appendChild(el('span', null, '<b>Open Usage Monitor on 600ms dwell hover</b> over the tray icon'));
-  flyoutArea.appendChild(hoverLabel);
-  cardNote(flyoutCard, 'Usage Monitor', 'The small panel that one click on the tray icon opens. It shows usage and changes nothing.');
-  cards.appendChild(flyoutCard);
-  cards.appendChild(appearanceCard());
-  panel.appendChild(cards);
-
-  realPanel.replaceChildren(...panel.childNodes);
+  hoverLabel.appendChild(el('span', null, 'Open the Usage Monitor when the pointer rests on the tray icon'));
+  area.appendChild(hoverLabel);
+  // The one line for Usage Monitor (docs/references/window-words.md), where the window
+  // first names it.
+  area.appendChild(el('div', 'qnote', 'The small panel that one click on the tray icon opens. It shows usage and changes nothing.'));
+  card.appendChild(area);
+  return card;
 }
 
 /**
@@ -4223,7 +4763,10 @@ async function renderBackup() {
   realPanel.replaceChildren(...panel.childNodes);
 }
 
-/** Settings, Alerts: the Slack and command alerts and the levels they fire at. */
+/**
+ * Settings, Alerts: the Slack and command alerts. The levels they fire at moved to the
+ * Everyday settings card on General, beside the setting they belong with.
+ */
 async function renderAlerts() {
   const seq = beginRender('alerts');
   const realPanel = $('#tab-alerts');
@@ -4256,16 +4799,10 @@ async function renderAlerts() {
     try {
       const webhookVal = webhookInput.value.trim();
       const commandVal = commandInput.value.trim();
-      const sessionVal = parseInt(sessionInput.value.trim(), 10);
-      const weekVal = parseInt(weekInput.value.trim(), 10);
-      const thresholds = {};
-      if (!Number.isNaN(sessionVal)) thresholds.session = sessionVal;
-      if (!Number.isNaN(weekVal)) thresholds.week = weekVal;
-
+      // Only the two boxes on this page: the warning levels are saved on General.
       await sb.setNotifySettings({
         webhookUrl: webhookVal || 'none',
         command: commandVal || 'none',
-        thresholds,
       });
       toast('Alerts saved.');
       renderAlerts();
@@ -4279,17 +4816,18 @@ async function renderAlerts() {
   const { card: notifCard } = cardShell({
     titleId: 'about-notif',
     title: 'Alerts',
-    person: 'Sent when an account reaches the warning levels below',
+    person: 'Sent when an account reaches the warning levels set on General',
     wrapPerson: true,
     actions: [testBtn, saveHooksBtn],
   });
 
   const { area: notifConfigArea } = cardArea(notifCard, 'Configuration', 'note-area');
-  const formBox = el('div', null);
-  formBox.style.display = 'flex';
-  formBox.style.flexDirection = 'column';
-  formBox.style.gap = '8px';
-  formBox.style.marginTop = '6px';
+  // The two boxes sit behind one row, the same fold as "+ Add another tool" on Accounts.
+  // It starts open when either already holds something, so a saved alert is never hidden.
+  const { toggle: foldToggle, list: formBox } = foldRow(alertsFoldOpen(notifyState), { closedLabel: '+ Send to Slack or run a command', openLabel: 'Hide Send to Slack and Run a command' });
+  formBox.id = 'alerts-hooks';
+  foldToggle.setAttribute('aria-controls', 'alerts-hooks');
+  notifConfigArea.appendChild(foldToggle);
 
   const whRow = el('div', null);
   whRow.style.display = 'flex';
@@ -4323,56 +4861,19 @@ async function renderAlerts() {
   cmdRow.appendChild(commandInput);
   formBox.appendChild(cmdRow);
 
-  const threshRow = el('div', null);
-  threshRow.style.display = 'flex';
-  threshRow.style.gap = '12px';
-  threshRow.style.flexWrap = 'wrap';
-
-  const sBox = el('div', null);
-  sBox.style.display = 'flex';
-  sBox.style.flexDirection = 'column';
-  sBox.style.gap = '3px';
-  sBox.appendChild(el('label', null, '<b>Five-hour limit warning (%)</b>'));
-  const sessionInput = el('input');
-  sessionInput.type = 'number';
-  sessionInput.min = '1';
-  sessionInput.max = '100';
-  sessionInput.style.font = 'inherit';
-  sessionInput.style.padding = '5px 8px';
-  sessionInput.style.border = '1px solid var(--line)';
-  sessionInput.style.borderRadius = '6px';
-  sessionInput.style.width = '100px';
-  sessionInput.value = String(notifyState?.thresholds?.session ?? 80);
-  sBox.appendChild(sessionInput);
-  threshRow.appendChild(sBox);
-
-  const wBox = el('div', null);
-  wBox.style.display = 'flex';
-  wBox.style.flexDirection = 'column';
-  wBox.style.gap = '3px';
-  wBox.appendChild(el('label', null, '<b>Weekly limit warning (%)</b>'));
-  const weekInput = el('input');
-  weekInput.type = 'number';
-  weekInput.min = '1';
-  weekInput.max = '100';
-  weekInput.style.font = 'inherit';
-  weekInput.style.padding = '5px 8px';
-  weekInput.style.border = '1px solid var(--line)';
-  weekInput.style.borderRadius = '6px';
-  weekInput.style.width = '100px';
-  weekInput.value = String(notifyState?.thresholds?.week ?? 85);
-  wBox.appendChild(weekInput);
-  threshRow.appendChild(wBox);
-
-  formBox.appendChild(threshRow);
   notifConfigArea.appendChild(formBox);
 
-  cardNote(notifCard, 'How alerts work', 'An alert is sent when usage reaches or crosses the percentage set for the five-hour limit or the weekly limit. Each level alerts once until that limit resets. Slack receives the message text; a command receives the alert as JSON on standard input.');
+  cardNote(notifCard, 'How alerts work', 'An alert is sent when usage reaches or crosses the warning level for the five-hour limit or the weekly limit, which you set on General under Everyday settings. Each level alerts once until that limit resets. Slack receives the message text; a command receives the alert as JSON on standard input.');
 
   notif.appendChild(oneColumn(notifCard));
   panel.appendChild(notif);
 
   realPanel.replaceChildren(...panel.childNodes);
+}
+
+// Whether Send to Slack and Run a command start unfolded: when either already holds something.
+function alertsFoldOpen(notifyState) {
+  return Boolean(notifyState?.webhookUrl || notifyState?.command);
 }
 
 // The part of the export message about files, from the export summary.
@@ -6373,6 +6874,7 @@ function openRepoModal() {
 }
 
 $('#ver').addEventListener('click', manualUpdateCheck);
+$('#gsHelp').addEventListener('click', showGettingStarted);
 sb.onUpdateAvailable((info) => showUpdateButton(info));
 
 // The window lives in the tray, so it is usually reopened rather than started. What
@@ -6397,6 +6899,9 @@ document.addEventListener('visibilitychange', () => {
 });
 
 sb.onRefresh(() => renderAccounts());
+// "When an account runs out" or "Start with Windows" changed somewhere (the tray menu, the
+// Accounts row, the command line). Accounts redraws on the refresh that comes with it.
+if (sb.onEverydayChanged) sb.onEverydayChanged(() => refreshEverydayCard());
 sb.onNavigate((hash) => openTab(hash));
 // The main process says when the window is shown. The first show fires no visibility event,
 // so this is what fills the dot in when the window is opened from the tray.

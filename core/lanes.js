@@ -170,19 +170,24 @@ export function ranksByReset(settings, provider, accounts = null) {
  * words (switching list, row, new terminals) and names the command once in brackets.
  */
 export function followsLanesNote(toolName, byReset = true, readsUsage = true) {
+  // The setting used to live only in the tray menu, and these notes sent people there. It
+  // is on Settings, General now (the tray menu keeps a shortcut), so they point at that.
+  const isSet = 'Switchboard is set to switch automatically (change it in Settings)';
+  const byHand = 'To choose an account by hand, change "When an account runs out" to "Tell me" or "Do nothing".';
   if (!readsUsage) {
-    return `Switchboard reads no usage for ${toolName}, so while "When an account runs out" is set to "Switch automatically" it never moves new ${toolName} terminals between subscription accounts; it moves them only onto the first ready pay-per-use row of your switching list (switchboard lanes), and only when the account in use is signed out or has no subscription row of its own. To choose an account by hand, set "When an account runs out" to "Tell me" or "Do nothing" in the tray menu.`;
+    return `Switchboard reads no usage for ${toolName}, so although ${isSet}, it never moves new ${toolName} terminals between subscription accounts; it moves them only onto the first ready pay-per-use row of your switching list (switchboard lanes), and only when the account in use is signed out or has no subscription row of its own. ${byHand}`;
   }
   return byReset
-    ? `While "When an account runs out" is set to "Switch automatically", new ${toolName} terminals use the first ready account on your switching list (switchboard lanes), taking subscription accounts soonest weekly reset first so each week's limit is used before it resets. The order of the list decides everything else. To choose an account by hand, set "When an account runs out" to "Tell me" or "Do nothing" in the tray menu.`
-    : `New ${toolName} terminals follow your switching list (switchboard lanes) while "When an account runs out" is set to "Switch automatically". Reorder the list to change which account they use, or set "When an account runs out" to "Tell me" or "Do nothing" in the tray menu to choose one by hand.`;
+    ? `${isSet}, so new ${toolName} terminals use the first ready account on your switching list (switchboard lanes), taking subscription accounts soonest weekly reset first so each week's limit is used before it resets. The order of the list decides everything else. ${byHand}`
+    : `${isSet}, so new ${toolName} terminals follow your switching list (switchboard lanes). Reorder the list to change which account they use. ${byHand}`;
 }
 
 /**
  * What `switchboard use` says after switching in that state anyway. Unlike the tray, a
- * terminal command cannot tell whether any watch is running to undo the switch, and no
- * command changes the watch setting, so refusing could leave a machine with no way to
- * switch from a terminal at all. It switches, and says what a running watch will do.
+ * terminal command cannot tell whether any watch is running to undo the switch, so
+ * refusing could leave a machine with no way to switch from a terminal at all (short of
+ * changing the setting first with `switchboard settings watch`). It switches, and says
+ * what a running watch will do.
  */
 export function switchedAgainstLanesNote(toolName, byReset = true, readsUsage = true) {
   if (!readsUsage) {
