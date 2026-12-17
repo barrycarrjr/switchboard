@@ -20,6 +20,7 @@ import {
   DEFAULT_GATEWAY_SCOPE,
   GATEWAY_SCOPES,
   classifyRemoteAddress,
+  createGatewayKey,
   detectGatewayHostIp,
   listGatewayKeys,
   normalizeGatewayPort,
@@ -27,6 +28,7 @@ import {
   normalizeGatewaySettings,
   normalizeRemoteAddress,
   recordGatewayKeyUse,
+  saveWslKeyPut,
   verifyGatewayKey,
 } from './gateway-keys.js';
 
@@ -1250,6 +1252,7 @@ export function createGatewayServer({
           const updated = recordGatewayKeyUse(latest, verification.key.id, {
             accountId: result.accountId,
             laneId: result.laneId,
+            from: classifyRemoteAddress(remoteAddress),
             now,
           });
           setSettings(updated);
@@ -1591,6 +1594,7 @@ export function createGatewayServer({
       const updated = recordGatewayKeyUse(latest, verification.key.id, {
         accountId: chosen.lane.accountId,
         laneId: chosen.lane.id,
+        from: classifyRemoteAddress(remoteAddress),
         now,
       });
       setSettings(updated);
@@ -1848,13 +1852,35 @@ export function parseWrapperInstallOutput(text, code = 0) {
   return { wrapper: m[1] === 'symlink' ? 'symlink-kept' : m[1], path: m[2], target: m[3] ?? null };
 }
 
-export async function listWslDistros(spawnImpl = spawn) {
+/**
+ * What wsl.exe prints when it answers for certain that there is nothing to list: WSL itself is
+ * not installed, or it has no distribution. Matched on these phrases, because any other
+ * failure says nothing about whether WSL is there.
+ */
+const WSL_NONE_PHRASES = [/has no installed distributions/i, /Subsystem for Linux is not installed/i];
+
+/**
+ * The WSL distros on this computer, Docker's left out, or null when wsl.exe could not be
+ * asked: it timed out (5 seconds), failed in a way that says nothing, or would not start for
+ * a reason other than not being there. An empty list is a real answer: no wsl.exe, or wsl.exe
+ * saying WSL or a distribution is not installed. The setup steps tell the two apart, so a
+ * listing that failed is never shown as "No WSL was found".
+ */
+export async function readWslDistros(spawnImpl = spawn, { timeoutMs = 5000 } = {}) {
+  let listRes;
   try {
-    const listRes = await runPipedCommand('wsl.exe', ['--list', '--quiet'], null, spawnImpl, 5000);
-    return listRes.code === 0 ? parseWslDistroList(listRes.stdout) : [];
-  } catch {
-    return [];
+    listRes = await runPipedCommand('wsl.exe', ['--list', '--quiet'], null, spawnImpl, timeoutMs);
+  } catch (e) {
+    return e?.code === 'ENOENT' ? [] : null;
   }
+  if (listRes.code === 0) return parseWslDistroList(listRes.stdout);
+  const said = `${parseWslDistroList(listRes.stdout).join('\n')}\n${parseWslDistroList(listRes.stderr).join('\n')}`;
+  return WSL_NONE_PHRASES.some((p) => p.test(said)) ? [] : null;
+}
+
+/** The WSL distros for putting a key or the wrapper in place: a listing that failed reaches none. */
+export async function listWslDistros(spawnImpl = spawn) {
+  return (await readWslDistros(spawnImpl)) ?? [];
 }
 
 function readLeaseScript(leaseScriptPath) {
@@ -1888,6 +1914,14 @@ async function installWrapperInDistro(distro, leaseScript, { replaceSymlink = fa
  * not-provided when no wrapper file was given). `wslDistros` and `wslBinaryPath` stay as
  * the Gateway tab reads them. `replaceSymlink` replaces a symlinked wrapper with a copy;
  * by default it is kept and reported with its target.
+ *
+ * On Windows it then saves, with the rest of the settings, which stored key it put into WSL
+ * and which distros took it (saveWslKeyPut: the key's id, never the key). The window and
+ * `switchboard gateway provision-client` put keys into WSL through here; T3 Code's own setup
+ * of a WSL distro writes the same key file itself and saves the same record through the same
+ * helper, so the record names the last key Switchboard put into WSL whoever put it, and step
+ * 5 for WSL is ticked from it. A settings file that cannot be written costs only the record
+ * (`wslRecorded` false), never the key that was already put in place.
  */
 export async function provisionLocalAndWslClient({
   token,
@@ -1896,6 +1930,9 @@ export async function provisionLocalAndWslClient({
   platform = process.platform,
   spawnImpl = spawn,
   replaceSymlink = false,
+  getSettings = loadSettings,
+  setSettings = saveSettings,
+  now = Date.now,
 } = {}) {
   const cleanToken = String(token ?? '').trim();
   if (!cleanToken.startsWith('sb-key-')) {
@@ -1933,13 +1970,41 @@ export async function provisionLocalAndWslClient({
   }
 
   const provisioned = distros.filter((d) => d.key === 'written');
+  const wslRecorded = platform === 'win32'
+    ? saveWslKeyPut({ token: cleanToken, distros: provisioned.map((d) => d.name), getSettings, setSettings, now: now() })
+    : false;
   return {
     ok: true,
     localKeyPath,
     wslDistros: provisioned.map((d) => d.name),
     wslBinaryPath: provisioned.find((d) => d.path)?.path || '~/.local/bin/switchboard-lease',
     distros,
+    wslRecorded,
   };
+}
+
+/**
+ * Make an access key for the window: save it, then put it in place exactly as
+ * `switchboard gateway provision-client` does, through provisionLocalAndWslClient, into this
+ * computer's key file and every WSL distro, whatever its Who may connect. The window says
+ * afterwards when WSL may be refused with the key; it does not decide where the key goes, so the
+ * window and the command line cannot disagree. `save(settings)` stores the new settings
+ * before anything is put in place, so a borrow right after it is accepted; `provision` is
+ * provisionLocalAndWslClient (a fake in tests). The answer names the key and where it went
+ * and never carries the key itself: the window gets the line with the key only through Copy,
+ * which the main process puts on the clipboard. The command line makes its keys with
+ * createGatewayKey and prints its own.
+ */
+export async function makeAccessKeyForWindow(settings, { label, scope } = {}, { save, provision, leaseScriptPath } = {}) {
+  const { settings: next, key, secret } = createGatewayKey(settings, { label, scope });
+  save(next);
+  let provisioned = null;
+  try {
+    provisioned = await provision({ token: secret, leaseScriptPath });
+  } catch {
+    provisioned = null;
+  }
+  return { key, provisioned };
 }
 
 /**

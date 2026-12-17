@@ -370,24 +370,84 @@ export function verifyGatewayKey(settings, presentedToken, remoteAddress) {
   };
 }
 
+/** The kinds of address classifyRemoteAddress names, the ones a key's use is kept under. */
+const USE_PLACES = ['localhost', 'wsl', 'lan'];
+
 /**
- * Record a successful or attempted request on a client key.
+ * Record a successful or attempted request on a client key. `from` is where the request came
+ * from, as classifyRemoteAddress names it; the time is kept under that name in `lastUsedFrom`,
+ * because Switchboard puts one key into this computer and WSL at once, so a key's last use
+ * alone cannot say whether the other computer it was made for has ever used it. A record
+ * from before this was kept has no `lastUsedFrom`, which reads as "not known".
  */
-export function recordGatewayKeyUse(settings, keyId, { accountId = null, laneId = null, now = Date.now() } = {}) {
+export function recordGatewayKeyUse(settings, keyId, { accountId = null, laneId = null, from = null, now = Date.now() } = {}) {
   const existing = { ...(settings?.gatewayKeys ?? {}) };
   const entry = existing[keyId];
   if (!entry) return settings;
   const day = todayStamp(now);
   const prevCount = entry.dayStamp === day ? (Number(entry.requestsToday) || 0) : 0;
+  const before = entry.lastUsedFrom && typeof entry.lastUsedFrom === 'object' ? entry.lastUsedFrom : null;
+  const usedFrom = USE_PLACES.includes(from) ? { ...(before ?? {}), [from]: now } : before;
   existing[keyId] = {
     ...entry,
     lastUsedAt: now,
+    ...(usedFrom ? { lastUsedFrom: usedFrom } : {}),
     lastAccountId: accountId ?? entry.lastAccountId ?? null,
     lastLaneId: laneId ?? entry.lastLaneId ?? null,
     requestsToday: prevCount + 1,
     dayStamp: day,
   };
   return { ...settings, gatewayKeys: existing };
+}
+
+/**
+ * Remember the last time Switchboard put a key into WSL: which stored key it was (by id, never
+ * the key itself; null when the key put there is not one of the stored keys) and which WSL
+ * distros took it. Switchboard cannot look inside WSL, so this record is the only thing that
+ * says which key Switchboard last put there; every later put replaces it, so a key WSL may be
+ * refused with, or a put no distro took, replaces the record of an earlier key that worked.
+ * Nothing Switchboard does not run (a key someone copies in by hand) can change it.
+ */
+export function recordWslKeyPut(settings, token, distros, now = Date.now()) {
+  const clean = String(token ?? '').trim();
+  const found = Object.entries(settings?.gatewayKeys ?? {})
+    .find(([, e]) => e && typeof e.token === 'string' && !e.unreadable && e.token === clean);
+  const names = (Array.isArray(distros) ? distros : []).filter((d) => typeof d === 'string' && d);
+  return { ...settings, wslKeyPut: { keyId: found ? found[0] : null, distros: names, at: now } };
+}
+
+/**
+ * Save the record of a key just written into WSL's key file, with the rest of the settings.
+ * Every place in Switchboard that writes that file calls this once the write is confirmed
+ * (provisionLocalAndWslClient for the window and provision-client, and T3 Code's own setup of
+ * a WSL distro), so the record says which key went in whoever wrote it. T3 Code's setup also
+ * calls it for a key it keeps in a distro, which an earlier version may have put there without
+ * a record. `getSettings` and `setSettings` read and save the settings (loadSettings and
+ * saveSettings, or fakes in tests).
+ * A settings file that cannot be written costs only the record, never the key already in
+ * place: the answer is false then, true once it was saved.
+ */
+export function saveWslKeyPut({ token, distros, getSettings, setSettings, now = Date.now() }) {
+  try {
+    setSettings(recordWslKeyPut(getSettings(), token, distros, now));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The record recordWslKeyPut keeps, or null when there is none: a settings file from before
+ * Switchboard kept it, or one whose record is not shaped as it writes it.
+ */
+export function readWslKeyPut(settings) {
+  const rec = settings?.wslKeyPut;
+  if (!rec || typeof rec !== 'object' || !Array.isArray(rec.distros)) return null;
+  return {
+    keyId: typeof rec.keyId === 'string' ? rec.keyId : null,
+    distros: rec.distros.filter((d) => typeof d === 'string' && d),
+    at: Number(rec.at) || 0,
+  };
 }
 
 /**

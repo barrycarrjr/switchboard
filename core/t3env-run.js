@@ -6,7 +6,7 @@ import { loadSettings, saveSettings } from './settings.js';
 import { loadRegistry } from './accounts.js';
 import { t3SettingsFile } from './t3colors.js';
 import { detectGatewayHostIp, gatewayEnabledSettings, LENDING_SCOPE_WORDS } from './gateway-keys.js';
-import { listWslDistros, inspectLaneLeaseCredential } from './gateway.js';
+import { readWslDistros, inspectLaneLeaseCredential } from './gateway.js';
 import {
   parseT3Target, setupT3Environment, rememberT3Environment, forgetT3Environment, keyForEnvironment, runScript,
   t3EnvironmentStatus, lendableClaudeAccounts, sha256, codexAccountsFor, inspectScript, parseInspect, signInsFor,
@@ -69,12 +69,44 @@ export function brokerAddresses(settings, { hostIp = null } = {}) {
 }
 
 // `wsl.exe --list` takes a moment and the Gateway tab redraws every few seconds, so the answer
-// is kept for a minute.
-let distroCache = { at: 0, list: [] };
-export async function wslDistrosCached({ now = Date.now(), maxAgeMs = 60000 } = {}) {
-  if (process.platform !== 'win32') return [];
-  if (now - distroCache.at > maxAgeMs) distroCache = { at: now, list: await listWslDistros() };
+// is kept for a minute. A listing that failed is kept as a failure (null), never as an empty
+// list, so it is not shown as "no WSL"; it is kept for the same minute because a hung wsl.exe
+// would otherwise be asked again, and waited on for five seconds, at every redraw.
+let distroCache = { at: 0, list: null, read: false };
+
+/**
+ * The WSL distros, kept for a minute: a list, or null when wsl.exe could not be asked
+ * (readWslDistros). `read` and `platform` are for tests.
+ */
+export async function wslDistrosRead({ now = Date.now(), maxAgeMs = 60000, platform = process.platform, read = readWslDistros } = {}) {
+  if (platform !== 'win32') return [];
+  if (!distroCache.read || now - distroCache.at > maxAgeMs) distroCache = { at: now, list: await read(), read: true };
   return distroCache.list;
+}
+
+/** The same, for the readers that need a list: a listing that failed reaches no distro. */
+export async function wslDistrosCached(options = {}) {
+  return (await wslDistrosRead(options)) ?? [];
+}
+
+/** Forget the kept listing (tests). */
+export function forgetWslDistros() {
+  distroCache = { at: 0, list: null, read: false };
+}
+
+/**
+ * The two readings the Other places setup box needs that can fail: the T3 Code environments
+ * (currentT3Status) and the WSL distros (wslDistrosRead, kept a minute). Either one that
+ * failed is handed on as null, which the steps say could not be read, never as an empty list,
+ * which they would say as none set up or no WSL. Decided here rather than in the main process
+ * so a test holds it. `readT3` and `wsl` (wslDistrosRead's options) are for tests.
+ */
+export async function lendingReadings({ readT3 = () => currentT3Status(), wsl = {} } = {}) {
+  let t3Environments = null;
+  try { t3Environments = readT3(); } catch { t3Environments = null; }
+  let wslDistros = null;
+  try { wslDistros = await wslDistrosRead(wsl); } catch { wslDistros = null; }
+  return { t3Environments, wslDistros };
 }
 
 /** Turn targets as typed (or `--all`) into parsed targets, with the WSL distros on this machine. */
