@@ -209,6 +209,24 @@ test('for T3 Code with steps 1 and 2 done, Set up is the filled button, and the 
   assert.equal(buttonNamed(stepRow(box, 'lending'), 'Turn lending on').focused, false);
 });
 
+test('for T3 Code already set up with lending off, Turn lending on is the filled button and the status line goes to it', async () => {
+  const on = { supported: true, on: true, disabledByWindows: false };
+  const settings = { lanes: [{ id: 'lane-1', accountId: 'claude-main', harness: 'claude', billing: 'metered' }] };
+  const setup = coreSetup({ settings, startWithWindows: on, t3Environments: [{ id: 'wsl:Ubuntu', state: 'ok' }] });
+  const p = page({ place: 't3' });
+  const box = p.lendingSetupBox(setup);
+  p.document.body.appendChild(box);
+  const filled = buttonsOf(box).filter((b) => b.className.split(' ').includes('primary'));
+  assert.deepEqual(filled.map((b) => b.innerHTML), ['Turn lending on']);
+  assert.equal(buttonNamed(stepRow(box, 'connect'), 'Set up'), null, 'step 5 is ticked and offers no Set up');
+  assert.ok(!textOf(stepRow(box, 'lending')).includes('Set up in step 5'), 'so step 3 does not point at it');
+  const status = p.lendingStatusRow(setup.status);
+  await buttonNamed(status, 'Set up').click();
+  assert.equal(buttonNamed(stepRow(box, 'lending'), 'Turn lending on').focused, true);
+  await filled[0].click();
+  assert.deepEqual(p.calls, [['gatewayToggle', true]]);
+});
+
 test('with lending on but Who may connect too narrow, the filled button asks to widen it and never turns lending off', async () => {
   const on = { supported: true, on: true, disabledByWindows: false };
   const settings = { lanes: [{ id: 'lane-1', accountId: 'claude-main', harness: 'claude', billing: 'metered' }], gateway: { enabled: true, scope: 'localhost-wsl' } };
@@ -239,4 +257,23 @@ test('with no Claude Code account, step 1 opens Accounts', async () => {
   const p = page();
   await buttonNamed(stepRow(p.lendingSetupBox(coreSetup({ accounts: [] })), 'list'), 'Accounts').click();
   assert.deepEqual(p.opened, ['accounts']);
+});
+
+test('the tab\'s five second redraw waits while the keyboard is on the place choice, as it does in a box', () => {
+  const { gatewayRedrawWaits, lendingSetupBox } = loadPage(['DETAILS_ARROW', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox', 'gatewayRedrawWaits'], ['gatewayRedrawWaits', 'lendingSetupBox'], {
+    lets: { lendingPlace: 'wsl', lastLendingSetup: null, lastMadeAccessKey: null, openGatewayQuickConnectKeyId: null },
+    globals: { sb: {}, toast: () => {}, renderGateway: () => {}, openTab: () => {}, confirm: () => true },
+  });
+  const tab = makeNode('section');
+  tab.id = 'tab-gateway';
+  const box = lendingSetupBox(coreSetup());
+  tab.appendChild(box);
+  const input = makeNode('input');
+  tab.appendChild(input);
+  const choice = buttonsOf(box).find((b) => b.dataset.lendPlace === 't3');
+  assert.equal(gatewayRedrawWaits(choice), true, 'the place choice keeps the focus');
+  assert.equal(gatewayRedrawWaits(input), true, 'as a box does');
+  assert.equal(gatewayRedrawWaits(buttonNamed(stepRow(box, 'list'), 'Add Main')), false, 'a step\'s button does not hold the tab back');
+  assert.equal(gatewayRedrawWaits(makeNode('input')), false, 'a box on another tab does not either');
+  assert.equal(gatewayRedrawWaits(null), false);
 });

@@ -3900,7 +3900,8 @@ function lendingFoldCard({ titleId, title, status, person = null }) {
 /**
  * The status line under the setup box, from core (lendingSetup's status): whether Claude
  * Code accounts can be lent now, why not, and one button. Not ready offers Set up, which goes
- * to the first step still to do; ready offers the switching list.
+ * to the next step the person needs, the one core names (for T3 Code that may be the Start
+ * with Windows switch or its own Set up); ready offers the switching list.
  */
 function lendingStatusRow(status) {
   const card = el('article', 'acct account-card lend-row lend-status');
@@ -3973,8 +3974,8 @@ function madeKeyFrom(res, scope) {
  * computer leads with that computer: the line that connects it (with the masked key; Copy
  * puts the real one on the clipboard) and whether Switchboard is still waiting for its first
  * request. A key that went into WSL says how to start Claude Code there, and a key for this
- * computer only says WSL is refused with it. The sentences, and whether WSL may use the key,
- * come from core (keyConnectViews), from the key as it is now.
+ * computer only says WSL is refused with it and which key WSL needs, never to use it there.
+ * The sentences come from core (keyConnectViews), from the key as it is now.
  */
 function newAccessKeyBox(made, st) {
   const key = (st?.keys ?? []).find((k) => k.id === made.id);
@@ -3994,7 +3995,7 @@ function newAccessKeyBox(made, st) {
   for (const line of said.slice(1)) box.appendChild(el('div', 'lend-made-line', lendingNoteHtml(line)));
   const actions = el('div', 'lend-made-actions');
   if (forAnother) actions.appendChild(cardButton('Copy', () => copyConnectLine(made.id)));
-  if (connect?.wsl) actions.appendChild(cardButton('Put this key into WSL again', () => putKeyIntoWsl(made.id)));
+  actions.appendChild(cardButton('Put this key into WSL again', () => putKeyIntoWsl(made.id)));
   actions.appendChild(cardButton('Dismiss', () => {
     lastMadeAccessKey = null;
     renderGateway();
@@ -4004,19 +4005,19 @@ function newAccessKeyBox(made, st) {
 }
 
 /**
- * How to connect, under one key's row: put it into WSL again (only for a key WSL may use),
- * copy the command and the address, and the line that connects another computer. The line on
- * screen carries the key's masked hint; Copy puts the whole line, the key in it, on the
- * clipboard. Whether WSL may use the key comes from core (keyConnectViews).
+ * How to connect, under one key's row: put it into WSL again, copy the command and the
+ * address, and the line that connects another computer. The line on screen carries the key's
+ * masked hint; Copy puts the whole line, the key in it, on the clipboard. A key WSL and other
+ * computers are refused with begins with core's line saying so (keyConnectViews `refused`)
+ * instead of the steps for the other place.
  */
 function keyConnectDrawer(k, st) {
   const connect = st?.connect?.[k.id] ?? null;
   const box = el('div', 'gw-drawer-box');
-  // A key for this computer only cannot be put into another place, so its first line says so.
-  if (connect?.wsl === false) box.appendChild(el('div', 'muted', 'This key lets in only this computer, so WSL and other computers are refused with it.'));
+  if (connect?.refused) box.appendChild(el('div', 'muted', esc(connect.refused)));
   else box.appendChild(el('div', 'muted', 'The steps for putting this key into the other place. In the other place, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.'));
   const actionsRow = el('div', 'gw-drawer-actions');
-  if (connect?.wsl) actionsRow.appendChild(cardButton('Put this key into WSL again', () => putKeyIntoWsl(k.id)));
+  actionsRow.appendChild(cardButton('Put this key into WSL again', () => putKeyIntoWsl(k.id)));
   actionsRow.appendChild(cardButton('Copy the switchboard-lease command', async () => {
     const p = '~/.local/bin/switchboard-lease';
     try {
@@ -4613,11 +4614,23 @@ async function renderGateway() {
         return;
       }
       // Avoid clobbering while typing a new key label
-      const activeEl = document.activeElement;
-      if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'SELECT') && $('#tab-gateway').contains(activeEl)) return;
+      // const activeEl = document.activeElement;
+      // if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'SELECT') && $('#tab-gateway').contains(activeEl)) return;
+      if (gatewayRedrawWaits(document.activeElement)) return;
       renderGateway();
     }, 5000);
   }
+}
+
+/**
+ * Whether the five second redraw of Other places waits this time: while the keyboard is in a
+ * box or a list on the tab, or on the place choice in the setup box, because a redraw would
+ * take the focus away from under the person (choosing a place keeps the focus on the choice
+ * on purpose, so the arrow keys go on working).
+ */
+function gatewayRedrawWaits(activeEl) {
+  if (!activeEl?.closest?.('#tab-gateway')) return false;
+  return Boolean(activeEl.matches('input') || activeEl.matches('select') || activeEl.closest('.lend-pick'));
 }
 
 const APP_COLORS = { 'claude-desktop': '#c96f4a', t3code: '#7c3aed', chatgpt: '#10a37f', antigravity: '#2e6ff2', lmstudio: '#6d28d9' };

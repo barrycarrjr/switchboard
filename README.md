@@ -235,18 +235,20 @@ Six tabs, each with one line under the strip that says what it is for:
   switch, the same setting as Settings, General), and connect the place (Make access key for
   WSL or another computer; for T3 Code, Set up goes to the Connect T3 Code card). The count
   at the top says how many are done, and only the next step has a filled button, never Turn
-  lending off. For T3 Code the next step after steps 1 and 2 is its own Set up, which turns
-  lending on itself. Turn lending on is never greyed out: with nothing approved it says why WSL and
+  lending off. For T3 Code, once steps 1, 2 and 4 are done, its own Set up is the next step
+  rather than Turn lending on, because it turns lending on itself; once T3 Code is set up,
+  Turn lending on is the next step again if lending is off. Turn lending on is never greyed out: with nothing approved it says why WSL and
   other computers would get nothing. Another computer needs Who may connect set to "This
   computer, WSL and my network" and Windows Firewall to allow Switchboard; Turn lending on
   asks before it changes Who may connect, and a no leaves it as it was. When lending is
   already on but Who may connect shuts the chosen place out, step 3 offers "Let my network
   connect" (or "Let WSL connect"), which asks the same question and changes nothing on a no.
-  Step 5 is ticked only from what belongs to that place. For WSL: once WSL has borrowed
-  with a key it may use, or once the key Switchboard last put into WSL (read from this
-  computer's own `~/.config/switchboard/client-key`, which is written with every WSL copy)
-  is still there and lets WSL in; not when no WSL was found, when that key was cancelled or
-  when it lets in only this computer. For another computer: only once a request with its
+  Step 5 is ticked only from what belongs to that place. For WSL: only once WSL has
+  borrowed, that is once lending has recorded a request from WSL on a key that is still there
+  (not cancelled) and whose Who may connect lets WSL in. Switchboard cannot see which key WSL
+  holds, so until then step 5 says "Waiting for the first request from WSL."; it says "No WSL
+  was found on this computer" only when wsl.exe answers that there is none, and that it could
+  not check when the WSL list could not be read. For another computer: only once a request with its
   key came from an address on my network, because Switchboard also puts that key into this
   computer and WSL, so a use from either says nothing about the other computer (lending
   keeps, for each key, when it was last used from this computer, WSL and my network; a key
@@ -255,20 +257,27 @@ Six tabs, each with one line under the strip that says what it is for:
   in to those itself. Under the box one status line says whether Claude Code accounts can
   be lent now, from the same state the steps read and from what lending itself would hand
   out first: "Claude Code: not ready to lend. 0 of 1 accounts on the switching list." with
-  Set up (which goes to the first step still to do), or with "1 account needs approval" or
+  Set up (which goes to the next step you need, the one with the filled button when there is
+  one; for T3 Code that may be the Start with Windows switch or its own Set up), or with
+  "1 account needs approval" or
   "Lending is off"; it says ready only when a row on the switching list can be used and
   lending is on. Then three cards folded to one row each, with a grey status and Details:
   Connect T3 Code, Access keys (the address and Copy address are inside, above the keys) and
   Recent activity. Recent activity's status counts as refused only what Switchboard itself
-  refused, and a request it handed on that the AI service answered with an error apart.
+  refused, and a request it handed on that the AI service answered with an error apart, and
+  one that could not reach the AI service apart again. A failed reading is said as such:
+  "Switchboard could not read the T3 Code environments just now." rather than none.
   Turn lending on and Who may connect are only in step 3. After a key is
   made, a box says what to do with it: "The key was put into WSL for you. In WSL, start
   Claude Code with ~/.local/bin/switchboard-lease where you would type claude.", with Put
   this key into WSL again; a key for another computer leads with the line that connects it,
   Copy, and "Waiting for the first request from that computer" until a request with it comes
-  from my network, and says when it was also put into WSL. A key made with Only this
-  computer is not put into WSL (WSL would be refused with it, and it would replace a key
-  that works there), and nothing on the page says to use it there. On any key, How to
+  from my network, and says when it was also put into WSL. Every key made here is put in
+  place exactly as `switchboard gateway provision-client` puts one, into this computer and
+  every WSL distro, whatever its Who may connect. So a key made with Only this computer
+  also replaces the key in WSL; the box then says that WSL and other computers are refused
+  with it and to make a key with "This computer and WSL" for WSL, and nothing on the page
+  says to use it there (How to connect on such a key starts with the same line). On any key, How to
   connect shows that line with the key masked, and Copy puts the whole line, key included,
   on the clipboard straight from the main process, so the key is never drawn in the window
   and making a key puts nothing on the clipboard by itself.
@@ -883,8 +892,9 @@ both. It ends with the lanes that hold no setup token, which `lane-token --missi
 The tray watches `settings.json`, so `gateway enable`, `disable`, `scope`, `port` and
 `provision-client` take effect within a second while it runs; and at every start the tray
 refreshes the wrapper in each distro when the file differs from this version's, leaving
-symlinks alone. A key created on the Other places tab is installed the same way whatever its
-scope, `lan` included.
+symlinks alone. A key made on the Other places tab is put in place the same way, through the
+same code, whatever its scope, `lan` and `localhost` included; WSL is refused with a
+`localhost` key, and the window says so when one is made.
 
 `switchboard t3 setup [local|wsl:<distro>|ssh:<host> ...]` (or the Connect T3 Code card on
 the Other places tab) points T3 Code on a WSL distro or another machine at the Claude accounts

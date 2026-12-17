@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lendingSetup, keyConnectViews, KEY_FOR_ANOTHER, KEY_ALSO_IN_WSL, KEY_THIS_COMPUTER, KEY_WAITING } from '../core/lending-steps.js';
+import { lendingSetup, keyConnectViews, KEY_FOR_ANOTHER, KEY_ALSO_IN_WSL, KEY_THIS_COMPUTER, KEY_THIS_COMPUTER_IN_WSL, KEY_WAITING } from '../core/lending-steps.js';
 import { LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { loadPage, makeNode, all, textOf, buttonsOf, buttonNamed } from '../test-support/fake-page.js';
 
@@ -76,7 +76,7 @@ test('each card under the setup box is folded to one row: a bold title, one grey
   assert.equal(p.lendingFoldCard({ titleId: 't', title: 'T', status: '<b>' }).card.children[0].children[1].innerHTML, '&lt;b&gt;');
 });
 
-test('the status line draws core\'s words, and Set up goes to the first step still to do', async () => {
+test('the status line draws core\'s words, and Set up goes to the next step core names', async () => {
   const p = page();
   const setup = coreSetup();
   const box = p.lendingSetupBox(setup);
@@ -171,19 +171,28 @@ test('a key for another computer leads with that computer, and says it also went
   assert.ok(!none.includes(KEY_ALSO_IN_WSL), none);
 });
 
-test('a key for this computer only is never said to work in WSL, and is not offered for WSL', () => {
-  const p = page();
-  // Even if the answer says distros took it, WSL is refused with this key.
+test('a key for this computer only is said to be refused in WSL, and nothing tells the person to use it there', async () => {
+  const p = page({ answers: { gatewayInstallClient: { ok: true, keyLabel: 'Here only', wslDistros: ['Ubuntu'] } } });
+  // It went into WSL as every key does (as switchboard gateway provision-client puts it), so the
+  // box says that and what it means for WSL, and which key WSL needs.
   const box = p.newAccessKeyBox({ id: 'k3', label: 'Here only', scope: 'localhost', wslDistros: ['Ubuntu'] }, state([localKey]));
+  const lines = all(box).filter((n) => n.className === 'lend-made-line').map((n) => n.innerHTML);
+  assert.deepEqual(lines, [KEY_THIS_COMPUTER, KEY_THIS_COMPUTER_IN_WSL]);
   const text = textOf(box);
-  assert.ok(text.includes(KEY_THIS_COMPUTER));
-  assert.ok(!text.includes('was put into WSL'));
-  assert.ok(!text.includes('In WSL, start Claude Code'));
-  assert.deepEqual(buttonsOf(box).map((b) => b.innerHTML), ['Dismiss']);
+  assert.ok(!text.includes('The key was put into WSL for you'));
+  assert.ok(!text.includes('start Claude Code'), 'never the steps for using it in WSL');
+  assert.ok(!text.includes('switchboard-lease'));
+  assert.deepEqual(buttonsOf(box).map((b) => b.innerHTML), ['Put this key into WSL again', 'Dismiss'], 'the same buttons as any key, as before this page was rebuilt');
+  await buttonNamed(box, 'Put this key into WSL again').click();
+  assert.deepEqual(p.calls, [['gatewayInstallClient', 'k3']]);
+  // No WSL took it: only that it is refused there.
+  const none = all(p.newAccessKeyBox({ id: 'k3', label: 'Here only', scope: 'localhost', wslDistros: [] }, state([localKey]))).filter((n) => n.className === 'lend-made-line').map((n) => n.innerHTML);
+  assert.deepEqual(none, [KEY_THIS_COMPUTER]);
+  // How to connect begins with core's line instead of the steps for the other place.
   const drawer = p.keyConnectDrawer(localKey, state([localKey]));
-  assert.ok(textOf(drawer).startsWith('This key lets in only this computer, so WSL and other computers are refused with it.'));
-  assert.equal(buttonNamed(drawer, 'Put this key into WSL again'), null);
-  // A key WSL may use keeps the button and the steps for the other place.
+  assert.ok(textOf(drawer).startsWith(KEY_THIS_COMPUTER), textOf(drawer));
+  assert.ok(!textOf(drawer).includes('The steps for putting this key into the other place.'));
+  // A key WSL may use keeps the steps for the other place.
   const wslDrawer = p.keyConnectDrawer(wslKey, state([wslKey]));
   assert.ok(textOf(wslDrawer).startsWith('The steps for putting this key into the other place.'));
   assert.ok(buttonNamed(wslDrawer, 'Put this key into WSL again'));

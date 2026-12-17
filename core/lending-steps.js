@@ -43,13 +43,42 @@ export const KEY_WHERE_UNKNOWN = 'This key has been used, but Switchboard cannot
 export const KEY_FOR_ANOTHER = 'Copy puts the line that connects that computer on the clipboard; paste it into a terminal there.';
 
 /**
- * A key for another computer is put into WSL too (every key WSL may use is), in place of the
- * key WSL had, so the box says so rather than leave it to be found out.
+ * A key for another computer is put into WSL too (every key made in the window is), in place
+ * of the key WSL had, so the box says so rather than leave it to be found out.
  */
 export const KEY_ALSO_IN_WSL = 'It was also put into WSL on this computer, in place of any key there, so WSL can use it too.';
 
-/** A key made with Only this computer: WSL is refused with it, so it is not put there. */
-export const KEY_THIS_COMPUTER = 'This key lets in only this computer, so it was not put into WSL, and WSL and other computers are refused with it.';
+/**
+ * A key made with Only this computer: WSL and other computers are refused with it, so the box
+ * after it and How to connect say so, and say which key WSL needs, rather than tell anyone to
+ * use it there.
+ */
+export const KEY_THIS_COMPUTER = `This key lets in only this computer: WSL and other computers are refused with it. For WSL, make a key with ${LENDING_SCOPE_WORDS['localhost-wsl']}.`;
+
+/**
+ * A key made with Only this computer is still put into WSL, as every key made in the window or
+ * with switchboard gateway provision-client is, in place of the key WSL had. The box says what
+ * that means for WSL.
+ */
+export const KEY_THIS_COMPUTER_IN_WSL = 'It was also put into WSL on this computer, in place of any key there, so WSL is refused until it has a key that lets it in.';
+
+/**
+ * Step 5 for WSL until WSL has asked: Switchboard cannot see inside WSL, so the only proof that
+ * WSL is connected is a request from it.
+ */
+export const WSL_WAITING = 'Waiting for the first request from WSL.';
+
+/** Step 5 for WSL when the list of WSL distros could not be read (wsl.exe timed out or failed). */
+export const WSL_NOT_CHECKED = 'Switchboard could not check whether WSL is on this computer just now.';
+
+/**
+ * Step 5 for T3 Code, and the Connect T3 Code card's status, when the T3 Code environments
+ * could not be read: said as not read, never as none set up.
+ */
+export const T3_NOT_READ = 'Switchboard could not read the T3 Code environments just now.';
+
+/** Step 5 for WSL when wsl.exe answered that there is none. */
+export const WSL_NONE = 'No WSL was found on this computer. Install WSL first; then Make access key puts the key into it.';
 
 /** What a key that was just put into WSL says to do there. */
 export const KEY_IN_WSL = `The key was put into WSL for you. In WSL, start Claude Code with ${LEASE_COMMAND} where you would type claude.`;
@@ -116,9 +145,10 @@ function farKeyWaiting(entry) {
 /**
  * What How to connect and the box after a new key show for each access key, by key id: the
  * line with the key's masked hint; for a key that lets my network in, whether Switchboard is
- * still waiting for that computer; whether WSL may use the key (`wsl`, which decides whether
- * Put this key into WSL again is offered and how How to connect begins); and what the box
- * says after the key is made (`made`), for when WSL took it and when none did. `keys` as
+ * still waiting for that computer; the first line of How to connect for a key WSL and other
+ * computers are refused with (`refused`, null otherwise); and what the box says after the key
+ * is made (`made`), for when WSL took it and when none did. Where a key goes is not decided
+ * here: every key is put into WSL the same way (makeAccessKeyForWindow). `keys` as
  * listGatewayKeys lists them, `settings` as loadSettings reads them (for where each key was
  * used from, which the listed keys leave out).
  */
@@ -127,14 +157,13 @@ export function keyConnectViews(keys, endpointUrl, settings = {}) {
   return Object.fromEntries((Array.isArray(keys) ? keys : []).filter((k) => k && typeof k.id === 'string').map((k) => {
     const entry = Object.hasOwn(stored, k.id) ? stored[k.id] : k;
     const scope = keyScopeOf(k);
-    const wsl = scope !== 'localhost';
     const made = scope === 'lan' ? { tookWsl: [KEY_FOR_ANOTHER, KEY_ALSO_IN_WSL], noWsl: [KEY_FOR_ANOTHER] }
-      : wsl ? { tookWsl: [KEY_IN_WSL], noWsl: [KEY_NOT_IN_WSL] }
-        : { tookWsl: [KEY_THIS_COMPUTER], noWsl: [KEY_THIS_COMPUTER] };
+      : scope === 'localhost' ? { tookWsl: [KEY_THIS_COMPUTER, KEY_THIS_COMPUTER_IN_WSL], noWsl: [KEY_THIS_COMPUTER] }
+        : { tookWsl: [KEY_IN_WSL], noWsl: [KEY_NOT_IN_WSL] };
     return [k.id, {
       line: connectLine(endpointUrl, k.hint),
       waiting: scope === 'lan' ? farKeyWaiting(entry) : null,
-      wsl,
+      refused: scope === 'localhost' ? KEY_THIS_COMPUTER : null,
       made,
     }];
   }));
@@ -250,9 +279,11 @@ function approveStep(claude, rows, settings, identityOf) {
  * widens it by itself: turning lending on for a place the setting shuts out asks first,
  * and a "no" turns lending on as it is. The button is never greyed out; when nothing could
  * be lent outside this computer yet, a warning says so instead, because a pay per use row
- * and a place on this same computer need no approval.
+ * and a place on this same computer need no approval. For T3 Code, the line that step 5's Set
+ * up turns lending on is said only while that Set up is offered (`t3Ready` false: no
+ * environment works yet); once one does, Set up is gone and Turn lending on is the next step.
  */
-function lendingStep(place, { running, scope, rows, approve }) {
+function lendingStep(place, { running, scope, rows, approve, t3Ready }) {
   const needs = PLACE_NEEDS[place];
   const fits = WHO_ORDER.indexOf(scope) >= WHO_ORDER.indexOf(needs);
   const step = {
@@ -265,7 +296,7 @@ function lendingStep(place, { running, scope, rows, approve }) {
   const placeName = place === 'wsl' ? 'WSL' : 'Another computer';
   if (!fits) lines.push(`${placeName} can connect only with ${LENDING_SCOPE_WORDS[needs]} under Who may connect.`);
   if (place === 'another') lines.push('Windows Firewall must also allow Switchboard, or that computer cannot reach it.');
-  if (place === 't3' && !running) lines.push('Set up in step 5 turns it on for you.');
+  if (place === 't3' && !running && !t3Ready) lines.push('Set up in step 5 turns it on for you.');
   step.note = lines.join(' ');
   const question = `${placeName} can connect only with ${LENDING_SCOPE_WORDS[needs]} under Who may connect. Change it to that now?${place === 'another' ? ' Windows Firewall must also allow Switchboard.' : ''}`;
   if (!running) {
@@ -325,19 +356,22 @@ function byUseFrom(place) {
 /**
  * Step 5: connect the place, ticked only from what belongs to that place.
  *
- * WSL: done once WSL has borrowed with a key it may use (lending records where each use came
- * from), or once the key Switchboard last put into WSL is still there and lets WSL in. That
- * key is read from this computer's own key file, which is written together with every WSL
- * distro's copy (`clientKey`, its first line; it is matched here and never handed on). Not
- * done when no WSL was found (`wslDistros`, as the main process lists them; null when not
- * read), when that key was cancelled, or when it lets in only this computer.
+ * WSL: done only once WSL has borrowed: a request from a WSL address is recorded on a key
+ * that is still there (a cancelled key is gone from the settings), can be read, and whose Who
+ * may connect lets WSL in. Switchboard cannot see which key WSL holds, so until then the step
+ * waits for that first request. `wslDistros` (as the main process lists them) only changes
+ * the words: an empty list is wsl.exe saying there is no WSL, and null is a listing that could
+ * not be read, which is said as not checked, never as no WSL.
  *
  * Another computer: done only once a request with its key came from my network, because the
  * same key is also put into this computer and WSL, so a use from either says nothing about
  * that computer. T3 Code: done once one of its environments is set up and working.
  */
-function connectStep(place, { settings, t3Environments, wslDistros, clientKey }) {
+function connectStep(place, { settings, t3Environments, wslDistros }) {
   if (place === 't3') {
+    if (t3Environments === null) {
+      return { id: 'connect', title: '5. Connect T3 Code', done: false, note: T3_NOT_READ, action: { kind: 't3-setup', label: 'Set up' } };
+    }
     const envs = Array.isArray(t3Environments) ? t3Environments : [];
     const ok = envs.filter((e) => e?.state === 'ok');
     const broken = envs.filter((e) => e?.state !== 'ok');
@@ -356,25 +390,12 @@ function connectStep(place, { settings, t3Environments, wslDistros, clientKey })
     if (borrowed.length) {
       return { id: 'connect', title, done: true, note: `WSL has borrowed with the access key ${borrowed[0].label}. ${start}`, action: null };
     }
-    const makeNote = `Make a key and Switchboard puts it into WSL for you. Then start Claude Code there with ${LEASE_COMMAND}`;
     if (Array.isArray(wslDistros) && !wslDistros.length) {
-      return { id: 'connect', title, done: false, note: 'No WSL was found on this computer. Install WSL first; then Make access key puts the key into it.', action: make };
+      return { id: 'connect', title, done: false, note: WSL_NONE, action: make };
     }
-    const file = typeof clientKey === 'string' ? clientKey.trim() : '';
-    if (!file) return { id: 'connect', title, done: false, note: makeNote, action: make };
-    const held = Object.values(settings?.gatewayKeys ?? {}).find((e) => readableKey(e) && e.token === file) ?? null;
-    if (!held) {
-      return { id: 'connect', title, done: false, note: 'The key Switchboard last put into WSL was cancelled, so WSL is refused. Make a new key and Switchboard puts it into WSL for you.', action: make };
-    }
-    if (held.purpose === 't3-environment') {
-      // T3 Code on this computer wrote its own key in the same file, so which key WSL holds
-      // is not known here; the step says so rather than guess.
-      return { id: 'connect', title, done: false, note: `Switchboard cannot tell which key WSL holds: T3 Code on this computer put its own key in the same place. This step ticks once WSL borrows. ${makeNote}`, action: make };
-    }
-    if (keyScopeOf(held) === 'localhost') {
-      return { id: 'connect', title, done: false, note: `The key Switchboard last put into WSL, ${held.label}, lets in only this computer, so WSL is refused. ${makeNote}`, action: make };
-    }
-    return { id: 'connect', title, done: true, note: `Access key put into WSL: ${held.label}. ${start}`, action: null };
+    const makeNote = `Make access key puts a key into WSL for you; then ${start.charAt(0).toLowerCase()}${start.slice(1)}`;
+    const lines = [Array.isArray(wslDistros) ? '' : WSL_NOT_CHECKED, WSL_WAITING, makeNote].filter(Boolean);
+    return { id: 'connect', title, done: false, note: lines.join(' '), action: make };
   }
   const title = '5. Connect another computer';
   const have = placeKeys(settings, ['lan']);
@@ -410,22 +431,25 @@ function listFacts({ settings, accounts }) {
 
 /** The five steps for one place, the count, and which button is the one next step. */
 function placeView(place, input) {
-  const { settings, running, startWithWindows, t3Environments, identityOf, wslDistros, clientKey } = input;
+  const { settings, running, startWithWindows, t3Environments, identityOf, wslDistros } = input;
   const { claude, rows, scope } = listFacts(input);
   const approve = approveStep(claude, rows, settings, identityOf);
+  const connect = connectStep(place, { settings, t3Environments, wslDistros });
+  const t3Ready = place === 't3' && connect.done;
   const steps = [
     listStep(claude, rows),
     approve,
-    lendingStep(place, { running, scope, rows, approve }),
+    lendingStep(place, { running, scope, rows, approve, t3Ready }),
     runningStep(startWithWindows),
-    connectStep(place, { settings, t3Environments, wslDistros, clientKey }),
+    connect,
   ].map(({ waiting, approved, ...step }) => step);
   // The next step is the first one still to do, except a step a later one covers: for T3
   // Code, its own Set up (step 5) turns lending on, so step 3 being off is not the next
-  // thing to do. Only the next step has the filled button, and only when its control is a
-  // button that can be pressed and moves the step toward done: one next step on the screen,
-  // and never Turn lending off.
-  const covered = (s) => place === 't3' && s.id === 'lending' && !running;
+  // thing to do while that Set up is still offered. Once T3 Code is set up, step 5 is ticked
+  // and has no Set up, so Turn lending on is the next step again. Only the next step has the
+  // filled button, and only when its control is a button that can be pressed and moves the
+  // step toward done: one next step on the screen, and never Turn lending off.
+  const covered = (s) => place === 't3' && s.id === 'lending' && !running && !connect.done;
   const next = steps.find((s) => !s.done && !covered(s)) ?? null;
   const towardDone = (a) => a && !a.disabled && !(a.kind === 'lending' && a.on === false);
   if (towardDone(next?.action)) next.action.primary = true;
@@ -446,7 +470,9 @@ function needsApprovalLine(count) {
  * be used (approved, or pay per use), or lending is off. `route` is lending's own reading
  * of what it would hand out first (resolveGatewayRoutes, Claude Code part): when it is
  * there, it also decides, so an account that is signed out or at its limit is not called
- * ready. Not ready offers Set up, which goes to the first step still to do.
+ * ready. Not ready offers Set up, which goes to the next step the person needs, the one
+ * placeView names as `next` (for T3 Code that may be the Start with Windows switch or its own
+ * Set up, not Turn lending on).
  */
 function lendingStatus(input) {
   const { settings, running, identityOf, route } = input;
@@ -491,9 +517,10 @@ function lendingStatus(input) {
  */
 function lendingCards({ t3Environments, keys, events }) {
   const envs = Array.isArray(t3Environments) ? t3Environments : [];
+  const unread = t3Environments === null;
   const ok = envs.filter((e) => e?.state === 'ok').map((e) => String(e.id));
   const broken = envs.filter((e) => e?.state !== 'ok').map((e) => String(e?.id));
-  const t3 = envs.length
+  const t3 = unread ? T3_NOT_READ : envs.length
     ? [ok.length ? `Ready in ${listed(ok)}.` : '', broken.length ? `${listed(broken)} ${broken.length === 1 ? 'needs' : 'need'} Set up again.` : ''].filter(Boolean).join(' ')
     : 'No T3 Code environment set up yet.';
   const list = Array.isArray(keys) ? keys : [];
@@ -505,12 +532,19 @@ function lendingCards({ t3Environments, keys, events }) {
   const seen = Array.isArray(events) ? events : [];
   // A request Switchboard handed on to the AI service with an account lent (a pay per use
   // row) can come back with any error from that service; Switchboard did not refuse it, so
-  // it is counted apart, as the table under the card words it.
+  // it is counted apart, as the table under the card words it. One that never reached the AI
+  // service (the server records it as "Upstream error") is counted apart again, because its
+  // row says Switchboard could not reach the AI service, not that the service answered.
   const failed = seen.filter((e) => Number(e?.status) >= 400);
   const handedOn = (e) => gatewayRequestKind(e?.path).passThrough && Boolean(e?.accountId || e?.accountLabel);
-  const errors = failed.filter(handedOn).length;
-  const refused = failed.length - errors;
-  const refusedNote = [refused ? `, ${refused} refused` : '', errors ? `, ${errors} with an error from the AI service` : ''].join('');
+  const unreached = failed.filter((e) => handedOn(e) && e?.outcome === 'Upstream error').length;
+  const errors = failed.filter(handedOn).length - unreached;
+  const refused = failed.length - errors - unreached;
+  const refusedNote = [
+    refused ? `, ${refused} refused` : '',
+    errors ? `, ${errors} with an error from the AI service` : '',
+    unreached ? `, ${unreached} that could not reach the AI service` : '',
+  ].join('');
   const activity = !seen.length ? 'Nothing yet.'
     : seen.length >= MAX_SHOWN_REQUESTS ? `The last ${MAX_SHOWN_REQUESTS} requests${refusedNote}.`
       : `${seen.length} request${seen.length === 1 ? '' : 's'} since Switchboard started${refusedNote}.`;
@@ -525,14 +559,14 @@ const MAX_SHOWN_REQUESTS = 50;
  * with the status line and the folded cards' statuses under it. `settings` as loadSettings
  * reads them, `accounts` the accounts on Switchboard's list (the ones lending picks from),
  * `running` whether lending answers now, `startWithWindows` the start-up entry reading
- * (startupReader), `t3Environments` the T3 Code environments as currentT3Status lists them,
+ * (startupReader), `t3Environments` the T3 Code environments as currentT3Status lists them
+ * (null when that reading failed),
  * `identityOf` who a Claude Code folder is signed in as now, `route` lending's reading of
  * what it would lend first (the Claude Code part of resolveGatewayRoutes; optional),
- * `events` the requests lending recorded, `wslDistros` the WSL distros on this computer (null
- * when not read) and `clientKey` the first line of this computer's own key file
- * (readLocalClientKey), which only step 5 reads and nothing here hands on.
+ * `events` the requests lending recorded, and `wslDistros` the WSL distros on this computer
+ * (wslDistrosRead: null when the listing could not be read).
  */
-export function lendingSetup({ settings = {}, accounts = [], running = false, startWithWindows = null, t3Environments = [], identityOf = (a) => (a?.home ? readClaudeAccountIdentity(a.home) : null), route = null, events = [], wslDistros = null, clientKey = null, now = Date.now() } = {}) {
+export function lendingSetup({ settings = {}, accounts = [], running = false, startWithWindows = null, t3Environments = [], identityOf = (a) => (a?.home ? readClaudeAccountIdentity(a.home) : null), route = null, events = [], wslDistros = null, now = Date.now() } = {}) {
   // Who a folder is signed in as is read once per account, however many places and lines
   // ask, because each reading opens a file.
   const known = new Map();
@@ -541,7 +575,7 @@ export function lendingSetup({ settings = {}, accounts = [], running = false, st
     if (!known.has(id)) known.set(id, identityOf(a));
     return known.get(id);
   };
-  const input = { settings, accounts: Array.isArray(accounts) ? accounts : [], running: running === true, startWithWindows, t3Environments, identityOf: identity, route, wslDistros, clientKey };
+  const input = { settings, accounts: Array.isArray(accounts) ? accounts : [], running: running === true, startWithWindows, t3Environments, identityOf: identity, route, wslDistros };
   return {
     places: LENDING_PLACES.map((p) => ({ ...p })),
     views: Object.fromEntries(LENDING_PLACES.map((p) => [p.id, placeView(p.id, input)])),
