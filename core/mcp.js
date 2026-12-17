@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { accountsFile, mcpFile, samePath, writeJsonAtomic } from './paths.js';
-import { readUserEnv, readMachineEnv } from './env.js';
+import { readUserEnv } from './env.js';
 
 const run = promisify(execFile);
 
@@ -184,7 +184,7 @@ export const CLIENTS = {
     configFile: claudeUserConfigFile,
     // Claude records which servers it has signed in to, by url. Reading the names tells
     // us whether a registered server actually works; the tokens are never touched.
-    authFile: () => path.join(terminalEnv('CLAUDE_CONFIG_DIR') || path.join(os.homedir(), '.claude'), '.credentials.json'),
+    authFile: () => path.join(readUserEnv('CLAUDE_CONFIG_DIR') || path.join(os.homedir(), '.claude'), '.credentials.json'),
     parseAuth: parseClaudeAuthorizedUrls,
   },
   codex: {
@@ -276,19 +276,8 @@ export const CLIENTS = {
   },
 };
 
-/**
- * A variable as a new terminal gets it on Windows: the per-user value, else the
- * machine-wide one. Each tool's folder (CLAUDE_CONFIG_DIR, CODEX_HOME, GEMINI_HOME) is read
- * this way, because a value set machine-wide moves the folder for every terminal just as a
- * per-user one does, and reading the per-user value alone looked in the wrong folder then.
- * The readers can be handed in, which is how the tests keep away from the registry.
- */
-export function terminalEnv(name, { user = readUserEnv, machine = readMachineEnv } = {}) {
-  return user(name) || machine(name) || null;
-}
-
 /** Codex's own config. CODEX_HOME moves the folder it sits in. */
-export function codexConfigFile(envReader = terminalEnv, home = os.homedir()) {
+export function codexConfigFile(envReader = readUserEnv, home = os.homedir()) {
   return path.join(envReader('CODEX_HOME') || path.join(home, '.codex'), 'config.toml');
 }
 
@@ -310,19 +299,49 @@ export function commandConfigFiles(clientId, env = process.env, home = os.homedi
   return [];
 }
 
+// The variables that move a tool's config folder, one for each tool whose own command
+// writes its MCP list.
+const TOOL_FOLDER_VARS = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GEMINI_HOME'];
+
+/**
+ * The environment the window runs a tool's own MCP command with: Switchboard's own, with
+ * each tool's folder variable set to the folder Switchboard reads at that moment (the
+ * saved per-user value), or taken out when there is none, so the tool uses its home
+ * folder as the rows do.
+ *
+ * Switchboard's own environment is the one it started with: switching the default account
+ * changes the saved value, never a running program's. Run with that, a tool's command put
+ * the server into the folder of the account in use when Switchboard started, and reading
+ * that folder back said "added" for a server the window's rows, and every new terminal,
+ * did not have. The window hands this to registerAndConfirm, which runs the command and
+ * reads back with it, so the add lands where the window then looks. The command line
+ * keeps its terminal's own environment. `base` and `reader` exist for the tests.
+ */
+export function windowCommandEnv({ base = process.env, reader = readUserEnv } = {}) {
+  const env = {};
+  for (const [k, v] of Object.entries(base ?? {})) {
+    if (!TOOL_FOLDER_VARS.includes(process.platform === 'win32' ? k.toUpperCase() : k)) env[k] = v;
+  }
+  for (const name of TOOL_FOLDER_VARS) {
+    const value = reader(name);
+    if (value) env[name] = String(value);
+  }
+  return env;
+}
+
 /**
  * Claude Code keeps user-scope servers in `.claude.json`, but where that file lives
  * depends on CLAUDE_CONFIG_DIR: set, and it sits inside that folder; unset, and it sits
  * in the home directory. Getting this wrong reads a stale file and reports servers the
  * client is not actually loading, so the two cases are handled apart rather than joined.
  */
-export function claudeUserConfigFile(envReader = terminalEnv, home = os.homedir()) {
+export function claudeUserConfigFile(envReader = readUserEnv, home = os.homedir()) {
   const dir = envReader('CLAUDE_CONFIG_DIR');
   return dir ? path.join(dir, '.claude.json') : path.join(home, '.claude.json');
 }
 
 /** Antigravity's own MCP list. GEMINI_HOME moves the folder it sits in. */
-export function antigravityConfigFile(envReader = terminalEnv, home = os.homedir()) {
+export function antigravityConfigFile(envReader = readUserEnv, home = os.homedir()) {
   return path.join(envReader('GEMINI_HOME') || path.join(home, '.gemini'), 'config', 'mcp_config.json');
 }
 
@@ -342,7 +361,7 @@ function uniquePaths(files) {
  * another. The home folder's copy stays on the list because something may still start
  * Claude without the variable set.
  */
-export function claudeAllConfigFiles({ envReader = terminalEnv, home = os.homedir(), accounts = accountsFile() } = {}) {
+export function claudeAllConfigFiles({ envReader = readUserEnv, home = os.homedir(), accounts = accountsFile() } = {}) {
   const candidates = [claudeUserConfigFile(envReader, home), path.join(home, '.claude.json')];
   try {
     const parsed = JSON.parse(fs.readFileSync(accounts, 'utf8'));
@@ -361,7 +380,7 @@ export function claudeAllConfigFiles({ envReader = terminalEnv, home = os.homedi
  * runs (`~/.t3/userdata/providers/antigravity/<id>/config`). Each reads only its own file,
  * so a server added to one is invisible to the others until it is copied across.
  */
-export function antigravityAllConfigFiles({ envReader = terminalEnv, home = os.homedir() } = {}) {
+export function antigravityAllConfigFiles({ envReader = readUserEnv, home = os.homedir() } = {}) {
   const candidates = [antigravityConfigFile(envReader, home), path.join(home, '.gemini', 'config', 'mcp_config.json')];
   const ideDir = path.join(home, '.gemini', 'antigravity-ide');
   if (fs.existsSync(ideDir)) candidates.push(path.join(ideDir, 'mcp_config.json'));
@@ -907,16 +926,20 @@ function client(clientId) {
 const MCP_CLI_TIMEOUT_MS = 60000;
 const execOpts = { windowsHide: true, timeout: MCP_CLI_TIMEOUT_MS };
 
-function runMcpCli(bin, rawArgs) {
+// `env`, when given, is the whole environment the command runs with (windowCommandEnv);
+// without it the command inherits this process's own, as it always did.
+function runMcpCli(bin, rawArgs, env) {
+  const withEnv = env ? { env } : {};
   if (process.platform === 'win32') {
     const quoted = quoteWinShellArgs([bin, ...rawArgs], 'win32').join(' ');
     return run('cmd.exe', ['/d', '/s', '/v:off', '/c', `"${quoted}"`], {
       ...execOpts,
+      ...withEnv,
       shell: false,
       windowsVerbatimArguments: true,
     });
   }
-  return run(bin, rawArgs, { ...execOpts, shell: false });
+  return run(bin, rawArgs, { ...execOpts, ...withEnv, shell: false });
 }
 
 /**
@@ -1067,12 +1090,13 @@ export function addFailureReason(kind, clientName) {
  * failed register. Found in neither, with one that could not be read: `confirmed: null`
  * with the reason, which is not a failure, because nobody knows.
  *
- * `register`, `readList` and `env` exist for the tests, which must not reach a real tool
- * or a real config file. `env` is the environment the tool's command ran with: this
- * process's own, which the command inherits.
+ * `env` is the environment the tool's command runs with, and the one read back: this
+ * process's own by default, which is a terminal's for the command line; the window hands
+ * in windowCommandEnv(). `register` and `readList` exist for the tests, which must not
+ * reach a real tool or a real config file.
  */
 export async function registerAndConfirm(clientId, server, { register = registerServer, readList = readServerNames, env = process.env } = {}) {
-  const res = await register(clientId, server);
+  const res = await register(clientId, server, { env });
   const name = CLIENTS[clientId]?.name ?? String(clientId);
   const readBack = (...args) => {
     try { return readList(clientId, ...args); } catch { return { names: [], unreadable: true }; }
@@ -1344,9 +1368,10 @@ function removeFromClientMirrorFiles(clientId, name, files = clientConfigFiles(c
  * Every error thrown carries a `kind` (see addFailureReason), so the window can say which
  * kind of failure it was without repeating the message, which holds the tool's own words.
  * `run` and `files` exist for the tests, as for unregisterServer: the client's CLI and the
- * lists it reads can be replaced, so no real CLI or config is reached.
+ * lists it reads can be replaced, so no real CLI or config is reached. `env` is the
+ * environment the client's CLI runs with (see runMcpCli).
  */
-export async function registerServer(clientId, server, { run = runMcpCli, files } = {}) {
+export async function registerServer(clientId, server, { run = runMcpCli, files, env } = {}) {
   const c = client(clientId);
   try {
     assertValidServer(server);
@@ -1373,13 +1398,13 @@ export async function registerServer(clientId, server, { run = runMcpCli, files 
   const lists = files ?? clientConfigFiles(c.id);
   const wasThere = registeredNames(c.id, lists).includes(server.name);
   try {
-    const { stdout, stderr } = await run(c.bin, c.addArgs(server));
+    const { stdout, stderr } = await run(c.bin, c.addArgs(server), env);
     if (c.entry) addToClientMirrorFiles(c.id, server.name, c.entry(server), lists);
     return { ok: true, client: c.id, server: server.name, output: `${stdout ?? ''}${stderr ?? ''}`.trim() };
   } catch (e) {
     if (!wasThere && registeredNames(c.id, lists).includes(server.name) && c.removeArgs) {
       try {
-        await run(c.bin, c.removeArgs(server));
+        await run(c.bin, c.removeArgs(server), env);
       } catch { /* best effort: the reported failure matters more than a tidy rollback */ }
     }
     const err = new Error(`${c.name} could not add ${server.name}: ${cleanCliError(e?.stderr || e?.message || e)}`);
@@ -1525,9 +1550,10 @@ export function registeredNames(clientId, files) {
  * every list that could be read; `unreadable` is true when a list that exists could not
  * be read, is empty, will not parse, or holds something other than a server map (an
  * empty JSON file is most likely one its tool is part way through writing). A list that
- * does not exist yet is simply empty. `partial` is true when one list could not be read
- * and another of the same tool could (Claude Code and Antigravity keep several), so what
- * is named is known and only the rest is not.
+ * does not exist yet is simply empty. `unreadableCount` is how many lists that exist could
+ * not be read. `partial` is true when a list could not be read and another of the same
+ * tool could (Claude Code and Antigravity keep several), so what is named is known and only
+ * the rest is not.
  *
  * registeredServers keeps its old answer, an unreadable list counting as empty, for the
  * callers that only show what is there. A yes or no about one server reads this instead,
@@ -1536,14 +1562,14 @@ export function registeredNames(clientId, files) {
 export function readServerNames(clientId, files = clientConfigFiles(clientId)) {
   const c = client(clientId);
   const names = new Set();
-  let unreadable = false;
+  let unreadableCount = 0;
   let read = 0;
   for (const file of c.format === 'toml' ? files.slice(0, 1) : files) {
     let text;
     try {
       text = fs.readFileSync(file, 'utf8');
     } catch (e) {
-      if (e?.code !== 'ENOENT') unreadable = true;
+      if (e?.code !== 'ENOENT') unreadableCount += 1;
       continue;
     }
     if (c.format === 'toml') {
@@ -1556,22 +1582,24 @@ export function readServerNames(clientId, files = clientConfigFiles(clientId)) {
     const map = doc && typeof doc === 'object' && !Array.isArray(doc) ? doc[c.rootKey] : null;
     if (!doc || typeof doc !== 'object' || Array.isArray(doc)
       || (map !== undefined && (!map || typeof map !== 'object' || Array.isArray(map)))) {
-      unreadable = true;
+      unreadableCount += 1;
       continue;
     }
     for (const s of parseJsonServerEntries(text, c.rootKey)) names.add(s.name);
     read += 1;
   }
-  return { names: [...names], unreadable, partial: unreadable && read > 0 };
+  const unreadable = unreadableCount > 0;
+  return { names: [...names], unreadable, unreadableCount, partial: unreadable && read > 0 };
 }
 
 /**
  * One line for each tool whose MCP list could not be read, for the top of the window's
  * MCP servers and Browse. A tool that keeps several lists and could read some of them
  * (`partial`) is said so: the servers read from those are known, the rest are not. The
- * window's rows then show that tool as not known for each server it was not read to have
- * (withUnknownTools). `switchboard mcp list` prints neither: its lines and its `--json`
- * are as they were, so there such a tool's servers still read as off.
+ * line says how many lists could not be read when that is more than one, because "one of
+ * its configs" for two was a number the code had not counted. The window's rows then show
+ * that tool as not known for each server it was not read to have (withUnknownTools), and
+ * `switchboard mcp list` prints the same state as `unknown`.
  */
 export function unreadableConfigLines(clientIds, readList = readServerNames) {
   const lines = [];
@@ -1580,9 +1608,11 @@ export function unreadableConfigLines(clientIds, readList = readServerNames) {
     try { read = readList(id); } catch { read = { unreadable: true, partial: false }; }
     if (read?.unreadable !== true) continue;
     const clientName = CLIENTS[id]?.name ?? String(id);
+    const count = Number.isInteger(read.unreadableCount) && read.unreadableCount > 1 ? read.unreadableCount : 1;
+    const which = count > 1 ? `${count} of its configs` : (read.partial === true ? 'one of its configs' : 'its config');
     const line = read.partial === true
-      ? `Not known which other MCP servers ${clientName} has: Switchboard could not read one of its configs.`
-      : `Not known which MCP servers ${clientName} has: Switchboard could not read its config.`;
+      ? `Not known which other MCP servers ${clientName} has: Switchboard could not read ${which}.`
+      : `Not known which MCP servers ${clientName} has: Switchboard could not read ${which}.`;
     lines.push({ clientId: id, clientName, line });
   }
   return lines;

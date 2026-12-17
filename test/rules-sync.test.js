@@ -353,7 +353,7 @@ test('the words for Set up are the whole answer in every case, each field as the
   assert.deepEqual(describeRulesSetup([replace, create]).warning, 'This replaces the rules files marked "is replaced"; the others are new. A copy of each old one is kept.');
 });
 
-test('Set up and a sync both find a tool\'s rules file in the folder its variable names, as a new terminal would', () => {
+test('Set up and a sync both find a tool\'s rules file in the folder its saved variable names', () => {
   const m = machine();
   const second = path.join(m.home, 'codex-two');
   fs.mkdirSync(second, { recursive: true });

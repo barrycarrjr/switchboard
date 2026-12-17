@@ -25,7 +25,7 @@ import { appRunning, bridgeProblem, bridgeRunning, candidateBridgeProcesses, lis
 import { terminalRows, terminalChips } from '../core/terminals.js';
 import { matchT3Colors, readT3Instances } from '../core/t3colors.js';
 import { checkAppUpdate, downloadUpdate, validRepoSlug } from '../core/updatecheck.js';
-import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools, registerAndConfirm, addServerToTools, mcpWindowState, mcpBrowseState } from '../core/mcp.js';
+import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools, registerAndConfirm, addServerToTools, windowCommandEnv, mcpWindowState, mcpBrowseState } from '../core/mcp.js';
 import {
   MARKETPLACE_SOURCES,
   customizationsSnapshot,
@@ -2018,13 +2018,15 @@ ipcMain.handle('sb:mcpRemove', (_e, name) => {
 // cannot invent one.
 const resolveServer = (name) => resolveServerByName(name);
 
-// Through the same read-back as `switchboard mcp register` and "Add to my tools".
-ipcMain.handle('sb:mcpRegister', (_e, clientId, name) => registerAndConfirm(clientId, resolveServer(name)));
+// Through the same read-back as `switchboard mcp register` and "Add to my tools". Both
+// adds run the tool's command with the folders the window reads now (windowCommandEnv),
+// not the ones Switchboard started with, which go stale at the first account switch.
+ipcMain.handle('sb:mcpRegister', (_e, clientId, name) => registerAndConfirm(clientId, resolveServer(name), { env: windowCommandEnv() }));
 
 // "Add to my tools": one server into every tool here that takes MCP servers, or into the
 // ones the person chose, with one line per tool saying what happened (core/mcp.js
 // addServerToTools).
-ipcMain.handle('sb:mcpAddToTools', async (_e, name, clientIds = null) => addServerToTools(resolveServer(name), await cachedMcpClients(), clientIds));
+ipcMain.handle('sb:mcpAddToTools', async (_e, name, clientIds = null) => addServerToTools(resolveServer(name), await cachedMcpClients(), clientIds, { env: windowCommandEnv() }));
 
 ipcMain.handle('sb:mcpUnregister', (_e, clientId, name) => unregisterServer(clientId, resolveServer(name)));
 

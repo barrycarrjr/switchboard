@@ -19,7 +19,7 @@ import { parseRunArgs, loadRunSpec, resolveSpecArgv, drivableHarnesses, childStd
 import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, DEFAULT_THRESHOLDS, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
 import { recordPipedInput } from '../core/piped-input.js';
 import { matchT3Colors, readT3Instances } from '../core/t3colors.js';
-import { CLIENTS as MCP_CLIENTS, activeServers, loadServers, saveServers, addServer, removeServer, resolveServerByName, registerServer, registerAndConfirm, unregisterServer, disableServer, enableServer, registrationMatrix, registeredNames, clientAvailable, syncClientAccountMirrors, parseMcpAddArgs, supportsClient } from '../core/mcp.js';
+import { CLIENTS as MCP_CLIENTS, activeServers, loadServers, saveServers, addServer, removeServer, resolveServerByName, registerServer, registerAndConfirm, unregisterServer, disableServer, enableServer, registrationMatrix, registeredNames, clientAvailable, syncClientAccountMirrors, parseMcpAddArgs, supportsClient, unreadableConfigLines, withUnknownTools } from '../core/mcp.js';
 import {
   customizationsSnapshot,
   loadMarketplaceCatalog,
@@ -1670,7 +1670,11 @@ async function main() {
           return;
         }
         out(`Clients: ${clients.map((c) => `${c.id}(${c.available ? 'ready' : 'missing'})`).join(', ')}`);
-        for (const r of rows) {
+        // A tool whose config cannot be read is not known to lack a server, so its servers
+        // read "unknown" rather than "off", the same state the window shows. The --json
+        // rows above stay as they always were.
+        const unreadableIds = unreadableConfigLines(usable).map((u) => u.clientId);
+        for (const r of withUnknownTools(rows, unreadableIds)) {
           const states = usable.map((id) => `${id}:${r.state[id]}`).join(' ');
           const target = r.url || (r.command ? `stdio:${r.command}` : '');
           out(`  ${r.name.padEnd(20)} ${states}  ${target}`);

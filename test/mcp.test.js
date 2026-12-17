@@ -47,11 +47,11 @@ import {
   withCannotReasons,
   readServerNames,
   registerAndConfirm,
-  terminalEnv,
   codexConfigFile,
   commandConfigFiles,
   addFailureReason,
   addServerToTools,
+  windowCommandEnv,
   mcpWindowState,
   mcpBrowseState,
   unreadableConfigLines,
@@ -1000,13 +1000,13 @@ test('a list that will not parse, or cannot be read, is told apart from one that
   fs.writeFileSync(good, JSON.stringify({ mcpServers: { tracker: { url: 'https://mcp.example.com/mcp' } } }));
   const none = path.join(dir, 'none.json');
   fs.writeFileSync(none, JSON.stringify({ projects: {} }));
-  assert.deepEqual(readServerNames('claude', [missing]), { names: [], unreadable: false, partial: false }, 'a list that does not exist yet is empty');
-  assert.deepEqual(readServerNames('claude', [none]), { names: [], unreadable: false, partial: false }, 'a config with no server list is read, and empty');
-  assert.deepEqual(readServerNames('claude', [half]), { names: [], unreadable: true, partial: false }, 'one cut off part way');
-  assert.deepEqual(readServerNames('claude', [empty]), { names: [], unreadable: true, partial: false }, 'an empty file, most likely being written');
-  assert.deepEqual(readServerNames('claude', [folder]), { names: [], unreadable: true, partial: false }, 'a folder in its place');
-  assert.deepEqual(readServerNames('claude', [half, good]), { names: ['tracker'], unreadable: true, partial: true }, 'what could be read is still named, and only part is not known');
-  assert.deepEqual(readServerNames('codex', [path.join(dir, 'folder.json')]), { names: [], unreadable: true, partial: false }, 'Codex\'s list too');
+  assert.deepEqual(readServerNames('claude', [missing]), { names: [], unreadable: false, unreadableCount: 0, partial: false }, 'a list that does not exist yet is empty');
+  assert.deepEqual(readServerNames('claude', [none]), { names: [], unreadable: false, unreadableCount: 0, partial: false }, 'a config with no server list is read, and empty');
+  assert.deepEqual(readServerNames('claude', [half]), { names: [], unreadable: true, unreadableCount: 1, partial: false }, 'one cut off part way');
+  assert.deepEqual(readServerNames('claude', [empty]), { names: [], unreadable: true, unreadableCount: 1, partial: false }, 'an empty file, most likely being written');
+  assert.deepEqual(readServerNames('claude', [folder]), { names: [], unreadable: true, unreadableCount: 1, partial: false }, 'a folder in its place');
+  assert.deepEqual(readServerNames('claude', [half, good]), { names: ['tracker'], unreadable: true, unreadableCount: 1, partial: true }, 'what could be read is still named, and only part is not known');
+  assert.deepEqual(readServerNames('codex', [path.join(dir, 'folder.json')]), { names: [], unreadable: true, unreadableCount: 1, partial: false }, 'Codex\'s list too');
   assert.deepEqual(registeredNames('claude', [half]), [], 'the old reader keeps its answer for the callers that only show what is there');
 });
 
@@ -1088,11 +1088,7 @@ test('the command line and the window give the same answer for the same state, b
   assert.doesNotMatch(main, /\bregisterServer\(/, 'nor does the window');
 });
 
-test('a variable for a tool\'s folder is read as a new terminal gets it: the per-user value, else the machine-wide one', () => {
-  const user = (v) => (name) => (name === 'CODEX_HOME' ? v : null);
-  assert.equal(terminalEnv('CODEX_HOME', { user: user('U:\\codex-user'), machine: () => 'M:\\codex-machine' }), 'U:\\codex-user', 'the per-user value wins');
-  assert.equal(terminalEnv('CODEX_HOME', { user: user(null), machine: (n) => (n === 'CODEX_HOME' ? 'M:\\codex-machine' : null) }), 'M:\\codex-machine', 'machine-wide when there is no per-user value');
-  assert.equal(terminalEnv('CODEX_HOME', { user: user(null), machine: () => null }), null);
+test('Codex\'s config sits in the folder CODEX_HOME names, else in the home folder\'s .codex', () => {
   const home = path.join('X:', 'home');
   assert.equal(codexConfigFile(() => null, home), path.join(home, '.codex', 'config.toml'), 'neither: the home folder\'s .codex');
   assert.equal(codexConfigFile((n) => (n === 'CODEX_HOME' ? path.join('M:', 'cx') : null), home), path.join('M:', 'cx', 'config.toml'));
@@ -1185,17 +1181,24 @@ function mcpCliMachine() {
   const preload = pathToFileURL(path.join(root2, 'test-support', 'no-registry.mjs')).href;
   m.node = (args, extra = {}) => spawnSync(process.execPath, ['--import', preload, ...args], { env: { ...env, ...extra }, encoding: 'utf8', cwd: root });
   m.cli = (...args) => m.node([path.join(root2, 'bin', 'cli.js'), ...args]);
-  m.guard = () => {
-    const probe = [
+  // Runs module code in the same guarded process, with core's env.js as `env` and mcp.js as
+  // `mcp`; the code's last line printed is read back as JSON. `extra` adds to (or, with
+  // undefined, takes out of) the run's environment.
+  m.probe = (body, extra = {}) => {
+    const code = [
       `const env = await import(${JSON.stringify(pathToFileURL(path.join(root2, 'core', 'env.js')).href)});`,
       `const mcp = await import(${JSON.stringify(pathToFileURL(path.join(root2, 'core', 'mcp.js')).href)});`,
       "const os = await import('node:os');",
-      'console.log(JSON.stringify({ user: env.readUserEnv("CLAUDE_CONFIG_DIR"), machine: env.readMachineEnv("CODEX_HOME"), home: os.homedir(), files: [...mcp.claudeAllConfigFiles(), mcp.codexConfigFile(), ...mcp.antigravityAllConfigFiles()], auth: mcp.CLIENTS.claude.authFile() }));',
+      body,
     ].join('\n');
-    const r = m.node(['--input-type=module', '-e', probe]);
+    const r = m.node(['--input-type=module', '-e', code], extra);
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout.trim().split('\n').pop());
   };
+  m.guard = (extra = {}) => m.probe(
+    'console.log(JSON.stringify({ user: env.readUserEnv("CLAUDE_CONFIG_DIR"), userCodex: env.readUserEnv("CODEX_HOME"), machine: env.readMachineEnv("CODEX_HOME"), home: os.homedir(), files: [...mcp.claudeAllConfigFiles(), mcp.codexConfigFile(), ...mcp.antigravityAllConfigFiles()], auth: mcp.CLIENTS.claude.authFile() }));',
+    extra,
+  );
   return m;
 }
 
@@ -1208,7 +1211,7 @@ test('switchboard mcp register says "registered" for a Codex server its command 
   assert.equal(seen.machine, null, 'no machine-wide value is read');
   assert.equal(path.resolve(seen.home), path.resolve(m.home));
   for (const f of seen.files) assert.ok(path.resolve(f).startsWith(path.resolve(m.root)), `${f} is inside the scratch folder`);
-  assert.equal(path.resolve(seen.auth), path.resolve(m.home, '.claude', '.credentials.json'), 'the sign-ins of Claude Code are read from its folder as a new terminal finds it');
+  assert.equal(path.resolve(seen.auth), path.resolve(m.home, '.claude', '.credentials.json'), 'the sign-ins of Claude Code are read from its folder, the saved value else the home folder');
 
   let r = m.cli('mcp', 'add', 'demo-srv', 'https://mcp.example.com/mcp');
   assert.equal(r.status, 0, r.stderr);
@@ -1225,6 +1228,120 @@ test('switchboard mcp register says "registered" for a Codex server its command 
   const quiet = n.node([path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'cli.js'), 'mcp', 'register', 'quiet-srv', 'codex'], { FAKE_CODEX_WRITES: 'no' });
   assert.equal(quiet.status, 1);
   assert.match(quiet.stderr, /Codex could not add quiet-srv: Codex said it added it, but its config does not list it\./);
+});
+
+// A tool folder set machine-wide only was once read by the MCP code alone, which then
+// listed, shared and wrote other folders than the rest of Switchboard. MCP reads the
+// per-user value, else the home folder, as everything else does.
+test('a tool folder set machine-wide only moves no MCP list: mcp list, its sync and the window read the home folders', () => {
+  const m = mcpCliMachine();
+  const machine = path.join(m.root, 'machine');
+  const extra = {
+    SB_TEST_REGISTRY: JSON.stringify({ machine: { CODEX_HOME: path.join(machine, 'codex'), CLAUDE_CONFIG_DIR: path.join(machine, 'claude'), GEMINI_HOME: path.join(machine, 'gemini') } }),
+    CODEX_HOME: undefined,
+    CLAUDE_CONFIG_DIR: undefined,
+    GEMINI_HOME: undefined,
+  };
+  const seen = m.guard(extra);
+  assert.equal(path.resolve(seen.home), path.resolve(m.home));
+  if (process.platform === 'win32') assert.equal(seen.machine, path.join(machine, 'codex'), 'the stand-in registry answers the machine-wide value');
+  assert.equal(seen.user, null, 'and no per-user one');
+  for (const f of seen.files) assert.ok(path.resolve(f).startsWith(path.resolve(m.root)), `${f} is inside the scratch folder`);
+  for (const f of seen.files) assert.ok(!path.resolve(f).startsWith(path.resolve(machine)), `${f} is not in a machine-wide folder`);
+  assert.ok(seen.files.map((f) => path.resolve(f)).includes(path.resolve(m.home, '.codex', 'config.toml')), 'Codex\'s list is the home folder\'s');
+  assert.equal(path.resolve(seen.auth), path.resolve(m.home, '.claude', '.credentials.json'));
+
+  for (const d of [path.join(m.home, '.codex'), path.join(machine, 'codex'), path.join(machine, 'claude')]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(m.home, '.codex', 'config.toml'), '[mcp_servers.home-srv]\nurl = "https://mcp.example.com/home"\n');
+  fs.writeFileSync(path.join(machine, 'codex', 'config.toml'), '[mcp_servers.machine-srv]\nurl = "https://mcp.example.com/machine"\n');
+  fs.writeFileSync(path.join(m.home, '.claude.json'), JSON.stringify({ mcpServers: { 'home-claude': { type: 'http', url: 'https://mcp.example.com/hc' } } }));
+  const machineClaude = path.join(machine, 'claude', '.claude.json');
+  const machineClaudeText = JSON.stringify({ mcpServers: { 'machine-claude': { type: 'http', url: 'https://mcp.example.com/mc' } } });
+  fs.writeFileSync(machineClaude, machineClaudeText);
+
+  const r = m.node([path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'cli.js'), 'mcp', 'list', '--json'], extra);
+  assert.equal(r.status, 0, r.stderr);
+  const names = JSON.parse(r.stdout).servers.map((s) => s.name);
+  assert.ok(names.includes('home-srv'), 'mcp list --json lists the home folder\'s Codex servers');
+  assert.ok(!names.includes('machine-srv'), 'and not the machine-wide folder\'s');
+  assert.equal(fs.readFileSync(machineClaude, 'utf8'), machineClaudeText, 'the sharing it runs leaves the machine-wide Claude Code list alone');
+
+  const rows = m.probe([
+    "const state = mcp.mcpWindowState({ registry: { servers: [] }, clients: [{ id: 'codex', name: 'Codex', available: true }] });",
+    'console.log(JSON.stringify(state.servers.map((s) => [s.name, s.state.codex])));',
+  ].join('\n'), extra);
+  assert.deepEqual(rows.filter(([name]) => name.endsWith('-srv')), [['home-srv', 'on']], 'the window\'s rows read the home folder too');
+  assert.equal(fs.readFileSync(machineClaude, 'utf8'), machineClaudeText, 'and opening the page writes nothing there');
+});
+
+test('the window runs a tool\'s command with the folders it reads now, not the ones Switchboard started with', () => {
+  const base = { PATH: 'p', CODEX_HOME: 'stale-codex', CLAUDE_CONFIG_DIR: 'stale-claude' };
+  const env = windowCommandEnv({ base, reader: (name) => (name === 'CODEX_HOME' ? 'saved-codex' : null) });
+  assert.deepEqual(env, { PATH: 'p', CODEX_HOME: 'saved-codex' }, 'the saved value replaces the stale one, and no saved value means the home folder');
+  assert.equal(base.CODEX_HOME, 'stale-codex', 'Switchboard\'s own environment is left as it is');
+  if (process.platform === 'win32') {
+    assert.deepEqual(windowCommandEnv({ base: { codex_home: 'stale' }, reader: () => null }), {}, 'a variable written in other letters is the same variable on Windows');
+  }
+});
+
+test('after the default Codex account is switched while Switchboard runs, Add to my tools puts the server where the window then looks, and says added', () => {
+  const m = mcpCliMachine();
+  // Switchboard's own CODEX_HOME (m.second) is the account in use when it started; the
+  // saved per-user value, what the rows read and new terminals get, is another folder.
+  const saved = path.join(m.root, 'saved-codex');
+  fs.mkdirSync(saved, { recursive: true });
+  const extra = { SB_TEST_REGISTRY: JSON.stringify({ user: { CODEX_HOME: saved } }) };
+  const seen = m.guard(extra);
+  for (const f of seen.files) assert.ok(path.resolve(f).startsWith(path.resolve(m.root)), `${f} is inside the scratch folder`);
+  if (process.platform !== 'win32') return; // the saved per-user value is a Windows registry value
+  assert.equal(seen.userCodex, saved, 'the stand-in registry answers the saved value');
+
+  const out = m.probe([
+    "const server = { name: 'demo-srv', url: 'https://mcp.example.com/mcp' };",
+    "const clients = [{ id: 'codex', name: 'Codex', available: true }];",
+    // As the sb:mcpAddToTools handler calls it.
+    "const opts = typeof mcp.windowCommandEnv === 'function' ? { env: mcp.windowCommandEnv() } : {};",
+    'const added = await mcp.addServerToTools(server, clients, null, opts);',
+    "const state = mcp.mcpWindowState({ registry: { servers: [server] }, clients, sync: () => {} });",
+    "console.log(JSON.stringify({ lines: added.results.map((r) => r.line), row: state.servers.find((s) => s.name === 'demo-srv')?.state }));",
+  ].join('\n'), extra);
+  assert.equal(out.lines.length, 1);
+  assert.match(out.lines[0], /^Codex: added/);
+  assert.deepEqual(out.row, { codex: 'on' }, 'the row agrees with the line');
+  assert.match(fs.readFileSync(path.join(saved, 'config.toml'), 'utf8'), /\[mcp_servers\.demo-srv\]/, 'the server is in the saved account\'s config');
+  assert.equal(fs.existsSync(path.join(m.second, 'config.toml')), false, 'and not in the folder Switchboard started with');
+});
+
+test('switchboard mcp list prints a tool whose config cannot be read as unknown, and its --json keeps off', () => {
+  const m = mcpCliMachine();
+  // Codex's saved config (the home folder's, as no saved value is set) cannot be read.
+  fs.mkdirSync(path.join(m.home, '.codex', 'config.toml'), { recursive: true });
+  assert.equal(m.cli('mcp', 'add', 'demo-srv', 'https://mcp.example.com/mcp').status, 0);
+  const r = m.cli('mcp', 'list');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^ {2}demo-srv\s+codex:unknown {2}https:\/\/mcp\.example\.com\/mcp$/m, 'the same state the window shows');
+  assert.doesNotMatch(r.stdout, /codex:off/);
+  const j = m.cli('mcp', 'list', '--json');
+  assert.equal(j.status, 0, j.stderr);
+  const row = JSON.parse(j.stdout).servers.find((s) => s.name === 'demo-srv');
+  assert.deepEqual(row.state, { codex: 'off' }, '--json keeps the shape and values it always had');
+  assert.equal(row.unknown, undefined);
+});
+
+test('the line for a tool with several configs says how many could not be read', () => {
+  const dir = tmp();
+  const broken = path.join(dir, 'broken.json');
+  fs.writeFileSync(broken, '{"mcpServers": ');
+  const folder = path.join(dir, 'folder.json');
+  fs.mkdirSync(folder);
+  const good = path.join(dir, 'good.json');
+  fs.writeFileSync(good, JSON.stringify({ mcpServers: { sentry: { url: 'https://mcp.sentry.dev/mcp' } } }));
+  const lineFor = (files) => unreadableConfigLines(['claude'], (id) => readServerNames(id, files)).map((l) => l.line);
+  assert.deepEqual(readServerNames('claude', [broken, folder, good]), { names: ['sentry'], unreadable: true, unreadableCount: 2, partial: true });
+  assert.deepEqual(lineFor([broken, folder, good]), ['Not known which other MCP servers Claude Code has: Switchboard could not read 2 of its configs.']);
+  assert.deepEqual(lineFor([broken, good]), ['Not known which other MCP servers Claude Code has: Switchboard could not read one of its configs.']);
+  assert.deepEqual(lineFor([broken, folder]), ['Not known which MCP servers Claude Code has: Switchboard could not read 2 of its configs.']);
+  assert.deepEqual(lineFor([broken]), ['Not known which MCP servers Claude Code has: Switchboard could not read its config.']);
 });
 
 // ---- Taking a server back out ----
@@ -2058,8 +2175,8 @@ test('a tool whose list could not be read shows as not known on each row of both
   assert.deepEqual(browse.unreadable.map((u) => u.line), [line]);
   for (const s of browse.servers) assert.equal(s.state.codex, 'unknown', `${s.name} on Browse too`);
 
-  // `switchboard mcp list` prints registrationMatrix's rows as they are, so there an
-  // unreadable list still reads as off, as it did before the window learned otherwise.
+  // `switchboard mcp list --json` prints registrationMatrix's rows as they are, so there an
+  // unreadable list still reads as off, as it always did; its text lines say unknown.
   const cliRows = registrationMatrix([sentry], ['claude', 'codex'], read);
   assert.deepEqual(cliRows[0].state, { claude: 'on', codex: 'off' });
   assert.equal(cliRows[0].unknown, undefined);
@@ -2135,8 +2252,8 @@ test('each MCP bridge handler is one line that hands its work to core', () => {
   const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   assert.match(main, /ipcMain\.handle\('sb:mcpState', async \(\) => mcpWindowState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\) \}\)\);/);
   assert.match(main, /ipcMain\.handle\('sb:mcpBrowse', async \(_e, \{ query = '', category = '' \} = \{\}\) => mcpBrowseState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\), query, category \}\)\);/);
-  assert.match(main, /ipcMain\.handle\('sb:mcpAddToTools', async \(_e, name, clientIds = null\) => addServerToTools\(resolveServer\(name\), await cachedMcpClients\(\), clientIds\)\);/);
-  assert.match(main, /ipcMain\.handle\('sb:mcpRegister', \(_e, clientId, name\) => registerAndConfirm\(clientId, resolveServer\(name\)\)\);/);
+  assert.match(main, /ipcMain\.handle\('sb:mcpAddToTools', async \(_e, name, clientIds = null\) => addServerToTools\(resolveServer\(name\), await cachedMcpClients\(\), clientIds, \{ env: windowCommandEnv\(\) \}\)\);/, 'the window adds with the folders it reads now');
+  assert.match(main, /ipcMain\.handle\('sb:mcpRegister', \(_e, clientId, name\) => registerAndConfirm\(clientId, resolveServer\(name\), \{ env: windowCommandEnv\(\) \}\)\);/);
 });
 
 test('Add to my tools reports one honest line per tool, from what happened and what can be read afterwards', async () => {

@@ -272,13 +272,15 @@ actions ("26 actions"). On Skills & plugins, a tool that several accounts share 
   see Codex's own message, add the server inside Codex.", and `switchboard mcp register`
   still prints the tool's own reason in the terminal. A tool whose config cannot be read
   gets a line of its own at the top of MCP servers and Browse ("Not known which MCP
-  servers Codex has"; for Claude Code with one of its several configs unreadable, "Not
-  known which other MCP servers Claude Code has"). On each row below it, that tool is
+  servers Codex has"; for Claude Code when some of its several configs were read and
+  others could not be, "Not known which other MCP servers Claude Code has", ending "could
+  not read one of its configs." or, when more than one could not be read, how many, such
+  as "could not read 2 of its configs."). On each row below it, that tool is
   shown as not known ("Not known whether Codex has it.") for every server it was not read
   to have: it is not counted in "On in N of M", its entry in that list cannot be pressed,
   and "Turn on for all" leaves it out. "Add to my tools" still tries it and says what it
-  found. `switchboard mcp list` does not do this: its lines and its `--json` are as they
-  were, so there such a tool's servers still read as off. A server some tool
+  found. `switchboard mcp list` shows that tool's state as `unknown` in the same places
+  (`codex:unknown`). A server some tool
   already has keeps the row's "On in N of M" list, which
   turns it on in one more tool or, with "Turn on for all", in every tool that does not
   have it yet, through the same piece and with the same lines; removing it from one tool
@@ -377,8 +379,13 @@ and the one the tool's command was pointed at by the terminal it ran in (its own
 Codex account says "registered" for a server added to that account. Found in either is
 "registered". Found in neither, with both read, is a failure ("Codex said it added it, but
 its config does not list it."), and found in neither with one that cannot be read prints
-"not known whether it was added." without failing. A tool's folder is taken as a new
-terminal gets it: the per-user value, else the machine-wide one, else the home folder.
+"not known whether it was added." without failing.
+
+The window's "Add to my tools" runs each tool's own command with that tool's folder
+(`CODEX_HOME`, `CLAUDE_CONFIG_DIR` or `GEMINI_HOME`) set to the one the window reads at
+that moment, and reads that folder back. So after the default account is switched while
+Switchboard is running, the server goes to the account the window shows and new terminals
+use, not the one in use when Switchboard started.
 
 ## Add-ons and scheduled prompts
 
