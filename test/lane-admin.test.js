@@ -39,7 +39,7 @@ test('a harness with no separate vendor name answers to its own', () => {
 
 test('laneProblem refuses an account that is not registered', () => {
   const problem = laneProblem({ accountId: 'nope', billing: 'subscription' }, accounts, []);
-  assert.match(problem, /no registered account/);
+  assert.match(problem, /no account with the id "nope"/);
 });
 
 test('laneProblem refuses billing it does not recognise', () => {
@@ -53,7 +53,9 @@ test('laneProblem refuses billing it does not recognise', () => {
 test('laneProblem refuses a second lane that could never be selected', () => {
   const existing = [buildLane(accounts[0], 'subscription', 'lane-1')];
   const problem = laneProblem({ accountId: 'claude-work', billing: 'subscription' }, accounts, existing);
-  assert.match(problem, /already exists/);
+  assert.equal(problem, `"${accounts[0].label}" is already on the switching list as a subscription row (switchboard lanes: lane-1)`);
+  const metered = laneProblem({ accountId: 'claude-work', billing: 'metered' }, accounts, [buildLane(accounts[0], 'metered', 'lane-2')]);
+  assert.match(metered, /as a pay-per-use row/, 'the window\'s name for the billing');
 });
 
 test('the same account on different billing is a real second lane', () => {
@@ -85,7 +87,7 @@ test('addLane leaves the settings it was given untouched', () => {
 test('addLane throws what laneProblem says', () => {
   assert.throws(
     () => addLane(settingsWith(), { accountId: 'nope' }, accounts, 1000),
-    /no registered account/,
+    /no account with the id/,
   );
 });
 
@@ -147,7 +149,7 @@ test('releaseLanes clears a cooldown together with the time it was placed, and c
 });
 
 test('removeLane refuses an id that names no lane', () => {
-  assert.throws(() => removeLane(settingsWith(), 'lane-nope'), /no lane with id/);
+  assert.throws(() => removeLane(settingsWith(), 'lane-nope'), /no longer on the switching list/);
 });
 
 test('removeLane also drops the lane token, so a reused id cannot inherit it', () => {
@@ -266,7 +268,7 @@ test('setLaneBudget refuses an amount that would block the lane while looking li
 });
 
 test('setLaneBudget refuses an id that names no lane', () => {
-  assert.throws(() => setLaneBudget(settingsWith(), 'lane-nope', 5), /no lane with id/);
+  assert.throws(() => setLaneBudget(settingsWith(), 'lane-nope', 5), /no longer on the switching list/);
 });
 
 test('nextLaneId keeps the shape the app has always written', () => {
@@ -345,4 +347,11 @@ test('resolveAllAccounts does not duplicate multi-account providers like Claude 
 
   assert.equal(all.filter((a) => a.provider === 'claude').length, 1);
   assert.equal(all.filter((a) => a.provider === 'codex').length, 1);
+});
+
+test('every maker a switching list row can be given has a name for the window', async () => {
+  const { VENDOR_IDS, VENDOR_NAMES } = await import('../core/lane-admin.js');
+  const unnamed = VENDOR_IDS.filter((id) => !Object.prototype.hasOwnProperty.call(VENDOR_NAMES, id));
+  assert.deepEqual(unnamed, [], 'a maker added to VENDORS needs its name in VENDOR_NAMES, or the row shows no maker');
+  assert.equal(VENDOR_NAMES.anthropic, 'Anthropic');
 });

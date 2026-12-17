@@ -61,8 +61,8 @@ export const STATIC_SOURCES = {
   qwen: { tier: 'no-feed', pageUrl: 'https://www.alibabacloud.com/status', summary: 'Alibaba does not publish a public status feed for Qwen, so this cannot be checked automatically.' },
   muse: { tier: 'no-feed', pageUrl: null, summary: 'Meta does not publish a public status page for Muse Code, so this cannot be checked automatically.' },
   amp: { tier: 'limited', pageUrl: 'https://ampcodestatus.com', summary: 'Amp publishes its own status page, but Switchboard has not confirmed its data format yet.' },
-  opencode: { tier: 'not-applicable', pageUrl: null, summary: "OpenCode is not a hosted service on its own. It runs against whichever model provider you connect it to, so its real health is that provider's card." },
-  aider: { tier: 'not-applicable', pageUrl: null, summary: "Aider is not a hosted service either. It runs against whichever model API key you give it, so check that provider's card instead." },
+  opencode: { tier: 'not-applicable', pageUrl: null, summary: "OpenCode is not a hosted service on its own. It runs against whichever AI service you connect it to, so its real health is that service's card." },
+  aider: { tier: 'not-applicable', pageUrl: null, summary: "Aider is not a hosted service either. It runs against whichever AI service's API key you give it, so check that service's card instead." },
   antigravity: { tier: 'limited', pageUrl: 'https://status.cloud.google.com', summary: 'Google has not published a dedicated status page for Antigravity yet. The closest official signal is the same Google Cloud dashboard shown for Gemini.' },
   ollama: { tier: 'local', pageUrl: null, summary: 'Ollama runs on this machine, so there is no vendor status page to check. See the Ollama check below instead.' },
 };

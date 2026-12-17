@@ -148,7 +148,7 @@ export function chooseOpenProfile(profiles = [], activeAccountId = null) {
 export function profileLaunchArgs(appId, dir) {
   const def = appProfileDef(appId);
   if (!def) throw new Error(`${appId} cannot be opened on a chosen account`);
-  if (!dir) throw new Error('a profile folder is required');
+  if (!dir) throw new Error('a data folder is required');
   return [def.flag(dir)];
 }
 
@@ -167,5 +167,5 @@ export function profileFolderProblem(dir, { readdir = fs.readdirSync, exists = f
   }
   if (entries.length === 0) return null;
   if (looksLikeProfile(dir, exists)) return null;
-  return 'that folder already holds something else, so it is not safe to use as an app profile';
+  return "that folder already holds something else, so it is not safe to use as the app's data folder";
 }

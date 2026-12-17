@@ -64,10 +64,12 @@ export function toEpochMs(value) {
 /**
  * The window each entry of the endpoint's `limits` array describes. The keys are the
  * contract the rest of the app reads by name (see core/lanes-util.js), so a limit that
- * is not one of these may never take their key.
+ * is not one of these may never take their key. The labels are what a person reads on
+ * every meter. The five-hour window is called "Five-hour" because the word session also
+ * meant a terminal and was retired for both.
  */
 const LIMIT_KINDS = {
-  session: ['session', 'Session (5h)'],
+  session: ['session', 'Five-hour'],
   weekly_all: ['week', 'Week (all models)'],
   weekly_opus: ['week_opus', 'Week (Opus)'],
   weekly_sonnet: ['week_sonnet', 'Week (Sonnet)'],
@@ -120,7 +122,7 @@ export function mapUsage(body) {
       if (window) windows.push(window);
     }
   } else {
-    push('session', 'Session (5h)', body.five_hour);
+    push('session', 'Five-hour', body.five_hour);
     push('week', 'Week (all models)', body.seven_day);
     push('week_sonnet', 'Week (Sonnet)', body.seven_day_sonnet);
     push('week_opus', 'Week (Opus)', body.seven_day_opus);
@@ -221,7 +223,7 @@ export function readDesktopUsage(profileDir, now = Date.now(), expectedOrganizat
     const windows = [
       // Desktop history already stores percentages (including the value 1 for one
       // percent), unlike the usage endpoint's fractional schema.
-      { key: 'session', label: 'Session (5h)', usedPercent: sessionUsed, resetsAt: null },
+      { key: 'session', label: 'Five-hour', usedPercent: sessionUsed, resetsAt: null },
       { key: 'week', label: 'Week (all models)', usedPercent: weekUsed, resetsAt: null },
     ];
     const extraUsed = Number(last.u.xu);
@@ -434,15 +436,41 @@ export function readCodexAuth(home) {
 
 // Codex reports 6.0 meaning six percent, so it shares toExactPercent above.
 
+// A meter's name is read by a person, so an unusual window is named in whole words, never
+// in short forms such as 5h or 30m: "Last 2 hours", not "Last 2h".
+const lastSpan = (n, unit) => `Last ${n} ${unit}${n === 1 ? '' : 's'}`;
+
 export function codexWindowLabel(minutes) {
   const n = Number(minutes);
   if (!Number.isFinite(n) || n <= 0) return 'Usage';
-  if (n === 300) return 'Session (5h)';
+  if (n === 300) return 'Five-hour';
   if (n === 10080) return 'Week';
-  if (n < 60) return `Last ${n}m`;
-  if (n < 1440) return `Last ${Math.round(n / 60)}h`;
-  if (n % 1440 === 0) return `Last ${n / 1440}d`;
-  return `Last ${Math.round(n / 60)}h`;
+  if (n < 60) return lastSpan(n, 'minute');
+  if (n < 1440) return lastSpan(Math.round(n / 60), 'hour');
+  if (n % 1440 === 0) return lastSpan(n / 1440, 'day');
+  return lastSpan(Math.round(n / 60), 'hour');
+}
+
+/**
+ * A meter name in the window's words. Every label Switchboard makes itself is already
+ * written that way; this is for the two kinds of label it does not make: a name a tool
+ * sends with its reading (Antigravity's own bucket names, such as "Gemini 5h"), and a
+ * reading kept on disk by an older version ("Session (5h)"), which is shown until the next
+ * reading replaces it. Only the retired short forms are changed; a window's key, which the
+ * rest of the app reads by name, is never made from the result.
+ */
+export function plainWindowLabel(label) {
+  if (typeof label !== 'string') return label;
+  if (/^session \(5h\)$/i.test(label.trim())) return 'Five-hour';
+  return label
+    .replace(/\b5\s?h\b|\b5-hour\b|\bfive hour\b/gi, 'five-hour')
+    .replace(/\bwk\b/gi, 'week');
+}
+
+/** A reading with every meter name passed through plainWindowLabel, or the reading as it was. */
+export function withPlainLabels(reading) {
+  if (!reading || !Array.isArray(reading.windows)) return reading;
+  return { ...reading, windows: reading.windows.map((w) => (w && typeof w.label === 'string' ? { ...w, label: plainWindowLabel(w.label) } : w)) };
 }
 
 /** Map one rate_limits record into the same window shape the Claude cards use. */
@@ -717,11 +745,18 @@ export function parseAntigravityUsage(raw) {
     for (const bucket of group?.buckets || []) {
       const windowType = String(bucket.window ?? '').toLowerCase();
       const bucketName = String(bucket.name ?? '').toLowerCase();
-      const label = (windowType === '5h' || bucketName.includes('five hour') || bucketName.includes('5-hour'))
-        ? `${groupPrefix} (5h)`
-        : (windowType === 'weekly' || bucketName.includes('weekly'))
-          ? `${groupPrefix} (Week)`
-          : `${groupPrefix} (${bucket.name || 'Usage'})`;
+      const fiveHour = windowType === '5h' || bucketName.includes('five hour') || bucketName.includes('5-hour');
+      const week = !fiveHour && (windowType === 'weekly' || bucketName.includes('weekly'));
+      // The label is what a person reads, in the names the rest of the window uses. The key
+      // is still made from the form the label had before ("gemini-5h-"), because a window
+      // with no id of its own is found by that key in the tray and the switching rules
+      // (core/lanes-util.js reads "5h" in a key as a five-hour window).
+      const label = fiveHour
+        ? `${groupPrefix} (five-hour)`
+        : week
+          ? `${groupPrefix} (week)`
+          : `${groupPrefix} (${plainWindowLabel(bucket.name || 'Usage')})`;
+      const keyFrom = fiveHour ? `${groupPrefix} (5h)` : week ? `${groupPrefix} (Week)` : `${groupPrefix} (${bucket.name || 'Usage'})`;
 
       let usedPercent = null;
       if (bucket.remaining_fraction != null) {
@@ -733,7 +768,7 @@ export function parseAntigravityUsage(raw) {
       }
 
       windows.push({
-        key: bucket.id || label.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        key: bucket.id || keyFrom.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
         label,
         usedPercent,
         resetsAt: toEpochMs(bucket.reset_time),
@@ -756,7 +791,7 @@ export function parseAntigravityTsvUsage(raw) {
     const reset = parts[2]?.trim() || null;
     windows.push({
       key: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-      label: name,
+      label: plainWindowLabel(name),
       usedPercent: Number.isFinite(used) ? toExactPercent(used) : null,
       resetsAt: toEpochMs(reset),
     });

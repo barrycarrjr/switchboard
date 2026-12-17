@@ -165,14 +165,17 @@ export function ranksByReset(settings, provider, accounts = null) {
  * use is signed out or has no subscription lane holding it where it is. Telling the user
  * to reorder the lanes, or that the watch would
  * move a hand pick back, sent them to change something that did nothing.
+ *
+ * The window shows this text and the command line prints it, so it uses the window's
+ * words (switching list, row, new terminals) and names the command once in brackets.
  */
 export function followsLanesNote(toolName, byReset = true, readsUsage = true) {
   if (!readsUsage) {
-    return `Switchboard reads no usage for ${toolName}, so while the watch is set to switch automatically it never moves new ${toolName} sessions between subscription accounts; it moves them only onto the first ready pay-per-use lane, and only when the account in use is signed out or has no subscription lane of its own. To choose an account by hand, set "When an account runs out" to "Tell me" or "Do nothing" in the tray menu.`;
+    return `Switchboard reads no usage for ${toolName}, so while "When an account runs out" is set to "Switch automatically" it never moves new ${toolName} terminals between subscription accounts; it moves them only onto the first ready pay-per-use row of your switching list (switchboard lanes), and only when the account in use is signed out or has no subscription row of its own. To choose an account by hand, set "When an account runs out" to "Tell me" or "Do nothing" in the tray menu.`;
   }
   return byReset
-    ? `While the watch is set to switch automatically, new ${toolName} sessions use the first ready account in your lanes, taking subscription accounts soonest weekly reset first so quota is spent before it is lost. Your lane order decides everything else. To choose an account by hand, set "When an account runs out" to "Tell me" or "Do nothing" in the tray menu.`
-    : `New ${toolName} sessions follow your lane order while the watch is set to switch automatically. Reorder the lanes to change which account they use, or set "When an account runs out" to "Tell me" or "Do nothing" in the tray menu to choose one by hand.`;
+    ? `While "When an account runs out" is set to "Switch automatically", new ${toolName} terminals use the first ready account on your switching list (switchboard lanes), taking subscription accounts soonest weekly reset first so each week's limit is used before it resets. The order of the list decides everything else. To choose an account by hand, set "When an account runs out" to "Tell me" or "Do nothing" in the tray menu.`
+    : `New ${toolName} terminals follow your switching list (switchboard lanes) while "When an account runs out" is set to "Switch automatically". Reorder the list to change which account they use, or set "When an account runs out" to "Tell me" or "Do nothing" in the tray menu to choose one by hand.`;
 }
 
 /**

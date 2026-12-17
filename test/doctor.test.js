@@ -129,8 +129,9 @@ test('a dead lane token warns, naming the account and the re-mint command, never
   });
   const c = checks.find((x) => x.id === 'lane-token-lane-1');
   assert.equal(c.level, 'warn');
-  assert.equal(c.title, 'Lane token for Work was revoked or expired');
-  assert.match(c.detail, /switchboard lane-token lane-1/);
+  assert.equal(c.title, 'The approval (setup token) for Work was cancelled or has expired');
+  assert.match(c.detail, /\(switchboard lane-token lane-1\)/, 'the window\'s words, with the command in brackets');
+  assert.equal(c.fix.label, 'Approve again');
   assert.equal(JSON.stringify(checks).includes(secret), false);
   // A live token is not a finding; only a dead one earns a warning.
   assert.equal(checks.find((x) => x.id === 'lane-token-lane-2'), undefined);
@@ -184,7 +185,7 @@ test('a stamped token whose folder identity is unreadable warns rather than trus
   });
   const c = checks.find((x) => x.id === 'lane-token-identity-lane-1');
   assert.equal(c.level, 'warn');
-  assert.match(c.detail, /unreadable/);
+  assert.match(c.detail, /sign-in cannot be read/);
 });
 
 test('a dead token whose account is gone still warns, under the account id it knew', async () => {
@@ -273,7 +274,7 @@ test('epoch seconds and epoch milliseconds are both understood', () => {
 
 // ---- Login state on the Accounts page ----
 //
-// The card offers "Sign in / re-authenticate" whatever the state, so without this the link
+// The card offers "Sign in again" whatever the state, so without this the link
 // reads the same whether the login is good for a month or ran out yesterday.
 
 test('an account with no credential file reads as not signed in', () => {
@@ -688,7 +689,7 @@ test('Health names provider-routing overrides that bypass account folders', asyn
   const checks = await runChecks({ env, fetchImpl: noFetch });
   const override = checks.find((check) => check.id === 'routing-override-CLAUDE_CODE_USE_BEDROCK');
   assert.equal(override.level, 'warn');
-  assert.match(override.detail, /ignore the account folder/i);
+  assert.match(override.detail, /ignore the account Switchboard set for new terminals/i);
   assert.equal(override.fix.args.name, 'CLAUDE_CODE_USE_BEDROCK');
 });
 
@@ -715,7 +716,9 @@ test('a registration whose tool has gone is reported, with a fix that only unreg
   assert.equal(stray.level, 'info', 'nothing is broken, so it is not a warning');
   assert.equal(stray.fix.action, 'unregister-account');
   assert.equal(stray.fix.args.id, 'qwen-default');
-  assert.match(stray.detail, /folder .* and its sign-in are left alone/);
+  assert.match(stray.detail, /folder .* and its sign-in stay/);
+  assert.equal(stray.fix.label, 'Remove');
+  assert.match(stray.fix.confirm, /Its folder and sign-in stay on this computer/);
   assert.equal(checks.some((c) => c.id === 'stray-account-claude-default'), false, 'an installed tool is not flagged');
 });
 
@@ -742,7 +745,8 @@ test('a lane token this machine cannot decrypt warns once, and is not also repor
   });
   const c = checks.find((x) => x.id === 'lane-token-unreadable-lane-1');
   assert.equal(c.level, 'warn');
-  assert.equal(c.title, 'Lane token for Work cannot be read on this machine');
+  assert.equal(c.title, 'The approval (setup token) for Work cannot be read on this computer');
+  assert.equal(c.fix.label, 'Approve again');
   assert.match(c.detail, /switchboard lane-token lane-1/);
   assert.deepEqual(c.fix.args, { laneId: 'lane-1', label: 'Work' });
   assert.equal(checks.find((x) => x.id === 'lane-token-identity-lane-1'), undefined);
@@ -796,17 +800,24 @@ test('a Claude lane that holds no setup token at all is a warning, with the one-
   });
   const c = checks.find((x) => x.id === 'lane-token-missing-lane-1');
   assert.equal(c.level, 'warn');
-  assert.equal(c.title, 'Lane lane-1 (Work) has no setup token');
+  assert.equal(c.title, 'Work has no approval (setup token) yet');
   assert.match(c.detail, /switchboard lane-token lane-1/);
   assert.match(c.detail, /switchboard lane-token --missing/);
   assert.equal(checks.find((x) => x.id === 'lane-token-missing-lane-2'), undefined, 'a live token is not a finding');
   assert.equal(checks.find((x) => x.id === 'lane-token-missing-lane-3'), undefined, 'only Claude lanes carry setup tokens');
   assert.equal(checks.find((x) => x.id === 'lane-token-missing-lane-4'), undefined, 'a dead token has its own line');
   assert.ok(checks.find((x) => x.id === 'lane-token-lane-4'));
-  // Both the missing and the dead token carry the Get new token button for their own lane.
+  // Both the missing and the dead token carry the approve button for their own row: Approve
+  // for one never approved, Approve again for one whose approval ran out.
   assert.deepEqual(c.fix.args, { laneId: 'lane-1', label: 'Work' });
   assert.equal(c.fix.action, 'mint-lane-token');
-  assert.equal(c.fix.label, 'Get new token');
+  assert.equal(c.fix.label, 'Approve');
+  assert.equal(checks.find((x) => x.id === 'lane-token-lane-4').fix.label, 'Approve again');
+  // These lines are shown in the window, so none of them teaches the word lane or the broker.
+  for (const x of checks.filter((y) => y.id.startsWith('lane-token'))) {
+    const words = `${x.title} ${x.detail.replace(/\(switchboard lane-token[^)]*\)/g, '')} ${x.fix.label} ${x.fix.confirm}`;
+    assert.doesNotMatch(words, /\blanes?\b|broker|\bmint/i, x.id);
+  }
   assert.match(c.fix.confirm, /paste it back/);
   assert.deepEqual(checks.find((x) => x.id === 'lane-token-lane-4').fix.args, { laneId: 'lane-4', label: 'Work' });
   // No doctor text may send a caller inside WSL to a "folder mode" it never had.
@@ -843,7 +854,7 @@ test('this machine\'s T3 is a warning while T3 would start a real Claude in a wr
   const c = checks.find((x) => x.id === 't3-env-local');
   assert.equal(c.level, 'warn');
   assert.match(c.title, /cannot borrow accounts from Switchboard/);
-  assert.match(c.detail, /copy of Claude found in switchboard-lease in place of Switchboard's wrapper.*Run: switchboard t3 setup local/);
+  assert.match(c.detail, /copy of Claude found in switchboard-lease in place of Switchboard's start script.*Run: switchboard t3 setup local/);
 
   const untidy = await runChecks({ settings, env: envNone, fetchImpl: noFetch, t3LeaseSha: 'new', t3LocalFolders: { takenOver: [], extras: ['t3-claude-default'] } });
   assert.match(untidy.find((x) => x.id === 't3-env-local').title, /out of date/);
@@ -863,7 +874,7 @@ test('Health says to restart T3 Code for a day after a real Claude was moved out
   const c = (await runChecks({ ...inputs, now })).find((x) => x.id === 't3-env-local');
   assert.equal(c.level, 'info', 'not a warning: Switchboard cannot tell whether T3 was restarted since');
   assert.match(c.title, /T3 Code may need a restart/);
-  assert.match(c.detail, /a copy of Claude was moved out of its wrapper folders 1 h ago \(kept in \/kept\/here\): restart T3 Code if its Switchboard entries do not start\.$/);
+  assert.match(c.detail, /a copy of Claude was moved out of its start-script folders 1 h ago \(kept in \/kept\/here\): restart T3 Code if its Switchboard entries do not start\.$/);
   assert.doesNotMatch(c.detail, /switchboard t3 setup/, 'setting up again would change nothing');
 
   assert.equal((await runChecks({ ...inputs, now: now + 25 * hour })).find((x) => x.id === 't3-env-local'), undefined);

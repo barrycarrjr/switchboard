@@ -11,6 +11,17 @@ export const GATEWAY_SCOPE_LABELS = {
   'lan': 'Localhost + WSL + LAN (10.x / 192.168.x / 100.64.x)',
 };
 
+/**
+ * The same three settings in the window's words, the choices of its Who may connect box.
+ * The labels above stay for `switchboard gateway`, which keeps the command line's words;
+ * text that both the window and the command line print uses these.
+ */
+export const LENDING_SCOPE_WORDS = {
+  'localhost': 'Only this computer',
+  'localhost-wsl': 'This computer and WSL',
+  'lan': 'This computer, WSL and my network',
+};
+
 const KEY_PREFIX = 'sb-key-';
 
 export function normalizeGatewayScope(scope) {
@@ -185,7 +196,7 @@ function todayStamp(now = Date.now()) {
  */
 export function createGatewayKey(settings, { label, scope = DEFAULT_GATEWAY_SCOPE, now = Date.now() } = {}) {
   const cleanLabel = String(label ?? '').trim();
-  if (!cleanLabel) throw new Error('a label for the client key is required');
+  if (!cleanLabel) throw new Error('an access key needs a name (switchboard keys create)');
   if (cleanLabel.length > 80) throw new Error('key label must be 80 characters or fewer');
   const cleanScope = normalizeGatewayScope(scope);
 
@@ -229,12 +240,12 @@ export function createGatewayKey(settings, { label, scope = DEFAULT_GATEWAY_SCOP
 export function updateGatewayKey(settings, keyId, { label, scope, now = Date.now() } = {}) {
   const existing = { ...(settings?.gatewayKeys ?? {}) };
   const entry = existing[keyId];
-  if (!entry) throw new Error(`no gateway key with id "${keyId}"`);
+  if (!entry) throw new Error(`no access key has the id "${keyId}" (switchboard keys list)`);
 
   const updated = { ...entry };
   if (label !== undefined) {
     const cleanLabel = String(label ?? '').trim();
-    if (!cleanLabel) throw new Error('a label for the client key is required');
+    if (!cleanLabel) throw new Error('an access key needs a name (switchboard keys rename)');
     if (cleanLabel.length > 80) throw new Error('key label must be 80 characters or fewer');
     updated.label = cleanLabel;
   }
@@ -254,7 +265,7 @@ export function updateGatewayKey(settings, keyId, { label, scope, now = Date.now
  */
 export function revokeGatewayKey(settings, keyId) {
   const existing = { ...(settings?.gatewayKeys ?? {}) };
-  if (!existing[keyId]) throw new Error(`no gateway key with id "${keyId}"`);
+  if (!existing[keyId]) throw new Error(`no access key has the id "${keyId}" (switchboard keys list)`);
   delete existing[keyId];
   return { ...settings, gatewayKeys: existing };
 }
@@ -382,7 +393,7 @@ export function recordGatewayKeyUse(settings, keyId, { accountId = null, laneId 
 /**
  * The label `gateway provision-client` gives the key it creates when the machine has none.
  */
-export const DEFAULT_PROVISION_LABEL = 'lease clients';
+export const DEFAULT_PROVISION_LABEL = 'This computer and WSL';
 
 /**
  * The gateway turned on for provisioning, with an existing scope and port left exactly as

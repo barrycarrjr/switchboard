@@ -73,7 +73,7 @@ const WRAPPER_NAME = /^(t3-claude-[A-Za-z0-9._-]+|switchboard-lease)$/;
 
 /** The files of one wrapper folder, by the wrapper name (`t3-claude-default`, `switchboard-lease`). */
 export function localWrapperFiles(root, file) {
-  if (!WRAPPER_NAME.test(file)) throw new Error(`unexpected wrapper name ${file}`);
+  if (!WRAPPER_NAME.test(file)) throw new Error(`unexpected start script name ${file}`);
   const dir = path.join(root, file);
   const pkg = path.join(dir, 'node_modules', '@anthropic-ai', 'claude-code');
   return { dir, cmd: path.join(dir, `${file}.cmd`), cli: path.join(pkg, 'cli.js'), packageJson: path.join(pkg, 'package.json') };
@@ -523,7 +523,7 @@ export async function proveLocal(files, { home = os.homedir(), node, env = proce
     const w = localWrapperFiles(root, file);
     const takeover = localWrapperTakeover(root, file);
     if (takeover) {
-      results.push({ file, ok: false, cooling: false, code: null, detail: `T3 Code starts ${takeover} in place of this wrapper, so the entry would use this computer's own Claude sign-in and borrow nothing. Run the setup again: it moves that copy out, or says why it cannot.` });
+      results.push({ file, ok: false, cooling: false, code: null, detail: `T3 Code starts ${takeover} in place of this start script, so the entry would use this computer's own Claude sign-in and borrow nothing. Run the setup again: it moves that copy out, or says why it cannot.` });
       continue;
     }
     const version = await run(cmdLine(w.cmd, ['--version']), [], { env, cwd: home, shell: true, timeoutMs: 30000 });
@@ -570,7 +570,7 @@ export async function setupLocalT3Environment(deps, { prove = true, refreshOnly 
   const { lendable, skipped } = lendableClaudeAccounts(deps.registry, deps.loadSettings(), { canLend: deps.canLend ?? null });
   report.skipped = skipped;
   report.accounts = lendable.map((a) => ({ id: a.id, label: a.label }));
-  if (!lendable.length) return fail('Switchboard has no Claude account it can lend (each needs a lane with a live setup token).');
+  if (!lendable.length) return fail('Switchboard has no Claude account it can lend (each needs a row on the switching list with a live approval (setup token)).');
 
   const port = report.port;
   const codexAccounts = refreshOnly ? [] : (deps.codexAccounts ?? []);
@@ -588,16 +588,16 @@ export async function setupLocalT3Environment(deps, { prove = true, refreshOnly 
       if (!inspected.t3) return fail('T3 Code has never run as this user here (no ~/.t3/userdata). Open T3 Code first.');
       if (!inspected.node) return fail('Node.js is not on PATH here, and T3 runs the Switchboard entries with it. Install Node.js 22 from https://nodejs.org, then run this again.');
       if (!inspected.claude) return fail('Claude Code is not installed here (no ~/.local/bin/claude.exe and no claude on PATH). Install it, then run this again.');
-      if (!inspected.broker) return fail(`Switchboard's broker does not answer on this computer (tried ${inspected.probes.map((x) => x.url).join(', ') || 'no address'}). Check Switchboard is running with the gateway on.`);
-      step(`This computer: claude at ${inspected.claude}, node at ${inspected.node}, broker at ${inspected.broker.url}.`);
+      if (!inspected.broker) return fail(`Switchboard's lending address does not answer on this computer (tried ${inspected.probes.map((x) => x.url).join(', ') || 'no address'}). Check Switchboard is running with lending on.`);
+      step(`This computer: claude at ${inspected.claude}, node at ${inspected.node}, Switchboard at ${inspected.broker.url}.`);
 
       // The key file here may be shared with other tools on this machine, so one the broker
       // accepts is kept. The start-up refresh never makes one (a refused key may be revoked on
       // purpose).
       if (inspected.broker.code === 200 && inspected.key === 'present') {
-        step('Kept the client key already on this computer (the broker accepts it).');
+        step('Kept the access key already on this computer (Switchboard accepts it).');
       } else if (refreshOnly) {
-        return fail('the broker refuses this computer\'s client key (revoked?). Run the setup for it to issue a new one.');
+        return fail('Switchboard refuses this computer\'s access key (cancelled?). Run the setup for it to make a new one.');
       } else {
         const made = deps.createKey(deps.loadSettings(), `T3 ${target.name}`);
         deps.saveSettings(made.settings);
@@ -605,7 +605,7 @@ export async function setupLocalT3Environment(deps, { prove = true, refreshOnly 
         inspected.keyText = made.secret;
         report.keyId = made.key?.id ?? null;
         report.keyCreated = Boolean(made.created);
-        step(`${inspected.key === 'present' ? 'The broker refused the key here, so this computer gets' : 'Gave this computer'} its own client key "${made.key?.label ?? `T3 ${target.name}`}".`);
+        step(`${inspected.key === 'present' ? 'Switchboard refused the key here, so this computer gets' : 'Gave this computer'} its own access key "${made.key?.label ?? `T3 ${target.name}`}".`);
       }
     }
 
@@ -627,7 +627,7 @@ export async function setupLocalT3Environment(deps, { prove = true, refreshOnly 
       const aside = freshAsideDir(p.aside, now);
       cleared = Object.keys(extras).map((file) => clearLocalWrapper(p.root, file, aside, { rename: deps.rename }));
       const manifests = cleared.filter((c) => c.removedManifest).length;
-      if (manifests) step(`Removed the package.json an earlier Switchboard wrote beside ${manifests} wrapper${manifests === 1 ? '' : 's'}: it let T3 Code offer to install Claude over ${manifests === 1 ? 'it' : 'them'}.`);
+      if (manifests) step(`Removed the package.json an earlier Switchboard wrote beside ${manifests} start script${manifests === 1 ? '' : 's'}: it let T3 Code offer to install Claude over ${manifests === 1 ? 'it' : 'them'}.`);
       const movedFrom = cleared.filter((c) => c.moved.length).map((c) => c.file);
       if (movedFrom.length) {
         report.setAside = aside;
@@ -638,7 +638,7 @@ export async function setupLocalT3Environment(deps, { prove = true, refreshOnly 
       const freed = cleared.filter((c) => c.takeover && !localWrapperTakeover(p.root, c.file)).map((c) => c.file);
       if (freed.length) {
         report.restartT3 = true;
-        step(`A copy of Claude was in ${freed.join(', ')}, and T3 Code was starting it in place of the wrapper, on this computer's own Claude sign-in. Restart T3 Code now: it goes on looking for that copy until it is restarted, so ${freed.length === 1 ? 'that entry does' : 'those entries do'} not start until then.`);
+        step(`A copy of Claude was in ${freed.join(', ')}, and T3 Code was starting it in place of the start script, on this computer's own Claude sign-in. Restart T3 Code now: it goes on looking for that copy until it is restarted, so ${freed.length === 1 ? 'that entry does' : 'those entries do'} not start until then.`);
       }
     }
 
@@ -653,16 +653,16 @@ export async function setupLocalT3Environment(deps, { prove = true, refreshOnly 
     const leaseCurrent = inspected.lease === `file:${sha256(deps.leaseClient)}`;
     if (!leaseCurrent) {
       writeTextAtomic(p.lease, deps.leaseClient);
-      step(`Installed the lease client (${p.lease}).`);
+      step(`Installed the switchboard-lease command (${p.lease}).`);
     } else {
-      step('The lease client here is already this version.');
+      step('The switchboard-lease command here is already this version.');
     }
     for (const w of toWrite) {
       const f = localWrapperFiles(p.root, w.file);
       writeTextAtomic(f.cmd, localCmdText());
       writeTextAtomic(f.cli, w.text);
     }
-    step(toWrite.length ? `Wrote ${toWrite.length} account wrapper${toWrite.length === 1 ? '' : 's'}: ${toWrite.map((w) => w.file).join(', ')}.` : 'The account wrappers here are already up to date.');
+    step(toWrite.length ? `Wrote ${toWrite.length} account start script${toWrite.length === 1 ? '' : 's'}: ${toWrite.map((w) => w.file).join(', ')}.` : 'The account start scripts here are already up to date.');
 
     // Asked only now, after the wrappers are written, so that every folder that was cleared has
     // its wrapper back even when the run stops here. A cli.js beside a copy T3 prefers does no
@@ -672,7 +672,7 @@ export async function setupLocalT3Environment(deps, { prove = true, refreshOnly 
     if (taken.length) {
       const said = (name) => [...new Set(Object.values(cleared.find((c) => c.file === name)?.why ?? {}))].join(', ');
       const named = taken.map((name) => (said(name) ? `${name} (the system said ${said(name)})` : name)).join(', ');
-      return fail(`a copy of Claude is in ${named} and could not be moved out, so T3 Code starts it in place of Switchboard's wrapper and ${taken.length === 1 ? 'that entry borrows' : 'those entries borrow'} nothing. If something is still installing into that folder, let it finish. Close T3 Code and anything else that may have the file open, then run the setup again.`);
+      return fail(`a copy of Claude is in ${named} and could not be moved out, so T3 Code starts it in place of Switchboard's start script and ${taken.length === 1 ? 'that entry borrows' : 'those entries borrow'} nothing. If something is still installing into that folder, let it finish. Close T3 Code and anything else that may have the file open, then run the setup again.`);
     }
 
     // The hub key follows the client key, as on the other machines.
@@ -680,7 +680,7 @@ export async function setupLocalT3Environment(deps, { prove = true, refreshOnly 
     if (hubKnown && inspected.keyText) {
       const hf = path.join(p.secrets, t3HubSecretFileName(merged.hubId));
       if (readText(hf) !== inspected.keyText) {
-        try { writeTextAtomic(hf, inspected.keyText); step('Saved the quota hub key for T3.'); } catch { step('Could not save the quota hub key; add it in T3 (Settings, Providers, Usage providers).'); }
+        try { writeTextAtomic(hf, inspected.keyText); step('Saved the key T3 uses to read usage from Switchboard.'); } catch { step('Could not save the key T3 uses to read usage from Switchboard; add it in T3 (Settings, Providers, Usage providers).'); }
       }
     }
 
@@ -728,7 +728,7 @@ export async function setupLocalT3Environment(deps, { prove = true, refreshOnly 
     const cooling = report.proof.filter((r) => r.cooling);
     if (bad.length) step(`Proof: ${bad.length} of ${report.proof.length} entries did not answer.`);
     else step(`Proof: ${report.proof.length - cooling.length} of ${report.proof.length} entries answered through Switchboard.`);
-    if (cooling.length) step(`Not proven, because the account is out of allowance right now (not a setup fault): ${cooling.map((r) => r.label).join(', ')}.`);
+    if (cooling.length) step(`Not proven, because Switchboard had no account ready to lend right now (an account at its limit, or one whose sign-in on this computer has run out): ${cooling.map((r) => r.label).join(', ')}.`);
     report.ok = bad.length === 0;
   } else {
     if (!refreshOnly) step('Skipped the proof run.');

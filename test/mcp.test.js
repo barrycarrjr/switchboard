@@ -97,7 +97,7 @@ test('saveServers writes atomically: no temp files left behind', () => {
 test('duplicate server names are rejected', () => {
   const reg = { servers: [] };
   addServer(reg, { name: 'example', url: 'https://mcp.example.com/mcp' });
-  assert.throws(() => addServer(reg, { name: 'example', url: 'https://other.example.com/mcp' }), /already registered/);
+  assert.throws(() => addServer(reg, { name: 'example', url: 'https://other.example.com/mcp' }), /an MCP server named example is already on the list/);
 });
 
 test('removing an unknown server throws rather than silently doing nothing', () => {
@@ -334,7 +334,7 @@ test('a registered suggestion is described in the curated wording', () => {
   }));
   assert.equal(rows.length, 1);
   assert.equal(rows[0].label, 'Atlassian (Jira, Confluence)', 'not the bare name from the config');
-  assert.equal(rows[0].note, 'Registers itself automatically and needs no client secret.');
+  assert.equal(rows[0].note, 'Signs in by itself, with no secret to set up first.');
 });
 
 // Every client on this machine had servers Switchboard has never heard of. Dropping them
@@ -1045,7 +1045,7 @@ test('switching off a server no client has says so rather than writing an empty 
   const registry = { servers: [], disabled: [] };
   await assert.rejects(
     () => disableServer('MCP_DOCKER', { ...fakeDisable({ has: {} }).opts, clientIds: ['junie'], registry, file }),
-    /not registered with any client/,
+    /is not turned on for any tool/,
   );
   assert.equal(fs.existsSync(file), false, 'and nothing is saved');
 });

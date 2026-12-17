@@ -67,12 +67,12 @@ function readRow(row) {
   return { text, buttons };
 }
 
-test('a server found in a client config says what it runs, not "undefined"', () => {
+test('a server found in a tool config says what it runs, not "undefined"', () => {
   const { mcpRow } = loadRow();
   const row = mcpRow({ name: 'unifi-home', command: 'D:\\tools\\unifi.exe', addable: false, state: {} }, CLIENTS, () => {});
   const { text } = readRow(row);
   assert.ok(text.includes('unifi-home'), 'the name is shown');
-  assert.ok(text.includes('Started by the client: D:\\tools\\unifi.exe'), 'and the program the client starts');
+  assert.ok(text.includes('Started by the tool: D:\\tools\\unifi.exe'), 'and the program the tool starts');
   assert.ok(!text.includes('undefined'), 'a missing address is never printed as undefined');
 });
 
@@ -126,7 +126,7 @@ test('a server Switchboard cannot write is greyed out with the reason', () => {
   assert.equal(local.title, 'unifi-home starts a program with characters Switchboard will not put on a command line, so it has to be set up inside Claude Code.');
 
   const named = mcpChip({ name: 'MCP_DOCKER', command: 'docker', addable: false, state: {} }, CLIENTS[0], () => {});
-  assert.equal(named.title, 'MCP_DOCKER has a name Switchboard does not copy between clients (lowercase letters, digits and hyphens only), so it has to be set up inside Claude Code.',
+  assert.equal(named.title, 'MCP_DOCKER has a name Switchboard does not copy between tools (lowercase letters, digits and hyphens only), so it has to be set up inside Claude Code.',
     'blaming the command would send someone to fix the wrong thing');
 
   const loopback = mcpChip({ name: 'phpstorm', url: 'http://127.0.0.1:64410/stream', addable: false, state: {} }, CLIENTS[1], () => {});
@@ -148,14 +148,14 @@ test('a server that cannot work in a client keeps saying so, ahead of anything e
   assert.ok(chip.title.includes('pre-registered'));
 });
 
-test('Forget is offered only for a server added by hand', () => {
+test('Remove is offered only for a server added by hand', () => {
   const { mcpRow } = loadRow();
   const server = { name: 'my-tracker', url: 'https://mcp.example.com/mcp', addable: true, state: {} };
   const mine = readRow(mcpRow(server, CLIENTS, () => {}, { forgettable: true }));
-  assert.ok(mine.buttons.some((b) => b.innerHTML === 'Forget'));
+  assert.ok(mine.buttons.some((b) => b.innerHTML === 'Remove'));
 
   const theirs = readRow(mcpRow(server, CLIENTS, () => {}));
-  assert.ok(!theirs.buttons.some((b) => b.innerHTML === 'Forget'), 'nothing to forget for a catalogue entry');
+  assert.ok(!theirs.buttons.some((b) => b.innerHTML === 'Remove'), 'nothing to remove for a catalogue entry');
 });
 
 // Removing a server that Switchboard could not have added is a one-way door: it has no
@@ -183,7 +183,7 @@ test('the mark on an active row is a switch, and says which way it is set', () =
   const mark = row.children[0];
   assert.equal(mark.tag, 'button');
   assert.equal(mark.attrs['aria-pressed'], 'true');
-  assert.ok(mark.title.includes('off in every client'), 'so a click is not a surprise');
+  assert.ok(mark.title.includes('off in every tool'), 'so a click is not a surprise');
 });
 
 test('a switched-off row can be switched back on, and says where it will go', () => {
@@ -224,7 +224,7 @@ test('a row switched off here but still on in a client says so instead of lookin
   assert.ok(text.includes('Switched off here, but still on in Claude Code'), 'naming the client that still has it');
   const mark = row.children[0];
   assert.equal(mark.tag, 'button');
-  assert.ok(mark.title.includes('back on in every client'), 'and the mark says what pressing it will do');
+  assert.ok(mark.title.includes('back on in every tool'), 'and the mark says what pressing it will do');
 });
 
 test('the mark stays a plain mark where there is nothing to switch', () => {
@@ -239,7 +239,7 @@ test('the mark stays a plain mark where there is nothing to switch', () => {
 test('the question before switching off says it can be switched back on', () => {
   const { mcpDisableQuestion } = loadRow();
   const asked = mcpDisableQuestion({ name: 'MCP_DOCKER' });
-  assert.ok(asked.includes('Switch "MCP_DOCKER" off in every client?'));
+  assert.ok(asked.includes('Switch "MCP_DOCKER" off in every tool?'));
   assert.ok(asked.includes('switched back on'), 'the part that makes it a decision rather than a gamble');
 });
 
@@ -283,7 +283,7 @@ test('customizationSkillRow and customizationMarketplaceRow render compact provi
   assert.equal(targetsWrap.className, 'cust-targets');
   assert.ok(targetsWrap.children[0].innerHTML.includes('Claude Code*2'));
   const popWrap = targetsWrap.children[1];
-  assert.ok(popWrap.children[0].innerHTML.includes('Providers (1/2)'));
+  assert.ok(popWrap.children[0].innerHTML.includes('On in 1 of 2 tools'));
 
   const mktCard = customizationMarketplaceRow({
     name: 'chrome-devtools-plugin',

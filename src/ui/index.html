@@ -39,16 +39,28 @@
   .appicon{width:24px;height:24px;border-radius:6px;background:#0067c0;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
   .titlebar .name{font-weight:600;font-size:.98rem}
   .titlebar-spacer{flex:1}
-  .theme-switcher{display:inline-flex;align-items:center;background:var(--seg-bg);border:1px solid var(--btn-border);border-radius:6px;padding:2px;gap:2px}
-  .theme-btn{border:0;background:transparent;color:var(--muted);font:inherit;font-size:.73rem;font-weight:600;padding:3px 8px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;line-height:1.2}
-  .theme-btn:hover{color:var(--ink)}
-  .theme-btn.on{background:var(--seg-active);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.14)}
-  .theme-btn svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  /* Pick one of a few, side by side (Settings, General, Appearance). */
+  .choices{display:inline-flex;align-items:center;gap:2px;padding:2px;background:var(--seg-bg);border:1px solid var(--btn-border);border-radius:7px;flex-wrap:wrap}
+  .choice{font:inherit;font-size:.78rem;font-weight:500;line-height:1.3;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--muted);padding:4px 10px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+  .choice:hover{color:var(--ink)}
+  .choice.on{background:var(--seg-active);border-color:var(--btn-border);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .choice svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .setting-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 12px;flex-wrap:wrap}
   .titlebar .ver{color:var(--muted);font-size:.75rem;background:var(--card);border:1px solid var(--line);padding:2px 7px;border-radius:5px}
-  .tabs{display:flex;gap:4px;padding:0 12px;background:var(--card);border-bottom:1px solid var(--line);overflow-x:auto;flex:0 0 auto}
-  .tab{border:none;background:none;font:inherit;font-size:.9rem;padding:8px 12px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;flex:0 0 auto}
+  /* The strip never scrolls. Six labels need about 510 px of the 544 px the window has, so
+     they sit on one line at the real size. A narrower window first takes the side space
+     off every tab (the clamp below: 12 px at full size, down to 4 px), and only past that
+     do the tabs wrap onto a second line. The 370 px is the labels, gaps and strip ends
+     added up, and 12 is the number of tab sides sharing what is left. */
+  .tabs{display:flex;flex-wrap:wrap;gap:4px;padding:0 12px;background:var(--card);border-bottom:1px solid var(--line);overflow:hidden;flex:0 0 auto}
+  .tab{border:none;background:none;font:inherit;font-size:.9rem;padding:8px clamp(4px,calc((100vw - 370px) / 12),12px);cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;flex:0 0 auto;white-space:nowrap}
   .tab:hover{color:var(--ink)}
   .tab.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+  /* Lit while a health check needs the person; the count is in its label. */
+  .tab-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bar-warn);margin-left:5px;vertical-align:middle;position:relative;top:-1px}
+  .tab-dot[hidden]{display:none}
+  /* The line under the strip that says what the tab is for, the same place on every tab. */
+  .purpose{color:var(--ink);font-size:.84rem;line-height:1.45;margin:0;padding:12px 14px 0;text-wrap:pretty;flex:0 0 auto}
   .panel{display:none;padding:12px;overflow-y:auto;overflow-x:hidden;flex:1;min-width:0;max-width:100%;box-sizing:border-box}
   .panel.on{display:block}
   .grouphead{font-size:.78rem;font-weight:600;letter-spacing:.04em;color:var(--muted);text-transform:uppercase;margin:10px 2px 6px}
@@ -135,11 +147,13 @@
   .account-path{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:none;color:var(--muted);font:inherit;font-size:.74rem;text-align:left;padding:0;margin:2px 0 0;cursor:pointer}
   .account-path:hover{color:var(--accent);text-decoration:underline}
   .account-person{color:var(--ink);font-size:.74rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+  .account-person.wrap{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4}
   .account-actions{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex:0 1 auto;flex-wrap:wrap;margin-left:auto}
   .account-actions .btn{min-height:32px;padding:4px 9px}
   .account-actions .btn.ghost{padding:4px 7px}
   .account-area{border-top:1px solid var(--line);padding:8px 12px}
   .account-area.note-area .qnote{margin:0}
+  .qnote.area-line{margin:-2px 0 6px}
   .account-area.warn{background:var(--warn-bg)}
   .account-area.note-area .qnote + .qnote{margin-top:6px}
   .account-card > .account-area:first-child{border-top:0}
@@ -336,7 +350,7 @@
   .cust-pill{font:inherit;font-size:.78rem;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:4px 11px;cursor:pointer;transition:all .12s}
   .cust-pill:hover{border-color:var(--accent);color:var(--accent)}
   .cust-pill.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
-  .cust-search{font:inherit;font-size:.82rem;padding:5px 10px;border:1px solid var(--line);border-radius:6px;min-width:210px;background:var(--card);color:var(--ink)}
+  .cust-search{font:inherit;font-size:.82rem;padding:5px 10px;border:1px solid var(--line);border-radius:6px;min-width:210px;background:var(--card);color:var(--ink);flex:1 1 210px}
   .cust-targets{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-left:auto;position:relative}
   .cust-badge{display:inline-flex;align-items:center;gap:4px;font-size:.73rem;font-weight:600;border-radius:99px;padding:2px 9px;background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent);cursor:pointer;white-space:nowrap}
   .cust-badge:hover{filter:brightness(1.06)}
@@ -385,12 +399,13 @@
   .gw-status-pill i{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
   .gw-url{font-family:Consolas,monospace;font-size:.82rem;background:var(--subtle);border:1px solid var(--line);padding:4px 9px;border-radius:6px;color:var(--ink);display:inline-flex;align-items:center;gap:8px}
   .gw-route-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;margin-bottom:12px}
-  .gw-route-chip{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
-  .gw-route-left{display:flex;align-items:center;gap:8px;min-width:0}
+  .gw-route-chip{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:9px 12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px}
+  .gw-route-left{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 150px}
+  .gw-route-text{min-width:0}
   .gw-route-dot{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
-  .gw-route-title{font-size:.82rem;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gw-route-title{font-size:.82rem;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
   .gw-route-sub{font-size:.73rem;color:var(--muted)}
-  .gw-route-meta{font-size:.73rem;font-weight:600;color:var(--accent);background:var(--accent-soft);border:1px solid var(--line);padding:2px 8px;border-radius:99px;white-space:nowrap}
+  .gw-route-meta{font-size:.73rem;font-weight:600;color:var(--accent);background:var(--accent-soft);border:1px solid var(--line);padding:2px 8px;border-radius:99px;white-space:nowrap;margin-left:auto}
   .gw-table{width:100%;border-collapse:collapse;font-size:.8rem}
   .gw-table th{text-align:left;font-size:.71rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line)}
   .gw-table td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
@@ -434,7 +449,6 @@
     .signin-actions{margin-left:15px}
   }
   @media (max-width:500px){
-    .tab{padding-left:8px;padding-right:8px}
     .usage-grid{grid-template-columns:minmax(0,1fr)}
   }
 </style>
@@ -444,20 +458,6 @@
     <div class="appicon">S</div>
     <div class="name">Switchboard</div>
     <div class="titlebar-spacer"></div>
-    <div class="theme-switcher" id="themeSwitcher" role="group" aria-label="Theme preference">
-      <button type="button" class="theme-btn" data-theme-mode="light" title="Light mode">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
-        Light
-      </button>
-      <button type="button" class="theme-btn" data-theme-mode="dark" title="Dark mode">
-        <svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-        Dark
-      </button>
-      <button type="button" class="theme-btn on" data-theme-mode="system" title="Follow system theme">
-        <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-        System
-      </button>
-    </div>
     <div class="ver" id="ver" title="Check for updates" style="cursor:pointer"></div>
   </div>
   <div id="updateOverlay" style="display:none;position:fixed;inset:0;background:rgba(20,25,35,.55);z-index:8">
@@ -481,20 +481,24 @@
   </div>
   <div class="tabs">
     <button class="tab on" data-tab="accounts">Accounts</button>
-    <button class="tab" data-tab="gateway">Gateway</button>
-    <button class="tab" data-tab="providers">Tools &amp; Apps</button>
-    <button class="tab" data-tab="mcp">Customizations</button>
-    <button class="tab" data-tab="health">Health &amp; Settings</button>
+    <button class="tab" data-tab="providers">Tools</button>
+    <button class="tab" data-tab="mcp">Add-ons</button>
+    <button class="tab" data-tab="gateway">Other places</button>
+    <button class="tab" data-tab="health">Health<span class="tab-dot" id="healthDot" hidden></span></button>
+    <button class="tab" data-tab="settings">Settings</button>
   </div>
+  <p class="purpose" id="purpose">Your AI subscriptions. See how much each has left and choose which one new terminals use.</p>
   <div class="panel on" id="tab-accounts"><div class="empty">Loading&hellip;</div></div>
   <div class="panel" id="tab-providers"><div class="empty">Detecting installed tools&hellip;</div></div>
-  <div class="panel" id="tab-lanes"><div class="empty">Loading execution lanes&hellip;</div></div>
-  <div class="panel" id="tab-gateway"><div class="empty">Loading gateway&hellip;</div></div>
+  <div class="panel" id="tab-lanes"><div class="empty">Loading the switching list&hellip;</div></div>
+  <div class="panel" id="tab-gateway"><div class="empty">Loading&hellip;</div></div>
   <div class="panel" id="tab-apps"><div class="empty">Detecting installed apps&hellip;</div></div>
-  <div class="panel" id="tab-mcp"><div class="empty">Loading servers&hellip;</div></div>
-  <div class="panel" id="tab-health"><div class="empty">Run checks to see the state of this machine.</div></div>
-  <div class="panel" id="tab-provider-status"><div class="empty">Checking provider status&hellip;</div></div>
+  <div class="panel" id="tab-mcp"><div class="empty">Loading add-ons&hellip;</div></div>
+  <div class="panel" id="tab-health"><div class="empty">Running health checks&hellip;</div></div>
+  <div class="panel" id="tab-provider-status"><div class="empty">Checking each AI service&hellip;</div></div>
   <div class="panel" id="tab-settings"></div>
+  <div class="panel" id="tab-alerts"></div>
+  <div class="panel" id="tab-backup"></div>
   <div class="panel" id="tab-about"></div>
   <div id="picker" style="display:none;position:fixed;inset:0;background:rgba(20,25,35,.45);z-index:5">
     <div style="background:var(--card);border-radius:10px;max-width:360px;margin:60px auto;padding:14px;max-height:70vh;display:flex;flex-direction:column;gap:8px">
@@ -506,27 +510,27 @@
   </div>
   <div id="bridgeModal" style="display:none;position:fixed;inset:0;background:rgba(20,25,35,.45);z-index:6">
     <div style="background:var(--card);border-radius:10px;max-width:440px;margin:80px auto;padding:16px;display:flex;flex-direction:column;gap:9px">
-      <b style="font-size:.95rem">Watch a background process</b>
-      <span style="font-size:.8rem;color:var(--muted)">For a bridge, bot, or worker that runs without a window. Switchboard marks it running while any process&rsquo;s command line contains the match text, so use something unique to it, such as the path of the script it runs.</span>
-      <input id="bridgeName" placeholder="Name, e.g. Slack bridge" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px">
+      <b style="font-size:.95rem">Add a background program</b>
+      <span style="font-size:.8rem;color:var(--muted)">For a bot or script that runs without a window. Switchboard marks it running while any process&rsquo;s command line contains the match text, so use something unique to it, such as the path of the script it runs.</span>
+      <input id="bridgeName" placeholder="Name, for example Slack bot" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px">
       <div style="position:relative;display:flex;flex-direction:column">
         <div style="display:flex;gap:4px">
-          <input id="bridgeMatch" placeholder="Command-line text, e.g. claude-slack-bridge" autocomplete="off" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:1">
+          <input id="bridgeMatch" placeholder="Command-line text, for example slack-bot.js" autocomplete="off" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:1">
           <button class="btn" id="bridgeMatchToggle" type="button" title="Browse running processes" style="padding:4px 8px;font-size:0.75rem">&#x25BC;</button>
         </div>
         <div id="bridgeProcessList" style="display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--card);border:1px solid var(--line);border-radius:6px;max-height:190px;overflow-y:auto;z-index:20;box-shadow:0 4px 12px rgba(0,0,0,0.12)"></div>
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end">
         <button class="btn" id="bridgeCancel">Cancel</button>
-        <button class="btn primary" id="bridgeSave">Watch it</button>
+        <button class="btn primary" id="bridgeSave">Add</button>
       </div>
     </div>
   </div>
   <div id="bridgeRenameModal" style="display:none;position:fixed;inset:0;background:rgba(20,25,35,.45);z-index:6">
     <div style="background:var(--card);border-radius:10px;max-width:380px;margin:90px auto;padding:16px;display:flex;flex-direction:column;gap:9px">
-      <b style="font-size:.95rem">Rename watched process</b>
-      <span style="font-size:.8rem;color:var(--muted)">Change the display name of this watched process.</span>
-      <input id="bridgeRenameName" placeholder="Name, e.g. Slack bridge" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px">
+      <b style="font-size:.95rem">Rename background program</b>
+      <span style="font-size:.8rem;color:var(--muted)">Change the name shown for this background program.</span>
+      <input id="bridgeRenameName" placeholder="Name, for example Slack bot" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px">
       <div style="display:flex;gap:8px;justify-content:flex-end">
         <button class="btn" id="bridgeRenameCancel">Cancel</button>
         <button class="btn primary" id="bridgeRenameSave">Save</button>
@@ -555,20 +559,28 @@ function applyThemeInfo(info) {
   const mode = ['light', 'dark', 'system'].includes(info.theme) ? info.theme : 'system';
   document.documentElement.setAttribute('data-theme', effective);
   document.documentElement.setAttribute('data-theme-mode', mode);
-  document.querySelectorAll('#themeSwitcher .theme-btn').forEach((btn) => {
-    btn.classList.toggle('on', btn.dataset.themeMode === mode);
+  // The Appearance row on Settings, General, when it is on the page.
+  document.querySelectorAll('.choice[data-theme-mode]').forEach((btn) => {
+    const on = btn.dataset.themeMode === mode;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    btn.tabIndex = on ? 0 : -1;
   });
 }
 
-document.querySelectorAll('#themeSwitcher .theme-btn').forEach((btn) => {
-  btn.addEventListener('click', async () => {
-    const mode = btn.dataset.themeMode;
-    if (typeof sb !== 'undefined' && sb.setTheme) {
-      const res = await sb.setTheme(mode);
-      applyThemeInfo(res);
-    }
-  });
-});
+/** How far an arrow key moves the Appearance choice: forward, back, or not at all. */
+function themeChoiceStep(key) {
+  if (key === 'ArrowRight' || key === 'ArrowDown') return 1;
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return -1;
+  return 0;
+}
+
+async function chooseTheme(mode) {
+  if (typeof sb !== 'undefined' && sb.setTheme) {
+    const res = await sb.setTheme(mode);
+    applyThemeInfo(res);
+  }
+}
 
 if (typeof sb !== 'undefined') {
   if (sb.getTheme) sb.getTheme().then(applyThemeInfo).catch(() => {});
@@ -579,40 +591,171 @@ document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () 
 let gatewayTimer = null;
 let lastCreatedGatewaySecret = null;
 
-const HEALTH_SUBTABS = [
-  ['health', 'Doctor'],
-  ['provider-status', 'Provider Status'],
-  ['settings', 'Settings'],
-  ['about', 'About'],
+// The six top tabs, in the order the strip shows them. `id` is the panel the tab opens
+// first (today's internal names, kept so nothing that opens a page by name breaks),
+// `purpose` is the one line under the strip, and `pages` are the sub-page buttons, each
+// naming what openTab takes for it. The strip's buttons in the markup follow this list.
+const TOP_TABS = [
+  {
+    id: 'accounts',
+    label: 'Accounts',
+    purpose: 'Your AI subscriptions. See how much each has left and choose which one new terminals use.',
+    pages: [['accounts', 'Accounts'], ['lanes', 'Switching list']],
+  },
+  {
+    id: 'providers',
+    label: 'Tools',
+    purpose: 'Install, update and open the AI coding tools on this computer.',
+    pages: [['providers', 'Command-line tools'], ['apps', 'Desktop apps']],
+  },
+  {
+    id: 'mcp',
+    label: 'Add-ons',
+    purpose: 'Rules, skills and MCP servers. Set them up once here and switch them on for the tools you choose.',
+    pages: [['mcp:rules', 'Rules'], ['mcp:skills', 'Skills & plugins'], ['mcp:mcp', 'MCP servers'], ['mcp:browse', 'Browse'], ['mcp:automations', 'Scheduled']],
+  },
+  {
+    id: 'gateway',
+    label: 'Other places',
+    purpose: 'Lend the Claude Code accounts signed in here to your own WSL, T3 Code or another computer. Skip this unless you use one of those.',
+    pages: [],
+  },
+  {
+    id: 'health',
+    label: 'Health',
+    purpose: 'Checks for sign-in and billing problems on this computer, and whether each AI service is up.',
+    pages: [['health', 'Checks'], ['provider-status', 'Service status']],
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    purpose: 'How Switchboard starts, alerts you and backs up its own records.',
+    pages: [['settings', 'General'], ['alerts', 'Alerts'], ['backup', 'Backup'], ['about', 'About']],
+  },
 ];
 
+/**
+ * Where a name asks to go: the top tab to light, the panel to show and, on Add-ons, the
+ * sub-page. Every name a page has been opened by lands somewhere real: today's panel names
+ * (the tray sends 'health', 'about', 'lanes'), the sub-page names from before the tabs were
+ * regrouped (Installed, Marketplace, MCP Catalog), and the new words. A name this does not
+ * know opens Accounts, never a blank page.
+ */
+function resolveTab(name) {
+  const raw = String(name ?? '').trim().replace(/^#/, '').toLowerCase();
+  const cut = raw.indexOf(':');
+  const head = cut < 0 ? raw : raw.slice(0, cut);
+  const sub = cut < 0 ? '' : raw.slice(cut + 1);
+  const ALIASES = {
+    tools: 'providers', 'command-line-tools': 'providers', 'cli-providers': 'providers', 'desktop-apps': 'apps',
+    'add-ons': 'mcp', addons: 'mcp', customizations: 'mcp', 'other-places': 'gateway',
+    doctor: 'health', checks: 'health', 'service-status': 'provider-status',
+    general: 'settings', 'notification-hooks': 'alerts', 'switching-list': 'lanes',
+  };
+  const TOP = {
+    accounts: 'accounts', lanes: 'accounts', providers: 'providers', apps: 'providers', mcp: 'mcp', gateway: 'gateway',
+    health: 'health', 'provider-status': 'health', settings: 'settings', alerts: 'settings', backup: 'settings', about: 'settings',
+  };
+  // Own keys only, so a name such as "constructor" or "__proto__" is simply unknown.
+  const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : undefined);
+  const panel = own(ALIASES, head) || head;
+  if (!own(TOP, panel)) return { top: 'accounts', panel: 'accounts', view: null, browse: null };
+  if (panel !== 'mcp') return { top: TOP[panel], panel, view: null, browse: null };
+  // Add-ons sub-pages. With none named, the tab shows whichever was last open. The old
+  // "Installed" opened on everything installed; its first part, rules, is now first.
+  const VIEWS = {
+    rules: ['rules', null], skills: ['skills', null], mcp: ['mcp', null], browse: ['browse', null],
+    automations: ['automations', null], scheduled: ['automations', null],
+    active: ['rules', null], installed: ['rules', null],
+    marketplace: ['browse', 'market'], catalog: ['browse', 'catalog'], 'browse-mcp': ['browse', 'catalog'],
+  };
+  const [view, browse] = own(VIEWS, sub) || [null, null];
+  return { top: 'mcp', panel: 'mcp', view, browse };
+}
+
 function openTab(name) {
-  if (name !== 'apps' && runningTimer) {
+  const dest = resolveTab(name);
+  // Background programs on Health, Checks share the running poll with the Desktop apps.
+  if (dest.panel !== 'apps' && dest.panel !== 'health' && runningTimer) {
     clearInterval(runningTimer);
     runningTimer = null;
   }
-  if (name !== 'gateway' && gatewayTimer) {
+  if (dest.panel !== 'gateway' && gatewayTimer) {
     clearInterval(gatewayTimer);
     gatewayTimer = null;
   }
-  const topTab = name === 'lanes' ? 'accounts'
-    : name === 'apps' ? 'providers'
-    : (name === 'about' || name === 'provider-status' || name === 'settings') ? 'health'
-    : name;
-  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === topTab));
-  document.querySelectorAll('.panel').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + name));
+  if (dest.view) mcpView = dest.view;
+  if (dest.browse) mcpBrowseKind = dest.browse;
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === dest.top));
+  document.querySelectorAll('.panel').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + dest.panel));
+  const top = TOP_TABS.find((t) => t.id === dest.top);
+  const purpose = $('#purpose');
+  if (purpose && top) purpose.textContent = top.purpose;
+  const panel = dest.panel;
   // Accounts is the one panel that is not rebuilt on return, so its figures are the
   // one thing that could still be from whenever the tab was last left.
-  if (name === 'accounts') refreshVisibleUsage();
-  if (name === 'providers') renderProviders();
-  if (name === 'lanes') renderLanes();
-  if (name === 'gateway') renderGateway();
-  if (name === 'apps') renderApps();
-  if (name === 'mcp') renderMcp();
-  if (name === 'health') renderHealth();
-  if (name === 'provider-status') renderProviderStatus();
-  if (name === 'settings') renderSettings();
-  if (name === 'about') renderAbout();
+  if (panel === 'accounts') refreshVisibleUsage();
+  if (panel === 'providers') renderProviders();
+  if (panel === 'lanes') renderLanes();
+  if (panel === 'gateway') renderGateway();
+  if (panel === 'apps') renderApps();
+  if (panel === 'mcp') renderMcp();
+  if (panel === 'health') renderHealth();
+  if (panel === 'provider-status') renderProviderStatus();
+  if (panel === 'settings') renderSettings();
+  if (panel === 'alerts') renderAlerts();
+  if (panel === 'backup') renderBackup();
+  if (panel === 'about') renderAbout();
+}
+
+/** The sub-page buttons of one top tab, with one of them lit. */
+function tabSubtabs(topId, activeId) {
+  const top = TOP_TABS.find((t) => t.id === topId);
+  return sectionSubtabs(top ? top.pages : [], activeId);
+}
+
+/**
+ * The amber dot on the Health tab. Whether anything needs the person is decided in
+ * core/attention.js from the health checks; the page only shows the answer.
+ */
+async function refreshHealthDot() {
+  const dot = $('#healthDot');
+  if (!dot || typeof sb === 'undefined' || !sb.attention) return;
+  let r = null;
+  try { r = await sb.attention(); } catch { return; }
+  const view = healthDotView(r);
+  dot.hidden = !view.show;
+  const tab = dot.closest('.tab');
+  if (tab) {
+    if (view.label) tab.setAttribute('aria-label', view.label);
+    else tab.removeAttribute('aria-label');
+    tab.title = view.label;
+  }
+}
+
+/**
+ * The Health dot's check at start-up. Switchboard usually starts hidden in the tray (with
+ * Windows), and the checks behind the dot are not free, so they run now only when the main
+ * process says the window is shown; otherwise its "shown" message fills the dot in when the
+ * window is first opened. A bridge that cannot answer counts as hidden. Returns whether the
+ * check ran.
+ */
+async function healthDotAtStart(bridge, refresh) {
+  let shown = false;
+  try {
+    shown = Boolean(bridge && typeof bridge.isWindowShown === 'function') && (await bridge.isWindowShown()) === true;
+  } catch {
+    shown = false;
+  }
+  if (shown) refresh();
+  return shown;
+}
+
+/** What the Health tab says for one answer from core/attention.js. Pure for tests. */
+function healthDotView(r) {
+  const count = r && r.needed ? Number(r.count) || 0 : 0;
+  if (!count) return { show: false, label: '' };
+  return { show: true, label: count === 1 ? 'Health: 1 check needs you' : `Health: ${count} checks need you` };
 }
 
 function sectionSubtabs(items, activeId) {
@@ -685,7 +828,7 @@ function updateAccountBar(barEl, q, now = Date.now()) {
 
   // Prioritize primary 5h session and primary weekly windows, excluding extra usage.
   let selected = [];
-  const session = measured.find((m) => m.window.key === 'session' || /session|5h/i.test(m.window.label || ''));
+  const session = measured.find((m) => m.window.key === 'session' || /session|5h|five-hour/i.test(m.window.label || ''));
   const week = measured.find((m) => m.window.key === 'week' || /week.*all/i.test(m.window.label || ''))
     || measured.find((m) => m !== session && /week/i.test(m.window.label || ''));
 
@@ -761,7 +904,7 @@ function updateAccountBar(barEl, q, now = Date.now()) {
 
 function quotaProblemLabel(code) {
   return ({
-    auth: 'was skipped: the sign-in needs a refresh (run this account once, or Re-authenticate)',
+    auth: 'was skipped: the sign-in needs a refresh (run this account once, or Sign in again)',
     'rate-limited': 'was rate-limited',
     unavailable: 'was unavailable',
     'no-credentials': 'had no readable usage credential',
@@ -777,7 +920,7 @@ function quotaSourceRow(q, onRefresh = null) {
   const fallbackReason = q.fallbackReason || null;
   // Each vendor names its own endpoint, so the row says who was asked rather than
   // assuming the reading came from the one provider that had an endpoint first.
-  const endpoint = q.vendor ? `${q.vendor} usage` : 'Provider usage';
+  const endpoint = q.vendor ? `${q.vendor} usage` : 'AI service usage';
   let kind = 'Current';
   let detail = 'Usage source not identified';
   let warn = false;
@@ -812,7 +955,7 @@ function quotaSourceRow(q, onRefresh = null) {
     else if (fallbackReason) kind = 'Snapshot fallback';
     else if (cached) kind = 'Cached snapshot';
     else kind = 'Snapshot';
-    detail = `Last session for this account · sampled ${fmtAccountTime(sampledAt)}`;
+    detail = `Last run of this account · sampled ${fmtAccountTime(sampledAt)}`;
     // A snapshot only moves when the tool itself runs, so say that outright rather
     // than leaving "stale" as a fact with no remedy attached to it.
     if (q.stale || fallbackReason || refreshError) detail += ' · run Codex once to refresh';
@@ -834,7 +977,7 @@ function quotaSourceRow(q, onRefresh = null) {
   if (onRefresh && (warn || q.source !== 'token')) {
     const again = el('button', 'btn', 'Check again');
     again.type = 'button';
-    again.title = 'Ask the provider for a fresh reading now';
+    again.title = 'Ask the AI service for a fresh reading now';
     again.addEventListener('click', onRefresh);
     source.appendChild(again);
   }
@@ -851,7 +994,7 @@ function renderUsageWindows(host, summary, q, onRefresh = null, now = Date.now()
   if (!windows.length) {
     showUsageState(host, summary, {
       title: 'Usage format unavailable',
-      detail: 'The provider returned no recognized limit windows. This is unknown, not 0% used.',
+      detail: 'The AI service returned no usage limits Switchboard recognizes. This is unknown, not 0% used.',
       tone: 'warn',
     });
     return false;
@@ -918,7 +1061,7 @@ function renderUsageWindows(host, summary, q, onRefresh = null, now = Date.now()
  * its sign-in is. A tool that cannot report usage says so inside the usage area
  * rather than getting a card shape of its own, so the page reads as one system.
  */
-function cardShell({ titleId, title, badge = null, person = null, folder = null, actions = [], accent = false, handle = false, compact = null, color = null, onColor = null }) {
+function cardShell({ titleId, title, badge = null, person = null, wrapPerson = false, folder = null, actions = [], accent = false, handle = false, compact = null, color = null, onColor = null }) {
   const shade = safeColor(color);
   const card = el('article', 'acct account-card' + (accent ? ' is-default' : '') + (shade ? ' has-color' : ''));
   if (shade) card.style.setProperty('--acct-color', shade);
@@ -944,7 +1087,7 @@ function cardShell({ titleId, title, badge = null, person = null, folder = null,
   titleRow.appendChild(name);
   const dot = accountDot(title, shade, onColor);
   if (dot) titleRow.appendChild(dot);
-  if (badge) titleRow.appendChild(el('span', 'badge default-badge' + (badge === 'OUT OF QUOTA' ? ' out-badge' : ''), esc(badge)));
+  if (badge) titleRow.appendChild(el('span', 'badge default-badge' + (badge === 'LIMIT REACHED' ? ' out-badge' : ''), esc(badge)));
   const tog = el('button', 'account-head-toggle', isCompact ? '&#9656;' : '&#9662;');
   tog.type = 'button';
   tog.setAttribute('aria-label', `Toggle ${title} card`);
@@ -980,8 +1123,11 @@ function cardShell({ titleId, title, badge = null, person = null, folder = null,
   titleRow.appendChild(tog);
   identity.appendChild(titleRow);
   if (person) {
-    const personLine = el('div', 'account-person', esc(person));
-    personLine.title = person;
+    // A sign-in or a path is cut to one line, with the whole of it in the hover text. An
+    // explanation is wrapped instead, because the plan wants every one-line explanation
+    // readable in full in the narrowest window, never in hover text alone.
+    const personLine = el('div', 'account-person' + (wrapPerson ? ' wrap' : ''), esc(person));
+    if (!wrapPerson) personLine.title = person;
     identity.appendChild(personLine);
   }
   if (folder) {
@@ -1249,7 +1395,7 @@ function splitToolsByPresence(providers, accounts, candidates) {
 function shelfNote(provider, accounts) {
   const mine = accounts.filter((a) => a.provider === provider.id).length;
   if (!mine) return provider.note ?? null;
-  const held = `not installed · ${mine} registered account${mine === 1 ? '' : 's'}, kept for when it is back`;
+  const held = `not installed · ${mine} account${mine === 1 ? '' : 's'} kept for when it is back`;
   return provider.note ? `${held} · ${provider.note}` : held;
 }
 
@@ -1264,9 +1410,9 @@ function shelfNote(provider, accounts) {
  */
 function accountsSectionSummary(accountCount, candidateCount, active, followsLanes = false, byReset = true) {
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  if (active) return `New sessions use: ${active.label}${followsLanes ? (byReset ? ', picked by soonest weekly reset' : ', set by lane order') : ''} · ${plural(accountCount, 'account')}`;
-  if (accountCount) return `${plural(accountCount, 'account')} · the folder in use is not registered`;
-  return `${plural(candidateCount, 'folder')} found, none registered yet`;
+  if (active) return `New terminals use: ${active.label}${followsLanes ? (byReset ? ', picked by soonest weekly reset' : ', set by the switching list') : ''} · ${plural(accountCount, 'account')}`;
+  if (accountCount) return `${plural(accountCount, 'account')} · the folder in use is not one of them`;
+  return `${plural(candidateCount, 'folder')} found, none added yet`;
 }
 
 /**
@@ -1292,15 +1438,15 @@ function accountsInListOrder(accounts, p) {
  * read as out of order. The tray menu says the same thing with its own words.
  */
 function accountBadge(p, a) {
-  if (a.id === p?.activeAccountId) return 'CURRENT';
-  if (Array.isArray(p?.outIds) && p.outIds.includes(a.id)) return 'OUT OF QUOTA';
-  return Array.isArray(p?.nearlyOutIds) && p.nearlyOutIds.includes(a.id) ? 'NEARLY OUT' : null;
+  if (a.id === p?.activeAccountId) return 'NEW TERMINALS';
+  if (Array.isArray(p?.outIds) && p.outIds.includes(a.id)) return 'LIMIT REACHED';
+  return Array.isArray(p?.nearlyOutIds) && p.nearlyOutIds.includes(a.id) ? 'NEARLY AT LIMIT' : null;
 }
 
 async function addToolAccount(p) {
   try {
     const r = await sb.addAccount(p.id);
-    if (r.ok) toast(`Registered "${r.account.label}". Sign it in from a terminal: ${r.loginHint}`);
+    if (r.ok) toast(`Added "${r.account.label}". Sign it in from a terminal: ${r.loginHint}`);
   } catch (e) {
     toast('Could not add that account: ' + (e.message || e));
   }
@@ -1352,7 +1498,7 @@ function addAccountForm(p, button) {
 }
 
 /**
- * Why "Switch to this" is refused, or null when the switch may go ahead.
+ * Why "Use for new terminals" is refused, or null when the switch may go ahead.
  *
  * An account with no usable login gives every new terminal a folder that cannot run
  * anything, and the usage watch already refuses to make such an account the default on
@@ -1365,7 +1511,7 @@ function addAccountForm(p, button) {
 function switchBlockedReason(label, login) {
   if (login?.signedIn !== false) return null;
   const detail = String(login.detail || 'Not signed in').replace(/\.+$/, '');
-  return `${detail}. Sign ${label} in before making it the default.`;
+  return `${detail}. Sign ${label} in before using it for new terminals.`;
 }
 
 /**
@@ -1381,14 +1527,14 @@ function switchBlockedReason(label, login) {
  */
 function switchControl(p, a, login) {
   if (p.followsLanes) {
-    const label = p.hasQuota === false ? 'No usage reading' : (p.ranksByReset === false ? 'Set by lane order' : 'Picked automatically');
+    const label = p.hasQuota === false ? 'No usage reading' : (p.ranksByReset === false ? 'Set by the switching list' : 'Picked automatically');
     return cardButton(label, () => openTab('lanes'), {
       link: true,
-      title: p.followsLanesNote || 'New sessions use the ready account whose weekly quota resets soonest.',
+      title: p.followsLanesNote || 'New terminals use the ready account whose weekly limit resets soonest.',
     });
   }
   const blocked = switchBlockedReason(a.label, login);
-  return cardButton('Switch to this', async () => {
+  return cardButton('Use for new terminals', async () => {
     try {
       await sb.setActive(a.id);
       toast(`New terminals and apps will use ${p.name}: ${a.label}. Running processes are unchanged.`);
@@ -1398,7 +1544,7 @@ function switchControl(p, a, login) {
   }, {
     primary: true,
     disabled: Boolean(blocked),
-    title: blocked ?? `Use ${a.label} for new ${p.name} sessions`,
+    title: blocked ?? `Use ${a.label} for new ${p.name} terminals`,
   });
 }
 
@@ -1463,9 +1609,9 @@ function accountCard(p, account) {
    */
   const signOutAccount = async () => {
     const consequence = isDefault
-      ? `\n\n${a.label} is the account new ${p.name} sessions use, so they will have no login until it is signed in again.`
+      ? `\n\n${a.label} is the account new ${p.name} terminals use, so they will have no sign-in until it is signed in again.`
       : '';
-    if (!confirm(`Sign "${a.label}" out of ${p.name}? The folder stays registered and is never deleted.${consequence}`)) return;
+    if (!confirm(`Sign "${a.label}" out of ${p.name}? The account stays on Switchboard's list and its folder is never deleted.${consequence}`)) return;
     signOutButton.disabled = true;
     try {
       const result = await sb.signout(a.id);
@@ -1484,13 +1630,13 @@ function accountCard(p, account) {
   actions.push(rename);
   if (!isDefault) {
     actions.push(cardButton('Remove', async () => {
-      if (!confirm(`Unregister "${a.label}"? The folder and its login are not touched.`)) return;
+      if (!confirm(`Remove "${a.label}" from Switchboard's list? Its folder and sign-in stay on this computer. A switching list row for it stops working until that row is removed too.`)) return;
       try {
         await sb.removeAccount(a.id);
       } catch (e) {
         toast('Remove failed: ' + (e.message || e));
       }
-    }, { ghost: true, title: 'Unregister (the folder is never deleted)' }));
+    }, { ghost: true, title: "Take it off Switchboard's list (the folder is never deleted)" }));
   }
 
   const person = [login.email, login.plan ? `${login.plan} plan` : null].filter(Boolean).join(' · ');
@@ -1591,7 +1737,7 @@ function accountCard(p, account) {
         showUsageState(usage.content, usage.summary, {
           title: 'Usage unavailable',
           detail: login.signedIn === true
-            ? 'This account is signed in, but Switchboard cannot retrieve usage from this profile.'
+            ? 'This account is signed in, but Switchboard cannot read its usage.'
             : login.signedIn === false
               ? 'Sign in to this account before checking usage. This is unknown, not 0% used.'
               : 'Switchboard could not verify sign-in or retrieve usage. This is unknown, not 0% used.',
@@ -1613,10 +1759,10 @@ function accountCard(p, account) {
       if (q.error === 'auth') {
         showUsageState(usage.content, usage.summary, {
           title: 'Usage authorization failed',
-          detail: 'Re-authenticate this account, run one prompt in that terminal, then retry the usage check.',
+          detail: 'Sign in again on this account, run one prompt in that terminal, then retry the usage check.',
           tone: 'warn',
           actions: [
-            { label: 'Re-authenticate', primary: true, onClick: openAccountSignin },
+            { label: 'Sign in again', primary: true, onClick: openAccountSignin },
             retry,
           ],
         });
@@ -1625,7 +1771,7 @@ function accountCard(p, account) {
       if (q.error === 'rate-limited') {
         showUsageState(usage.content, usage.summary, {
           title: 'Usage check rate-limited',
-          detail: 'No new reading is available yet. The provider should allow another check shortly.',
+          detail: 'No new reading is available yet. The AI service should allow another check shortly.',
           tone: 'warn',
           actions: [retry],
         });
@@ -1662,14 +1808,14 @@ function accountCard(p, account) {
     showUsageState(usage.content, usage.summary, {
       title: 'Usage not reported',
       summaryText: '',
-      detail: p.quotaNote || 'This provider exposes no usage source Switchboard can read.',
+      detail: p.quotaNote || 'This tool has no usage reading Switchboard can read.',
     });
   }
 
   const signAction = login.signedIn === true
-    ? 'Re-authenticate'
+    ? 'Sign in again'
     : (login.signedIn === false || login.level === 'warn') ? 'Sign in'
-      : login.signedIn == null ? 'Open account terminal' : 'Re-authenticate';
+      : login.signedIn == null ? 'Open account terminal' : 'Sign in again';
   const signInButton = cardButton(signAction, openAccountSignin, { title: `Opens a terminal preset to ${a.label}` });
   const signOutButton = offersSignOut(p, login)
     ? cardButton('Sign out', signOutAccount, {
@@ -1695,20 +1841,20 @@ function candidateCard(c) {
     title: c.label,
     badge: 'FOUND',
     folder: c.home,
-    actions: [cardButton('Register', async () => {
+    actions: [cardButton('Add', async () => {
       try {
         await sb.register(c);
-        toast(`Registered "${c.label}".`);
+        toast(`Added "${c.label}".`);
       } catch (e) {
-        toast('Could not register that folder: ' + (e.message || e));
+        toast('Could not add that folder: ' + (e.message || e));
       }
     }, { primary: true })],
   });
   const usage = cardUsage(card);
   showUsageState(usage.content, usage.summary, {
-    title: 'Not registered yet',
+    title: 'Not added yet',
     summaryText: '',
-    detail: 'This folder looks like a signed-in account. Register it to switch to it and read its usage.',
+    detail: 'This folder looks like a signed-in account. Add it to use it for new terminals and read its usage.',
   });
   return card;
 }
@@ -1913,7 +2059,7 @@ function shelfSection(absent, open, accounts = []) {
     const note = shelfNote(p, accounts);
     if (note) text.appendChild(el('span', null, esc(note)));
     row.appendChild(text);
-    row.appendChild(cardButton('Add account', () => addToolAccount(p), { title: `Register a ${p.name} config folder` }));
+    row.appendChild(cardButton('Add account', () => addToolAccount(p), { title: `Add a ${p.name} account from a folder you choose` }));
     list.appendChild(row);
   }
   section.appendChild(toggle);
@@ -1930,7 +2076,7 @@ function copyT3ColorsLink(accounts) {
   if (!differs.length) return null;
   const link = el('button', 'linkbtn', 'Copy colors from T3 Code');
   link.type = 'button';
-  link.title = `T3 Code colors ${differs.map((a) => a.label).join(', ')} differently. Matched by config folder.`;
+  link.title = `T3 Code colors ${differs.map((a) => a.label).join(', ')} differently. Matched by each account's folder.`;
   link.addEventListener('click', async () => {
     try {
       const r = await sb.copyT3Colors();
@@ -1942,6 +2088,8 @@ function copyT3ColorsLink(accounts) {
   return link;
 }
 
+const ACCOUNTS_NOTE = 'Each account is one sign-in, kept in its own folder. Switchboard remembers only its name, folder and color. New terminals and newly opened apps use the account marked NEW TERMINALS. Anything already open keeps the account it started on.';
+
 async function renderAccounts() {
   const seq = beginRender('accounts');
   const state = await sb.state();
@@ -1950,20 +2098,17 @@ async function renderAccounts() {
   const realPanel = $('#tab-accounts');
   const panel = el('div');
 
-  panel.appendChild(sectionSubtabs([
-    ['accounts', 'Accounts'],
-    ['lanes', 'Failover Lanes'],
-  ], 'accounts'));
+  panel.appendChild(tabSubtabs('accounts', 'accounts'));
 
   let isCompact = localStorage.getItem('sb-compact-cards') !== 'false';
   const toolbar = el('div', 'accounts-toolbar');
-  const toggleBtn = el('button', 'btn', isCompact ? 'Expand all cards' : 'Compact all cards');
+  const toggleBtn = el('button', 'btn', isCompact ? 'Show details' : 'Hide details');
   toggleBtn.type = 'button';
   toggleBtn.style.fontSize = '.74rem';
   toggleBtn.addEventListener('click', () => {
     isCompact = !isCompact;
     localStorage.setItem('sb-compact-cards', isCompact ? 'true' : 'false');
-    toggleBtn.textContent = isCompact ? 'Expand all cards' : 'Compact all cards';
+    toggleBtn.textContent = isCompact ? 'Show details' : 'Hide details';
     for (const c of realPanel.querySelectorAll('.account-card')) {
       c.classList.toggle('compact', isCompact);
       const tog = c.querySelector('.account-head-toggle');
@@ -1975,6 +2120,9 @@ async function renderAccounts() {
   });
   toolbar.appendChild(toggleBtn);
   panel.appendChild(toolbar);
+  // The two words this page is built on, said once where they first appear: what an
+  // account is, and what the NEW TERMINALS label on one of them means.
+  panel.appendChild(el('p', 'panelnote', ACCOUNTS_NOTE));
   const { present, absent } = splitToolsByPresence(Object.values(state.providers), state.accounts, state.candidates || []);
 
   for (const p of present) {
@@ -2011,8 +2159,6 @@ async function renderAccounts() {
 
   // Nothing registered yet is the one case where the catalogue IS the page.
   if (absent.length) panel.appendChild(shelfSection(absent, present.length === 0, state.accounts));
-
-  panel.appendChild(el('p', 'panelnote', 'Switching changes which account <b>new</b> terminals and newly launched tools use. Running apps and pinned automation are never touched.'));
 
   if (isCompact) {
     for (const c of panel.querySelectorAll('.account-card')) {
@@ -2140,6 +2286,10 @@ function refreshVisibleUsage() {
 
 const TOOL_COLORS = { claude: '#c96f4a', codex: '#10a37f', gemini: '#4285f4', copilot: '#24292f', junie: '#087cfa', qwen: '#615ced', amp: '#f34e3f', opencode: '#5b6675', grok: '#1c1c1c', cursor: '#3b3b3b', muse: '#0866ff', aider: '#0a7d36', antigravity: '#2e6ff2', ollama: '#222222', lmstudio: '#6d28d9' };
 
+// The one line for "tool" (docs/references/window-words.md), shown under the sub-page buttons
+// of Command-line tools, the first page that lists tools by that name.
+const TOOL_NOTE = 'A tool is an AI coding program on this computer, such as Claude Code or Codex.';
+
 async function renderProviders() {
   const seq = beginRender('providers');
   const realPanel = $('#tab-providers');
@@ -2152,10 +2302,8 @@ async function renderProviders() {
   }
   if (!isCurrentRender('providers', seq)) return;
   const panel = el('div');
-  panel.appendChild(sectionSubtabs([
-    ['providers', 'CLI Providers'],
-    ['apps', 'Apps & Bridges'],
-  ], 'providers'));
+  panel.appendChild(tabSubtabs('providers', 'providers'));
+  panel.appendChild(el('p', 'panelnote', TOOL_NOTE));
   const provGrid = el('div', 'prov-grid');
   const rows = {};
   for (const t of tools) {
@@ -2183,7 +2331,7 @@ async function renderProviders() {
       toolMenu.push({
         label: 'Reinstall',
         onClick: async () => {
-          if (!confirm(`Reinstall ${t.name}? This re-runs the vendor install in a visible terminal, useful when the tool is misbehaving. Accounts and config folders are not touched.`)) return;
+          if (!confirm(`Reinstall ${t.name}? This re-runs the vendor install in a visible terminal, useful when the tool is misbehaving. Accounts and their folders are not touched.`)) return;
           const r = await sb.install(t.id, 'reinstall');
           toast(`Reinstalling in the terminal: ${r.cmd}`);
         },
@@ -2194,7 +2342,7 @@ async function renderProviders() {
         label: 'Uninstall',
         danger: true,
         onClick: async () => {
-          if (!confirm(`Uninstall ${t.name}? This runs "${t.uninstallCmd}" in a visible terminal. Your accounts and their config folders are not touched.`)) return;
+          if (!confirm(`Uninstall ${t.name}? This runs "${t.uninstallCmd}" in a visible terminal. Your accounts and their folders are not touched.`)) return;
           const r = await sb.install(t.id, 'uninstall');
           toast(`Opened a terminal running: ${r.cmd}`);
           watchTool(t, null, false);
@@ -2249,21 +2397,32 @@ function dragHandle() {
 }
 
 /**
- * One lane: an account, the billing it runs on, and what "switchboard run" may spend
- * there. The same card as an account, because a lane IS an account, seen from the
- * failover order rather than from the machine default.
+ * "Claude Code (Anthropic)": the tool a switching list row runs and who makes it. Both names
+ * come from core with the page's state (toolNames, vendorNames), because a lane stores only
+ * the ids ('claude', 'anthropic'), which are settings values and keep their spelling. A maker
+ * with no name is left out rather than shown as its id.
  */
-function laneCard(lane, account, { budget = null, onSetBudget = null, onRemove = null, reorderable = false, compact = null, onColor = null } = {}) {
-  const billing = lane.billing === 'metered' ? 'Metered (API)' : 'Subscription';
+function laneToolLabel(lane, toolName = null, vendorName = null) {
+  const tool = toolName || lane.harness;
+  return vendorName && vendorName !== tool ? `${tool} (${vendorName})` : tool;
+}
+
+/**
+ * One switching list row (a lane, to the command line): an account, the billing it runs
+ * on, and what "switchboard run" may spend there. The same card as an account, because a
+ * row IS an account, seen from the switching list rather than from new terminals.
+ */
+function laneCard(lane, account, { budget = null, onSetBudget = null, onRemove = null, reorderable = false, compact = null, onColor = null, toolName = null, vendorName = null } = {}) {
+  const billing = lane.billing === 'metered' ? 'Pay per use (API key)' : 'Subscription';
   const actions = [];
   if (lane.billing === 'metered' && onSetBudget) {
-    actions.push(cardButton('Set budget', onSetBudget, { title: 'The most this lane may spend' }));
+    actions.push(cardButton('Set spending limit', onSetBudget, { title: 'The most this row may spend' }));
   }
-  if (onRemove) actions.push(cardButton('Remove', onRemove, { ghost: true, title: 'Take this lane out of the pool' }));
+  if (onRemove) actions.push(cardButton('Remove', onRemove, { ghost: true, title: 'Take this row off the switching list' }));
   const { card } = cardShell({
     titleId: `lane-${lane.id}`.replace(/[^a-zA-Z0-9_-]/g, '-'),
     title: account ? account.label : 'Account missing',
-    person: `${lane.provider} via ${lane.harness}`,
+    person: laneToolLabel(lane, toolName, vendorName),
     actions,
     handle: reorderable,
     compact,
@@ -2277,16 +2436,16 @@ function laneCard(lane, account, { budget = null, onSetBudget = null, onRemove =
   const line = el('div', 'lane-billing');
   line.appendChild(el('strong', null, esc(billing)));
   if (lane.billing === 'metered') {
-    const chip = el('span', 'chip', budget ? `Budget: $${esc(budget)}` : 'No budget set, so this lane is blocked');
+    const chip = el('span', 'chip', budget ? `Spending limit: $${esc(budget)}` : 'No spending limit set, so Switchboard skips this row');
     if (!budget) chip.classList.add('bad');
     line.appendChild(chip);
   }
   area.appendChild(line);
   area.appendChild(el('div', 'qnote', account
     ? (lane.billing === 'metered'
-      ? 'Runs on metered API billing. Without a budget Switchboard will not route work here.'
-      : 'Runs on this account\'s subscription, and is skipped while its quota is spent.')
-    : 'This lane points at an account that is no longer registered, so it can never be selected. Remove it, or register that folder again.'));
+      ? 'Billed for what you use, not by a monthly plan. Switchboard skips the row until a spending limit above zero is set.'
+      : 'Runs on this account\'s subscription, and is skipped while its usage limit is reached.')
+    : 'This row points at an account that is no longer on Switchboard\'s list, so it can never be picked. Remove it, or add that folder again.'));
   return card;
 }
 
@@ -2304,15 +2463,17 @@ function laneCard(lane, account, { budget = null, onSetBudget = null, onRemove =
 function lanesWatchNote(watchMode, rankedTools = [], keptTools = []) {
   if (watchMode === 'auto') {
     const list = (tools) => (tools.length > 1 ? `${tools.slice(0, -1).join(', ')} and ${tools[tools.length - 1]}` : tools[0]);
-    const kept = keptTools.length ? ` ${list(keptTools)} report no usage, so the watch never moves their new terminals between subscription accounts; it moves them only onto the first ready pay-per-use lane, and only when the account in use is signed out or has no subscription lane of its own.` : '';
-    const base = 'The tray is set to switch automatically, so new terminals follow this order too: each tool uses its first ready account in this list, and the Accounts page does not offer to switch it by hand.' + kept;
+    const kept = keptTools.length ? ` ${list(keptTools)} report no usage, so Switchboard never moves their new terminals between subscription accounts; it moves them only onto the first ready pay-per-use row, and only when the account in use is signed out or has no subscription row of its own.` : '';
+    const base = 'When an account runs out is set to Switch automatically, so new terminals follow this list too: each tool uses its first ready account in it, and the Accounts page does not offer to switch it by hand.' + kept;
     if (!rankedTools.length) return base;
     const names = list(rankedTools);
-    return `${base} For ${names}, runs and new terminals take the subscription accounts soonest weekly reset first instead, to spend quota before it is lost, and the Accounts page lists them with room first in that order; this list still decides which tool comes first and settles accounts that reset at the same time.`;
+    return `${base} For ${names}, runs and new terminals take the subscription accounts soonest weekly reset first instead, to use each week's limit before it resets, and the Accounts page lists them with room first in that order; this list still decides which tool comes first and settles accounts that reset at the same time.`;
   }
-  if (watchMode === 'notify') return 'The tray is set to tell you, so it suggests moving each tool\'s new terminals to its first ready account in this list.';
+  if (watchMode === 'notify') return 'When an account runs out is set to Tell me, so Switchboard suggests moving each tool\'s new terminals to its first ready account in this list.';
   return null;
 }
+
+const SWITCHING_LIST_NOTE = 'The accounts Switchboard may move work between or lend, and how each is billed. On Switch automatically the account whose week resets soonest goes first, and this list decides the rest.';
 
 async function renderLanes() {
   const seq = beginRender('lanes');
@@ -2322,32 +2483,29 @@ async function renderLanes() {
     data = await sb.getLanes();
     state = await sb.state();
   } catch (e) {
-    if (isCurrentRender('lanes', seq)) realPanel.innerHTML = `<div class="empty">Failed to load lanes: ${esc(e.message || e)}</div>`;
+    if (isCurrentRender('lanes', seq)) realPanel.innerHTML = `<div class="empty">Could not load the switching list: ${esc(e.message || e)}</div>`;
     return;
   }
   if (!isCurrentRender('lanes', seq)) return;
   t3Colors = state.t3Colors ?? {};
   const panel = el('div');
 
-  panel.appendChild(sectionSubtabs([
-    ['accounts', 'Accounts'],
-    ['lanes', 'Failover Lanes'],
-  ], 'lanes'));
+  panel.appendChild(tabSubtabs('accounts', 'lanes'));
 
   // Reordering takes two lanes, so a single lane gets neither the grip nor the hint.
   const reorderable = data.lanes.length > 1;
-  const section = toolSection('lanes', 'Execution Lanes', data.lanes.length
-    ? `${data.lanes.length} lane${data.lanes.length === 1 ? '' : 's'}${reorderable ? ' · drag to reorder' : ''}`
-    : 'No lanes yet');
+  const section = toolSection('lanes', 'Switching list', data.lanes.length
+    ? `${data.lanes.length} row${data.lanes.length === 1 ? '' : 's'}${reorderable ? ' · drag to reorder' : ''}`
+    : 'Nothing on the list yet');
   let isLanesCompact = localStorage.getItem('sb-compact-lanes') === 'true';
   const lanesToolbar = el('div', 'accounts-toolbar');
-  const lanesToggleBtn = el('button', 'btn', isLanesCompact ? 'Expand all cards' : 'Compact all cards');
+  const lanesToggleBtn = el('button', 'btn', isLanesCompact ? 'Show details' : 'Hide details');
   lanesToggleBtn.type = 'button';
   lanesToggleBtn.style.fontSize = '.74rem';
   lanesToggleBtn.addEventListener('click', () => {
     isLanesCompact = !isLanesCompact;
     try { localStorage.setItem('sb-compact-lanes', isLanesCompact ? 'true' : 'false'); } catch {}
-    lanesToggleBtn.textContent = isLanesCompact ? 'Expand all cards' : 'Compact all cards';
+    lanesToggleBtn.textContent = isLanesCompact ? 'Show details' : 'Hide details';
     for (const c of realPanel.querySelectorAll('.account-card')) {
       c.classList.toggle('compact', isLanesCompact);
       const tog = c.querySelector('.account-head-toggle');
@@ -2365,9 +2523,10 @@ async function renderLanes() {
   section.appendChild(lanesToolbar);
   const rankedTools = Object.values(state.providers || {}).filter((p) => p.ranksByReset).map((p) => p.name);
   const byReset = data.lanes.length && rankedTools.length ? ', in the order the note below explains' : '';
-  const lanesInfo = el('p', 'panelnote', 'Lanes define the fallback order and settings for "switchboard run". The first lane that is healthy gets the work' + byReset + ', and a run stopped by a provider limit starts again in the next one. Between two Claude accounts the conversation goes with it, so the next account carries on mid-task rather than starting over. For any other hop between Claude and Codex, it writes a handoff from what the spent session said it did.');
+  const lanesInfo = el('p', 'panelnote', SWITCHING_LIST_NOTE);
   lanesInfo.style.marginTop = '4px';
   section.appendChild(lanesInfo);
+  section.appendChild(el('p', 'panelnote', '"switchboard run" gives a job to the first ready row' + byReset + ', and a job stopped by a usage limit starts again on the next one. Between two Claude accounts the conversation goes with it, so the next account carries on mid-task rather than starting over. For any other move between Claude and Codex, it writes a handoff from what the stopped run said it did.'));
   const keptTools = Object.values(state.providers || {}).filter((p) => p.followsLanes && p.hasQuota === false).map((p) => p.name);
   const watchNote = data.lanes.length ? lanesWatchNote(state.watchMode, rankedTools, keptTools) : null;
   if (watchNote) section.appendChild(el('p', 'panelnote', esc(watchNote)));
@@ -2388,10 +2547,12 @@ async function renderLanes() {
         : null,
       reorderable,
       compact: isLanesCompact,
+      toolName: state.toolNames?.[lane.harness] ?? state.providers?.[lane.harness]?.name ?? null,
+      vendorName: state.vendorNames?.[lane.provider] ?? null,
       budget: data.spendPolicies[lane.id]?.budget ?? null,
       onSetBudget: async () => {
         const current = data.spendPolicies[lane.id]?.budget || '';
-        const amt = prompt('Enter max budget for this lane (number only):', current);
+        const amt = prompt('Spending limit for this row, in dollars (a number only):', current);
         if (amt === null) return;
         const num = parseFloat(amt);
         if (!isNaN(num) && num > 0) {
@@ -2401,11 +2562,11 @@ async function renderLanes() {
           await sb.setLaneBudget(lane.id, null);
           renderLanes();
         } else {
-          toast('That is not a budget Switchboard can use. Enter a number, or leave it empty to clear it.');
+          toast('That is not a spending limit Switchboard can use. Enter a number, or leave it empty to clear it.');
         }
       },
       onRemove: async () => {
-        if (!confirm('Remove this lane from the pool?')) return;
+        if (!confirm('Remove this row from the switching list? Its approval and spending limit are discarded. The account and its sign-in stay.')) return;
         await sb.removeLane(lane.id);
         renderLanes();
       },
@@ -2433,20 +2594,20 @@ async function renderLanes() {
   const addGrid = el('div', 'account-grid one-column');
   const { card: addCard } = cardShell({
     titleId: 'lane-add',
-    title: 'Add a lane',
-    person: 'Map an account you have registered into the failover pool',
+    title: 'Add an account to the list',
+    person: 'An account and how it is billed',
   });
-  const { area } = cardArea(addCard, 'New lane', 'note-area');
+  const { area } = cardArea(addCard, 'New row', 'note-area');
   const form = el('div', 'card-form');
 
   const select = el('select');
   select.appendChild(new Option('Select account...', ''));
-  for (const a of laneAccounts) select.appendChild(new Option(`${a.label} (${a.provider})`, a.id));
+  for (const a of laneAccounts) select.appendChild(new Option(`${a.label} (${state.toolNames?.[a.provider] ?? state.providers?.[a.provider]?.name ?? a.provider})`, a.id));
   form.appendChild(select);
 
   const billing = el('select');
   billing.appendChild(new Option('Subscription', 'subscription'));
-  billing.appendChild(new Option('Metered (API)', 'metered'));
+  billing.appendChild(new Option('Pay per use (API key)', 'metered'));
   form.appendChild(billing);
 
   form.appendChild(cardButton('Add', async () => {
@@ -2460,26 +2621,36 @@ async function renderLanes() {
     try {
       const res = await sb.addLane({ accountId, billing: billing.value });
       if (!res?.ok) {
-        toast('Could not add that lane: ' + (res?.error || 'unknown reason'));
+        toast('Could not add that account to the list: ' + (res?.error || 'unknown reason'));
         return;
       }
       renderLanes();
     } catch (e) {
-      toast('Could not add that lane: ' + (e.message || e));
+      toast('Could not add that account to the list: ' + (e.message || e));
     }
   }, { primary: true }));
   area.appendChild(form);
   addGrid.appendChild(addCard);
   section.appendChild(addGrid);
 
+  // The window does not teach the word lane, but the command line keeps it, so the one
+  // place a row is named for the command line is here, once, in small type.
+  const cliWord = el('p', 'panelnote', 'The command line calls each row a lane (switchboard lanes).');
+  cliWord.style.fontSize = '.72rem';
+  section.appendChild(cliWord);
+
   panel.appendChild(section);
   realPanel.replaceChildren(...panel.childNodes);
 }
 
-function gatewayScopeLabel(scope) {
-  if (scope === 'localhost') return 'Localhost only (127.0.0.1)';
-  if (scope === 'lan') return 'Localhost + WSL + LAN (10.x / 192.168.x)';
-  return 'Localhost + WSL (127.0.0.1 + 172.16.0.0/12)';
+// The three answers to "Who may connect", in one wording wherever they are offered. The
+// words come from core with the lending state (scopeWords, from LENDING_SCOPE_WORDS in
+// core/gateway-keys.js), because the T3 Code setup text names one of them and the page must
+// offer the choice it names. The stored values ('localhost', 'localhost-wsl', 'lan') are
+// settings and keep their names. A value core does not word reads as the default choice.
+function gatewayScopeLabel(scope, words) {
+  const own = (key) => (words && Object.prototype.hasOwnProperty.call(words, key) ? words[key] : null);
+  return own(scope) ?? own('localhost-wsl') ?? String(scope ?? '');
 }
 
 function formatGatewayTimeAgo(ts) {
@@ -2494,6 +2665,114 @@ function formatGatewayTimeAgo(ts) {
   return new Date(ts).toLocaleDateString();
 }
 
+// Why a request was refused, keyed by the reason code the lending server records. The codes
+// are also part of the server's answer to the other place, so they keep their spelling.
+const GATEWAY_REFUSALS = {
+  'invalid-key': 'Refused: wrong access key',
+  'missing-key': 'Refused: no access key',
+  // Both of these are about where the request came from, so they say which Who may connect
+  // setting turned it away: the one for lending as a whole, or the access key's own.
+  'ip-outside-gateway-scope': 'Refused: Who may connect does not include this place',
+  'ip-outside-key-scope': "Refused: this key's Who may connect does not include this place",
+  'no-healthy-lane': 'Nothing ready to lend',
+  'needs-setup-token': 'Nothing approved to lend',
+  'no-matching-lanes': 'No account on the switching list fits',
+  'no-lanes-configured': 'The switching list is empty',
+};
+
+// What each request a place can make is for, by the kind core reads from its path
+// (gatewayRequestKind in core/gateway.js).
+const GATEWAY_ASKED = {
+  lease: 'An account',
+  report: 'How a job went',
+  status: 'What is ready',
+  info: 'Where to connect',
+  't3-accounts': 'The account list (T3 Code)',
+  't3-usage': 'Usage (T3 Code)',
+  chat: 'A chat request',
+  'token-count': 'A token count',
+  'event-log': "The tool's own event logging",
+  models: 'The list of models',
+};
+
+// How a finished job was reported, by the outcome word the other place sends.
+const GATEWAY_REPORTS = {
+  ok: 'Job done',
+  error: 'Job failed',
+  exhausted: 'Reached its limit',
+  'rate-limited': 'Slowed down by the AI service',
+  'auth-failed': 'Sign-in refused',
+};
+
+/** A table entry only when the table itself holds it, so a word such as "constructor" is not read as one. */
+function ownWords(table, key) {
+  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : null;
+}
+
+/**
+ * Plain words for one Recent activity row: { from, place, asked, tool, lent, result }.
+ * The lending server records each request with its own words (a reason code, a path,
+ * "Leased (lane-1)"), so the words a person reads are built here from the record's fields,
+ * and the record itself is never changed. `kind` and `passThrough` come from core with each
+ * record. Everything returned is plain text; the row escapes it when it is drawn.
+ */
+function gatewayEventView(ev) {
+  const route = String(ev?.path || '').split('?')[0];
+  const kind = String(ev?.kind || 'other');
+  const passThrough = ev?.passThrough === true;
+  const status = Number(ev?.status) || 0;
+  const outcome = String(ev?.outcome || '');
+  const lent = ev?.accountLabel && ev.vendor !== 'status' ? String(ev.accountLabel) : '';
+  const scope = String(ev?.scope || (ev?.remoteAddress ? '' : 'localhost')).toLowerCase();
+  const place = scope === 'localhost' || scope === 'local' ? 'This computer' : scope === 'wsl' ? 'WSL' : scope === 'lan' ? 'My network' : 'Somewhere else';
+  // The server's own markers for a request with no valid key carry no key id; a real key
+  // always has one, so a key someone named "unverified" still shows its own name. A request
+  // turned away for where it came from is refused before its key is looked at, so the key
+  // may be a good one: that row says so rather than calling the key wrong.
+  const keyless = !ev?.keyId;
+  const browser = keyless && ev?.keyLabel === 'browser-rejected';
+  const unchecked = keyless && outcome === 'ip-outside-gateway-scope';
+  const from = browser ? 'A web page' : unchecked ? 'Key not checked' : (!ev?.keyLabel || (keyless && ev.keyLabel === 'unverified')) ? 'No valid key' : String(ev.keyLabel);
+  // The tool's name comes from core with the record (gatewayRecordFacts); a record from a
+  // page that was given none shows nothing rather than the tool's id.
+  const tool = ev?.toolName ? String(ev.toolName) : '';
+  const asked = ownWords(GATEWAY_ASKED, kind) || `Other request (${route || 'no address'})`;
+  const refusal = ownWords(GATEWAY_REFUSALS, outcome);
+  let result;
+  if (browser) result = 'Refused: web pages may not ask';
+  else if (refusal) result = refusal;
+  else if (kind === 'report') {
+    // The server records the word the other place sent as it was sent, and accepts it in any
+    // case, so "Report: EXHAUSTED" is the same report as "Report: exhausted".
+    const said = (/^Report: ([A-Za-z-]+)/.exec(outcome)?.[1] ?? 'ok').toLowerCase();
+    result = ownWords(GATEWAY_REPORTS, said) || 'Report received';
+    if (ev?.failoverFromLabel) result += `; ${ev.failoverFromLabel} is skipped for now`;
+  } else if (passThrough) result = passThroughResult(ev, outcome, status, lent);
+  else if (kind === 'lease') result = status === 200 ? `Lent ${lent || 'an account'}` : 'Nothing lent';
+  else if (kind === 'status' || kind === 'info') result = 'Answered';
+  else if (kind === 't3-accounts') result = 'Sent the account list';
+  else if (kind === 't3-usage') result = lent ? `Sent the usage of ${lent}` : 'Sent the usage';
+  else if (status === 404) result = 'Refused: not something Switchboard offers';
+  else result = status >= 400 ? `Refused (${status})` : 'Answered';
+  return { from, place, asked, tool, lent, result };
+}
+
+/**
+ * The result of a request Switchboard hands on to the AI service with a pay-per-use row's
+ * key. Switchboard's own refusals are told apart from the AI service's answers by the
+ * outcome the server recorded, never by the status alone, because the AI service can send
+ * back any status, a 400 or a 503 included.
+ */
+function passThroughResult(ev, outcome, status, lent) {
+  if (outcome.startsWith('Use /v1/lease')) return 'Refused: no pay-per-use row for this tool on the switching list';
+  if (outcome.startsWith('No ready metered')) return 'Nothing pay-per-use ready to lend';
+  if (outcome === 'Upstream error') return 'Could not reach the AI service';
+  const moved = ev?.failoverFromLabel ? `Moved from ${ev.failoverFromLabel} to ${lent || 'another account'}` : '';
+  if (status >= 200 && status < 300) return moved || `Lent ${lent || 'an account'}`;
+  const code = status || 'no status';
+  return moved ? `${moved}; the AI service answered with an error (${code})` : `The AI service answered with an error (${code})`;
+}
+
 function buildGatewayExportSnippet(endpointUrl, keyHintOrSecret) {
   const token = keyHintOrSecret || 'sb-key-YOUR_KEY';
   return `export SWITCHBOARD_BROKER_URL="${endpointUrl}" SWITCHBOARD_CLIENT_KEY="${token}"`;
@@ -2504,7 +2783,7 @@ let openGatewayQuickConnectKeyId = null;
 let lastT3SetupLines = null;
 let t3SetupBusy = false;
 
-// The words a T3 environment's state is shown with on the Gateway tab.
+// The words a T3 Code environment's state is shown with on the Other places tab.
 function t3EnvStateText(state) {
   if (state === 'ok') return 'Ready';
   if (state === 'stale') return 'Out of date';
@@ -2520,7 +2799,11 @@ function t3SetupSummary(res) {
     lines.push(`${r.target}: ${r.ok ? 'ready' : 'NOT ready'}${r.error ? ` (${r.error})` : ''}`);
     for (const p of r.proof ?? []) {
       if (p.ok) continue;
-      if (p.cooling) lines.push(`  ${p.label} not proven: the account is out of allowance right now`);
+      // The lending server answers 503 for every refused loan (for an account the setup proves:
+      // one at its limit, or one whose sign-in on this computer has run out), and the
+      // switchboard-lease command turns each into the same exit code, so this line claims only
+      // what is common to all of them.
+      if (p.cooling) lines.push(`  ${p.label} not proven: Switchboard had no account ready to lend right now`);
       else lines.push(`  ${p.label} did not answer: ${String(p.detail || '').split('\n').filter(Boolean).pop() || `exit ${p.code}`}`);
     }
     for (const s of r.skipped ?? []) lines.push(`  not added: ${s.label} (${s.reason})`);
@@ -2532,6 +2815,41 @@ function t3SetupSummary(res) {
   return lines;
 }
 
+/**
+ * What the Other places strip says for one tool: { title, sub, jump }. It claims only what
+ * the lending state it reads really knows. With nothing on the switching list, core still
+ * names the account new terminals use (laneId null), but nothing can be lent from it; a row
+ * that is on the list but cannot be lent says why, as far as the state tells.
+ */
+function lendingRouteView(key, r) {
+  const p = r?.primary;
+  const label = String(r?.label || key);
+  if (!p || p.laneId == null) {
+    return {
+      title: `${label}: nothing ready to lend`,
+      sub: key === 'claude' ? 'Put an account on the switching list and approve it to lend it.' : 'Put an account on the switching list to lend it.',
+      jump: 'lanes',
+    };
+  }
+  const name = String(p.accountLabel || p.accountId || 'An account');
+  if (p.leaseable !== true) {
+    let sub = `${name} is on the switching list but cannot be lent right now.`;
+    if (p.tokenStatus === 'needs-setup-token') sub = `${name} is on the switching list and waits for its approval (Health, Checks, Approve).`;
+    else if (p.tokenStatus === 'dead') sub = `${name} is on the switching list and needs approving again (Health, Checks, Approve again).`;
+    else if (p.signedIn === false) sub = `${name} is on the switching list but signed out.`;
+    return { title: `${label}: nothing ready to lend`, sub, jump: 'lanes' };
+  }
+  const pctNote = p.sessionPct != null ? ` (${p.sessionPct}% of the five-hour limit)` : '';
+  const missing = key === 'claude' ? (r.needsSetupTokenLanes?.length || 0) : 0;
+  const tokenNote = missing > 0 ? ` (${missing} account${missing === 1 ? ' needs' : 's need'} approval: Health, Checks, Approve)` : '';
+  const more = Number(r.standbyCount) || 0;
+  return {
+    title: `${label}: ${name}${pctNote}`,
+    sub: more > 0 ? `Lent first, ${more} more ready on the switching list${tokenNote}` : `Ready to lend${tokenNote}`,
+    jump: more > 0 ? 'lanes' : 'accounts',
+  };
+}
+
 async function renderGateway() {
   const seq = beginRender('gateway');
   const realPanel = $('#tab-gateway');
@@ -2539,7 +2857,7 @@ async function renderGateway() {
   try {
     st = await sb.gatewayState();
   } catch (e) {
-    realPanel.innerHTML = `<div class="empty">Could not read gateway status: ${esc(e.message || e)}</div>`;
+    realPanel.innerHTML = `<div class="empty">Could not read the lending state: ${esc(e.message || e)}</div>`;
     return;
   }
   if (!isCurrentRender('gateway', seq)) return;
@@ -2548,8 +2866,8 @@ async function renderGateway() {
   const section = el('div', 'provider-section');
 
   const head = el('div', 'provider-head');
-  head.appendChild(el('div', 'grouphead', 'Switchboard Lease Broker & Gateway'));
-  const summary = el('div', 'provider-summary', 'Brokers active lane credentials (/v1/lease) for WSL, T3 Code, and LAN workers so native CLIs talk straight to the vendor.');
+  head.appendChild(el('div', 'grouphead', 'Lending'));
+  const summary = el('div', 'provider-summary', 'Another place borrows one account for one job. Other places can borrow an account only while lending is on and Switchboard is running.');
   head.appendChild(summary);
   section.appendChild(head);
 
@@ -2557,15 +2875,15 @@ async function renderGateway() {
   const bar = el('div', 'gw-bar');
   const barLeft = el('div', 'gw-bar-left');
   const pill = el('span', 'gw-status-pill' + (st.running ? '' : ' off'));
-  pill.innerHTML = `<i></i>${st.running ? 'Listening' : 'Stopped'}`;
+  pill.innerHTML = `<i></i>${st.running ? 'Lending is on' : 'Lending is off'}`;
   barLeft.appendChild(pill);
 
   const urlBox = el('span', 'gw-url');
   urlBox.appendChild(el('span', '', esc(st.endpointUrl)));
-  const copyUrlBtn = cardButton('Copy URL', async () => {
+  const copyUrlBtn = cardButton('Copy address', async () => {
     try {
       await navigator.clipboard.writeText(st.endpointUrl);
-      toast('Copied gateway URL to clipboard.');
+      toast('Copied the address to the clipboard.');
     } catch {
       toast(st.endpointUrl);
     }
@@ -2577,36 +2895,39 @@ async function renderGateway() {
   const barRight = el('div', 'gw-bar-left');
   const scopeSelect = el('select');
   scopeSelect.style.cssText = 'font:inherit;font-size:.78rem;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)';
-  for (const sc of ['localhost-wsl', 'lan', 'localhost']) {
-    const opt = new Option(gatewayScopeLabel(sc), sc);
+  scopeSelect.setAttribute('aria-label', 'Who may connect');
+  barRight.appendChild(el('span', 'muted', 'Who may connect:'));
+  for (const sc of ['localhost', 'localhost-wsl', 'lan']) {
+    const opt = new Option(gatewayScopeLabel(sc, st.scopeWords), sc);
     if (st.scope === sc) opt.selected = true;
     scopeSelect.appendChild(opt);
   }
   scopeSelect.addEventListener('change', async () => {
     const res = await sb.gatewaySetScope(scopeSelect.value);
     if (!res?.ok) {
-      toast('Could not change gateway scope: ' + (res?.error || 'unknown error'));
+      toast('Could not change who may connect: ' + (res?.error || 'unknown error'));
     } else {
-      toast('Gateway network scope updated.');
+      toast(`Who may connect: ${gatewayScopeLabel(scopeSelect.value, st.scopeWords)}.`);
     }
     renderGateway();
   });
   barRight.appendChild(scopeSelect);
 
-  const toggleBtn = cardButton(st.running ? 'Stop Gateway' : 'Start Gateway', async () => {
+  const toggleBtn = cardButton(st.running ? 'Turn lending off' : 'Turn lending on', async () => {
     const res = await sb.gatewayToggle(!st.running);
     if (!res?.ok) {
-      toast('Could not toggle gateway: ' + (res?.error || 'unknown error'));
+      toast(`Could not turn lending ${st.running ? 'off' : 'on'}: ` + (res?.error || 'unknown error'));
       return;
     }
-    toast(res.status?.running ? `Gateway listening on ${res.status.endpointUrl}` : 'Gateway stopped.');
+    toast(res.status?.running ? `Lending is on at ${res.status.endpointUrl}` : 'Lending is off.');
     renderGateway();
   }, { primary: !st.running });
   barRight.appendChild(toggleBtn);
   bar.appendChild(barRight);
   section.appendChild(bar);
+  section.appendChild(el('p', 'panelnote', 'The address is where other places reach Switchboard on this computer. Who may connect says which places are allowed to ask for an account.'));
 
-  // 2. Compact "Routing right now" strip (links back to Accounts/Lanes without duplicating quota bars)
+  // 2. Compact "Routing right now" strip (links back to Accounts or the switching list without duplicating usage bars)
   const strip = el('div', 'gw-route-strip');
   for (const key of ['claude', 'codex']) {
     const r = st.routes?.[key];
@@ -2617,29 +2938,17 @@ async function renderGateway() {
     dot.style.background = r.primary?.color || (key === 'claude' ? '#2563eb' : '#10a37f');
     left.appendChild(dot);
 
-    const textWrap = el('div', '');
-    if (r.primary && r.primary.signedIn) {
-      const pctNote = r.primary.sessionPct != null ? ` (${r.primary.sessionPct}% session)` : '';
-      textWrap.appendChild(el('div', 'gw-route-title', `${esc(r.label)}: ${esc(r.primary.accountLabel)}${esc(pctNote)}`));
-      const missingCount = r.needsSetupTokenLanes?.length || 0;
-      const tokenNote = key === 'claude' && missingCount > 0
-        ? ` (${missingCount} lane needs a new token: Health, Get new token)`
-        : '';
-      const standbyText = r.standbyCount > 0
-        ? `${r.pathHint} -> +${r.standbyCount} standby in Lanes${tokenNote}`
-        : `${r.pathHint} -> active lane ready${tokenNote}`;
-      textWrap.appendChild(el('div', 'gw-route-sub', esc(standbyText)));
-    } else {
-      textWrap.appendChild(el('div', 'gw-route-title', `${esc(r.label)}: No ready lane`));
-      textWrap.appendChild(el('div', 'gw-route-sub', 'Add a lane and mint a setup-token to broker ' + esc(r.pathHint)));
-    }
+    const view = lendingRouteView(key, r);
+    const textWrap = el('div', 'gw-route-text');
+    textWrap.appendChild(el('div', 'gw-route-title', esc(view.title)));
+    textWrap.appendChild(el('div', 'gw-route-sub', esc(view.sub)));
     left.appendChild(textWrap);
     chip.appendChild(left);
 
-    const jumpBtn = el('button', 'gw-route-meta', r.standbyCount > 0 ? 'Lanes' : 'Accounts');
+    const jumpBtn = el('button', 'gw-route-meta', view.jump === 'lanes' ? 'Switching list' : 'Accounts');
     jumpBtn.type = 'button';
     jumpBtn.style.cursor = 'pointer';
-    jumpBtn.addEventListener('click', () => openTab(r.standbyCount > 0 ? 'lanes' : 'accounts'));
+    jumpBtn.addEventListener('click', () => openTab(view.jump));
     chip.appendChild(jumpBtn);
     strip.appendChild(chip);
   }
@@ -2650,13 +2959,13 @@ async function renderGateway() {
     const banner = el('div', 'gw-secret-banner');
     const topRow = el('div', '');
     topRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap';
-    topRow.appendChild(el('b', '', `New client key for "${esc(lastCreatedGatewaySecret.label)}" (copy now, shown once):`));
+    topRow.appendChild(el('b', '', `New access key for "${esc(lastCreatedGatewaySecret.label)}" (copy it now, it is shown once):`));
     const actions = el('div', '');
     actions.style.cssText = 'display:flex;gap:6px';
-    actions.appendChild(cardButton('Copy Key', async () => {
+    actions.appendChild(cardButton('Copy key', async () => {
       try {
         await navigator.clipboard.writeText(lastCreatedGatewaySecret.secret);
-        toast('Copied client key to clipboard.');
+        toast('Copied the access key to the clipboard.');
       } catch {
         toast(lastCreatedGatewaySecret.secret);
       }
@@ -2673,22 +2982,23 @@ async function renderGateway() {
     section.appendChild(banner);
   }
 
-  // 4. Issued Client Keys Card (with per-row Quick-Connect expandable drawer)
+  // 4. Access keys card (with a per-row "How to connect" drawer)
   const grid = el('div', 'account-grid one-column');
   const { card: keysCard } = cardShell({
     titleId: 'gw-keys',
-    title: 'Issued Client Keys',
-    person: 'Issue revocable sb-key-... tokens to T3 Code, WSL, or internal LAN workers so your real OAuth files never leave this machine',
+    title: 'Access keys',
+    person: 'A password for one other place. It lets that place borrow your accounts, and you can cancel it at any time. Your own sign-in files never leave this computer.',
+    wrapPerson: true,
   });
 
-  const { area: keysArea } = cardArea(keysCard, 'Active Keys (' + (st.keys?.length || 0) + ')');
+  const { area: keysArea } = cardArea(keysCard, 'Keys (' + (st.keys?.length || 0) + ')');
   if (st.keys && st.keys.length > 0) {
     const table = el('table', 'gw-table');
     table.innerHTML = `<thead><tr>
-      <th>Client Label</th>
-      <th>Key Hint</th>
-      <th>Allowed Scope</th>
-      <th>Last Route</th>
+      <th>Who it is for</th>
+      <th>Key</th>
+      <th>Who may connect</th>
+      <th>Last lent</th>
       <th>Today</th>
       <th></th>
     </tr></thead>`;
@@ -2702,7 +3012,7 @@ async function renderGateway() {
       // 1. Click-to-edit Client Label cell
       const labelTd = el('td');
       const labelSpan = el('span', 'gw-key-label');
-      labelSpan.title = 'Click to rename client key';
+      labelSpan.title = 'Click to rename this key';
       labelSpan.appendChild(document.createTextNode(k.label));
       const editHint = el('span', 'gw-edit-hint', '\u270e');
       labelSpan.appendChild(editHint);
@@ -2758,54 +3068,52 @@ async function renderGateway() {
       // 3. Inline Scope selector cell
       const scopeTd = el('td');
       const rowScopeSelect = el('select', 'gw-scope-select');
-      rowScopeSelect.title = 'Change allowed network scope for this key';
-      rowScopeSelect.appendChild(new Option('Local + WSL', 'localhost-wsl'));
-      rowScopeSelect.appendChild(new Option('LAN + WSL', 'lan'));
-      rowScopeSelect.appendChild(new Option('Localhost only', 'localhost'));
+      rowScopeSelect.title = 'Who may connect with this key';
+      for (const sc of ['localhost', 'localhost-wsl', 'lan']) rowScopeSelect.appendChild(new Option(gatewayScopeLabel(sc, st.scopeWords), sc));
       rowScopeSelect.value = k.scope || 'localhost-wsl';
       rowScopeSelect.addEventListener('change', async () => {
         const nextScope = rowScopeSelect.value;
         const res = await sb.gatewayUpdateKey({ keyId: k.id, scope: nextScope });
         if (!res?.ok) {
-          toast('Could not update key scope: ' + (res?.error || 'unknown error'));
+          toast('Could not change who may connect: ' + (res?.error || 'unknown error'));
           renderGateway();
           return;
         }
-        toast(`Updated "${k.label}" scope to ${gatewayScopeLabel(res.key.scope)}.`);
+        toast(`"${k.label}" now allows: ${gatewayScopeLabel(res.key.scope, st.scopeWords)}.`);
         renderGateway();
       });
       scopeTd.appendChild(rowScopeSelect);
       tr.appendChild(scopeTd);
 
-      // 4. Last Route & Today cells
+      // 4. Last lent and Today cells
       const routeTd = el('td');
       routeTd.style.color = 'var(--muted)';
       routeTd.innerHTML = routeText;
       tr.appendChild(routeTd);
 
       const todayTd = el('td');
-      todayTd.textContent = `${Number(k.requestsToday) || 0} req`;
+      todayTd.textContent = `${Number(k.requestsToday) || 0} requests`;
       tr.appendChild(todayTd);
 
       const isDrawerOpen = openGatewayQuickConnectKeyId === k.id;
       const actionTd = el('td');
       actionTd.style.cssText = 'text-align:right;white-space:nowrap';
-      const qcBtn = cardButton(isDrawerOpen ? 'Quick-Connect \u25b4' : 'Quick-Connect \u25be', () => {
+      const qcBtn = cardButton(isDrawerOpen ? 'How to connect \u25b4' : 'How to connect \u25be', () => {
         openGatewayQuickConnectKeyId = openGatewayQuickConnectKeyId === k.id ? null : k.id;
         renderGateway();
       });
       qcBtn.style.marginRight = '6px';
       actionTd.appendChild(qcBtn);
-      actionTd.appendChild(cardButton('Revoke', async () => {
-        if (!confirm(`Revoke client key "${k.label}"? Any worker using it will be disconnected immediately.`)) return;
+      actionTd.appendChild(cardButton('Cancel key', async () => {
+        if (!confirm(`Cancel the key "${k.label}"? That place stops working with your accounts at once. The key is deleted here; a copy saved in that place stays but no longer works.`)) return;
         const res = await sb.gatewayRevokeKey(k.id);
         if (!res?.ok) {
-          toast('Could not revoke key: ' + (res?.error || 'unknown error'));
+          toast('Could not cancel the key: ' + (res?.error || 'unknown error'));
           return;
         }
         if (lastCreatedGatewaySecret?.id === k.id) lastCreatedGatewaySecret = null;
         if (openGatewayQuickConnectKeyId === k.id) openGatewayQuickConnectKeyId = null;
-        toast(`Revoked key "${k.label}".`);
+        toast(`Cancelled the key "${k.label}".`);
         renderGateway();
       }));
       tr.appendChild(actionTd);
@@ -2816,29 +3124,30 @@ async function renderGateway() {
         const drawerTd = el('td');
         drawerTd.colSpan = 6;
         const box = el('div', 'gw-drawer-box');
+        box.appendChild(el('div', 'muted', 'The steps for putting this key into the other place. In the other place, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.'));
         const actionsRow = el('div', 'gw-drawer-actions');
-        actionsRow.appendChild(cardButton('Install Key & Wrapper to Local + WSL', async () => {
+        actionsRow.appendChild(cardButton('Put this key into WSL', async () => {
           const res = await sb.gatewayInstallClient(k.id);
           if (!res?.ok) {
-            toast('Could not install client key: ' + (res?.error || 'unknown error'));
+            toast('Could not put the key in place: ' + (res?.error || 'unknown error'));
             return;
           }
-          const distros = res.wslDistros?.length ? ` + WSL (${res.wslDistros.join(', ')})` : '';
-          toast(`Installed key ("${res.keyLabel}") and switchboard-lease to Windows${distros}.`);
+          const distros = res.wslDistros?.length ? ` and WSL (${res.wslDistros.join(', ')})` : '';
+          toast(`Put the key ("${res.keyLabel}") and the switchboard-lease command into Windows${distros}.`);
         }, { primary: true }));
-        actionsRow.appendChild(cardButton('Copy WSL Binary Path', async () => {
+        actionsRow.appendChild(cardButton('Copy the switchboard-lease command', async () => {
           const p = '~/.local/bin/switchboard-lease';
           try {
             await navigator.clipboard.writeText(p);
-            toast('Copied ~/.local/bin/switchboard-lease to clipboard.');
+            toast('Copied ~/.local/bin/switchboard-lease to the clipboard.');
           } catch {
             toast(p);
           }
         }));
-        actionsRow.appendChild(cardButton('Copy Hub URL', async () => {
+        actionsRow.appendChild(cardButton('Copy address', async () => {
           try {
             await navigator.clipboard.writeText(st.endpointUrl);
-            toast('Copied T3 Hub URL to clipboard.');
+            toast('Copied the address to the clipboard.');
           } catch {
             toast(st.endpointUrl);
           }
@@ -2851,10 +3160,10 @@ async function renderGateway() {
         const snippetCode = el('span', '', esc(snippetText));
         snippetCode.style.wordBreak = 'break-all';
         snippetBox.appendChild(snippetCode);
-        snippetBox.appendChild(cardButton('Copy LAN Worker Env Snippet', async () => {
+        snippetBox.appendChild(cardButton('Copy settings for another computer', async () => {
           try {
             await navigator.clipboard.writeText(snippetText);
-            toast('Copied environment snippet to clipboard.');
+            toast('Copied the settings for another computer to the clipboard.');
           } catch {
             toast(snippetText);
           }
@@ -2868,45 +3177,45 @@ async function renderGateway() {
     table.appendChild(tbody);
     keysArea.appendChild(table);
   } else {
-    keysArea.appendChild(el('div', 'muted', 'No client keys issued yet. Create one below for T3 Code, WSL, or a remote worker.'));
+    keysArea.appendChild(el('div', 'muted', 'No keys yet. Make one below for WSL, T3 Code or another computer.'));
   }
 
-  const { area: newKeyArea } = cardArea(keysCard, 'Generate New Key', 'note-area');
+  const { area: newKeyArea } = cardArea(keysCard, 'Make access key', 'note-area');
   const form = el('div', 'card-form');
   const labelInput = el('input');
-  labelInput.placeholder = 'Client label (e.g. T3 Code Desktop, WSL Ubuntu, Worker-01)';
+  labelInput.placeholder = 'Who is it for? For example WSL Ubuntu, or Build server';
+  labelInput.setAttribute('aria-label', 'Who is it for?');
   labelInput.style.cssText = 'flex:1;min-width:190px;font:inherit;font-size:.82rem;padding:5px 9px;border:1px solid var(--line);border-radius:6px';
   form.appendChild(labelInput);
 
   const keyScopeSelect = el('select');
-  keyScopeSelect.appendChild(new Option('Localhost + WSL', 'localhost-wsl'));
-  keyScopeSelect.appendChild(new Option('Localhost + WSL + LAN', 'lan'));
-  keyScopeSelect.appendChild(new Option('Localhost only', 'localhost'));
+  keyScopeSelect.setAttribute('aria-label', 'Who may connect');
+  for (const sc of ['localhost', 'localhost-wsl', 'lan']) keyScopeSelect.appendChild(new Option(gatewayScopeLabel(sc, st.scopeWords), sc));
   keyScopeSelect.value = st.scope || 'localhost-wsl';
   form.appendChild(keyScopeSelect);
 
-  form.appendChild(cardButton('+ Generate Key', async () => {
+  form.appendChild(cardButton('+ Make access key', async () => {
     const label = labelInput.value.trim();
     if (!label) {
-      toast('Enter a label for the client key first.');
+      toast('Say who the key is for first.');
       labelInput.focus();
       return;
     }
     const res = await sb.gatewayCreateKey({ label, scope: keyScopeSelect.value });
     if (!res?.ok) {
-      toast('Could not create key: ' + (res?.error || 'unknown error'));
+      toast('Could not make the key: ' + (res?.error || 'unknown error'));
       return;
     }
     lastCreatedGatewaySecret = { id: res.key.id, label: res.key.label, secret: res.secret };
     openGatewayQuickConnectKeyId = res.key.id;
     const wslNote = res.provisioned?.wslDistros?.length
-      ? ` and auto-installed to WSL (${res.provisioned.wslDistros.join(', ')})`
-      : (res.provisioned?.ok ? ' and saved to ~/.config/switchboard/client-key' : '');
+      ? ` and put it into WSL (${res.provisioned.wslDistros.join(', ')})`
+      : (res.provisioned?.ok ? ' and saved it to ~/.config/switchboard/client-key' : '');
     try {
       await navigator.clipboard.writeText(res.secret);
-      toast(`Created key for "${res.key.label}"${wslNote}. Copied secret to clipboard.`);
+      toast(`Made a key for "${res.key.label}"${wslNote}. Copied the key to the clipboard.`);
     } catch {
-      toast(`Created key for "${res.key.label}"${wslNote}.`);
+      toast(`Made a key for "${res.key.label}"${wslNote}.`);
     }
     renderGateway();
   }, { primary: true }));
@@ -2918,8 +3227,9 @@ async function renderGateway() {
   //     `switchboard t3 setup`.
   const { card: t3Card } = cardShell({
     titleId: 'gw-t3',
-    title: 'T3 Code Environments',
-    person: 'Point T3 Code on WSL or another machine at these Claude accounts, so it needs no sign-in of its own',
+    title: 'Connect T3 Code',
+    person: 'Point T3 Code in WSL or on another computer at these Claude Code accounts, so it needs no sign-in of its own.',
+    wrapPerson: true,
   });
   let t3State = null;
   try { t3State = await sb.t3EnvState(); } catch { t3State = null; }
@@ -2932,11 +3242,12 @@ async function renderGateway() {
     try { res = await sb.t3EnvSetup({ targets }); } catch (e) { res = { ok: false, error: String(e.message || e) }; }
     t3SetupBusy = false;
     lastT3SetupLines = t3SetupSummary(res);
-    toast(res?.ok ? 'T3 environment ready: every account answered through Switchboard.' : 'T3 environment setup did not finish cleanly; see the card for why.');
+    toast(res?.ok ? 'T3 Code environment ready: every account answered through Switchboard.' : 'T3 Code environment setup did not finish cleanly; see the card for why.');
     renderGateway();
   };
   const envs = t3State?.environments ?? [];
-  const { area: t3Area } = cardArea(t3Card, 'Set up so far (' + envs.length + ')');
+  const { area: t3Area } = cardArea(t3Card, 'T3 Code environments (' + envs.length + ')');
+  t3Area.appendChild(el('div', 'qnote area-line', 'One place T3 Code runs: this computer, WSL or another computer.'));
   if (envs.length) {
     const table = el('table', 'gw-table');
     table.innerHTML = '<thead><tr><th>Environment</th><th>State</th><th>Detail</th><th></th></tr></thead>';
@@ -2954,10 +3265,10 @@ async function renderGateway() {
       const again = cardButton('Set up again', () => runT3Setup([e.id], again));
       again.style.marginRight = '6px';
       actionTd.appendChild(again);
-      actionTd.appendChild(cardButton('Forget', async () => {
-        if (!confirm(`Stop listing and checking ${e.id}? Nothing on that machine is changed; its T3 entries keep working while its key is valid.`)) return;
+      actionTd.appendChild(cardButton('Remove', async () => {
+        if (!confirm(`Remove ${e.id} from this list? Switchboard stops checking it. Nothing in that place is changed, and its T3 Code entries keep working while its access key is valid.`)) return;
         const res = await sb.t3EnvForget(e.id);
-        toast(res?.ok ? `Forgot ${e.id}.` : 'Could not forget it: ' + (res?.error || 'unknown error'));
+        toast(res?.ok ? `Removed ${e.id}.` : 'Could not remove it: ' + (res?.error || 'unknown error'));
         renderGateway();
       }));
       tr.appendChild(actionTd);
@@ -2966,12 +3277,12 @@ async function renderGateway() {
     table.appendChild(tbody);
     t3Area.appendChild(table);
   } else {
-    t3Area.appendChild(el('div', 'muted', 'None yet. Pick a WSL distro or type a machine reachable with ssh (a key sign-in, no password), then Set up.'));
+    t3Area.appendChild(el('div', 'muted', 'None yet. Pick a WSL distro or type a computer reachable with ssh (a key sign-in, no password), then Set up.'));
   }
   const { area: t3NewArea } = cardArea(t3Card, 'Set up an environment', 'note-area');
   const t3Form = el('div', 'card-form');
   const t3Pick = el('select');
-  t3Pick.appendChild(new Option('Another machine (ssh)...', ''));
+  t3Pick.appendChild(new Option('Another computer (ssh)...', ''));
   if (t3State?.local) t3Pick.appendChild(new Option('This computer', 'local'));
   for (const d of t3State?.distros ?? []) t3Pick.appendChild(new Option(`WSL: ${d}`, `wsl:${d}`));
   if (t3State?.distros?.length) t3Pick.value = `wsl:${t3State.distros[0]}`;
@@ -2999,50 +3310,51 @@ async function renderGateway() {
   if (!t3State?.ok) t3NewArea.appendChild(el('div', 'muted', 'Could not read the environment list: ' + esc(t3State?.error || 'no answer')));
   grid.appendChild(t3Card);
 
-  // 5. Live Connections & Failover Feed Card
+  // 5. Recent activity card
   const { card: feedCard } = cardShell({
     titleId: 'gw-feed',
-    title: 'Recent Gateway Connections',
-    person: 'In-memory connection log (last 50 requests; prompts and responses are never logged)',
+    title: 'Recent activity',
+    person: 'The last 50 requests from other places. What was typed or answered is never recorded.',
+    wrapPerson: true,
   });
-  const { area: feedArea } = cardArea(feedCard, 'Live Feed (' + (st.events?.length || 0) + ')');
+  const { area: feedArea } = cardArea(feedCard, 'Requests (' + (st.events?.length || 0) + ')');
   if (st.events && st.events.length > 0) {
     const feedTable = el('table', 'gw-table');
     feedTable.innerHTML = `<thead><tr>
       <th>When</th>
-      <th>Source (Client &amp; Scope)</th>
-      <th>Endpoint</th>
-      <th>Routed Target</th>
-      <th>Status</th>
+      <th>From</th>
+      <th>Asked for</th>
+      <th>Account lent</th>
+      <th>Result</th>
     </tr></thead>`;
     const feedBody = el('tbody');
-    for (const ev of st.events.slice(0, 20)) {
+    for (const ev of st.events.slice(0, 50)) {
       const tr = el('tr');
+      const view = gatewayEventView(ev);
       const isFailover = Boolean(ev.failoverFromLaneId || ev.failoverFromLabel);
       const isErr = ev.status >= 400;
       const badgeCls = 'gw-feed-outcome' + (isFailover ? ' failover' : isErr ? ' err' : '');
-      const scopeRaw = String(ev.scope || 'localhost').toLowerCase();
-      const scopeCls = scopeRaw === 'wsl' ? ' wsl' : scopeRaw === 'lan' ? ' lan' : '';
-      const vendorLabel = ev.vendor === 'claude' ? 'Claude' : ev.vendor === 'codex' ? 'Codex' : (ev.vendor ? String(ev.vendor) : null);
-      const routedHtml = ev.accountLabel
-        ? `${colorDot(ev.accountColor)}<b>${esc(vendorLabel ? `${vendorLabel} \u00b7 ${ev.accountLabel}` : ev.accountLabel)}</b>`
-        : (vendorLabel ? esc(vendorLabel) : '-');
+      const scopeCls = view.place === 'WSL' ? ' wsl' : view.place === 'My network' ? ' lan' : '';
+      const lentText = view.lent ? (view.tool ? `${view.tool} \u00b7 ${view.lent}` : view.lent) : '';
+      const routedHtml = lentText
+        ? `${colorDot(ev.accountColor)}<b>${esc(lentText)}</b>`
+        : (view.tool ? esc(view.tool) : '-');
       tr.innerHTML = `
         <td style="color:var(--muted)">${esc(formatGatewayTimeAgo(ev.time))}</td>
         <td>
-          <div><b>${esc(ev.keyLabel || 'unverified')}</b></div>
-          <div style="margin-top:2px"><span class="gw-scope-badge${scopeCls}">${esc(scopeRaw)}</span><span class="gw-code">${esc(ev.remoteAddress || 'local')}</span></div>
+          <div><b>${esc(view.from)}</b></div>
+          <div style="margin-top:2px"><span class="gw-scope-badge${scopeCls}">${esc(view.place)}</span><span class="gw-code">${esc(ev.remoteAddress || '')}</span></div>
         </td>
-        <td><span class="gw-code">${esc(ev.method)} ${esc(ev.path)}</span></td>
+        <td title="${esc(`${ev.method || ''} ${String(ev.path || '').split('?')[0]}`.trim())}">${esc(view.asked)}</td>
         <td>${routedHtml}</td>
-        <td><span class="${badgeCls}">${esc(ev.outcome || String(ev.status))}</span></td>
+        <td><span class="${badgeCls}">${esc(view.result)}</span></td>
       `;
       feedBody.appendChild(tr);
     }
     feedTable.appendChild(feedBody);
     feedArea.appendChild(feedTable);
   } else {
-    feedArea.appendChild(el('div', 'muted', 'No requests have arrived yet. Start the gateway and connect a client key to see live routing and failover events.'));
+    feedArea.appendChild(el('div', 'muted', 'Nothing yet. Turn lending on and connect an access key to see requests here.'));
   }
   grid.appendChild(feedCard);
 
@@ -3093,7 +3405,7 @@ function appLaunchPlan(a) {
     // This one names the folder whatever happens: the action is about the folder
     // itself, not about whichever account is signed in to it.
     for (const p of profiles) {
-      if (p.added) items.push({ kind: 'forget', label: `Stop offering ${p.label}`, sub: p.dir, dir: p.dir });
+      if (p.added) items.push({ kind: 'forget', label: `Remove ${p.label} from this list`, sub: p.dir, dir: p.dir });
     }
   }
   return { openLabel: open?.label ?? null, openColor: open?.color ?? null, openDir: open?.dir ?? null, items };
@@ -3121,14 +3433,12 @@ async function renderApps() {
   if (!isCurrentRender('apps', seq)) return;
   const panel = el('div');
 
-  panel.appendChild(sectionSubtabs([
-    ['providers', 'CLI Providers'],
-    ['apps', 'Apps & Bridges'],
-  ], 'apps'));
+  panel.appendChild(tabSubtabs('providers', 'apps'));
 
-  panel.appendChild(el('div', 'grouphead', 'Terminals'));
+  panel.appendChild(el('div', 'grouphead', 'Open terminal'));
+  panel.appendChild(el('p', 'panelnote', 'Opens that tool on that account in a new terminal. Only that window uses it.'));
   const terminals = el('div');
-  terminals.appendChild(el('div', 'empty', 'Looking for installed CLIs&hellip;'));
+  terminals.appendChild(el('div', 'empty', 'Looking for installed tools&hellip;'));
   panel.appendChild(terminals);
 
   panel.appendChild(el('div', 'grouphead', 'Applications'));
@@ -3188,7 +3498,7 @@ async function renderApps() {
         },
       }));
       if (a.custom) {
-        appMenu.push({ label: 'Remove launcher', danger: true, onClick: async () => { await sb.removeCustomApp(a.appId); renderApps(); } });
+        appMenu.push({ label: 'Remove', danger: true, onClick: async () => { await sb.removeCustomApp(a.appId); renderApps(); } });
       } else {
         if (a.install?.via === 'winget') {
           appMenu.push({
@@ -3234,12 +3544,24 @@ async function renderApps() {
   add.addEventListener('click', openPicker);
   panel.appendChild(add);
 
-  panel.appendChild(el('div', 'grouphead', 'Bridges'));
+  panel.appendChild(el('p', 'panelnote', 'A terminal button opens that tool on the account named on it, for that window only: new terminals and every other running terminal stay as they are. Where a tool has more than one account, the arrow opens on one of the others. An app that keeps each account in its own data folder works the same way, and its arrow can add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now.'));
+  realPanel.replaceChildren(...panel.childNodes);
+  fillTerminals(terminals, seq);
+  watchRunning('apps', seq);
+}
+
+/**
+ * Background programs: bots and scripts with no window, watched by a piece of their
+ * command line. They live on Health, Checks, because "is it still running" is a health
+ * question; they were once a list on the desktop apps page. Draws into `host`, so adding,
+ * renaming or removing one redraws only this list, not every health check.
+ */
+async function fillBackgroundPrograms(host) {
   let bridges = [];
-  try { bridges = await sb.bridges(); } catch { /* drawn empty; the poll below fills states in */ }
-  if (!isCurrentRender('apps', seq)) return;
+  try { bridges = await sb.bridges(); } catch { /* drawn empty; the poll fills states in */ }
+  const rows = [];
   if (!bridges.length) {
-    panel.appendChild(el('div', 'empty', 'Nothing watched yet. A bridge or bot that works in the background has no window to look for, so watch it here to see at a glance whether it is alive.'));
+    rows.push(el('div', 'empty', 'None yet.'));
   }
   for (const b of bridges) {
     const row = el('div', 'prov');
@@ -3250,18 +3572,22 @@ async function renderApps() {
     row.appendChild(el('div', 'pm', `<b>${esc(b.label)}</b><span class="runstate">Checking&hellip;</span>`));
     attachMenu(row, [
       { label: 'Rename…', onClick: () => openRenameBridgeModal(b) },
-      { label: 'Stop watching', danger: true, onClick: async () => { await sb.removeBridge(b.id); renderApps(); } },
+      { label: 'Remove', danger: true, onClick: async () => { await sb.removeBridge(b.id); refreshBackgroundPrograms(); } },
     ]);
-    panel.appendChild(row);
+    rows.push(row);
   }
-  const addBridge = el('button', 'addbtn', '+ Watch a background process');
+  const addBridge = el('button', 'addbtn', '+ Add a background program');
   addBridge.addEventListener('click', openBridgeModal);
-  panel.appendChild(addBridge);
+  rows.push(addBridge);
+  host.replaceChildren(...rows);
+}
 
-  panel.appendChild(el('p', 'panelnote', 'A terminal button opens that CLI on the account named on it, and sets the account for that window only: the current account and every other running terminal stay as they are. Where a CLI has more than one account, the arrow opens on one of the others. An app that keeps each account in its own data folder works the same way, and its arrow can add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now.'));
-  realPanel.replaceChildren(...panel.childNodes);
-  fillTerminals(terminals, seq);
-  watchRunning(seq);
+/** Redraw the background programs list, then ask straight away whether each is running. */
+async function refreshBackgroundPrograms() {
+  const host = document.querySelector('#tab-health .bg-programs');
+  if (!host) return;
+  await fillBackgroundPrograms(host);
+  if ($('#tab-health').classList.contains('on')) watchRunning('health', renderSeqs['health'] || 0);
 }
 
 /** What a bridge row says for each answer the poll can give. Pure for tests. */
@@ -3274,15 +3600,21 @@ function bridgeStateView(running) {
 /**
  * Keep the running dots honest while the panel is on screen. One timer at a time;
  * it stops itself as soon as another render begins or the person leaves the tab.
+ * `key` is the panel being watched: the desktop apps, or Health, Checks for the
+ * background programs. One poll answers both, so each page reads only its own rows.
  */
 let runningTimer = null;
-function watchRunning(seq) {
+function watchRunning(key, seq) {
   clearInterval(runningTimer);
   const tick = async () => {
-    if (!isCurrentRender('apps', seq) || !$('#tab-apps').classList.contains('on')) { clearInterval(runningTimer); return; }
+    if (!isCurrentRender(key, seq) || !$('#tab-' + key).classList.contains('on')) { clearInterval(runningTimer); return; }
+    // Each answer costs a PowerShell process list. On Checks the answer only matters for
+    // background programs, so with none on the list nothing is asked; the next tick looks
+    // again, which covers the first one being added.
+    if (key === 'health' && !document.querySelector('#tab-health .prov[data-bridge-id]')) return;
     let r;
     try { r = await sb.running(); } catch { return; }
-    if (!isCurrentRender('apps', seq)) return;
+    if (!isCurrentRender(key, seq)) return;
     for (const row of document.querySelectorAll('#tab-apps .prov[data-app-id]')) {
       const on = r.apps[row.dataset.appId] === true;
       row.classList.toggle('running', on);
@@ -3292,7 +3624,7 @@ function watchRunning(seq) {
       else if (row.title === 'Running') row.title = '';
     }
     for (const b of r.bridges) {
-      const state = document.querySelector(`#tab-apps .prov[data-bridge-id="${b.id}"] .runstate`);
+      const state = document.querySelector(`#tab-health .prov[data-bridge-id="${CSS.escape(String(b.id))}"] .runstate`);
       if (!state) continue;
       const view = bridgeStateView(r.known ? b.running : null);
       state.textContent = view.text;
@@ -3363,7 +3695,7 @@ function openBridgeModal() {
     list.innerHTML = '';
 
     if (!filtered.length) {
-      list.innerHTML = `<div style="padding:8px 10px;font-size:0.8rem;color:var(--muted)">${q ? 'No running processes match &ldquo;' + esc(q) + '&rdquo;' : 'No background processes detected'}</div>`;
+      list.innerHTML = `<div style="padding:8px 10px;font-size:0.8rem;color:var(--muted)">${q ? 'No running processes match &ldquo;' + esc(q) + '&rdquo;' : 'No programs running in the background were found'}</div>`;
       list.style.display = 'block';
       return;
     }
@@ -3461,7 +3793,7 @@ function openBridgeModal() {
     overlay.style.display = 'none';
     list.style.display = 'none';
     document.removeEventListener('click', closeDropdown);
-    renderApps();
+    refreshBackgroundPrograms();
   };
 }
 
@@ -3477,12 +3809,12 @@ function openRenameBridgeModal(bridge) {
     const r = await sb.renameBridge(bridge.id, name.value);
     if (!r.ok) { toast(r.error); return; }
     overlay.style.display = 'none';
-    renderApps();
+    refreshBackgroundPrograms();
   };
 }
 
 /**
- * Second pass for the Terminals group. Detecting every CLI takes a moment, so the
+ * Second pass for the Open terminal group. Detecting every CLI takes a moment, so the
  * rest of the panel draws first. One row per installed CLI, and for the CLIs that
  * keep their sign-in in a config folder, one row per registered account.
  */
@@ -3496,7 +3828,7 @@ async function fillTerminals(host, seq) {
   }
   if (!isCurrentRender('apps', seq)) return;
   if (!chips.length) {
-    host.replaceChildren(el('div', 'empty', 'No CLI installed yet. The Providers tab installs them.'));
+    host.replaceChildren(el('div', 'empty', 'No AI tool installed yet. Install one under Tools, Command-line tools.'));
     return;
   }
   const wrap = el('div', 'chips');
@@ -3506,7 +3838,7 @@ async function fillTerminals(host, seq) {
     const home = c.accounts.find((a) => a.id === c.openAccountId)?.home;
     open.title = c.openAccountId
       ? `Opens ${c.name} on ${c.openLabel}\n${home}`
-      : `Runs ${c.bin} on this machine's current sign-in`;
+      : `Runs ${c.bin} on this computer's own sign-in`;
     open.addEventListener('click', () => sb.openTerminal(c.bin, c.openAccountId));
     // The arrow only appears when there is genuinely another account to open on.
     if (c.accounts.length > 1) {
@@ -3595,7 +3927,7 @@ function attachMenu(row, items, primary) {
     menu.appendChild(b);
   }
   const toggle = el('button', primary ? 'caret' : 'kebab', primary ? '&#9662;' : '&#8943;');
-  toggle.title = 'More actions';
+  toggle.title = 'More';
   toggle.setAttribute('aria-haspopup', 'true');
   toggle.setAttribute('aria-expanded', 'false');
   toggle.addEventListener('click', (ev) => {
@@ -3683,10 +4015,10 @@ async function renderAbout() {
   ]);
   if (!isCurrentRender('about', seq)) return;
   const panel = el('div');
-  panel.appendChild(sectionSubtabs(HEALTH_SUBTABS, 'about'));
+  panel.appendChild(tabSubtabs('settings', 'about'));
 
   const install = toolSection('about-install', 'This Install', repo ? `Updates come from ${repo}` : 'No update source configured');
-  const verNote = el('div', 'qnote', 'Not checked yet in this session.');
+  const verNote = el('div', 'qnote', 'Not checked yet since Switchboard started.');
   const checkBtn = cardButton('Check for updates', async () => {
     checkBtn.disabled = true;
     checkBtn.textContent = 'Checking\u2026';
@@ -3712,6 +4044,7 @@ async function renderAbout() {
     titleId: 'about-version',
     title: `Version ${state.version}`,
     person: 'MIT licensed \u00b7 Multi-account manager for AI developer tools',
+    wrapPerson: true,
     actions: [checkBtn],
   });
   const { area: verArea } = cardArea(verCard, 'Updates', 'note-area');
@@ -3737,26 +4070,25 @@ async function renderAbout() {
   realPanel.replaceChildren(...panel.childNodes);
 }
 
+/**
+ * Settings, General. A column of cards; a later card for everyday settings goes first,
+ * at the top of `cards`, so keep the tray icon card and Appearance below it.
+ */
 async function renderSettings() {
   const seq = beginRender('settings');
   const realPanel = $('#tab-settings');
-  const [flyoutSettings, notifyState, sharedState] = await Promise.all([
-    sb.trayFlyoutSettings ? sb.trayFlyoutSettings() : Promise.resolve({ trayHoverFlyout: false }),
-    sb.notifySettings(),
-    sb.sharedFolderState ? sb.sharedFolderState().catch(() => null) : Promise.resolve(null),
-  ]);
+  const flyoutSettings = await (sb.trayFlyoutSettings ? sb.trayFlyoutSettings() : Promise.resolve({ trayHoverFlyout: false }));
   if (!isCurrentRender('settings', seq)) return;
   const panel = el('div');
-  panel.appendChild(sectionSubtabs(HEALTH_SUBTABS, 'settings'));
+  panel.appendChild(tabSubtabs('settings', 'settings'));
 
-  const topGrid = el('div', 'about-grid');
-  const leftCol = el('div');
+  const cards = el('div', 'account-grid one-column');
 
-  const flyoutSec = toolSection('about-flyout', 'Usage Monitor', 'Read-only usage progress bars and failover order from the system tray');
   const { card: flyoutCard } = cardShell({
     titleId: 'about-flyout-card',
     title: 'Tray icon interaction',
     person: 'Left-click toggles Usage Monitor \u00b7 Double-click opens Switchboard \u00b7 Right-click opens menu',
+    wrapPerson: true,
   });
   const { area: flyoutArea } = cardArea(flyoutCard, 'Dwell hover', 'note-area');
   const hoverLabel = el('label');
@@ -3784,17 +4116,75 @@ async function renderSettings() {
   hoverLabel.appendChild(hoverCheck);
   hoverLabel.appendChild(el('span', null, '<b>Open Usage Monitor on 600ms dwell hover</b> over the tray icon'));
   flyoutArea.appendChild(hoverLabel);
-  cardNote(flyoutCard, 'Strictly read-only', 'The Usage Monitor displays accounts in exact automatic failover order with live usage bars, and never overrides automatic lane switching.');
-  flyoutSec.appendChild(oneColumn(flyoutCard));
-  leftCol.appendChild(flyoutSec);
+  cardNote(flyoutCard, 'Usage Monitor', 'The small panel that one click on the tray icon opens. It shows usage and changes nothing.');
+  cards.appendChild(flyoutCard);
+  cards.appendChild(appearanceCard());
+  panel.appendChild(cards);
 
-  const rightCol = el('div');
+  realPanel.replaceChildren(...panel.childNodes);
+}
+
+/**
+ * Light, Dark or Match Windows. It was a switch in the title bar; the saved setting and
+ * its three values (light, dark, system) are the same as before.
+ */
+function appearanceCard() {
+  const card = el('article', 'acct account-card');
+  card.setAttribute('aria-labelledby', 'settings-appearance');
+  const row = el('div', 'setting-row');
+  const title = el('h3', 'account-name', 'Appearance');
+  title.id = 'settings-appearance';
+  row.appendChild(title);
+  const group = el('div', 'choices');
+  group.setAttribute('role', 'radiogroup');
+  group.setAttribute('aria-labelledby', 'settings-appearance');
+  const current = document.documentElement.getAttribute('data-theme-mode') || 'system';
+  for (const [mode, label, icon] of [
+    ['light', 'Light', '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>'],
+    ['dark', 'Dark', '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'],
+    ['system', 'Match Windows', '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>'],
+  ]) {
+    const on = mode === current;
+    const btn = el('button', 'choice' + (on ? ' on' : ''), `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${label}`);
+    btn.type = 'button';
+    btn.dataset.themeMode = mode;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    btn.tabIndex = on ? 0 : -1;
+    btn.addEventListener('click', () => chooseTheme(mode));
+    group.appendChild(btn);
+  }
+  // A radio group is one stop for Tab, and the arrow keys move the choice, as a person
+  // using the keyboard expects from any radio group.
+  group.addEventListener('keydown', (e) => {
+    const step = themeChoiceStep(e.key);
+    if (!step) return;
+    e.preventDefault();
+    const items = [...group.querySelectorAll('.choice')];
+    const next = items[(items.indexOf(document.activeElement) + step + items.length) % items.length];
+    next.focus();
+    next.click();
+  });
+  row.appendChild(group);
+  card.appendChild(row);
+  return card;
+}
+
+/** Settings, Backup: export, import, and which shared folders travel with a backup. */
+async function renderBackup() {
+  const seq = beginRender('backup');
+  const realPanel = $('#tab-backup');
+  const sharedState = await (sb.sharedFolderState ? sb.sharedFolderState().catch(() => null) : Promise.resolve(null));
+  if (!isCurrentRender('backup', seq)) return;
+  const panel = el('div');
+  panel.appendChild(tabSubtabs('settings', 'backup'));
+
   const backup = toolSection('about-backup', 'Backup and restore', 'Records only, never credentials');
   const exportBtn = cardButton('Export...', async () => {
     exportBtn.disabled = true;
     try {
       const r = await sb.configExport();
-      if (r.ok) toast(`Exported ${r.summary.accounts} account registration(s)${configFilesNote(r.summary.files)} to ${r.filePath.split(/[\\/]/).pop()}.`);
+      if (r.ok) toast(`Exported ${r.summary.accounts} account(s)${configFilesNote(r.summary.files)} to ${r.filePath.split(/[\\/]/).pop()}.`);
     } catch (e) {
       toast('Export failed: ' + (e.message || e));
     } finally {
@@ -3808,8 +4198,8 @@ async function renderSettings() {
       if (r.ok) {
         const warning = r.warnings?.length ? ` ${r.warnings.join(' ')}` : '';
         const files = r.files ? ` Files: ${r.files.created} created, ${r.files.replaced} replaced, ${r.files.same} already the same.` : '';
-        toast(`Imported ${r.summary.accounts} account registration(s). A pre-import backup was saved.${files}${warning}`);
-        renderSettings();
+        toast(`Imported ${r.summary.accounts} account(s). A pre-import backup was saved.${files}${warning}`);
+        renderBackup();
       }
     } catch (e) {
       toast('Import failed: ' + (e.message || e));
@@ -3821,18 +4211,28 @@ async function renderSettings() {
     titleId: 'about-config',
     title: 'Switchboard configuration',
     person: 'Accounts, preferences, custom launchers, custom MCP servers, and the shared AI folder\'s files',
+    wrapPerson: true,
     actions: [exportBtn, importBtn],
   });
   cardNote(configCard, 'What is included', 'Exports contain folder paths, but no tokens or vendor credential files. On another machine, those folders and sign-ins must be set up separately. Import replaces Switchboard\'s current records after validation and saves a recovery backup first. The files of the ticked shared folders and Switchboard\'s own skills travel as text; a file here with different text is kept beside it before it is replaced.');
   backup.appendChild(oneColumn(configCard));
-  rightCol.appendChild(backup);
+  panel.appendChild(backup);
 
-  topGrid.append(leftCol, rightCol);
-  panel.appendChild(topGrid);
+  if (sharedState) panel.appendChild(backupFoldersSection(sharedState));
 
-  if (sharedState) panel.appendChild(sharedFolderSection(sharedState));
+  realPanel.replaceChildren(...panel.childNodes);
+}
 
-  const notif = toolSection('about-notifications', 'Notification hooks', 'Slack webhooks, scripts, and threshold alerts');
+/** Settings, Alerts: the Slack and command alerts and the levels they fire at. */
+async function renderAlerts() {
+  const seq = beginRender('alerts');
+  const realPanel = $('#tab-alerts');
+  const notifyState = await sb.notifySettings();
+  if (!isCurrentRender('alerts', seq)) return;
+  const panel = el('div');
+  panel.appendChild(tabSubtabs('settings', 'alerts'));
+
+  const notif = toolSection('about-notifications', 'Alerts', 'Send a Slack message or run a command when an account nears its limit.');
 
   const testBtn = cardButton('Send test alert', async () => {
     testBtn.disabled = true;
@@ -3851,7 +4251,7 @@ async function renderSettings() {
     }
   });
 
-  const saveHooksBtn = cardButton('Save hooks', async () => {
+  const saveHooksBtn = cardButton('Save', async () => {
     saveHooksBtn.disabled = true;
     try {
       const webhookVal = webhookInput.value.trim();
@@ -3867,8 +4267,8 @@ async function renderSettings() {
         command: commandVal || 'none',
         thresholds,
       });
-      toast('Notification hooks saved.');
-      renderSettings();
+      toast('Alerts saved.');
+      renderAlerts();
     } catch (e) {
       toast('Save failed: ' + (e.message || e));
     } finally {
@@ -3878,8 +4278,9 @@ async function renderSettings() {
 
   const { card: notifCard } = cardShell({
     titleId: 'about-notif',
-    title: 'Notification hooks',
-    person: 'Alerts via Slack incoming webhook or local shell command when usage thresholds cross',
+    title: 'Alerts',
+    person: 'Sent when an account reaches the warning levels below',
+    wrapPerson: true,
     actions: [testBtn, saveHooksBtn],
   });
 
@@ -3894,7 +4295,7 @@ async function renderSettings() {
   whRow.style.display = 'flex';
   whRow.style.flexDirection = 'column';
   whRow.style.gap = '3px';
-  whRow.appendChild(el('label', null, '<b>Slack / Discord Webhook URL</b> (optional)'));
+  whRow.appendChild(el('label', null, '<b>Send to Slack</b> (a Slack or Discord incoming webhook address, optional)'));
   const webhookInput = el('input');
   webhookInput.type = 'text';
   webhookInput.placeholder = 'https://hooks.slack.com/services/...';
@@ -3910,7 +4311,7 @@ async function renderSettings() {
   cmdRow.style.display = 'flex';
   cmdRow.style.flexDirection = 'column';
   cmdRow.style.gap = '3px';
-  cmdRow.appendChild(el('label', null, '<b>Command Hook</b> (optional shell command, receives JSON on stdin)'));
+  cmdRow.appendChild(el('label', null, '<b>Run a command</b> (optional; it receives the alert as JSON on standard input)'));
   const commandInput = el('input');
   commandInput.type = 'text';
   commandInput.placeholder = 'node scripts/alert.js';
@@ -3931,7 +4332,7 @@ async function renderSettings() {
   sBox.style.display = 'flex';
   sBox.style.flexDirection = 'column';
   sBox.style.gap = '3px';
-  sBox.appendChild(el('label', null, '<b>Session limit threshold (%)</b>'));
+  sBox.appendChild(el('label', null, '<b>Five-hour limit warning (%)</b>'));
   const sessionInput = el('input');
   sessionInput.type = 'number';
   sessionInput.min = '1';
@@ -3949,7 +4350,7 @@ async function renderSettings() {
   wBox.style.display = 'flex';
   wBox.style.flexDirection = 'column';
   wBox.style.gap = '3px';
-  wBox.appendChild(el('label', null, '<b>Weekly limit threshold (%)</b>'));
+  wBox.appendChild(el('label', null, '<b>Weekly limit warning (%)</b>'));
   const weekInput = el('input');
   weekInput.type = 'number';
   weekInput.min = '1';
@@ -3966,7 +4367,7 @@ async function renderSettings() {
   formBox.appendChild(threshRow);
   notifConfigArea.appendChild(formBox);
 
-  cardNote(notifCard, 'How notifications work', 'Alerts are dispatched when usage reaches or crosses the configured percentage within the 5-hour session or weekly limit window. Each threshold crossing alerts once per turnover period. Slack webhooks receive direct message text; command hooks receive JSON on standard input.');
+  cardNote(notifCard, 'How alerts work', 'An alert is sent when usage reaches or crosses the percentage set for the five-hour limit or the weekly limit. Each level alerts once until that limit resets. Slack receives the message text; a command receives the alert as JSON on standard input.');
 
   notif.appendChild(oneColumn(notifCard));
   panel.appendChild(notif);
@@ -3992,7 +4393,7 @@ function moveRuleSource(list, index, delta) {
   return next;
 }
 
-// What the Settings card says about the shared AI folder, in one line.
+// What the shared AI folder card (Add-ons, Rules) says about the folder, in one line.
 function sharedFolderLine(st) {
   if (!st || !st.path) return 'Off. Rule files can live anywhere, and a backup carries no shared files.';
   if (st.problem) return st.path + ' cannot be used: ' + st.problem + '. Nothing reads from it or writes to it. Choose another folder.';
@@ -4016,9 +4417,13 @@ function toggledBackupFolders(stored, name, on) {
   return on ? rest.concat([name]) : rest;
 }
 
-function sharedFolderSection(st) {
-  const section = toolSection('settings-shared', 'Shared AI folder', 'Rules and skills every AI tool shares, and what a backup carries');
-  const run = async (button, work, done) => {
+/**
+ * Run one shared-folder action, say how it went, then redraw the page it was on. The
+ * folder is chosen on Add-ons, Rules and its backup ticks are on Settings, Backup, so
+ * each caller passes its own redraw.
+ */
+function sharedFolderAction(redraw) {
+  return async (button, work, done) => {
     if (button) button.disabled = true;
     try {
       const r = await work();
@@ -4027,21 +4432,27 @@ function sharedFolderSection(st) {
     } catch (e) {
       toast(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
     } finally {
-      renderSettings();
+      redraw();
     }
   };
-  const choose = cardButton('Choose...', () => run(choose, () => sb.sharedFolderChoose()));
-  const off = st.path
-    ? cardButton('Turn off', () => run(off, () => sb.sharedFolderSet(''), () => 'Shared AI folder turned off.'), { ghost: true })
-    : cardButton('Use ~/.ai', () => run(off, () => sb.sharedFolderSet('~/.ai')), { ghost: true });
-  const { card } = cardShell({
-    titleId: 'settings-shared-card',
-    title: 'Shared AI folder',
-    person: sharedFolderLine(st),
-    actions: [choose, off],
-  });
+}
 
-  const { area: ticks } = cardArea(card, 'Back up these folders', 'note-area');
+/**
+ * Settings, Backup: which folders of the shared AI folder travel with a backup. The
+ * folder itself is chosen in one place, Add-ons, Rules, and this links there.
+ */
+function backupFoldersSection(st) {
+  const section = toolSection('settings-backup-folders', 'Shared AI folder', 'Which of its folders travel with a backup');
+  const run = sharedFolderAction(() => renderBackup());
+  const where = cardButton('Choose the folder in Add-ons, Rules', () => openTab('mcp:rules'), { link: true });
+  const { card } = cardShell({
+    titleId: 'settings-backup-folders-card',
+    title: 'Back up these folders',
+    person: sharedFolderLine(st),
+    actions: [where],
+  });
+  const ticks = el('section', 'account-area note-area');
+  card.appendChild(ticks);
   if (!st.exists) {
     ticks.appendChild(el('div', 'qnote', 'Once the folder exists, its folders are listed here to tick.'));
   } else if (!st.subfolders.length) {
@@ -4061,13 +4472,31 @@ function sharedFolderSection(st) {
     label.appendChild(el('span', null, esc(f.name)));
     ticks.appendChild(label);
   }
+  section.appendChild(oneColumn(card));
+  return section;
+}
+
+/** Add-ons, Rules: the shared AI folder and the rule files every tool's rules are built from. */
+function sharedFolderSection(st) {
+  const section = toolSection('settings-shared', 'Shared AI folder', 'One folder for the rules and skills that all your AI tools share.');
+  const run = sharedFolderAction(() => renderMcp());
+  const choose = cardButton('Choose...', () => run(choose, () => sb.sharedFolderChoose()));
+  const off = st.path
+    ? cardButton('Turn off', () => run(off, () => sb.sharedFolderSet(''), () => 'Shared AI folder turned off.'), { ghost: true })
+    : cardButton('Use ~/.ai', () => run(off, () => sb.sharedFolderSet('~/.ai')), { ghost: true });
+  const { card } = cardShell({
+    titleId: 'settings-shared-card',
+    title: 'Shared AI folder',
+    person: sharedFolderLine(st),
+    actions: [choose, off],
+  });
 
   const sources = st.rulesSources || [];
   const outside = st.outsideSharedFolder || [];
   const { area: rules, head: rulesHead } = cardArea(card, 'Rule files, in the order every tool reads them', 'note-area');
   const add = cardButton('Add...', () => run(add, () => sb.rulesAddSource(), (r) => (r && r.ok ? 'Rule file added and synced to every tool.' : null)));
   rulesHead.appendChild(add);
-  if (!sources.length) rules.appendChild(el('div', 'qnote', 'None yet. Rules from one source is off until a file is added.'));
+  if (!sources.length) rules.appendChild(el('div', 'qnote', 'None yet. Shared rules are off until a file is added.'));
   const save = (button, list) => run(button, () => sb.rulesSetSources(list), () => 'Rule files saved and synced.');
   sources.forEach((src, i) => {
     const row = el('div');
@@ -4083,7 +4512,10 @@ function sharedFolderSection(st) {
     row.appendChild(name);
     const up = cardButton('Up', () => save(up, moveRuleSource(sources, i, -1)), { ghost: true, disabled: i === 0 });
     const down = cardButton('Down', () => save(down, moveRuleSource(sources, i, 1)), { ghost: true, disabled: i === sources.length - 1 });
-    const remove = cardButton('Remove', () => save(remove, sources.filter((_s, j) => j !== i)), { ghost: true });
+    const remove = cardButton('Remove', () => {
+      if (!confirm(`Remove ${src} from the rule files? The rules file of every tool is rebuilt without it. The file itself stays.`)) return;
+      save(remove, sources.filter((_s, j) => j !== i));
+    }, { ghost: true });
     // The saved copies of this file, fetched only when asked for.
     const versions = el('div');
     versions.style.margin = '0 0 6px 18px';
@@ -4125,7 +4557,7 @@ function sharedFolderSection(st) {
 }
 const MARK = { ok: '&#10003;', warn: '!', bad: '&#10007;', info: 'i' };
 
-/** The pill word for one provider-health card. Live cards read off their own level;
+/** The pill word for one service status card. Live cards read off their own level;
  * the other tiers each get their own word, because all four share the same "info"
  * color and the color alone cannot say which of four different situations this is. */
 function phLabel(entry) {
@@ -4140,7 +4572,7 @@ function phRelTime(ms) {
   return `Updated ${mins} min ago`;
 }
 
-/** [left, right] footer text for a provider-health card. */
+/** [left, right] footer text for a service status card. */
 function phFoot(entry) {
   if (entry.tier === 'live') {
     if (entry.error) return ['Could not reach the status page', 'Retries next check'];
@@ -4149,7 +4581,7 @@ function phFoot(entry) {
   const TEXT = {
     limited: ['No live check', 'Not component-specific'],
     'no-feed': ['No live check', 'Manual link only'],
-    'not-applicable': ['Not applicable', 'See your configured provider'],
+    'not-applicable': ['Not applicable', 'See the AI service you connected'],
     local: ['Local check', 'See the check below'],
   };
   return TEXT[entry.tier] || ['', ''];
@@ -4220,11 +4652,12 @@ function providerHealthSummary(list, onFilter) {
 function providerHealthSection(list, onRefresh) {
   const section = el('div');
   const head = el('div', 'provider-head');
-  head.appendChild(el('div', 'grouphead', 'Provider health'));
+  head.appendChild(el('div', 'grouphead', 'Service status'));
   const refresh = el('button', 'btn', 'Check now');
   refresh.addEventListener('click', onRefresh);
   head.appendChild(refresh);
   section.appendChild(head);
+  section.appendChild(el('p', 'panelnote', 'Whether each maker\'s online service is up right now, from its public status page.'));
   const grid = el('div', 'phc-grid');
   const cards = list.map((entry) => {
     const card = providerHealthCard(entry);
@@ -4253,21 +4686,53 @@ function classifyDoctorCheck(c) {
   return 'env';
 }
 
-async function renderHealth() {
+/**
+ * Draws Health, Checks. `fresh` is for Run checks again and the redraw after a fix: those
+ * wait for a run already working to finish and then run the checks again, so the page
+ * never shows a state from before the change that was just made.
+ */
+/**
+ * The Background programs list at the foot of Health, Checks. It does not depend on the
+ * checks, so it is drawn whether they ran or failed. False when a newer render took over
+ * while the list was being read.
+ */
+async function appendBackgroundPrograms(panel, seq) {
+  panel.appendChild(el('div', 'grouphead', 'Background programs'));
+  panel.appendChild(el('p', 'panelnote', 'A bot or script with no window. Switchboard shows whether it is running.'));
+  const programs = el('div', 'bg-programs');
+  await fillBackgroundPrograms(programs);
+  if (!isCurrentRender('health', seq)) return false;
+  panel.appendChild(programs);
+  return true;
+}
+
+async function renderHealth({ fresh = false } = {}) {
   const seq = beginRender('health');
   const realPanel = $('#tab-health');
   realPanel.replaceChildren(
-    sectionSubtabs(HEALTH_SUBTABS, 'health'),
+    tabSubtabs('health', 'health'),
     el('div', 'empty', 'Running checks&hellip;'),
   );
-  const checks = await sb.doctor();
+  let checks;
+  try {
+    checks = await sb.doctor(fresh ? { fresh: true } : undefined);
+  } catch (e) {
+    if (!isCurrentRender('health', seq)) return;
+    const failed = el('div');
+    failed.appendChild(tabSubtabs('health', 'health'));
+    failed.appendChild(el('div', 'empty', `Could not run the checks: ${esc(e.message || e)}`));
+    if (!await appendBackgroundPrograms(failed, seq)) return;
+    realPanel.replaceChildren(...failed.childNodes);
+    watchRunning('health', seq);
+    return;
+  }
   if (!isCurrentRender('health', seq)) return;
   const panel = el('div');
-  panel.appendChild(sectionSubtabs(HEALTH_SUBTABS, 'health'));
+  panel.appendChild(tabSubtabs('health', 'health'));
 
   const groups = [
     { key: 'billing', title: 'Billing & Routing Overrides', items: [] },
-    { key: 'lanes', title: 'Failover Lane Tokens', items: [] },
+    { key: 'lanes', title: 'Approval (setup token)', line: 'Your yes, given in the browser about once a year, that lets Switchboard lend one Claude Code account. Needed for lending; switchboard run uses it too. Terminals on this computer do not need it.', items: [] },
     { key: 'accounts', title: 'Account Sign-Ins', items: [] },
     { key: 'env', title: 'Environment & Local Runtimes', items: [] },
   ];
@@ -4287,6 +4752,7 @@ async function renderHealth() {
     const head = el('div', 'health-group-head', `<span>${esc(g.title)}</span><span class="phc-pill ${worst}">${esc(pillText)}</span>`);
     card.appendChild(head);
     const body = el('div', 'health-group-body');
+    if (g.line) body.appendChild(el('div', 'qnote', esc(g.line)));
     for (const c of g.items) {
       const row = el('div', 'hc ' + c.level);
       row.appendChild(el('div', 'hi', MARK[c.level] || 'i'));
@@ -4299,7 +4765,7 @@ async function renderHealth() {
           try {
             const r = await sb.fix(c.fix.action, c.fix.args);
             toast(r.did || 'Done.');
-            renderHealth();
+            renderHealth({ fresh: true });
           } catch (e) {
             btn.disabled = false;
             toast('Fix failed: ' + (e.message || e));
@@ -4316,24 +4782,30 @@ async function renderHealth() {
 
   const foot = el('div', 'healthfoot');
   const run = el('button', 'btn primary', 'Run checks again');
-  run.addEventListener('click', () => renderHealth());
+  run.addEventListener('click', () => renderHealth({ fresh: true }));
   foot.appendChild(run);
   foot.appendChild(el('span', 'last', 'Last run: just now'));
   panel.appendChild(foot);
+
+  if (!await appendBackgroundPrograms(panel, seq)) return;
+
   realPanel.replaceChildren(...panel.childNodes);
+  watchRunning('health', seq);
+  // The checks just ran, so the dot follows them (core reuses this answer).
+  refreshHealthDot();
 }
 
 async function renderProviderStatus(forceProviders = false) {
   const seq = beginRender('provider-status');
   const realPanel = $('#tab-provider-status');
   realPanel.replaceChildren(
-    sectionSubtabs(HEALTH_SUBTABS, 'provider-status'),
-    el('div', 'empty', 'Checking provider status&hellip;'),
+    tabSubtabs('health', 'provider-status'),
+    el('div', 'empty', 'Checking each AI service&hellip;'),
   );
   const health = await sb.providerHealth(forceProviders);
   if (!isCurrentRender('provider-status', seq)) return;
   const panel = el('div');
-  panel.appendChild(sectionSubtabs(HEALTH_SUBTABS, 'provider-status'));
+  panel.appendChild(tabSubtabs('health', 'provider-status'));
   panel.appendChild(providerHealthSection(health, () => renderProviderStatus(true)));
   realPanel.replaceChildren(...panel.childNodes);
 }
@@ -4350,7 +4822,12 @@ async function renderProviderStatus(forceProviders = false) {
  * looked like things already running, and there was no plain way to see what was really
  * on. Suggestions moved to Browse, under their own filter.
  */
-let mcpView = 'active';
+// The Add-ons sub-page on show: rules, skills (and plugins), mcp, browse or automations
+// (shown as Scheduled). Kept between visits in one session, so the tab returns to it.
+let mcpView = 'rules';
+// What Browse lists: 'market' (skills and plugins from the trusted catalogues) or
+// 'catalog' (the MCP server catalogue). They were two sub-pages before Browse.
+let mcpBrowseKind = 'market';
 let mcpQuery = '';
 let mcpCategory = '';
 let mcpSearchTimer = null;
@@ -4358,39 +4835,24 @@ let mktQuery = '';
 let mktSource = 'all';
 let mktKind = 'all';
 let mktSearchTimer = null;
-let custInstalledFilter = 'all';
 let custSkillFilter = 'all';
-let custInstalledQuery = '';
+// Each sub-page keeps its own search text, so a filter typed on one never thins the other.
+const custInstalledQuery = { skills: '', mcp: '' };
 
 // A tick that means "signed out and broken" is worse than no tick, so registered and
 // working are shown differently wherever the client can tell us which it is.
 const MCP_CHIP = {
   off: { cls: 'btn', mark: '+', verb: 'Add' },
-  on: { cls: 'btn primary', mark: '&#10003;', verb: 'Registered' },
-  ready: { cls: 'btn primary', mark: '&#10003;', verb: 'Registered and signed in' },
-  'needs-auth': { cls: 'btn pending', mark: '!', verb: 'Registered, not signed in yet' },
+  on: { cls: 'btn primary', mark: '&#10003;', verb: 'On' },
+  ready: { cls: 'btn primary', mark: '&#10003;', verb: 'On and signed in' },
+  'needs-auth': { cls: 'btn pending', mark: '!', verb: 'On, not signed in yet' },
   // Switched off here, yet the client has it, so it is running whatever the row says.
-  'on-despite-disabled': { cls: 'btn pending', mark: '!', verb: 'Still registered, though switched off in Switchboard' },
+  'on-despite-disabled': { cls: 'btn pending', mark: '!', verb: 'Still on there, though switched off in Switchboard' },
 };
 
 /** Clients that have a server Switchboard holds as switched off, as ids. */
 function mcpStillOn(server, clients) {
   return clients.filter((c) => server.state && server.state[c.id] === 'on-despite-disabled').map((c) => c.id);
-}
-
-function mcpSubtabs(onPick) {
-  const bar = el('div', 'subtabs');
-  for (const [id, label] of [
-    ['active', 'Installed'],
-    ['marketplace', 'Marketplace'],
-    ['browse', 'MCP Catalog'],
-    ['automations', 'Automations'],
-  ]) {
-    const b = el('button', 'subtab' + (mcpView === id ? ' on' : ''), label);
-    b.addEventListener('click', () => { mcpView = id; onPick(); });
-    bar.appendChild(b);
-  }
-  return bar;
 }
 
 /**
@@ -4402,7 +4864,7 @@ function mcpSubtabs(onPick) {
 function mcpWhyNotAddable(server, client) {
   const name = server.label || server.name;
   if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(String(server.name || ''))) {
-    return name + ' has a name Switchboard does not copy between clients (lowercase letters, digits and hyphens only), so it has to be set up inside ' + client.name + '.';
+    return name + ' has a name Switchboard does not copy between tools (lowercase letters, digits and hyphens only), so it has to be set up inside ' + client.name + '.';
   }
   if (!server.url) {
     return name + ' starts a program with characters Switchboard will not put on a command line, so it has to be set up inside ' + client.name + '.';
@@ -4444,8 +4906,8 @@ function mcpRemoveQuestion(server, client) {
  * moment is that this is reversible even for a server Switchboard could never add.
  */
 function mcpDisableQuestion(server) {
-  return 'Switch "' + server.name + '" off in every client?\n\n'
-    + 'Switchboard copies each client\'s own entry out first, so this can be switched back on from here.';
+  return 'Switch "' + server.name + '" off in every tool?\n\n'
+    + 'Switchboard copies each tool\'s own entry out first, so this can be switched back on from here.';
 }
 
 /** Client ids as the names on their buttons: "Junie and VS Code". */
@@ -4483,10 +4945,10 @@ function mcpToggle(server, clients, onDone) {
   btn.setAttribute('aria-pressed', off ? 'false' : 'true');
   const still = off ? mcpStillOn(server, clients) : [];
   btn.title = still.length
-    ? 'Switched off here, but still on in ' + mcpClientNames(still, clients) + '. Click to switch ' + name + ' back on in every client.'
+    ? 'Switched off here, but still on in ' + mcpClientNames(still, clients) + '. Click to switch ' + name + ' back on in every tool.'
     : off
       ? 'Switched off. Click to switch ' + name + ' back on.'
-      : 'Switched on. Click to switch ' + name + ' off in every client.';
+      : 'Switched on. Click to switch ' + name + ' off in every tool.';
   btn.addEventListener('click', async () => {
     if (!off && !confirm(mcpDisableQuestion(server))) return;
     btn.disabled = true;
@@ -4591,14 +5053,14 @@ function mcpProviderControl(server, clients, onDone) {
   }
 
   const popWrap = el('div', 'cust-pop-wrap');
-  const triggerLabel = 'Providers (' + activeClients.length + '/' + clients.length + ') &#9662;';
+  const triggerLabel = 'On in ' + activeClients.length + ' of ' + clients.length + ' &#9662;';
   const trigger = el('button', activeClients.length ? 'btn' : 'btn primary', triggerLabel);
   trigger.type = 'button';
-  trigger.title = 'Choose which AI providers have ' + (server.label || server.title || server.name) + ' registered';
+  trigger.title = 'Choose which tools have ' + (server.label || server.title || server.name) + ' turned on';
 
   const pop = el('div', 'cust-pop');
   const head = el('div', 'cust-pop-head');
-  head.appendChild(el('span', null, 'MCP Clients (' + clients.length + ')'));
+  head.appendChild(el('span', null, 'Turn on for (the ' + clients.length + ' program' + (clients.length === 1 ? ' that takes' : 's that take') + ' MCP servers)'));
 
   const writableClients = clients.filter((c) => {
     const usable = !Array.isArray(server.only) || server.only.includes(c.id);
@@ -4607,7 +5069,7 @@ function mcpProviderControl(server, clients, onDone) {
 
   if (writableClients.length > 0) {
     const actions = el('div', 'cust-pop-actions');
-    const allBtn = el('button', 'linkbtn', 'Enable all');
+    const allBtn = el('button', 'linkbtn', 'Turn on for all');
     allBtn.type = 'button';
     allBtn.addEventListener('click', async (ev) => {
       ev.stopPropagation();
@@ -4619,7 +5081,7 @@ function mcpProviderControl(server, clients, onDone) {
         }
       }
       pop.classList.remove('open');
-      toast('Enabled ' + (server.label || server.title || server.name) + ' across eligible MCP clients.');
+      toast('Turned ' + (server.label || server.title || server.name) + ' on in every tool that can use it.');
       onDone();
     });
     actions.appendChild(allBtn);
@@ -4727,7 +5189,7 @@ function mcpRow(server, clients, onDone, opts) {
   // the next most useful thing, and for one the client starts itself, the program it runs.
   if (server.description) bits.push(esc(server.description.slice(0, 150)));
   else if (server.url) bits.push(esc(server.url));
-  else if (server.command) bits.push('Started by the client: ' + esc(server.command));
+  else if (server.command) bits.push('Started by the tool: ' + esc(server.command));
   if (server.toolCount > 0) bits.push(server.toolCount + ' tools');
   if (server.note) bits.push(esc(server.note));
   if (server.caveat) bits.push(esc(server.caveat));
@@ -4758,10 +5220,10 @@ function mcpRow(server, clients, onDone, opts) {
   }
   row.appendChild(mcpProviderControl(server, clients, onDone));
   if (opts.forgettable) {
-    const del = el('button', 'btn ghost', 'Forget');
-    del.title = 'Remove from Switchboard. Clients already told about it keep their own entry.';
+    const del = el('button', 'btn ghost', 'Remove');
+    del.title = "Take it off Switchboard's list. Tools that already have it keep their own entry.";
     del.addEventListener('click', async () => {
-      if (!confirm('Forget "' + server.name + '"? Clients you already told about it keep it.')) return;
+      if (!confirm('Remove "' + server.name + '" from Switchboard\'s list? Tools that already have it keep their own entry; switch it off first to take it out of them too.')) return;
       try { await sb.mcpRemove(server.name); onDone(); } catch (e) { toast(e.message || String(e)); }
     });
     row.appendChild(del);
@@ -4778,16 +5240,16 @@ function customizationClientChip(item, client, onToggle) {
   const btn = el('button', on ? 'btn primary' : 'btn', label);
   btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   btn.title = on
-    ? 'Active in ' + client.name + (client.accountCount > 1 ? ' (' + client.accountCount + ' accounts)' : '') + '. Click to disable.'
-    : 'Enable ' + item.name + ' in ' + client.name + (client.accountCount > 1 ? ' (' + client.accountCount + ' accounts)' : '');
+    ? 'On in ' + client.name + (client.accountCount > 1 ? ' (' + client.accountCount + ' accounts)' : '') + '. Click to turn off.'
+    : 'Turn ' + item.name + ' on in ' + client.name + (client.accountCount > 1 ? ' (' + client.accountCount + ' accounts)' : '');
   btn.addEventListener('click', () => onToggle(client, !on, btn));
   return btn;
 }
 
 /**
- * Compact provider target selector: displays active provider badges (up to 3 inline,
- * plus "+N more") and a single "Providers (active/total) ▾" popover menu with checkboxes
- * and Enable All / Disable All actions so 11+ providers never form a giant wall of buttons.
+ * Compact tool selector: shows the tools an item is on in (up to 3 inline, plus "+N
+ * more") and a single "On in N of M tools" popover menu with checkboxes and Turn on for
+ * all / Turn off for all, so 11+ tools never form a giant wall of buttons.
  */
 function customizationProviderControl(item, clients, onToggle, onDone) {
   const wrap = el('div', 'cust-targets');
@@ -4798,7 +5260,7 @@ function customizationProviderControl(item, clients, onToggle, onDone) {
     const suffix = c.accountCount > 1 ? '*' + c.accountCount : '';
     const badge = el('button', 'cust-badge', MARK.ok + ' ' + esc(c.name + suffix));
     badge.type = 'button';
-    badge.title = 'Active in ' + c.name + (c.accountCount > 1 ? ' (' + c.accountCount + ' accounts)' : '') + '. Click to disable.';
+    badge.title = 'On in ' + c.name + (c.accountCount > 1 ? ' (' + c.accountCount + ' accounts)' : '') + '. Click to turn off.';
     badge.addEventListener('click', async () => {
       badge.disabled = true;
       await onToggle(c, false, badge);
@@ -4811,17 +5273,17 @@ function customizationProviderControl(item, clients, onToggle, onDone) {
   }
 
   const popWrap = el('div', 'cust-pop-wrap');
-  const triggerLabel = 'Providers (' + activeClients.length + '/' + clients.length + ') &#9662;';
+  const triggerLabel = 'On in ' + activeClients.length + ' of ' + clients.length + ' tool' + (clients.length === 1 ? '' : 's') + ' &#9662;';
   const trigger = el('button', activeClients.length ? 'btn' : 'btn primary', triggerLabel);
   trigger.type = 'button';
-  trigger.title = 'Choose which AI providers have ' + (item.title || item.name) + ' enabled';
+  trigger.title = 'Choose which tools have ' + (item.title || item.name) + ' turned on';
 
   const pop = el('div', 'cust-pop');
   const head = el('div', 'cust-pop-head');
-  head.appendChild(el('span', null, 'Eligible Providers (' + clients.length + ')'));
+  head.appendChild(el('span', null, 'Turn on for (the ' + clients.length + ' tool' + (clients.length === 1 ? ' that takes' : 's that take') + ' skills)'));
 
   const actions = el('div', 'cust-pop-actions');
-  const allBtn = el('button', 'linkbtn', 'Enable all');
+  const allBtn = el('button', 'linkbtn', 'Turn on for all');
   allBtn.type = 'button';
   allBtn.addEventListener('click', async (ev) => {
     ev.stopPropagation();
@@ -4834,7 +5296,7 @@ function customizationProviderControl(item, clients, onToggle, onDone) {
     pop.classList.remove('open');
     if (onDone) onDone();
   });
-  const noneBtn = el('button', 'linkbtn', 'Disable all');
+  const noneBtn = el('button', 'linkbtn', 'Turn off for all');
   noneBtn.type = 'button';
   noneBtn.addEventListener('click', async (ev) => {
     ev.stopPropagation();
@@ -4902,7 +5364,7 @@ function customizationSkillRow(skill, clients, onDone) {
     try {
       await sb.customizationsSetSkill(skill.name, client.id, nextEnabled);
       if (!opts || !opts.silent) {
-        toast((nextEnabled ? 'Enabled ' : 'Disabled ') + '/' + skill.name + ' in ' + client.name + '.');
+        toast('Turned /' + skill.name + (nextEnabled ? ' on' : ' off') + ' in ' + client.name + '.');
       }
     } catch (e) {
       toast(mcpError(e));
@@ -4913,7 +5375,7 @@ function customizationSkillRow(skill, clients, onDone) {
   return row;
 }
 
-/** Source badge label helper for Marketplace cards. */
+/** Source badge label helper for Browse cards. */
 function marketplaceSourceLabel(src) {
   if (src === 'google') return 'Google Antigravity';
   if (src === 'anthropic') return 'Anthropic Claude';
@@ -4965,7 +5427,7 @@ function customizationMarketplaceRow(item, onInstall, onDetails) {
   const foot = el('div', 'mkt-foot');
   const detailsBtn = el('button', 'btn', 'Details');
   detailsBtn.type = 'button';
-  detailsBtn.title = 'Inspect overview, included skills, and target providers for ' + (item.title || item.name);
+  detailsBtn.title = 'See what ' + (item.title || item.name) + ' holds and which tools it can go into';
   detailsBtn.addEventListener('click', () => {
     if (onDetails) onDetails(item);
   });
@@ -4974,7 +5436,7 @@ function customizationMarketplaceRow(item, onInstall, onDetails) {
   btn.type = 'button';
   btn.title = isMcp
     ? 'Add ' + item.name + ' to MCP servers'
-    : 'Install ' + item.name + ' and sync its skills across your active AI providers';
+    : 'Install ' + item.name + ' and copy its skills into your AI tools';
   btn.addEventListener('click', () => onInstall(item, btn));
 
   foot.appendChild(btn);
@@ -4983,7 +5445,7 @@ function customizationMarketplaceRow(item, onInstall, onDetails) {
   return card;
 }
 
-/** Rich Overview Modal for any Marketplace item with per-provider installation checkboxes. */
+/** Overview for any Browse item, with a tick per tool it can be installed into. */
 function openMarketplaceOverviewModal(item, mcpClients, custClients, onInstalled) {
   const existing = $('#custOverviewModal');
   if (existing) existing.remove();
@@ -5055,10 +5517,10 @@ function openMarketplaceOverviewModal(item, mcpClients, custClients, onInstalled
   }
 
   const targetBox = el('div');
-  targetBox.appendChild(el('div', 'grouphead', 'Install Into Providers (' + targetPool.length + ' eligible)'));
+  targetBox.appendChild(el('div', 'grouphead', 'Install into these tools (' + targetPool.length + ' can take it)'));
   const targetPills = el('div', 'cust-pills');
   for (const c of targetPool) {
-    const suffix = c.accountCount > 1 ? ' (' + c.accountCount + ' accts)' : '';
+    const suffix = c.accountCount > 1 ? ' (' + c.accountCount + ' accounts)' : '';
     const pill = el('button', 'cust-pill on', MARK.ok + ' ' + esc(c.name + suffix));
     pill.type = 'button';
     pill.addEventListener('click', () => {
@@ -5081,11 +5543,11 @@ function openMarketplaceOverviewModal(item, mcpClients, custClients, onInstalled
   const foot = el('div', 'cust-modal-foot');
   const cancelBtn = el('button', 'btn', 'Cancel');
   cancelBtn.addEventListener('click', () => backdrop.remove());
-  const installBtn = el('button', 'btn primary', isMcp ? 'Add MCP Server to Selected' : 'Install to Selected Providers');
+  const installBtn = el('button', 'btn primary', isMcp ? 'Add to the chosen tools' : 'Install into the chosen tools');
   installBtn.addEventListener('click', async () => {
     const chosen = [...selectedIds];
     if (!chosen.length) {
-      toast('Select at least one provider first.');
+      toast('Choose at least one tool first.');
       return;
     }
     installBtn.disabled = true;
@@ -5095,20 +5557,20 @@ function openMarketplaceOverviewModal(item, mcpClients, custClients, onInstalled
         for (const id of chosen) {
           try { await sb.mcpRegister(id, item.name); } catch { /* skip unsupported */ }
         }
-        toast('Added MCP server ' + (item.title || item.name) + ' to ' + chosen.length + ' providers.');
+        toast('Added the MCP server ' + (item.title || item.name) + ' to ' + chosen.length + ' tools.');
       } else {
         const res = await sb.customizationsInstall({
           target: item.name,
           clients: chosen,
         });
-        toast('Installed ' + (item.title || res.name) + ' across ' + (res.clients || []).length + ' providers.');
+        toast('Installed ' + (item.title || res.name) + ' into ' + (res.clients || []).length + ' tools.');
       }
       backdrop.remove();
       if (onInstalled) onInstalled();
     } catch (e) {
       toast(mcpError(e));
       installBtn.disabled = false;
-      installBtn.textContent = isMcp ? 'Add MCP Server to Selected' : 'Install to Selected Providers';
+      installBtn.textContent = isMcp ? 'Add to the chosen tools' : 'Install into the chosen tools';
     }
   });
   foot.appendChild(cancelBtn);
@@ -5121,7 +5583,7 @@ function openMarketplaceOverviewModal(item, mcpClients, custClients, onInstalled
   document.body.appendChild(backdrop);
 }
 
-// Close any open provider popovers when clicking elsewhere in the window.
+// Close any open tool popovers when clicking elsewhere in the window.
 document.addEventListener('click', () => {
   document.querySelectorAll('.cust-pop.open').forEach((n) => n.classList.remove('open'));
 });
@@ -5172,11 +5634,12 @@ async function renderMcp() {
   const seq = beginRender('mcp');
   const realPanel = $('#tab-mcp');
   if (!realPanel.children.length) {
-    realPanel.innerHTML = '<div class="empty">Loading customizations&hellip;</div>';
+    realPanel.innerHTML = '<div class="empty">Loading add-ons&hellip;</div>';
   }
-  const [state, cust] = await Promise.all([
+  const [state, cust, sharedState] = await Promise.all([
     sb.mcpState(),
     sb.customizationsState ? sb.customizationsState().catch(() => null) : Promise.resolve(null),
+    mcpView === 'rules' && sb.sharedFolderState ? sb.sharedFolderState().catch(() => null) : Promise.resolve(null),
   ]);
   if (!isCurrentRender('mcp', seq)) return;
   const servers = state.servers;
@@ -5184,20 +5647,14 @@ async function renderMcp() {
   const local = state.local || [];
 
   const panel = el('div');
-  panel.appendChild(mcpSubtabs(renderMcp));
+  panel.appendChild(tabSubtabs('mcp', 'mcp:' + mcpView));
   const usable = clients.filter((c) => c.available);
   const missing = clients.filter((c) => !c.available);
   const custClients = (cust && Array.isArray(cust.clients) ? cust.clients : usable).filter((c) => c.available);
 
   if (mcpView === 'browse') {
     realPanel.replaceChildren(...panel.childNodes);
-    await renderMcpBrowse(realPanel, usable);
-    return;
-  }
-
-  if (mcpView === 'marketplace') {
-    realPanel.replaceChildren(...panel.childNodes);
-    await renderCustomizationsMarketplace(realPanel, usable, custClients);
+    await renderAddonsBrowse(realPanel, usable, custClients);
     return;
   }
 
@@ -5207,14 +5664,14 @@ async function renderMcp() {
     return;
   }
 
-  // Dynamic Provider Eligibility summary strip
-  if (custClients.length) {
+  // The tools a skill or plugin can go into, as one strip.
+  if (mcpView === 'skills' && custClients.length) {
     const strip = el('div', 'hc info');
     strip.appendChild(el('div', 'hi', MARK.ok));
-    const names = custClients.map((c) => esc(c.name) + (c.accountCount > 1 ? ' (' + c.accountCount + ' accts)' : '')).join(' &middot; ');
-    strip.appendChild(el('div', 'hm', 'Eligible AI Providers (' + custClients.length + ')<span>' + names + ' &middot; Any new provider or account you add to Switchboard automatically appears here.</span>'));
-    const browseBtn = el('button', 'btn primary', 'Open Marketplace');
-    browseBtn.addEventListener('click', () => { mcpView = 'marketplace'; renderMcp(); });
+    const names = custClients.map((c) => esc(c.name) + (c.accountCount > 1 ? ' (' + c.accountCount + ' accounts)' : '')).join(' &middot; ');
+    strip.appendChild(el('div', 'hm', 'Your AI tools (' + custClients.length + ')<span>' + names + ' &middot; A tool or account you add to Switchboard appears here by itself.</span>'));
+    const browseBtn = el('button', 'btn primary', 'Browse');
+    browseBtn.addEventListener('click', () => openTab('mcp:marketplace'));
     strip.appendChild(browseBtn);
     panel.appendChild(strip);
   }
@@ -5224,47 +5681,33 @@ async function renderMcp() {
   const rulesList = (cust && cust.rules && Array.isArray(cust.rules.instructionFiles)) ? cust.rules.instructionFiles : [];
   const agentsList = (cust && Array.isArray(cust.agents)) ? cust.agents : [];
 
-  // Section Filter & Quick Search Toolbar so 35+ skills never bury Rules, Agents, or MCP Servers
-  const toolbar = el('div', 'cust-toolbar');
-  const pills = el('div', 'cust-pills');
-  for (const [secId, secLabel] of [
-    ['all', 'All Installed'],
-    ['plugins', 'Plugins (' + pluginsList.length + ')'],
-    ['skills', 'Skills (' + skillsList.length + ')'],
-    ['rules', 'Rules & Agents (' + (rulesList.length + agentsList.length) + ')'],
-    ['mcp', 'MCP Servers (' + servers.length + ')'],
-  ]) {
-    const pBtn = el('button', 'cust-pill' + (custInstalledFilter === secId ? ' on' : ''), secLabel);
-    pBtn.type = 'button';
-    pBtn.addEventListener('click', () => {
-      custInstalledFilter = secId;
+  // The search box filters the long lists. Each kind of add-on has its own sub-page now,
+  // so the old filter buttons (All Installed, Plugins, Skills, Rules & Agents, MCP Servers)
+  // are gone; the rules page is short enough to need no search.
+  if (mcpView !== 'rules') {
+    const toolbar = el('div', 'cust-toolbar');
+    const searchIn = el('input', 'cust-search');
+    searchIn.placeholder = mcpView === 'mcp' ? 'Filter MCP servers...' : 'Filter skills and plugins...';
+    searchIn.value = custInstalledQuery[mcpView] ?? '';
+    searchIn.addEventListener('input', () => {
+      custInstalledQuery[mcpView] = searchIn.value;
       renderMcp();
     });
-    pills.appendChild(pBtn);
+    toolbar.appendChild(searchIn);
+    panel.appendChild(toolbar);
   }
-  toolbar.appendChild(pills);
 
-  const searchIn = el('input', 'cust-search');
-  searchIn.placeholder = 'Filter installed skills, plugins, rules, or MCPs...';
-  searchIn.value = custInstalledQuery;
-  searchIn.addEventListener('input', () => {
-    custInstalledQuery = searchIn.value;
-    renderMcp();
-  });
-  toolbar.appendChild(searchIn);
-  panel.appendChild(toolbar);
-
-  const qLower = custInstalledQuery.trim().toLowerCase();
+  const qLower = String(custInstalledQuery[mcpView] ?? '').trim().toLowerCase();
   const matchesQuery = (text) => !qLower || String(text || '').toLowerCase().includes(qLower);
 
   // 1. Installed Plugins section
-  if (custInstalledFilter === 'all' || custInstalledFilter === 'plugins') {
+  if (mcpView === 'skills') {
     const filteredPlugins = pluginsList.filter((p) => matchesQuery([p.name, p.title, p.description, ...(p.skills || [])].join(' ')));
     panel.appendChild(el('div', 'grouphead', 'Plugins (' + filteredPlugins.length + ')'));
     if (!filteredPlugins.length) {
       const emptyPlug = el('div', 'hc info');
       emptyPlug.appendChild(el('div', 'hi', 'i'));
-      emptyPlug.appendChild(el('div', 'hm', 'No plugins match<span>Install official Google Antigravity, Anthropic Claude, or OpenAI Codex plugins from the Marketplace.</span>'));
+      emptyPlug.appendChild(el('div', 'hm', 'No plugins match<span>Install official Google Antigravity, Anthropic Claude, or OpenAI Codex plugins from Browse.</span>'));
       panel.appendChild(emptyPlug);
     }
     for (const p of filteredPlugins) {
@@ -5281,7 +5724,7 @@ async function renderMcp() {
             await sb.customizationsSetSkill(sk, client.id, nextEnabled);
           }
           if (!opts || !opts.silent) {
-            toast((nextEnabled ? 'Enabled ' : 'Disabled ') + (p.title || p.name) + ' in ' + client.name + '.');
+            toast('Turned ' + (p.title || p.name) + (nextEnabled ? ' on' : ' off') + ' in ' + client.name + '.');
           }
         } catch (e) {
           toast(mcpError(e));
@@ -5293,8 +5736,8 @@ async function renderMcp() {
     }
   }
 
-  // 2. Installed Skills & Slash Commands section
-  if (custInstalledFilter === 'all' || custInstalledFilter === 'skills') {
+  // 2. Installed skills section
+  if (mcpView === 'skills') {
     const filteredSkills = skillsList.filter((s) => {
       if (custSkillFilter === 'custom' && s.builtin) return false;
       if (custSkillFilter === 'builtin' && !s.builtin) return false;
@@ -5302,7 +5745,7 @@ async function renderMcp() {
     });
 
     const skHead = el('div', 'cust-sec-head');
-    skHead.appendChild(el('div', 'grouphead', 'Skills & Slash Commands (' + filteredSkills.length + ')'));
+    skHead.appendChild(el('div', 'grouphead', 'Skills (' + filteredSkills.length + ')'));
     const skSubPills = el('div', 'cust-pills');
     for (const [fId, fLabel] of [
       ['all', 'All (' + skillsList.length + ')'],
@@ -5320,6 +5763,7 @@ async function renderMcp() {
     }
     skHead.appendChild(skSubPills);
     panel.appendChild(skHead);
+    panel.appendChild(el('p', 'panelnote', 'Saved instructions an AI tool runs when you type a slash and the name.'));
 
     // Skills from the shared AI folder: filled in once the dry run answers.
     const skSyncRow = el('div', 'hc info');
@@ -5360,12 +5804,12 @@ async function renderMcp() {
     skillFoot.style.flexWrap = 'wrap';
     skillFoot.style.gap = '6px';
     const sName = el('input');
-    sName.placeholder = 'skill slug (e.g. code-audit)';
+    sName.placeholder = 'Short name (for example code-audit)';
     sName.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:1 1 130px';
     const sDesc = el('input');
-    sDesc.placeholder = 'description / instructions summary';
+    sDesc.placeholder = 'What it does, in one line';
     sDesc.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:2 1 200px';
-    const sAdd = el('button', 'btn', '+ Create Skill across providers');
+    const sAdd = el('button', 'btn', '+ Create skill in every tool');
     sAdd.addEventListener('click', async () => {
       try {
         await sb.customizationsSaveSkill({
@@ -5374,7 +5818,7 @@ async function renderMcp() {
           body: '# ' + sName.value + '\n\n' + sDesc.value + '\n',
           clients: custClients.map((c) => c.id),
         });
-        toast('Created skill /' + sName.value.trim() + ' across ' + custClients.length + ' providers.');
+        toast('Created the skill /' + sName.value.trim() + ' in ' + custClients.length + ' tools.');
         renderMcp();
       } catch (e) {
         toast(mcpError(e));
@@ -5386,21 +5830,24 @@ async function renderMcp() {
     panel.appendChild(skillFoot);
   }
 
-  // 3. Global Rules & Custom Agents section
-  if (custInstalledFilter === 'all' || custInstalledFilter === 'rules') {
+  // 3. Rules: shared rules, the shared AI folder and its rule file list, each tool's
+  // rules file, and custom agents.
+  if (mcpView === 'rules') {
     const filteredRules = rulesList.filter((rf) => matchesQuery([rf.clientName, rf.fileName, rf.preview, rf.path].join(' ')));
-    panel.appendChild(el('div', 'grouphead', 'Global Rules (' + filteredRules.length + ' provider instruction files)'));
-    // Rules from one source: filled in once the dry run answers, so the tab never waits on it.
+    panel.appendChild(el('div', 'grouphead', 'Shared rules'));
+    panel.appendChild(el('p', 'panelnote', 'The instructions each AI tool reads when it starts (CLAUDE.md, AGENTS.md), built from one set of files you choose.'));
+    // Whether every tool's rules file matches the rule files: filled in once the dry run
+    // answers, so the tab never waits on it.
     const srcRow = el('div', 'hc info');
     srcRow.appendChild(el('div', 'hi', 'i'));
-    const srcText = el('div', 'hm', 'Rules from one source<span>Checking...</span>');
+    const srcText = el('div', 'hm', 'Built from your rule files<span>Checking...</span>');
     srcRow.appendChild(srcText);
     panel.appendChild(srcRow);
     sb.rulesState().then((st) => {
       const t = rulesSourceSummary(st);
       srcRow.className = 'hc ' + t.tone;
       srcRow.firstChild.innerHTML = t.tone === 'ok' ? MARK.ok : 'i';
-      srcText.innerHTML = 'Rules from one source<span>' + esc(t.text) + '</span>';
+      srcText.innerHTML = 'Built from your rule files<span>' + esc(t.text) + '</span>';
       if (st && st.sources && st.sources.length) {
         const syncBtn = el('button', 'btn', 'Sync now');
         syncBtn.addEventListener('click', async () => {
@@ -5419,7 +5866,10 @@ async function renderMcp() {
         });
         srcRow.appendChild(syncBtn);
       }
-    }).catch(() => { srcText.innerHTML = 'Rules from one source<span>Could not read the rules state.</span>'; });
+    }).catch(() => { srcText.innerHTML = 'Built from your rule files<span>Could not read the rules state.</span>'; });
+    // The shared AI folder is chosen here and nowhere else; Settings, Backup links here.
+    if (sharedState) panel.appendChild(sharedFolderSection(sharedState));
+    panel.appendChild(el('div', 'grouphead', 'Each tool\'s rules file (' + filteredRules.length + ')'));
     for (const rf of filteredRules) {
       const row = el('div', 'hc ' + (rf.exists ? 'ok' : 'info'));
       row.appendChild(el('div', 'hi', rf.exists ? MARK.ok : 'i'));
@@ -5445,7 +5895,7 @@ async function renderMcp() {
           try {
             await sb.customizationsSetAgent(a.name, client.id, nextEnabled);
             if (!opts || !opts.silent) {
-              toast((nextEnabled ? 'Enabled ' : 'Disabled ') + 'agent ' + a.name + ' in ' + client.name + '.');
+              toast('Turned the agent ' + a.name + (nextEnabled ? ' on' : ' off') + ' in ' + client.name + '.');
             }
           } catch (e) {
             toast(mcpError(e));
@@ -5458,18 +5908,19 @@ async function renderMcp() {
     }
   }
 
-  // 4. Active MCP Servers section
-  if (custInstalledFilter === 'all' || custInstalledFilter === 'mcp') {
+  // 4. MCP servers section
+  if (mcpView === 'mcp') {
     const filteredServers = servers.filter((s) => matchesQuery([s.name, s.label, s.title, s.description, s.url, s.command].join(' ')));
-    panel.appendChild(el('div', 'grouphead', 'MCP Servers (' + filteredServers.length + ')'));
-    if (!usable.length) panel.appendChild(el('div', 'empty', 'No supported client found on this machine.'));
+    panel.appendChild(el('div', 'grouphead', 'MCP servers (' + filteredServers.length + ')'));
+    panel.appendChild(el('p', 'panelnote', 'Connections that let an AI tool use another service, such as Jira. Add one here and switch it on for the tools you choose.'));
+    if (!usable.length) panel.appendChild(el('div', 'empty', 'No tool that takes MCP servers was found on this computer.'));
 
     if (!filteredServers.length && usable.length) {
       const row = el('div', 'hc info');
       row.appendChild(el('div', 'hi', 'i'));
-      row.appendChild(el('div', 'hm', 'No servers switched on<span>Nothing is registered with a client yet. Browse the catalogue to add one, or add your own below.</span>'));
+      row.appendChild(el('div', 'hm', 'No servers switched on<span>No tool has one switched on yet. Browse to add one, or add your own below.</span>'));
       const go = el('button', 'btn primary', 'Browse');
-      go.addEventListener('click', () => { mcpView = 'browse'; renderMcp(); });
+      go.addEventListener('click', () => openTab('mcp:browse-mcp'));
       row.appendChild(go);
       panel.appendChild(row);
     }
@@ -5482,7 +5933,7 @@ async function renderMcp() {
     for (const c of missing) {
       const row = el('div', 'hc info');
       row.appendChild(el('div', 'hi', 'i'));
-      row.appendChild(el('div', 'hm', esc(c.name) + '<span>Not installed on this machine.</span>'));
+      row.appendChild(el('div', 'hm', esc(c.name) + '<span>Not installed on this computer.</span>'));
       if (c.site) {
         const get = el('button', 'btn', 'Get it');
         get.addEventListener('click', () => sb.openExternal(c.site));
@@ -5529,6 +5980,29 @@ async function renderMcp() {
   }
 }
 
+/**
+ * Add-ons, Browse: the two places to find something to add, on one sub-page. The Type
+ * list picks which catalogue is shown, skills and plugins or MCP servers; each keeps its
+ * own search and filters below it.
+ */
+async function renderAddonsBrowse(panel, mcpClients, custClients) {
+  const bar = el('div', 'mcpfilters browse-type');
+  const label = el('label', null, 'Type');
+  label.htmlFor = 'browseType';
+  label.style.cssText = 'align-self:center;font-size:.82rem;color:var(--muted)';
+  const type = el('select');
+  type.id = 'browseType';
+  type.appendChild(new Option('Skills & plugins', 'market'));
+  type.appendChild(new Option('MCP servers', 'catalog'));
+  type.value = mcpBrowseKind;
+  type.addEventListener('change', () => openTab(type.value === 'catalog' ? 'mcp:catalog' : 'mcp:marketplace'));
+  bar.append(label, type);
+  panel.appendChild(el('p', 'panelnote', 'Ready-made skills, plugins and MCP servers you can add.'));
+  panel.appendChild(bar);
+  if (mcpBrowseKind === 'catalog') await renderMcpBrowse(panel, mcpClients);
+  else await renderCustomizationsMarketplace(panel, mcpClients, custClients);
+}
+
 async function renderCustomizationsMarketplace(panel, mcpClients, custClients) {
   const ghBar = el('div', 'healthfoot');
   ghBar.style.flexWrap = 'wrap';
@@ -5548,9 +6022,8 @@ async function renderCustomizationsMarketplace(panel, mcpClients, custClients) {
         target: spec,
         clients: custClients.map((c) => c.id),
       });
-      toast('Installed ' + res.name + ' across ' + (res.clients || []).length + ' providers.');
-      mcpView = 'active';
-      renderMcp();
+      toast('Installed ' + res.name + ' into ' + (res.clients || []).length + ' tools.');
+      openTab('mcp:skills');
     } catch (e) {
       toast(mcpError(e));
       ghBtn.disabled = false;
@@ -5582,7 +6055,7 @@ async function renderCustomizationsMarketplace(panel, mcpClients, custClients) {
     ['all', 'All Types'],
     ['plugin', 'Plugins'],
     ['skill', 'Skills'],
-    ['mcp', 'MCP Servers'],
+    ['mcp', 'MCP servers'],
   ]) {
     kindSelect.appendChild(new Option(label, val));
   }
@@ -5624,10 +6097,10 @@ async function renderCustomizationsMarketplace(panel, mcpClients, custClients) {
               target: picked.name,
               clients: custClients.map((c) => c.id),
             });
-            toast('Installed ' + (picked.title || res.name) + ' across ' + (res.clients || []).length + ' providers.');
+            toast('Installed ' + (picked.title || res.name) + ' into ' + (res.clients || []).length + ' tools.');
           }
-          mcpView = 'active';
-          renderMcp();
+          // Show it where it now lives: an MCP server on its own sub-page, the rest on skills.
+          openTab(String(picked.kind || '').startsWith('mcp') ? 'mcp:mcp' : 'mcp:skills');
         } catch (e) {
           toast(mcpError(e));
           btn.disabled = false;
@@ -5635,8 +6108,7 @@ async function renderCustomizationsMarketplace(panel, mcpClients, custClients) {
         }
       },
       (picked) => openMarketplaceOverviewModal(picked, mcpClients, custClients, () => {
-        mcpView = 'active';
-        renderMcp();
+        openTab(String(picked.kind || '').startsWith('mcp') ? 'mcp:mcp' : 'mcp:skills');
       }),
     )));
   };
@@ -5690,10 +6162,21 @@ async function renderMcpBrowse(panel, clients) {
   await paint();
 }
 
+/**
+ * The line under a scheduled prompt after Run now. Built from when it was noted, not from
+ * its stored summary: older versions saved "Launched via ..." there, which promised a run
+ * that never happened, and those records are kept as they are.
+ */
+function automationRunNote(a) {
+  if (!a?.lastRunAt) return '';
+  const when = new Date(a.lastRunAt).toLocaleTimeString();
+  return `Run noted at ${when}; nothing runs saved prompts yet`;
+}
+
 async function renderCustomizationsAutomations(panel) {
   const note = el('div', 'hc info');
   note.appendChild(el('div', 'hi', 'i'));
-  note.appendChild(el('div', 'hm', 'Low-level Provider-Agnostic Automations<span>Switchboard runs machine-level scheduled prompts through your failover lane pool so recurring maintenance or cross-provider audits never depend on a single vendor daemon.</span>'));
+  note.appendChild(el('div', 'hm', 'Scheduled prompts<span>Not working yet: nothing runs a saved prompt today. A scheduled prompt is a prompt saved to run on a timer.</span>'));
   panel.appendChild(note);
 
   let data = { automations: [], presets: [] };
@@ -5701,11 +6184,11 @@ async function renderCustomizationsAutomations(panel) {
     try { data = await sb.automationsState(); } catch { /* ignore */ }
   }
   const list = data.automations || [];
-  panel.appendChild(el('div', 'grouphead', 'Scheduled Routines (' + list.length + ')'));
+  panel.appendChild(el('div', 'grouphead', 'Scheduled prompts (' + list.length + ')'));
   if (!list.length) {
     const empty = el('div', 'hc info');
     empty.appendChild(el('div', 'hi', 'i'));
-    empty.appendChild(el('div', 'hm', 'No low-level automations scheduled yet<span>Add a recurring maintenance prompt or cross-provider audit below.</span>'));
+    empty.appendChild(el('div', 'hm', 'No scheduled prompts yet<span>Add one below.</span>'));
     panel.appendChild(empty);
   }
   for (const a of list) {
@@ -5724,13 +6207,14 @@ async function renderCustomizationsAutomations(panel) {
     const bits = ['every ' + a.intervalMinutes + 'm'];
     if (a.cwd) bits.push(esc(a.cwd));
     bits.push(esc(a.prompt.slice(0, 110)));
-    if (a.lastSummary) bits.push(esc(a.lastSummary));
+    const runNote = automationRunNote(a);
+    if (runNote) bits.push(esc(runNote));
     row.appendChild(el('div', 'hm', esc(a.name) + '<span>' + bits.join(' &middot; ') + '</span>'));
     const runBtn = el('button', 'btn', 'Run now');
     runBtn.addEventListener('click', async () => {
       try {
         await sb.automationsRun(a.id);
-        toast('Triggered automation "' + a.name + '".');
+        toast('Noted a run of "' + a.name + '". Nothing runs saved prompts yet.');
         renderMcp();
       } catch (e) {
         toast(mcpError(e));
@@ -5739,7 +6223,7 @@ async function renderCustomizationsAutomations(panel) {
     row.appendChild(runBtn);
     const delBtn = el('button', 'btn ghost', 'Remove');
     delBtn.addEventListener('click', async () => {
-      if (!confirm('Remove automation "' + a.name + '"?')) return;
+      if (!confirm('Remove the scheduled prompt "' + a.name + '"? Its name, prompt and timer are deleted.')) return;
       try {
         await sb.automationsRemove(a.id);
         renderMcp();
@@ -5755,10 +6239,10 @@ async function renderCustomizationsAutomations(panel) {
   foot.style.flexWrap = 'wrap';
   foot.style.gap = '6px';
   const nameIn = el('input');
-  nameIn.placeholder = 'routine name (e.g. Daily MCP & Skill Sync)';
+  nameIn.placeholder = 'Name (for example Daily skill check)';
   nameIn.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:1 1 150px';
   const promptIn = el('input');
-  promptIn.placeholder = 'prompt to execute via Switchboard lane pool';
+  promptIn.placeholder = 'The prompt to run';
   promptIn.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:2 1 220px';
   const intSelect = el('select');
   intSelect.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px';
@@ -5771,7 +6255,7 @@ async function renderCustomizationsAutomations(panel) {
     intSelect.appendChild(new Option(p.label, String(p.minutes)));
   }
   intSelect.value = '1440';
-  const addBtn = el('button', 'btn primary', '+ Add Automation');
+  const addBtn = el('button', 'btn primary', '+ Add scheduled prompt');
   addBtn.addEventListener('click', async () => {
     try {
       await sb.automationsAdd({
@@ -5779,7 +6263,7 @@ async function renderCustomizationsAutomations(panel) {
         prompt: promptIn.value,
         intervalMinutes: Number(intSelect.value) || 1440,
       });
-      toast('Added automation "' + nameIn.value.trim() + '".');
+      toast('Added the scheduled prompt "' + nameIn.value.trim() + '".');
       renderMcp();
     } catch (e) {
       toast(mcpError(e));
@@ -5902,14 +6386,26 @@ document.addEventListener('visibilitychange', () => {
   } else {
     if ($('#tab-accounts').classList.contains('on')) refreshVisibleUsage();
     if ($('#tab-apps').classList.contains('on') && !runningTimer) {
-      watchRunning(renderSeqs['apps'] || 0);
+      watchRunning('apps', renderSeqs['apps'] || 0);
     }
+    if ($('#tab-health').classList.contains('on') && !runningTimer) {
+      watchRunning('health', renderSeqs['health'] || 0);
+    }
+    // Something may have been fixed, or broken, while the window was hidden.
+    refreshHealthDot();
   }
 });
 
 sb.onRefresh(() => renderAccounts());
 sb.onNavigate((hash) => openTab(hash));
+// The main process says when the window is shown. The first show fires no visibility event,
+// so this is what fills the dot in when the window is opened from the tray.
+if (sb.onWindowShown) sb.onWindowShown(() => refreshHealthDot());
 renderAccounts();
+// After the first page has drawn, so the checks behind the dot never hold it up. Only if the
+// window is really shown: the page reports itself visible even while the window waits hidden
+// in the tray, so it asks the main process (healthDotAtStart).
+setTimeout(() => healthDotAtStart(sb, refreshHealthDot), 1500);
 </script>
 </body>
 </html>

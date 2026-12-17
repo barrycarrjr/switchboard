@@ -33,7 +33,7 @@ test('after a setup the card names every account that did not answer and every s
     reports: [{
       target: 'wsl:Ubuntu', ok: false, error: null,
       proof: [{ ok: true, label: 'first' }, { ok: false, label: 'second', code: 1, detail: 'claude-leased: lane x\nInvalid API key' }],
-      skipped: [{ label: 'third', reason: 'its lane token is dead' }],
+      skipped: [{ label: 'third', reason: 'its approval (setup token) is cancelled or expired' }],
       leftovers: [{ displayName: 'Claude', note: 'uses this machine\'s own Claude sign-in, not Switchboard' }],
       signIns: [{ what: 'Codex', state: 'needs-sign-in', how: 'run: switchboard t3 sign-in wsl:Ubuntu' }, { what: 'Antigravity', state: 'signed-in', how: 'x' }],
     }],
@@ -42,7 +42,7 @@ test('after a setup the card names every account that did not answer and every s
     'Setting up wsl:Ubuntu ...',
     'wsl:Ubuntu: NOT ready',
     '  second did not answer: Invalid API key',
-    '  not added: third (its lane token is dead)',
+    '  not added: third (its approval (setup token) is cancelled or expired)',
     '  left alone: Claude (uses this machine\'s own Claude sign-in, not Switchboard)',
     '  still to sign in: Codex: run: switchboard t3 sign-in wsl:Ubuntu',
   ]);

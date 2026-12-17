@@ -33,6 +33,24 @@ const VENDORS = {
   ollama: 'ollama',
 };
 
+/**
+ * The name a person reads for each maker id above ("Anthropic" for 'anthropic'). The window
+ * shows it after a switching list row's tool, and takes it from here, so a maker added to
+ * VENDORS without a name here is caught by test/lane-admin.test.js rather than shown as its id.
+ */
+export const VENDOR_NAMES = {
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  google: 'Google',
+  github: 'GitHub',
+  jetbrains: 'JetBrains',
+  xai: 'xAI',
+  ollama: 'Ollama',
+};
+
+/** Every maker id a lane can be given by vendorForHarness, for the test that names them all. */
+export const VENDOR_IDS = [...new Set(Object.values(VENDORS))];
+
 export function vendorForHarness(harness) {
   const id = String(harness ?? '');
   return VENDORS[id] ?? id;
@@ -56,13 +74,13 @@ const DEFAULT_CAPABILITIES = ['chat'];
  * them in the list reads as a spare, and it is not one.
  */
 export function laneProblem({ accountId, billing } = {}, accounts = [], lanes = []) {
-  if (typeof accountId !== 'string' || !accountId.trim()) return 'a lane needs an account id';
+  if (typeof accountId !== 'string' || !accountId.trim()) return 'choose an account for the switching list (switchboard lanes add <accountId>)';
   const cleanId = accountId.trim();
   const account = accounts.find((a) => a.id === cleanId);
-  if (!account) return `no registered account with id "${cleanId}"`;
+  if (!account) return `Switchboard has no account with the id "${cleanId}" (switchboard accounts)`;
 
   const provider = account.provider ?? account.harness;
-  if (!PROVIDERS[provider] && !TOOLS.some((t) => t.id === provider)) return `provider "${provider}" is not supported`;
+  if (!PROVIDERS[provider] && !TOOLS.some((t) => t.id === provider)) return `${provider} accounts cannot go on the switching list`;
 
   const cleanBilling = String(billing ?? 'subscription').trim();
   if (!BILLING_KINDS.includes(cleanBilling)) {
@@ -71,7 +89,8 @@ export function laneProblem({ accountId, billing } = {}, accounts = [], lanes = 
 
   const duplicate = lanes.find((l) => l.accountId === cleanId && (l.billing ?? 'subscription') === cleanBilling);
   if (duplicate) {
-    return `a ${cleanBilling} lane for "${account.label || cleanId}" already exists (${duplicate.id})`;
+    const kind = cleanBilling === 'metered' ? 'pay-per-use' : cleanBilling;
+    return `"${account.label || cleanId}" is already on the switching list as a ${kind} row (switchboard lanes: ${duplicate.id})`;
   }
   return null;
 }
@@ -118,7 +137,7 @@ export function addLane(settings, { accountId, billing = 'subscription' } = {}, 
 export function removeLane(settings, laneId) {
   const current = settings?.lanes ?? [];
   if (!current.some((l) => l.id === laneId)) {
-    throw new Error(`no lane with id "${laneId}"`);
+    throw new Error(`that row is no longer on the switching list (switchboard lanes has no ${laneId})`);
   }
   const lanes = current.filter((l) => l.id !== laneId);
   const spendPolicies = { ...(settings?.spendPolicies ?? {}) };
@@ -202,7 +221,7 @@ export function unknownLaneIds(settings, ids) {
 export function setLaneBudget(settings, laneId, budget) {
   const current = settings?.lanes ?? [];
   if (!current.some((l) => l.id === laneId)) {
-    throw new Error(`no lane with id "${laneId}"`);
+    throw new Error(`that row is no longer on the switching list (switchboard lanes has no ${laneId})`);
   }
   const spendPolicies = { ...(settings?.spendPolicies ?? {}) };
   if (budget == null || budget === '') {
@@ -211,7 +230,7 @@ export function setLaneBudget(settings, laneId, budget) {
   }
   const n = Number(budget);
   if (!Number.isFinite(n) || n <= 0) {
-    throw new Error('budget must be a dollar amount greater than zero');
+    throw new Error('the spending limit must be a dollar amount greater than zero (switchboard lanes budget)');
   }
   spendPolicies[laneId] = { budget: Math.floor(n) };
   return { ...settings, spendPolicies };

@@ -73,7 +73,7 @@ test('only a folder added by hand can be taken back off the list', () => {
   ]));
 
   const forget = plan.items.filter((i) => i.kind === 'forget');
-  assert.deepEqual(forget.map((i) => i.label), ['Stop offering work']);
+  assert.deepEqual(forget.map((i) => i.label), ['Remove work from this list']);
   assert.equal(forget[0].dir, 'D:\\profiles\\work');
   assert.equal(forget[0].sub, 'D:\\profiles\\work', 'taking a folder off the list is about the folder, so it is named');
 });

@@ -43,7 +43,7 @@ export const FEATURED = [
     name: 'atlassian',
     label: 'Atlassian (Jira, Confluence)',
     url: 'https://mcp.atlassian.com/v1/mcp',
-    note: 'Registers itself automatically and needs no client secret.',
+    note: 'Signs in by itself, with no secret to set up first.',
   },
   {
     name: 'sentry',
@@ -76,7 +76,7 @@ export const FEATURED = [
     // work. Naming the clients that can use it stops the attempt rather than explaining
     // the wreckage afterwards.
     only: ['claude'],
-    caveat: 'Only clients Slack has pre-registered can sign in. Others cannot use it at all.',
+    caveat: 'Only apps Slack has approved in advance can sign in. Others cannot use it at all.',
   },
 ].map((s) => ({ ...s, transport: s.transport ?? 'http', featured: true }));
 
@@ -659,7 +659,7 @@ export function addServer(registry, { name, url, command, args, env, label, note
   };
   assertValidServer(candidate);
   if (registry.servers.some((s) => s.name === name)) {
-    throw new Error(`a server named ${name} is already registered`);
+    throw new Error(`an MCP server named ${name} is already on the list`);
   }
   // A url wins when both arrive, exactly as it does when the server is registered, so what
   // is stored is what a client would actually be given.
@@ -1655,7 +1655,7 @@ export async function disableServer(name, {
     }
   }
   if (!Object.keys(kept).length) {
-    throw new Error(failed.length ? failed.join('; ') : `${name} is not registered with any client`);
+    throw new Error(failed.length ? failed.join('; ') : `${name} is not turned on for any tool`);
   }
   const previous = (registry.disabled ?? []).find((d) => d.name === name);
   registry.disabled = [...(registry.disabled ?? []).filter((d) => d.name !== name), {

@@ -65,8 +65,8 @@ test('only Claude accounts with a lane holding a live token can be lent, and the
   s.lanes = s.lanes.filter((l) => l.id !== 'lane-c');
   const { lendable: ok, skipped } = lendableClaudeAccounts(registry, s, { canLend: liveIn(() => s) });
   assert.deepEqual(ok.map((a) => a.id), ['claude-default']);
-  assert.match(skipped.find((x) => x.id === 'claude-account-2').reason, /dead/);
-  assert.match(skipped.find((x) => x.id === 'claude-third').reason, /no lane/);
+  assert.match(skipped.find((x) => x.id === 'claude-account-2').reason, /cancelled or expired/);
+  assert.match(skipped.find((x) => x.id === 'claude-third').reason, /not on the switching list/);
   assert.ok(!skipped.some((x) => x.id === 'codex-default'), 'other providers are not Claude accounts at all');
 });
 
@@ -274,7 +274,7 @@ test('a full setup on a new machine gives it its own key, every wrapper, the T3 
   const written = JSON.parse(Buffer.from(/put "\$s" 600 '([^']+)'/.exec(state.written)[1], 'base64').toString('utf8'));
   assert.deepEqual(Object.keys(written.providerInstances).sort(), ['claudeAgent_sb_account_2', 'claudeAgent_sb_any', 'claudeAgent_sb_default', 'claudeAgent_sb_third']);
   assert.ok(written.usageLimitSources['cliproxy-192.0.2.10-8318']);
-  assert.ok(r.steps.some((s) => /Saved the broker address/.test(s)), 'a LAN machine is told where the broker is');
+  assert.ok(r.steps.some((s) => /Saved Switchboard's lending address/.test(s)), 'a LAN machine is told where Switchboard is');
   assert.deepEqual(r.signIns, [], 'no Codex account and no Antigravity in this setup, so nothing to sign in');
   assert.ok(r.notes.some((n) => /Grok and Junie/.test(n)), 'the Grok and Junie note comes from core, for the CLI and the tray alike');
 });
@@ -301,7 +301,7 @@ test('a wrapper or lease file that already says exactly this is not rewritten', 
   const apply = d.fake.calls.find((c) => c.includes('emit done 1') && c.includes('put()'));
   assert.ok(!/switchboard-lease" 755/.test(apply), 'the lease wrapper is left as it is');
   assert.ok(!/t3-claude-[a-z0-9-]+" 755/.test(apply), 'no account wrapper is rewritten');
-  assert.ok(r.steps.includes('The account wrappers there are already up to date.'));
+  assert.ok(r.steps.includes('The account start scripts there are already up to date.'));
 });
 
 test('when T3 saves its settings mid-setup the plan is made again instead of overwriting T3', async () => {
@@ -320,7 +320,7 @@ test('each thing a target lacks stops the setup with what to do about it', async
     [{ t3: false }, /T3 Code has never run/],
     [{ json: 'none' }, /neither node nor python3/],
     [{ claude: '' }, /Claude Code is not installed/],
-    [{ probe: 0 }, /cannot reach Switchboard's broker/],
+    [{ probe: 0 }, /cannot reach Switchboard's lending address/],
   ];
   for (const [state, rx] of cases) {
     const d = deps(state);
@@ -425,7 +425,7 @@ test('a machine that does not answer keeps its last record, and one never set up
 
 test('an environment whose key was revoked reads as failed, and one whose broker moved reads as stale', () => {
   const s = rememberT3Environment({ gatewayKeys: {} }, W, { ...good, keyId: 't3-w', brokerUrl: 'http://192.0.2.10:8318' }, { leaseSha: 'v1' });
-  assert.match(t3EnvironmentStatus(s, { leaseSha: 'v1' })[0].detail, /revoked/);
+  assert.match(t3EnvironmentStatus(s, { leaseSha: 'v1' })[0].detail, /access key it was given has been cancelled/);
   const kept = { ...s, gatewayKeys: { 't3-w': { id: 't3-w' } } };
   const moved = t3EnvironmentStatus(kept, { leaseSha: 'v1', port: 9000, brokerUrl: 'http://192.0.2.20:9000' })[0];
   assert.equal(moved.state, 'stale');
@@ -442,7 +442,7 @@ test('the start-up refresh never issues a key, never writes T3 settings and neve
   const d = deps({ key: 'present', probe: 401, settings: {} });
   const r = await setupT3Environment(W, d.deps, { refreshOnly: true });
   assert.equal(r.ok, false);
-  assert.match(r.error, /refuses .* client key \(revoked\?\)/);
+  assert.match(r.error, /refuses .* access key \(cancelled\?\)/);
   assert.deepEqual(d.settings.gatewayKeys, {}, 'a revoked key stays revoked');
 
   const d2 = deps({ key: 'present', probe: 200, settings: {}, wrappers: { 't3-claude-default': 'old text\nexport SWITCHBOARD_ACCOUNT=claude-default' } });
@@ -466,7 +466,7 @@ test('an account that is out of allowance during the proof is reported as such, 
   const r = await setupT3Environment(U, d.deps);
   assert.equal(r.ok, true);
   assert.equal(r.proof.find((p) => p.account === 'claude-account-2').cooling, true);
-  assert.ok(r.steps.some((s) => /out of allowance right now/.test(s)));
+  assert.ok(r.steps.some((s) => /had no account ready to lend right now/.test(s)));
 });
 
 test('a second conflict in a row gives up with a clear reason instead of "no answer"', async () => {
@@ -485,7 +485,7 @@ test('a hand-written wrapper that differs is copied aside before it is replaced,
     return r;
   };
   const r = await setupT3Environment(U, d.deps);
-  assert.ok(r.steps.some((s) => /Kept a copy of the hand-written wrapper it replaced: ~\/\.local\/bin\/t3-claude-handmade\.before-switchboard-/.test(s)), r.steps.join('\n'));
+  assert.ok(r.steps.some((s) => /Kept a copy of the hand-written start script it replaced: ~\/\.local\/bin\/t3-claude-handmade\.before-switchboard-/.test(s)), r.steps.join('\n'));
 });
 
 test('a provider id never passes the 64 characters T3 accepts', () => {

@@ -60,8 +60,8 @@ function normalizeAutomation(entry) {
 export function addAutomation(state, payload = {}) {
   const name = String(payload.name ?? '').trim();
   const prompt = String(payload.prompt ?? '').trim();
-  if (!name) throw new Error('Automation name is required.');
-  if (!prompt) throw new Error('Automation prompt is required.');
+  if (!name) throw new Error('A scheduled prompt needs a name (switchboard automations add).');
+  if (!prompt) throw new Error('A scheduled prompt needs the prompt to send (switchboard automations add).');
   const intervalMinutes = Math.max(5, Math.min(43200, Number(payload.intervalMinutes) || 1440));
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'routine';
   const id = payload.id
@@ -95,7 +95,7 @@ export function removeAutomation(state, id) {
 export function toggleAutomation(state, id, enabled = null) {
   const list = Array.isArray(state?.automations) ? state.automations : [];
   const target = list.find((a) => a.id === id);
-  if (!target) throw new Error(`Automation not found: ${id}`);
+  if (!target) throw new Error(`No scheduled prompt has the id ${id} (switchboard automations list).`);
   target.enabled = enabled == null ? !target.enabled : Boolean(enabled);
   return target;
 }

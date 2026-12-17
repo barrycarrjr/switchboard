@@ -152,8 +152,9 @@ switchboard t3 forget <local|wsl:<distro>|ssh:<host>>
   `settings.json.before-switchboard-<time>`, a settings file that cannot be read is never
   overwritten, and if T3 saved the file while the setup ran it is planned again.
 - The proof sends one short message per account through its wrapper on the target (Haiku),
-  from the home folder, and reports which answered. An account out of allowance at that
-  moment is reported as such and does not make the environment fail. `--no-proof` skips it.
+  from the home folder, and reports which answered. An account that could
+  not be lent at that moment (at its limit, or its sign-in on this computer has run out) is
+  reported as not proven and does not make the environment fail. `--no-proof` skips it.
 - A symlinked `switchboard-lease` (a developer's link into a checkout) is left alone and
   named; `--replace-symlink` installs a copy instead.
 - Codex and Antigravity get the same entries the main machine has: one Codex entry per Codex
@@ -197,7 +198,7 @@ switchboard t3 forget <local|wsl:<distro>|ssh:<host>>
   setup or proof failed, its key was revoked, the start-up refresh failed, or, on this machine,
   T3 would start a real Claude found in a wrapper folder), each with its age. It asks
   every machine at once which Codex and Antigravity sign-ins are done (read-only) and saves the
-  answer with its time, so `--saved` and the Gateway tab show it afterwards with its age; a
+  answer with its time, so `--saved` and the Other places tab show it afterwards with its age; a
   machine that does not answer keeps its last reading and is marked as not reached, with the
   reason. A Codex state it cannot read keeps what was known before. When there is nothing to
   ask (no Codex account, Antigravity not in use) no machine is contacted. `--saved` skips the
@@ -211,7 +212,7 @@ switchboard t3 forget <local|wsl:<distro>|ssh:<host>>
   settings and never proves. Because it proves nothing and adds no account, it leaves the result
   of the last full setup as it was; if the refresh itself fails, the environment shows as not
   working with that reason until the next run. `t3 forget` stops listing one;
-  nothing on the machine is changed. The Gateway tab's T3 Code Environments card does all of
+  nothing on the machine is changed. The Other places tab's Connect T3 Code card does all of
   this in clicks.
 - The lease wrapper itself passes `--version` and `--help` straight to claude without
   borrowing (T3 checks each provider with `--version` every few minutes), refuses to run

@@ -224,7 +224,7 @@ test('updateGatewayKey updates label and scope in place without rotating secret'
   assert.equal(allowedLan.key.scope, 'lan');
 
   // Validation errors
-  assert.throws(() => updateGatewayKey(settings, 'missing-id', { label: 'X' }), /no gateway key with id/);
-  assert.throws(() => updateGatewayKey(settings, created.key.id, { label: '   ' }), /a label for the client key is required/);
+  assert.throws(() => updateGatewayKey(settings, 'missing-id', { label: 'X' }), /no access key has the id "missing-id"/);
+  assert.throws(() => updateGatewayKey(settings, created.key.id, { label: '   ' }), /an access key needs a name \(switchboard keys rename\)/);
   assert.throws(() => updateGatewayKey(settings, created.key.id, { scope: 'invalid-scope' }), /invalid gateway scope/);
 });

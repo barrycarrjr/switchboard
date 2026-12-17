@@ -41,14 +41,15 @@ test('buildNotificationPayload includes text for Slack and structured fields', (
     accountId: 'acc1',
     accountLabel: 'Work',
     window: 'session',
-    windowLabel: 'Session (5h)',
+    windowLabel: 'Five-hour',
     usedPercent: 82,
     threshold: 80,
     resetsAt: 1700000000000,
   };
 
   const payload = buildNotificationPayload(event, 1699990000000);
-  assert.ok(payload.text.includes('Work (claude) reached 82% of Session (5h)'));
+  // The sentence names the tool and the limit; the fields programs read keep the ids.
+  assert.ok(payload.text.includes('Work (Claude Code) reached 82% of its five-hour limit'), payload.text);
   assert.ok(payload.text.includes('threshold: 80%'));
   assert.equal(payload.content, payload.text); // Discord compatibility
   assert.equal(payload.event, 'usage_threshold_crossed');
@@ -67,7 +68,7 @@ test('formatNotificationText renders different notification events cleanly', () 
     reason: 'Account acc1 reached 100% of weekly limit',
   };
   const switchText = formatNotificationText(switchEvent);
-  assert.ok(switchText.includes('[Switchboard] Switched default claude:'));
+  assert.ok(switchText.includes('[Switchboard] Switched new Claude Code terminals:'), switchText);
   assert.ok(switchText.includes('Account acc1 reached 100% of weekly limit'));
 
   const exhaustedEvent = {
@@ -77,19 +78,19 @@ test('formatNotificationText renders different notification events cleanly', () 
     resetsAt: 1700000000000,
   };
   const exhaustedText = formatNotificationText(exhaustedEvent);
-  assert.ok(exhaustedText.includes('[Switchboard] Quota exhausted: no claude account has room'));
+  assert.ok(exhaustedText.includes('[Switchboard] Usage limit reached: no Claude Code account has room'), exhaustedText);
 
   const testEvent = {
     kind: 'test',
     event: 'test_notification',
     provider: 'claude',
     accountLabel: 'Test',
-    windowLabel: 'Session (5h)',
+    windowLabel: 'Five-hour',
     usedPercent: 80,
     threshold: 80,
   };
   const testText = formatNotificationText(testEvent);
-  assert.ok(testText.includes('[Switchboard] Test alert: notification hooks are configured and working'));
+  assert.ok(testText.includes('[Switchboard] Test alert: alerts are set up and working'));
 });
 
 test('checkThresholds fires on crossing and suppresses duplicate alerts within same window', () => {
@@ -104,13 +105,13 @@ test('checkThresholds fires on crossing and suppresses duplicate alerts within s
   const snapshots = {
     acc1: {
       windows: [
-        { key: 'session', label: 'Session (5h)', usedPercent: 82, resetsAt: resetTime },
+        { key: 'session', label: 'Five-hour', usedPercent: 82, resetsAt: resetTime },
         { key: 'week', label: 'Week (all models)', usedPercent: 50, resetsAt: resetTime + 86400000 },
       ],
     },
     acc2: {
       windows: [
-        { key: 'session', label: 'Session (5h)', usedPercent: 40, resetsAt: resetTime },
+        { key: 'session', label: 'Five-hour', usedPercent: 40, resetsAt: resetTime },
       ],
     },
   };
@@ -134,7 +135,7 @@ test('checkThresholds fires on crossing and suppresses duplicate alerts within s
   const snapshots2 = {
     acc1: {
       windows: [
-        { key: 'session', label: 'Session (5h)', usedPercent: 84, resetsAt: resetTime },
+        { key: 'session', label: 'Five-hour', usedPercent: 84, resetsAt: resetTime },
         { key: 'week', label: 'Week (all models)', usedPercent: 50, resetsAt: resetTime + 86400000 },
       ],
     },
@@ -155,7 +156,7 @@ test('checkThresholds fires on crossing and suppresses duplicate alerts within s
   const snapshots3 = {
     acc1: {
       windows: [
-        { key: 'session', label: 'Session (5h)', usedPercent: 10, resetsAt: resetTime },
+        { key: 'session', label: 'Five-hour', usedPercent: 10, resetsAt: resetTime },
       ],
     },
   };
@@ -174,7 +175,7 @@ test('checkThresholds fires on crossing and suppresses duplicate alerts within s
   // Back over the mark in that same period: not said again.
   const { events: againEvents } = checkThresholds({
     accounts,
-    snapshots: { acc1: { windows: [{ key: 'session', label: 'Session (5h)', usedPercent: 83, resetsAt: resetTime + 90 }] } },
+    snapshots: { acc1: { windows: [{ key: 'session', label: 'Five-hour', usedPercent: 83, resetsAt: resetTime + 90 }] } },
     thresholds: { session: 80, week: 85 },
     memory: mem3,
     now: now + 700000,
@@ -185,7 +186,7 @@ test('checkThresholds fires on crossing and suppresses duplicate alerts within s
   const snapshots4 = {
     acc1: {
       windows: [
-        { key: 'session', label: 'Session (5h)', usedPercent: 88, resetsAt: resetTime + 7200000 },
+        { key: 'session', label: 'Five-hour', usedPercent: 88, resetsAt: resetTime + 7200000 },
       ],
     },
   };
@@ -214,7 +215,7 @@ test('checkThresholds alerts on new reset window even if memory was set', () => 
   const snapshots = {
     acc1: {
       windows: [
-        { key: 'session', label: 'Session (5h)', usedPercent: 85, resetsAt: nextReset },
+        { key: 'session', label: 'Five-hour', usedPercent: 85, resetsAt: nextReset },
       ],
     },
   };

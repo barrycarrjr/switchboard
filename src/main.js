@@ -4,8 +4,9 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadRegistry, saveRegistry, addAccount, createAccount, removeAccount, renameAccount, setAccountColor, detectDefaults, detectCandidates, activeAccount, activeHome, setActive, normalizeHome, accountScopedEnv, configuredClaudeCredentialOverrides, PROVIDERS } from '../core/accounts.js';
-import { detectAll, detectInstalled, detectToolById, checkAllUpdates, uninstallCmdFor, installCmdFor, toolExecutable, TOOLS } from '../core/providers.js';
+import { detectAll, detectInstalled, detectToolById, checkAllUpdates, uninstallCmdFor, installCmdFor, toolExecutable, toolName, toolNames, TOOLS } from '../core/providers.js';
 import { runChecks, accountLoginState, verifiedAccountLoginState, claudePlanName, readClaudeRateLimitTier } from '../core/doctor.js';
+import { attentionSummary, oneRunAtATime } from '../core/attention.js';
 import { DESKTOP_STALE_MS, heldReadingIsNewer, inheritResetTimes, providerQuota, readClaudeAccountIdentity, readDesktopUsage, fetchAntigravityQuota } from '../core/quota.js';
 import { lastSharedQuota, readSharedQuota, shareAntigravityQuota, sharedQuotaKey, writeSharedQuota } from '../core/quota-cache.js';
 import { createLoginRenewer } from '../core/claude-renew.js';
@@ -56,20 +57,20 @@ function effectiveUpdateRepo() {
 }
 import { freshNotices, planDefaultSwitches } from '../core/watch.js';
 import { accountUseOrder, defaultFollowsLanes, followsLanesNote, ranksByReset, tooFullForDefault } from '../core/lanes.js';
-import { addLane, removeLane, reorderLanes, setLaneBudget, resolveAllAccounts } from '../core/lane-admin.js';
-import { accountNote, colorDotBitmap, loginStatesFrom, trayFlyoutModel, trayModel, trayTooltip } from '../core/tray.js';
+import { addLane, removeLane, reorderLanes, setLaneBudget, resolveAllAccounts, VENDOR_NAMES } from '../core/lane-admin.js';
+import { accountNote, colorDotBitmap, loginStatesFrom, noteSaysOut, trayFlyoutModel, trayModel, trayTooltip } from '../core/tray.js';
 import { readUserEnv, readMachineEnv } from '../core/env.js';
 import { dataDir, samePath, writeJsonAtomic } from '../core/paths.js';
 import { CONFIG_SIZE_LIMIT, buildBackupConfig, configSummary, keepLocalEnv, parseSwitchboardConfig, settingsFromConfig } from '../core/config.js';
 import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
-import { createGatewayServer, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
+import { createGatewayServer, gatewayRecordFacts, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
 import { createRulesWatcher, loadRulesSources, saveRulesSources, sourcesOutsideSharedFolder, syncRules } from '../core/rules-sync.js';
 import { createSkillsWatcher, setSkillState, syncSkills } from '../core/skills-sync.js';
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
 import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached } from '../core/t3env-run.js';
-import { createGatewayKey, updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings } from '../core/gateway-keys.js';
+import { createGatewayKey, updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let win = null;
@@ -350,7 +351,7 @@ async function stateSnapshot(forceAuthAccountId = null) {
     // its note instead, and an account at its limit badged "nearly out" contradicted both
     // the tray and its own card.
     p.nearlyOutIds = p.accountOrder.filter((id) => !notes[id] && tooFullForDefault(trayFacts.quotas[id], id === p.activeAccountId));
-    p.outIds = p.accountOrder.filter((id) => typeof notes[id] === 'string' && notes[id].startsWith('out'));
+    p.outIds = p.accountOrder.filter((id) => noteSaysOut(notes[id]));
     // A metered lane is never ranked by reset, so when the default sits on one, lane order
     // put it there and the page summary must not credit a weekly reset for it.
     p.activeOnMetered = Boolean(p.activeAccountId)
@@ -365,6 +366,10 @@ async function stateSnapshot(forceAuthAccountId = null) {
     accounts,
     laneAccounts,
     providers,
+    // A switching list row names its tool and that tool's maker. Both lists live in core,
+    // so a tool or maker added there is named in the window without a second copy here.
+    toolNames: toolNames(),
+    vendorNames: VENDOR_NAMES,
     t3Colors,
     watchMode: settings.quotaWatch,
     theme: themeInfo.theme,
@@ -449,6 +454,11 @@ function createWindow() {
   win.loadFile(path.join(here, 'ui', 'index.html'));
   win.on('resize', rememberBounds);
   win.on('move', rememberBounds);
+  // The page cannot tell for itself that the window was opened: it starts hidden in the
+  // tray, yet reports itself visible, and the first show fires no visibility event. So the
+  // main process says so, and the page fills in the Health dot then (sb:isWindowShown
+  // below answers the same question for the page's own start).
+  win.on('show', () => { if (win && !win.isDestroyed()) win.webContents.send('sb:windowShown'); });
   // Close hides to the tray; Quit lives in the tray menu.
   win.on('close', (e) => {
     if (!quitting) {
@@ -797,7 +807,7 @@ function buildTrayMenu(inputs = trayInputs()) {
           submenu: [
             ...row.modes.map((m) => ({ label: m.label, type: 'radio', checked: m.checked, click: () => setWatchMode(m.id) })),
             { type: 'separator' },
-            { label: 'Set up lanes...', click: () => showWindow('lanes') },
+            { label: row.more.label, click: () => open(row.more.action) },
           ],
         };
       case 'checkbox':
@@ -964,8 +974,8 @@ async function runQuotaWatch() {
         const accountId = merged.laneTokens?.[r.laneId]?.accountId;
         const label = registry().accounts.find((a) => a.id === accountId)?.label ?? r.laneId;
         new Notification({
-          title: 'Switchboard: lane token needs re-minting',
-          body: `The token for ${label} was revoked or expired; automation reverted to the folder sign-in. Click here, then Get new token on the Health page (or run: switchboard lane-token ${r.laneId}).`,
+          title: 'Switchboard: an account needs approval again',
+          body: `The approval (setup token) for ${label} was cancelled or has expired. Until it is approved again it cannot be lent, and switchboard run on this computer uses the account's own sign-in. Click here to open the health checks, then click Approve again (or run: switchboard lane-token ${r.laneId}).`,
         }).on('click', () => showWindow('health')).show();
       }
     }
@@ -1055,7 +1065,7 @@ async function runQuotaWatch() {
     saveAlertMemory('hooks', { ...told.hooks, thresholds: forHooks.memory });
 
     for (const ev of forDesk.events) {
-      new Notification({ title: 'Switchboard quota alert', body: formatNotificationText(ev) }).show();
+      new Notification({ title: 'Switchboard usage alert', body: formatNotificationText(ev) }).show();
     }
     for (const ev of forHooks.events) {
       dispatchNotification(settings, buildNotificationPayload(ev));
@@ -1095,21 +1105,21 @@ async function runQuotaWatch() {
       if (decision.kind === 'pin-blocked') {
         if (!pinNotified) {
           pinNotified = true;
-          new Notification({ title: 'Switchboard', body: `The default ${decision.provider} account ${decision.spent ? 'is out of quota' : 'is nearly out of quota'}, but a machine-wide authentication override makes folder switching unreliable. Open Health to inspect it.` })
+          new Notification({ title: 'Switchboard', body: `The ${toolName(decision.provider)} account new terminals use ${decision.spent ? 'has reached its usage limit' : 'is nearly at its usage limit'}, but a sign-in setting for the whole computer makes switching unreliable. Click to open the health checks.` })
             .on('click', () => showWindow('health')).show();
         }
         continue;
       }
       if (decision.kind === 'exhausted') {
         const when = decision.resetsAt ? ` Earliest reset: ${new Date(decision.resetsAt).toLocaleString()}.` : '';
-        new Notification({ title: 'Switchboard', body: `No signed-in ${decision.provider} account with readable quota has room.${when}` }).show();
+        new Notification({ title: 'Switchboard', body: `No signed-in ${toolName(decision.provider)} account with a usage reading has room.${when}` }).show();
         continue;
       }
       if (decision.kind === 'switch') {
         const target = reg.accounts.find((a) => a.id === decision.to);
         const login = target ? await cachedLoginState(target, true) : null;
         if (login?.signedIn !== true) {
-          new Notification({ title: 'Switchboard did not switch', body: `The suggested ${decision.provider} account is no longer signed in.` }).show();
+          new Notification({ title: 'Switchboard did not switch', body: `The suggested ${toolName(decision.provider)} account is no longer signed in.` }).show();
           continue;
         }
         setActive(reg, decision.to);
@@ -1119,7 +1129,7 @@ async function runQuotaWatch() {
         // meantime. The pass writes only the one field it owns.
         saveSettings({ ...loadSettings(), lastAutoSwitchAt: Date.now() });
         refresh();
-        new Notification({ title: 'Switchboard switched the default', body: `${decision.reason}. New terminals and apps now use it; running processes are unchanged.` }).show();
+        new Notification({ title: 'Switchboard switched new terminals', body: `${decision.reason}. New terminals and apps now use it; anything already open keeps its account.` }).show();
         dispatchNotification(settings, buildNotificationPayload({ kind: 'switch', event: 'default_switched', provider: decision.provider, to: decision.to, reason: decision.reason }));
         continue;
       }
@@ -1131,7 +1141,7 @@ async function runQuotaWatch() {
             const freshTarget = fresh.accounts.find((a) => a.id === decision.to);
             const login = freshTarget ? await cachedLoginState(freshTarget, true) : null;
             if (login?.signedIn !== true) {
-              new Notification({ title: 'Switchboard did not switch', body: `That ${decision.provider} account is no longer signed in.` }).show();
+              new Notification({ title: 'Switchboard did not switch', body: `That ${toolName(decision.provider)} account is no longer signed in.` }).show();
               return;
             }
             setActive(fresh, decision.to);
@@ -1556,7 +1566,7 @@ ipcMain.handle('sb:configImport', async () => {
   const imported = parseSwitchboardConfig(fs.readFileSync(filePath, 'utf8'));
   const summary = configSummary(imported);
   const filesPlan = imported.files ? planFilesImport(imported.files) : null;
-  let detail = `${summary.accounts} account registration(s), ${summary.customApps} custom app(s), and ${summary.mcpServers} custom MCP server(s) will be imported.`;
+  let detail = `${summary.accounts} account(s), ${summary.customApps} custom app(s), and ${summary.mcpServers} custom MCP server(s) will be imported.`;
   if (filesPlan) {
     const f = filesPlan.summary;
     detail += `\n\nFiles: ${f.folders} folder(s), ${f.files} file(s), ${formatBytes(f.bytes)}. A file already here with different text is kept beside it as <file>.before-import-<time>.`;
@@ -1566,7 +1576,7 @@ ipcMain.handle('sb:configImport', async () => {
     if (filesPlan.refused) detail += `\nThe backup names ${filesPlan.refused.folder} as its shared AI folder. That is not used, because ${filesPlan.refused.reason}.`;
     if (f.skipped) detail += `\n\nLeft out when the backup was made:\n${describeSkipped(imported.files.skipped, 15, imported.files.skippedMore).join('\n')}`;
   }
-  detail += '\n\nThis does not copy, delete, or change vendor credential folders. MCP client registrations and sign-ins also remain untouched.';
+  detail += '\n\nThis does not copy, delete, or change any tool\'s own sign-in folder. The MCP servers each tool already has, and every sign-in, stay as they are.';
   const buttons = filesPlan ? ['Import', 'Import into another folder...', 'Cancel'] : ['Import', 'Cancel'];
   const answer = await dialog.showMessageBox(win, {
     type: 'warning',
@@ -1658,7 +1668,7 @@ ipcMain.handle('sb:configImport', async () => {
     try {
       setActive(nextRegistry, id);
     } catch (error) {
-      warnings.push(`Could not make ${provider} account ${id} active: ${error.message || error}`);
+      warnings.push(`Could not set the ${toolName(provider)} account new terminals use (${id}): ${error.message || error}`);
     }
   }
   authCache.clear();
@@ -1699,7 +1709,7 @@ ipcMain.handle('sb:setActive', async (_e, id) => {
 // A brand-new account: Switchboard makes the folder, and the page then opens sign-in.
 ipcMain.handle('sb:createAccount', (_e, provider, label) => {
   const def = PROVIDERS[provider];
-  if (!def) throw new Error(`unknown provider: ${provider}`);
+  if (!def) throw new Error(`unknown tool: ${provider}`);
   const reg = registry();
   const account = createAccount(reg, { provider, label });
   saveRegistry(reg);
@@ -1712,9 +1722,9 @@ ipcMain.handle('sb:createAccount', (_e, provider, label) => {
 // An account whose folder already exists somewhere, picked by hand.
 ipcMain.handle('sb:addAccount', async (_e, provider) => {
   const def = PROVIDERS[provider];
-  if (!def) throw new Error(`unknown provider: ${provider}`);
+  if (!def) throw new Error(`unknown tool: ${provider}`);
   const picked = await dialog.showOpenDialog(win, {
-    title: `Choose (or create) a config folder for a ${def.name} account`,
+    title: `Choose (or create) the folder for a ${def.name} account`,
     defaultPath: path.dirname(def.defaultHome()),
     properties: ['openDirectory', 'createDirectory'],
   });
@@ -1802,9 +1812,9 @@ ipcMain.handle('sb:fix', async (_e, action, args) => {
   if (action === 'mint-lane-token') {
     const laneId = String(args?.laneId ?? '');
     const lane = loadSettings().lanes?.find((l) => l.id === laneId && l.harness === 'claude');
-    if (!lane) throw new Error(`no Claude lane with id "${laneId}"`);
+    if (!lane) throw new Error(`that row is no longer on the switching list (${laneId})`);
     const account = registry().accounts.find((a) => a.id === lane.accountId);
-    if (!account) throw new Error(`lane ${laneId} names an unregistered account (${lane.accountId})`);
+    if (!account) throw new Error(`that switching list row names an account that is no longer on Switchboard's list (${lane.accountId})`);
     if (!claudeExecutablePromise) claudeExecutablePromise = toolExecutable('claude');
     const claudePath = await claudeExecutablePromise;
     if (!claudePath) throw new Error('Claude Code is not installed or not on PATH');
@@ -1945,7 +1955,12 @@ ipcMain.handle('sb:install', (_e, toolId, mode = 'install') => {
   return { ok: true, cmd };
 });
 
-ipcMain.handle('sb:doctor', async () => {
+// The Health tab's dot asks whether anything needs the person. When the checks have just
+// run, or are running now, that answer is reused rather than running every check a second
+// time a moment later (core/attention.js).
+const DOCTOR_REUSE_MS = 60 * 1000;
+
+async function runDoctorChecks() {
   const accounts = registry().accounts;
   const loginStates = {};
   await Promise.all(accounts.map(async (account) => {
@@ -1955,7 +1970,15 @@ ipcMain.handle('sb:doctor', async () => {
   // the lane and account, never the token value.
   const installedIds = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
   return runChecks({ accounts, loginStates, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), ...t3HealthInputs() });
-});
+}
+const doctorRuns = oneRunAtATime(runDoctorChecks);
+
+ipcMain.handle('sb:doctor', (_e, opts) => (opts?.fresh ? doctorRuns.fresh() : doctorRuns.run()));
+
+// Whether the window is on screen, asked by the page before its first check at start-up.
+ipcMain.handle('sb:isWindowShown', () => Boolean(win && !win.isDestroyed() && win.isVisible()));
+// Whether anything needs the person, decided in core/attention.js from the health checks.
+ipcMain.handle('sb:attention', async () => attentionSummary({ checks: await doctorRuns.recent(DOCTOR_REUSE_MS) }));
 
 // A vendor status page belongs to the tool, not to any one account, so this needs
 // none of sb:doctor's account/settings gathering. `force` is what the Health tab's
@@ -2060,7 +2083,7 @@ ipcMain.handle('sb:customizationsMarketplace', (_e, opts = {}) => {
 
 ipcMain.handle('sb:customizationsInstall', async (_e, { target = '', clients = [] } = {}) => {
   const cleanTarget = String(target ?? '').trim();
-  if (!cleanTarget) throw new Error('specify a marketplace item name or a GitHub owner/repo');
+  if (!cleanTarget) throw new Error('name an item from Browse, or a GitHub owner/repo');
   const installedToolIds = await installedCustomizationToolIds();
   if (cleanTarget.includes('/') || cleanTarget.startsWith('http')) {
     return installFromGitHub(cleanTarget, { clients, installedToolIds });
@@ -2217,10 +2240,10 @@ ipcMain.handle('sb:automationsToggle', (_e, { id, enabled } = {}) => {
 ipcMain.handle('sb:automationsRun', (_e, id) => {
   const state = loadAutomations();
   const target = state.automations.find((a) => a.id === id);
-  if (!target) throw new Error(`Automation not found: ${id}`);
+  if (!target) throw new Error(`that scheduled prompt is no longer on the list (${id})`);
   recordAutomationRun(state, id, {
     status: 'launched',
-    summary: `Launched via Switchboard failover lane pool at ${new Date().toLocaleTimeString()}`,
+    summary: `Run noted at ${new Date().toLocaleTimeString()}; nothing runs saved prompts yet`,
   });
   saveAutomations(state);
   return { ok: true, item: target };
@@ -2266,7 +2289,7 @@ ipcMain.handle('sb:addBridge', (_e, entry) => {
   const settings = loadSettings();
   const label = entry.label.trim();
   const match = entry.match.trim();
-  if (settings.bridges.some((b) => b.match === match)) return { ok: false, error: 'that match text is already being watched' };
+  if (settings.bridges.some((b) => b.match === match)) return { ok: false, error: 'another background program already looks for that command-line text' };
   settings.bridges.push({ id: `bridge-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, label, match });
   saveSettings(settings);
   return { ok: true };
@@ -2284,7 +2307,7 @@ ipcMain.handle('sb:renameBridge', (_e, { id, label } = {}) => {
   if (problem) return { ok: false, error: problem };
   const settings = loadSettings();
   const bridge = settings.bridges.find((b) => b.id === id);
-  if (!bridge) return { ok: false, error: 'bridge not found' };
+  if (!bridge) return { ok: false, error: 'that background program is no longer on the list' };
   bridge.label = label.trim();
   saveSettings(settings);
   return { ok: true };
@@ -2623,7 +2646,7 @@ ipcMain.handle('sb:setUsageSource', async (_e, accountId) => {
   const account = registry().accounts.find((a) => a.id === accountId);
   if (!account) throw new Error(`no such account: ${accountId}`);
   const picked = await dialog.showOpenDialog(win, {
-    title: 'Choose the Claude Desktop profile folder for this account (it contains plan-usage-history.json)',
+    title: 'Choose the Claude Desktop folder that holds this account\'s usage (it contains plan-usage-history.json)',
     defaultPath: process.env.APPDATA ? path.join(process.env.APPDATA, 'Claude') : undefined,
     properties: ['openDirectory'],
   });
@@ -2633,7 +2656,7 @@ ipcMain.handle('sb:setUsageSource', async (_e, accountId) => {
     return { ok: false, error: 'Switchboard cannot identify this Claude account well enough to match Desktop usage safely.' };
   }
   if (!desktopFallbackIsUnambiguous(account)) {
-    return { ok: false, error: 'More than one registered Claude account belongs to this organization, so Desktop usage cannot be assigned to one card safely.' };
+    return { ok: false, error: 'More than one Claude account on Switchboard\'s list belongs to this organization, so Desktop usage cannot be assigned to one card safely.' };
   }
   const usage = readDesktopUsage(picked.filePaths[0], Date.now(), identity.organizationUuid);
   if (usage.error) {
@@ -2796,7 +2819,7 @@ ipcMain.handle('sb:testNotify', async () => {
     accountId: 'test',
     accountLabel: 'Test Account',
     window: 'session',
-    windowLabel: 'Session (5h)',
+    windowLabel: 'Five-hour',
     usedPercent: 82,
     threshold: s.thresholds?.session ?? 80,
     resetsAt: Date.now() + 2 * 3600 * 1000,
@@ -2805,7 +2828,13 @@ ipcMain.handle('sb:testNotify', async () => {
 });
 
 ipcMain.handle('sb:gatewayState', async () => {
-  return gatewayServer.status();
+  const status = await gatewayServer.status();
+  // Recent activity words each request by what it asked for. Core reads that from the path
+  // by the rule that routed it, so a sub-path such as a token count is not mistaken for
+  // something Switchboard refused, and names the tool, so the page keeps no list of names.
+  // The Who may connect words come from core for the same reason: the T3 Code setup text
+  // names one of them, and the choices on the page must read the same.
+  return { ...status, scopeWords: LENDING_SCOPE_WORDS, events: (status.events ?? []).map((ev) => ({ ...ev, ...gatewayRecordFacts(ev) })) };
 });
 
 ipcMain.handle('sb:gatewayToggle', async (_e, enabled) => {
@@ -2885,7 +2914,7 @@ ipcMain.handle('sb:gatewayInstallClient', async (_e, keyId = null) => {
     const entries = Object.values(map).filter((e) => e && typeof e.token === 'string' && !e.unreadable);
     const target = keyId ? map[keyId] : entries[0];
     if (!target || typeof target.token !== 'string') {
-      return { ok: false, error: 'No active client key found. Generate a client key first.' };
+      return { ok: false, error: 'There is no access key yet. Make an access key first.' };
     }
     const res = await provisionLocalAndWslClient({
       token: target.token,

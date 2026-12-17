@@ -177,7 +177,7 @@ test('setting up this machine writes the wrappers, the lease client and T3 setti
     const r2 = await setupLocalT3Environment(deps(home, env, broker.port));
     assert.equal(r2.ok, true);
     assert.ok(r2.steps.includes('T3 already had every entry; its settings were not touched.'));
-    assert.ok(r2.steps.includes('The account wrappers here are already up to date.'));
+    assert.ok(r2.steps.includes('The account start scripts here are already up to date.'));
     assert.equal(fs.readFileSync(p.settings, 'utf8'), before);
   } finally {
     broker.server.close();
@@ -278,7 +278,7 @@ test('the start-up refresh clears the folders too, and an earlier Switchboard\'s
     const quiet = await setupLocalT3Environment(deps(home, env, broker.port), { refreshOnly: true });
     assert.equal(quiet.error, null, quiet.steps.join('\n'));
     assert.equal(quiet.ok, true);
-    assert.ok(quiet.steps.some((s) => /^Removed the package\.json an earlier Switchboard wrote beside 3 wrappers/.test(s)), quiet.steps.join('\n'));
+    assert.ok(quiet.steps.some((s) => /^Removed the package\.json an earlier Switchboard wrote beside 3 start scripts/.test(s)), quiet.steps.join('\n'));
     assert.deepEqual(localWrapperFolders(home), { takenOver: [], extras: [] });
     assert.equal(quiet.setAside, null);
     assert.equal(quiet.restartT3, false, 'T3 was running the wrapper all along');
@@ -383,7 +383,7 @@ test('a wrapper file that was moved out with the rest is written again in the sa
     const r = await setupLocalT3Environment(deps(home, env, broker.port), { refreshOnly: true });
     assert.equal(r.error, null, r.steps.join('\n'));
     assert.equal(localWrapperAccountId(fs.readFileSync(w.cli, 'utf8')), '*');
-    assert.ok(r.steps.includes('Wrote 1 account wrapper: switchboard-lease.'), r.steps.join('\n'));
+    assert.ok(r.steps.includes('Wrote 1 account start script: switchboard-lease.'), r.steps.join('\n'));
     assert.ok(fs.existsSync(path.join(r.setAside, 'switchboard-lease', 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js', 'note.txt')));
   } finally {
     broker.server.close();
@@ -516,7 +516,7 @@ test('the proof fails an entry T3 would not run the wrapper for, without running
   const [taken] = await proveLocal(['t3-claude-default'], { home, node: 'node', run });
   assert.equal(taken.ok, false);
   assert.equal(taken.cooling, false);
-  assert.ok(taken.detail.includes(`T3 Code starts ${exe} in place of this wrapper`), taken.detail);
+  assert.ok(taken.detail.includes(`T3 Code starts ${exe} in place of this start script`), taken.detail);
   assert.equal(ran, 0, 'an answer through the cli.js would prove something T3 never does');
 
   fs.rmSync(path.dirname(exe), { recursive: true });
@@ -535,12 +535,12 @@ test('this machine reads as failed while T3 would start a real Claude in a wrapp
 
   const taken = row({ takenOver: ['t3-claude-default', 'switchboard-lease'], extras: ['t3-claude-default', 'switchboard-lease'] });
   assert.equal(taken.state, 'failed', 'though its last setup and proof passed');
-  assert.match(taken.detail, /^T3 Code starts a copy of Claude found in t3-claude-default, switchboard-lease in place of Switchboard's wrapper, so those entries use this computer's own Claude sign-in; set up/);
+  assert.match(taken.detail, /^T3 Code starts a copy of Claude found in t3-claude-default, switchboard-lease in place of Switchboard's start script, so those entries use this computer's own Claude sign-in; set up/);
   assert.equal(taken.foldersDirty, true, 'the start-up refresh acts on this flag');
 
   const untidy = row({ takenOver: [], extras: ['switchboard-lease'] });
   assert.equal(untidy.state, 'stale');
-  assert.match(untidy.detail, /^its wrapper folders hold files this Switchboard does not write \(switchboard-lease\); set up/);
+  assert.match(untidy.detail, /^its start-script folders hold files this Switchboard does not write \(switchboard-lease\); set up/);
   assert.equal(untidy.foldersDirty, true);
 
   assert.deepEqual([row({ takenOver: [], extras: [] }).state, row({ takenOver: [], extras: [] }).foldersDirty], ['ok', false]);
@@ -555,7 +555,7 @@ test('after a real Claude was moved out, the advice to restart T3 is shown for a
   let s = rememberT3Environment({}, LOCAL_TARGET, { ...good, restartT3: true, setAside: '/kept/here' }, { leaseSha: 'v1', now: 1000 });
   assert.equal(s.t3Environments.local.restartT3At, 1000);
   const soon = t3EnvironmentStatus(s, { now: 1000 + 3 * hour })[0];
-  assert.match(soon.detail, /; a copy of Claude was moved out of its wrapper folders 3 h ago \(kept in \/kept\/here\): restart T3 Code if its Switchboard entries do not start$/);
+  assert.match(soon.detail, /; a copy of Claude was moved out of its start-script folders 3 h ago \(kept in \/kept\/here\): restart T3 Code if its Switchboard entries do not start$/);
   assert.equal(soon.state, 'ok', 'the entries are right again; only T3 has to catch up');
   assert.equal(soon.restartT3, true, 'Health shows the advice on this flag, since the line is otherwise fine');
   const later = t3EnvironmentStatus(s, { now: 1000 + 25 * hour })[0];
@@ -572,7 +572,7 @@ test('a takeover is named beside an earlier failure, a revoked key and a failed 
   const local = { id: 'local', kind: 'local', name: 'this computer', accounts: [], leaseSha: 'v1' };
   const localFolders = { takenOver: ['switchboard-lease'], extras: ['switchboard-lease'] };
   const line = (record, settings = {}) => t3EnvironmentStatus({ ...settings, t3Environments: { local: { ...local, ...record } } }, { localLeaseSha: 'v1', localFolders })[0];
-  const says = /; T3 Code starts a copy of Claude found in switchboard-lease in place of Switchboard's wrapper, so that entry uses this computer's own Claude sign-in; set up/;
+  const says = /; T3 Code starts a copy of Claude found in switchboard-lease in place of Switchboard's start script, so that entry uses this computer's own Claude sign-in; set up/;
 
   // T3 goes on running that entry on this computer's sign-in whatever else is wrong with it.
   const failedProof = line({ lastOk: false, proofFailed: ['second'] });
@@ -581,7 +581,7 @@ test('a takeover is named beside an earlier failure, a revoked key and a failed 
   assert.match(failedProof.detail, says);
 
   const revoked = line({ lastOk: true, keyId: 't3-gone' }, { gatewayKeys: {} });
-  assert.match(revoked.detail, /^the client key it was given has been revoked/);
+  assert.match(revoked.detail, /^the access key it was given has been cancelled/);
   assert.match(revoked.detail, says);
 
   const refreshFailed = line({ lastOk: true, refreshError: 'the broker refuses this computer\'s client key (revoked?).' });
