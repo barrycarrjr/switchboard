@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readUserEnv, readMachineEnv } from './env.js';
+import { readEnvironmentHives, readUserEnv, readMachineEnv } from './env.js';
+import { detectInstalled } from './providers.js';
 import { accountScopedEnv, CLAUDE_CREDENTIAL_ENV_VARS, CREDENTIAL_ENV_VARS, PROVIDERS } from './accounts.js';
 import { toEpochMs, readClaudeAccountIdentity } from './quota.js';
 import { approvalFix, laneTokenIdentityMatches, laneTokenState } from './lane-tokens.js';
@@ -334,6 +335,26 @@ function inWords(ms) {
  */
 export function shouldCheckOllama(isInstalled) {
   return typeof isInstalled !== 'function' || isInstalled('ollama') === true;
+}
+
+/**
+ * The health checks as the tray and the window run them, in the main process, without
+ * holding it: the registry is read first in two processes that do not block
+ * (readEnvironmentHives), so the many variables the checks look at, and the PATH lookups of
+ * the installed tools, are answered from that reading instead of one waiting `reg` each.
+ * `loginStateOf` gives one account's sign-in (the main process keeps a cache of them);
+ * `extra` carries anything else runChecks takes (the T3 Code inputs). `detect` and
+ * `readHives` exist for tests.
+ */
+export async function runChecksWithoutBlocking({ accounts = [], loginStateOf = accountLoginState, settings = null, extra = {}, detect = detectInstalled, readHives = readEnvironmentHives } = {}) {
+  const env = await readHives();
+  const loginStates = {};
+  const [, tools] = await Promise.all([
+    Promise.all(accounts.map(async (account) => { loginStates[account.id] = await loginStateOf(account); })),
+    detect(),
+  ]);
+  const installedIds = new Set((tools ?? []).filter((t) => t.installed).map((t) => t.id));
+  return runChecks({ accounts, loginStates, settings, env: { user: env.user, machine: env.machine, process: readProcessEnv }, isInstalled: (id) => installedIds.has(id), ...extra });
 }
 
 /**

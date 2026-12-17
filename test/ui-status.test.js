@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { pageText, styleOf, scriptOf, markupOf, rulesOf, varsIn } from '../test-support/stylesheet.js';
 import { loadPage } from '../test-support/fake-page.js';
 import { environmentStateView } from '../core/t3env.js';
+import { accountBadge } from '../core/state-tones.js';
 
 // Four states, used the same way in the window and the Usage Monitor, always a colour with
 // words: green OK, amber Needs you, red Not working, grey Off. Blue is for buttons and the
@@ -137,7 +138,7 @@ test('the accent blue is never a state: it is for buttons and the lit tab', () =
 
 // ---- the shared mark
 
-const markPage = () => loadPage(['STATUS_TONES', 'statusTone', 'statusMark', 'ACCOUNT_BADGE_TONES', 'accountBadgeMark'], ['statusMark', 'accountBadgeMark']);
+const markPage = () => loadPage(['STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark'], ['statusMark', 'accountBadgeMark']);
 
 function withText(p) {
   // statusMark adds its words as a text node, as the real page does.
@@ -163,9 +164,11 @@ test('the status mark is always a colour with words: a dot in one of the four st
 
 test('NEARLY AT LIMIT is amber and LIMIT REACHED red, as in the Usage Monitor; NEW TERMINALS stays a label', () => {
   const p = markPage();
-  assert.equal(p.accountBadgeMark('NEARLY AT LIMIT').className, 'badge default-badge warn');
-  assert.equal(p.accountBadgeMark('LIMIT REACHED').className, 'badge default-badge bad');
-  assert.equal(p.accountBadgeMark('NEW TERMINALS').className, 'badge default-badge');
+  // The window draws the badge core gives (core/state-tones.js accountBadge), words and tone.
+  assert.equal(p.accountBadgeMark(accountBadge({ nearlyOut: true })).className, 'badge default-badge warn');
+  assert.equal(p.accountBadgeMark(accountBadge({ out: true })).className, 'badge default-badge bad');
+  assert.equal(p.accountBadgeMark(accountBadge({ current: true })).className, 'badge default-badge');
+  assert.equal(p.accountBadgeMark('FOUND').className, 'badge default-badge', 'plain words are a label');
   // The window's amber badge and the Usage Monitor's are drawn from the same tone.
   const windowRule = rulesOf(styleOf(WINDOW)).find((r) => r.selectors.includes('.default-badge.warn'));
   const monitorRule = rulesOf(styleOf(MONITOR)).find((r) => r.selectors.includes('.badge.warn'));
@@ -173,19 +176,19 @@ test('NEARLY AT LIMIT is amber and LIMIT REACHED red, as in the Usage Monitor; N
     assert.equal(r.decls.background, 'var(--tone-bg)');
     assert.equal(r.decls.color, 'var(--tone)');
   }
-  assert.match(scriptOf(MONITOR), /\['current', 'err', 'warn'\]\.includes\(a\.badgeTone\)/, 'the Usage Monitor draws core\'s badge tones');
+  assert.match(scriptOf(MONITOR), /b\.className = 'badge ' \+ \(a\.badgeTone === 'current' \? 'current' : toneClass\(a\.badgeTone\)\);/, 'the Usage Monitor draws core\'s badge tones');
 });
 
 test('a T3 Code environment with a sign-in left reads Ready with an amber "1 sign-in left"', () => {
   const view = environmentStateView({ state: 'ok', signInsMissing: ['Codex'] });
-  assert.deepEqual(view, { tone: 'ok', text: 'Ready', signInsLeft: { tone: 'warn', text: '1 sign-in left' } });
-  assert.deepEqual(environmentStateView({ state: 'ok', signInsMissing: ['Codex', 'Antigravity'] }).signInsLeft, { tone: 'warn', text: '2 sign-ins left' });
+  assert.deepEqual(view, { state: 'environment-ready', tone: 'ok', text: 'Ready', signInsLeft: { state: 'sign-ins-left', tone: 'warn', text: '1 sign-in left' } });
+  assert.deepEqual(environmentStateView({ state: 'ok', signInsMissing: ['Codex', 'Antigravity'] }).signInsLeft, { state: 'sign-ins-left', tone: 'warn', text: '2 sign-ins left' });
   assert.equal(environmentStateView({ state: 'ok', signInsMissing: [] }).signInsLeft, null);
-  assert.deepEqual(environmentStateView({ state: 'stale' }), { tone: 'warn', text: 'Out of date', signInsLeft: null });
-  assert.deepEqual(environmentStateView({ state: 'failed' }), { tone: 'bad', text: 'Not working', signInsLeft: null });
-  assert.deepEqual(environmentStateView({}), { tone: 'off', text: 'Unknown', signInsLeft: null });
+  assert.deepEqual(environmentStateView({ state: 'stale' }), { state: 'environment-out-of-date', tone: 'warn', text: 'Out of date', signInsLeft: null });
+  assert.deepEqual(environmentStateView({ state: 'failed' }), { state: 'environment-not-working', tone: 'bad', text: 'Not working', signInsLeft: null });
+  assert.deepEqual(environmentStateView({}), { state: 'environment-unknown', tone: 'off', text: 'Unknown', signInsLeft: null });
   const { t3EnvStateMarks } = loadPage(['t3EnvStateText', 't3EnvStateMarks'], ['t3EnvStateMarks']);
-  assert.deepEqual(t3EnvStateMarks({ state: 'ok', view }), [{ tone: 'ok', text: 'Ready' }, { tone: 'warn', text: '1 sign-in left' }]);
+  assert.deepEqual(t3EnvStateMarks({ state: 'ok', view }), [{ tone: 'ok', text: 'Ready' }, { state: 'sign-ins-left', tone: 'warn', text: '1 sign-in left' }]);
   assert.deepEqual(t3EnvStateMarks({ state: 'failed' }), [{ tone: 'bad', text: 'Not working' }], 'an older answer without the view still draws its state');
 });
 

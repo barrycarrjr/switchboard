@@ -22,7 +22,7 @@ const RAW = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
 const HTML = pageWithoutComments(RAW);
 const lift = lifter(HTML);
 
-const HELPERS = ['el', 'esc', 'STATUS_TONES', 'statusTone', 'statusMark', 'ACCOUNT_BADGE_TONES', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
+const HELPERS = ['el', 'esc', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
   'switchingRuleLine', 'switchingSettingLink', 'switchingUses', 'switchingRow', 'switchingAction', 'switchingDrag', 'putOnListButton',
   'switchingAddForm', 'switchingListPage', 'switchingWatch', 'switchingBusy', 'editingIn', 'keepFocus', 'shouldPollUsage', 'USAGE_POLL_MS'];
 
@@ -777,7 +777,7 @@ test('main.js sends the summaries and the page from core, and the bridge has its
   const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   const from = main.indexOf('async function stateSnapshot(');
   const snapshot = main.slice(from, main.indexOf('\n}\n', from));
-  assert.ok(main.includes("import { putOnListFromWindow, switchingListView, toolSummaries } from '../core/switching-list.js';\n"));
+  assert.ok(main.includes("import { putOnListFromWindow, switchingListNeeds, switchingListView, toolSummaries } from '../core/switching-list.js';\n"));
   assert.ok(snapshot.includes('    toolSummaries: toolSummaries({ providers, accounts, mode: settings.quotaWatch, lanes: settings.lanes }),\n'));
   assert.ok(snapshot.includes('    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt, antigravity }),\n'));
   // The Antigravity row takes Antigravity's presence from one read made for this drawing, the

@@ -7,6 +7,8 @@ import { runOutView } from '../core/everyday.js';
 import { startWithWindowsNote } from '../core/startup.js';
 import { pageWithoutComments } from '../test-support/code-only.js';
 import { statusView } from '../core/attention.js';
+import { trayFlyoutModel } from '../core/tray.js';
+import { resetWhen } from '../core/lanes-util.js';
 import { pageText, rulesOf, styleOf } from '../test-support/stylesheet.js';
 
 /**
@@ -203,7 +205,8 @@ test('on Alerts, Send to Slack and Run a command fold behind one row that opens 
 test('the Usage Monitor shows the setting as a link to Settings, General, and still changes nothing itself', () => {
   assert.match(MONITOR, /<button type="button" class="mode-link" id="watchLink">/);
   assert.match(MONITOR, /getElementById\('watchLink'\)\.addEventListener\('click', \(\) => sb\?\.flyoutAction\('open:settings'\)\)/);
-  assert.match(MONITOR, /`\$\{model\.watchMode\?\.label \?\? 'Do nothing'\}\. Change`/);
+  assert.match(MONITOR, /modeText\.textContent = `\$\{model\.watchMode\?\.label \?\? 'Do nothing'\}\. `;/);
+  assert.match(MONITOR, /change\.textContent = 'Change';/);
   assert.doesNotMatch(MONITOR, /setWatchMode|setStartWithWindows/, 'the panel never writes either setting');
   assert.doesNotMatch(MONITOR, /flyout-mode|watchBadge/, 'the rounded label that did nothing is gone');
   // No test can draw the stylesheet, so its rules for the link are pinned whole: a link
@@ -229,6 +232,7 @@ test('the Usage Monitor shows the setting as a link to Settings, General, and st
     '  }',
     '  .mode-link .ml-line { display: block; }',
     '  .mode-link .ml-text { text-decoration: underline; text-underline-offset: 3px; }',
+    '  .mode-link .ml-change { white-space: nowrap; }',
     '  .mode-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }',
     '  .mode-link svg {',
     '    width: 11px;',
@@ -284,7 +288,7 @@ function paintMonitor(model) {
   const byId = Object.fromEntries(['shell', 'watchLink', 'btnPin', 'btnMax', 'maxIcon', 'btnDock', 'footNote', 'body'].map((id) => [id, make(id === 'watchLink' ? 'button' : 'div', id)]));
   const document = { createElement: (tag) => make(tag), createTextNode: (text) => Object.assign(make('#text'), { _html: String(text) }), getElementById: (id) => byId[id] ?? null, querySelector: () => null };
   const sb = { trayFlyoutState: async () => model, flyoutAction: (action) => { (paintMonitor.actions ||= []).push(action); } };
-  const names = ['esc', 'defaultRowWeight', 'barTone', 'formatResetInfo', 'renderMeter', 'footNoteText', 'statusLineNode', 'paint'];
+  const names = ['esc', 'defaultRowWeight', 'barTone', 'formatResetInfo', 'renderMeter', 'toneClass', 'badgeNode', 'noteChipNode', 'footNoteText', 'statusLineNode', 'paint'];
   const src = `${names.map((n) => lift(n, MONITOR)).join('\n')}\nreturn paint();`;
   const standIns = {
     hideAccountHover: () => {},
@@ -316,9 +320,10 @@ test('the Usage Monitor draws "When an account runs out" as a link in two lines 
     'button#watchLink',
     '  span.ml-line "<span class=\\"ml-text\\">When an account runs out:</span>"',
     '  span.ml-line',
-    '    span.ml-text "Switch automatically. Change"',
-    '    #html "<svg viewBox=\\"0 0 16 16\\" aria-hidden=\\"true\\"><path d=\\"M5 11 11 5M6 5h5v5\\"/></svg>"',
-  ].join('\n'));
+    '    span.ml-text "Switch automatically. "',
+    '      span.ml-change "Change"',
+    '        #html "<svg viewBox=\\"0 0 16 16\\" aria-hidden=\\"true\\"><path d=\\"M5 11 11 5M6 5h5v5\\"/></svg>"',
+  ].join('\n'), '"Change" and its arrow stay together, so the arrow never wraps onto a line alone');
   assert.deepEqual(page.body.children.map((c) => c.className), ['warn-banner', 'prov-group'], 'the warnings and every tool are still drawn after it');
   assert.match(page.body.children[1].textContent, /Five-hour: 42% used/);
   const unread = await paintMonitor({ ...MONITOR_MODEL, watchMode: undefined });
@@ -338,7 +343,7 @@ test('the Usage Monitor starts with the same status sentence, and Show opens Swi
   assert.equal(line.children[1].textContent, '1 thing needs you: Claude Code Work is not signed in. Show');
   const show = line.children[1].children.find((c) => c.tag === 'button');
   for (const fn of show.handlers.click) await fn({});
-  assert.deepEqual(paintMonitor.actions, ['open:health']);
+  assert.deepEqual(paintMonitor.actions, ['open:health?check=cred-claude-work'], 'Show opens Health with that check brought into view');
   const calm = await paintMonitor({ ...MONITOR_MODEL, status: statusView({ checks: [], watchMode: 'auto', lending: { on: true, needsYou: false } }) });
   assert.equal(calm.body.children[0].className, 'status-line ok');
   assert.equal(calm.body.children[0].textContent, 'Nothing needs you. Switching: automatic. Lending: on.');
@@ -368,14 +373,31 @@ test('an account card shows its place in words when core sends one, and no numbe
 // Lifted inside each test, so a helper missing from the page fails that test alone.
 const monitorReset = () => new Function(`${lift('esc', MONITOR)}\n${lift('formatResetInfo', MONITOR)}\nreturn formatResetInfo;`)();
 
-test('a reset time is short: the time today, the day and time this week, the date further out', () => {
+test('a reset time is worded by core, the way the Switching list words it, and keeps its time up to seven days out', () => {
   const resetInfo = monitorReset();
   const now = new Date(2026, 11, 17, 9, 0).getTime();
-  const at = (days, hour, minute) => ({ resetsAt: new Date(2026, 11, 17 + days, hour, minute).getTime() });
-  assert.match(resetInfo(at(0, 17, 45), now), /^ &middot; Resets \d{1,2}:45( [AP]M)?$/);
-  assert.match(resetInfo(at(3, 17, 45), now), /^ &middot; Resets [A-Z][a-z]{2} \d{1,2}:45( [AP]M)?$/, 'such as "Resets Sun 5:45 PM"');
-  assert.match(resetInfo(at(20, 17, 45), now), /^ &middot; Resets ([A-Z][a-z]{2} \d{1,2}|\d{1,2} [A-Z][a-z]{2})$/, 'a month name and day, no time');
-  assert.equal(resetInfo(at(-1, 9, 0), now), ' &middot; Reset passed');
+  const at = (days, hour, minute) => new Date(2026, 11, 17 + days, hour, minute).getTime();
+  // The panel model carries core's words for each window (resetText, from resetWhen).
+  const windowAt = (resetsAt) => {
+    const model = trayFlyoutModel({
+      providers: [{ id: 'claude', name: 'Claude Code' }], accounts: [{ id: 'w', provider: 'claude', label: 'Work', home: 'x' }],
+      activeIds: { claude: 'w' }, signedIn: { w: true }, now,
+      quotas: { w: { windows: [{ key: 'session', usedPercent: 10, resetsAt }, { key: 'week', usedPercent: 20, resetsAt }] } },
+    });
+    return model.providers[0].accounts[0].windows[0];
+  };
+  for (const days of [0, 3, 6.25, 6.9, 20]) {
+    const when = at(Math.floor(days), 17, 45) + (days % 1) * 24 * 60 * 60 * 1000;
+    const win = windowAt(when);
+    assert.equal(win.resetText, resetWhen(when, now), `${days} days out: the Switching list's words`);
+    assert.equal(resetInfo(win, now), ` &middot; Resets ${win.resetText}`);
+  }
+  assert.match(resetInfo(windowAt(at(0, 17, 45)), now), /^ &middot; Resets \d{1,2}:45( [AP]M)?$/, 'the time alone today');
+  assert.match(resetInfo(windowAt(at(3, 17, 45)), now), /^ &middot; Resets [A-Z][a-z]{2} \d{1,2}:45( [AP]M)?$/, 'such as "Resets Sun 5:45 PM"');
+  assert.match(resetInfo(windowAt(at(6, 3, 45)), now), /\d{1,2}:45/, 'six days out a weekly limit keeps its time');
+  assert.match(resetInfo(windowAt(at(20, 17, 45)), now), /^ &middot; Resets ([A-Z][a-z]{2} \d{1,2}|\d{1,2} [A-Z][a-z]{2})$/, 'a month name and day, no time');
+  assert.equal(resetInfo({ resetsAt: at(-1, 9, 0), resetText: 'Wed 9:00 AM' }, now), ' &middot; Reset passed');
+  assert.doesNotMatch(lift('formatResetInfo', MONITOR), /toLocale/, 'the panel words no time itself');
 });
 
 const monitorFit = () => new Function(`${lift('largestFittingScale', MONITOR)}\n${lift('labelsOnOneLine', MONITOR)}\nreturn { largestFittingScale, labelsOnOneLine };`)();
@@ -401,4 +423,23 @@ test('a meter\'s labels are never cut and never broken inside, in the Usage Moni
   assert.equal(rule('.meter-right').decls['white-space'], 'nowrap');
   assert.equal(rule('.meter-right').decls['text-overflow'], undefined, 'no three dots');
   assert.equal(rule('.meter-right').decls.overflow, undefined);
+});
+
+test('the Usage Monitor draws core\'s badge and chip in core\'s tones: Not signed in amber, LIMIT REACHED red', async () => {
+  const model = { ...MONITOR_MODEL, providers: [{ ...MONITOR_MODEL.providers[0], accounts: [
+    { label: 'Main', rank: 1, active: true, badge: 'NEW TERMINALS', badgeTone: 'current' },
+    { label: 'Work', rank: 2, badge: 'LIMIT REACHED', badgeTone: 'bad' },
+    { label: 'Personal', rank: 3, noteChip: 'Not signed in', noteTone: 'warn', signedIn: false },
+    { label: 'Spare', rank: 4, noteChip: 'usage unknown', noteTone: 'off' },
+  ] }] };
+  const page = await paintMonitor(model);
+  const marks = (node) => (/\bbadge\b/.test(node.className) ? [[node.className, node.textContent]] : node.children.flatMap(marks));
+  assert.deepEqual(marks(page.body), [
+    ['badge current', 'NEW TERMINALS'],
+    ['badge bad', 'LIMIT REACHED'],
+    ['badge note warn', 'Not signed in'],
+    ['badge note off', 'usage unknown'],
+  ]);
+  const rule = rulesOf(styleOf(MONITOR)).find((r) => r.selectors.includes('.badge.note.warn'));
+  assert.equal(rule.decls.color, 'var(--tone)', 'an amber chip is drawn in the amber tone');
 });

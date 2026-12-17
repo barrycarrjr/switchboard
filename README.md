@@ -385,9 +385,13 @@ Six tabs, each with one line under the strip that says what it is for:
   "Prompt to run") and only a short example inside it.
 - One set of four states, the same in the window and the Usage Monitor, always a colour
   with words: green for OK, amber for something that needs you, red for something that is
-  not working, grey for off or not known. Blue is only for buttons and the lit tab. So
-  "NEARLY AT LIMIT" beside an account's name is amber in both places and "LIMIT REACHED" is
-  red, and a T3 Code environment that is set up but still needs a sign-in of its own there
+  not working, grey for off or not known. Blue is never a state: it marks buttons, the lit
+  tab, the account new terminals use and a step under way. Which colour a state gets is
+  decided once in core (`core/state-tones.js`), so "NEARLY AT LIMIT" beside an account's
+  name is amber in both places and "LIMIT REACHED" is red (and so is "Limit reached" on the
+  Switching list), a signed-out account reads "Not signed in" in amber on its card, its row
+  and in the Usage Monitor, a lent request that was moved to another account and then
+  failed is red, and a T3 Code environment that is set up but still needs a sign-in of its own there
   reads "Ready" with an amber "1 sign-in left". A maker's or a type's label (a Browse card's
   source, the place on a Recent activity row) is drawn plain, because a colour on the page
   means a state.
@@ -396,21 +400,35 @@ Six tabs, each with one line under the strip that says what it is for:
   Lending: on." or "2 things need you: Claude Code Work is not signed in. Lending is off.
   Show". It is decided in one place (`core/attention.js`) from what Switchboard already
   knows: the health checks (a warning or a failure counts, a note does not), "When an
-  account runs out" (Switching: automatic, tell me or off) and whether lending is running.
-  Lending being off needs you only when something depends on it: it was turned on but is not
-  running, or an access key or a T3 Code environment is set up. Show opens the tab of the
-  first thing that needs you, the worst first, and on Health brings that check into view.
+  account runs out" (Switching: automatic, tell me or off), whether lending is running, and
+  what the window and the Usage Monitor already draw in amber as needing you (the Usage
+  Monitor's warnings such as "Update available", a switching list row with no spending
+  limit or whose account is gone, a sign-in T3 Code still needs in an environment). Usage
+  nearing or at a limit is shown on each account and not counted. Lending being off needs
+  you only when something depends on it: it was turned on but is not running, or an access
+  key or a T3 Code environment is set up. Show opens the tab of the first thing that needs
+  you, the worst first, and on Health brings that check into view, from the window and from
+  the Usage Monitor alike.
   The window names up to three things and counts the rest; the tray hover keeps the sentence
   to 90 characters so the accounts still fit in Windows' 127. Before the checks have run once
-  it says "Not checked yet." rather than that nothing needs you. The tray takes an answer at
-  most five minutes old, shortly after start-up and then on the five-minute pass, reusing
-  one the window caused within the last minute, and the tray icon has a small amber dot while
-  something needs you (`npm run icons` draws both pictures).
+  it says "Not checked yet." rather than that nothing needs you. The checks run again soon
+  after something they read changes: a sign-in lands, an account is added, removed or
+  renamed, a key, a T3 Code environment, the switching list or lending changes in the
+  settings file (from the window or from `switchboard` in a terminal), lending finishes
+  starting, or the window is shown. A burst of these costs one run, and a run never starts
+  beside another. Otherwise the tray takes an answer at most five minutes old, shortly after
+  start-up and then on the five-minute pass. The sentence, the Health dot, the tray icon and
+  hover and the Usage Monitor are redrawn together from one answer, and the tray icon has a
+  small amber dot while something needs you (`npm run icons` draws both pictures). The
+  checks read the registry's environment in two processes that do not hold up the tray, the
+  windows or lending while they run.
 - A message that carries something to act on stays under the tab strip until Dismiss,
-  instead of fading from the bottom of the window after a few seconds: the sign-in command
-  after an account is added (on its own line, with Copy), a key or an address that could not
-  be put on the clipboard, and a next step only you can take ("Check the terminal output",
-  "Take it out from inside Codex"). Quick confirmations still show briefly at the bottom.
+  instead of fading from the bottom of the window after a few seconds: Sign in after an
+  account is added from a folder (the sign-in for that account's own folder, as its card
+  has), a key or an address that could not be put on the clipboard (on its own line, with
+  Copy), an update check from the title bar that needs `gh auth login`, and a next step only
+  you can take ("Check the terminal output", "Take it out from inside Codex"). Quick
+  confirmations still show briefly at the bottom.
 - Accounts opens with the Getting started panel: one paragraph on what Switchboard does,
   then four steps that tick themselves from what Switchboard can read. "1. Your sign-ins"
   ticks when every account found is signed in ("Found and signed in: Claude Code (email,
@@ -432,13 +450,16 @@ Six tabs, each with one line under the strip that says what it is for:
   out" choice as one row. The Usage Monitor shows the setting as a
   link, "When an account runs out: Do nothing. Change", that opens Settings, General; the
   Usage Monitor itself still changes nothing, and its footer says so: "Updated 11:47 AM. To
-  switch accounts, open Switchboard." A meter's reset time reads "Resets Sun 5:45 PM" (the
-  time alone today, the date alone more than a week out). When the panel is taller than its
+  switch accounts, open Switchboard." A meter's reset time reads "Resets Sun 5:45 PM": the
+  time alone today, the weekday and time up to seven days out (the date and time in the last
+  of those days, when the weekday would read as today's), and the date alone further out.
+  The Switching list words its times the same way, from the same function. When the panel is taller than its
   cards need, the cards grow, but their text grows only as far as every reset time still
   fits beside its meter's name, and no label is cut or broken over two lines. While "Switch
   automatically" is on and a tool is on the switching list, the right end of each of its
-  account cards says where the account stands ("next", "then"); a tool with one account
-  shows nothing there.
+  account cards that has a row on the list says where the account stands ("next", "then");
+  an account off the list, which Switchboard never moves to, and a tool with one account on
+  the list show nothing there.
 - The line under each tool's heading on Accounts says who new terminals use and why there is
   or is not something to switch to: "New terminals use: Work. Personal is not signed in, so
   there is nothing to switch to.", "... There is no other account to switch to.",

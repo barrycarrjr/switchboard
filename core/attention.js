@@ -1,11 +1,18 @@
+import crypto from 'node:crypto';
+import { stateTone } from './state-tones.js';
+
 /**
  * Whether anything on this computer needs the person, and how many things.
  *
  * One answer, decided here, so every place that shows it agrees: the dot on the window's
  * Health tab, the status sentence under the tab strip, the same sentence in the Usage
  * Monitor and the tray hover text, and the amber dot on the tray icon. It is built only from
- * what Switchboard already knows (the health checks it runs, the "When an account runs out"
- * setting and whether lending is on), never from a guess.
+ * what Switchboard already knows, never from a guess: the health checks it runs, the "When
+ * an account runs out" setting, whether lending is on, and the other things it already draws
+ * in amber as needing the person (the Usage Monitor's warnings, a switching list row that
+ * cannot be used until it is fixed, a sign-in T3 Code still needs). Usage nearing or at a
+ * limit is not counted: it is shown on each account, and nothing can be done about it but
+ * wait or use another account, which switching does.
  *
  * A check needs the person when it is a warning or a failure. A green check needs nothing,
  * and an "info" check is a note (a tool not installed, a local runtime not running) that
@@ -37,14 +44,22 @@ export function lendingAttention({ settings = {}, running = false } = {}) {
 }
 
 /**
- * @param {{ checks?: Array<{ id?: string, level?: string, title?: string }>, lending?: { on?: boolean, needsYou?: boolean } | null }} [known]
+ * `others` are things that need the person found outside the health checks, already in the
+ * same shape ({ id, level, title, place }): core/tray.js trayWarningNeeds,
+ * core/switching-list.js switchingListNeeds and core/t3env.js t3SignInNeeds make them.
+ *
+ * @param {{ checks?: Array<{ id?: string, level?: string, title?: string }>, lending?: { on?: boolean, needsYou?: boolean } | null, others?: Array<{ id?: string, level?: string, title?: string, place?: string }> }} [known]
  * @returns {{ needed: boolean, count: number, items: Array<{ id: string, level: string, title: string, place: string }> }}
  */
-export function attentionSummary({ checks = [], lending = null } = {}) {
+export function attentionSummary({ checks = [], lending = null, others = [] } = {}) {
   const list = Array.isArray(checks) ? checks : [];
   const items = list
     .filter((c) => c && NEEDS_PERSON.has(c.level))
     .map((c) => ({ id: String(c.id ?? ''), level: c.level, title: String(c.title ?? ''), place: PLACE_OF_CHECK }));
+  for (const o of Array.isArray(others) ? others : []) {
+    if (!o || !NEEDS_PERSON.has(o.level) || !o.place) continue;
+    items.push({ id: String(o.id ?? ''), level: o.level, title: String(o.title ?? ''), place: String(o.place) });
+  }
   if (lending?.needsYou === true) items.push({ id: 'lending-off', level: 'warn', title: 'Lending is off', place: PLACE_OF_LENDING });
   // Failures first, so a caller that can show only one thing shows the worst. The sort is
   // stable, so among warnings the checks keep their order and lending comes last.
@@ -88,15 +103,18 @@ function needsSentence(items, max) {
  * once it does not claim that nothing needs the person; it says they have not been checked.
  *
  * `show` is where "Show" goes: the tab of the first thing that needs the person (the worst
- * first), and that thing's id so the window can bring it into view. `tray` is the same
+ * first), that thing's id so the window can bring it into view, and `action`, the same as
+ * the Usage Monitor sends it to open the window there (`open:health?check=<id>`). `tone` is
+ * the sentence's colour (core/state-tones.js) and `healthCount` how many of the things are
+ * health checks, which the dot on the Health tab counts. `tray` is the same
  * sentence fitted to STATUS_TRAY_MAX characters: as many things as fit are named and the
  * rest counted, and when not even one fits, only the count is given.
  *
- * @param {{ checks?: Array<object> | null, watchMode?: string, lending?: { on?: boolean, needsYou?: boolean } | null }} [known]
+ * @param {{ checks?: Array<object> | null, watchMode?: string, lending?: { on?: boolean, needsYou?: boolean } | null, others?: Array<object> }} [known]
  */
-export function statusView({ checks = null, watchMode = 'off', lending = null } = {}) {
+export function statusView({ checks = null, watchMode = 'off', lending = null, others = [] } = {}) {
   const known = Array.isArray(checks);
-  const summary = attentionSummary({ checks: known ? checks : [], lending });
+  const summary = attentionSummary({ checks: known ? checks : [], lending, others });
   const switching = SWITCHING_WORDS[watchMode] ?? SWITCHING_WORDS.off;
   const lendingWord = lending?.on === true ? 'on' : 'off';
   const first = summary.items[0] ?? null;
@@ -120,7 +138,120 @@ export function statusView({ checks = null, watchMode = 'off', lending = null } 
     lending: lendingWord,
     text,
     tray,
-    show: first ? { place: first.place, id: first.id } : null,
+    tone: stateTone(summary.needed ? 'needs-you' : known ? 'nothing-needs-you' : 'not-checked'),
+    healthCount: summary.items.filter((i) => i.place === PLACE_OF_CHECK).length,
+    show: first ? { place: first.place, id: first.id, action: showAction(first) } : null,
+  };
+}
+
+/** What the Usage Monitor sends to open the window where one thing is (the window reads it back with navigationTarget). */
+function showAction(item) {
+  return item.place === PLACE_OF_CHECK && item.id ? `open:${item.place}?check=${encodeURIComponent(item.id)}` : `open:${item.place}`;
+}
+
+/**
+ * Whether two answers would be drawn the same: what the sentence says, its colour, where
+ * Show goes and the Health dot's count. A redraw is needed only when this changes.
+ */
+export function statusKey(view) {
+  return JSON.stringify([view?.needed ?? null, view?.text ?? null, view?.tray ?? null, view?.tone ?? null, view?.healthCount ?? null, view?.show?.action ?? null]);
+}
+
+/**
+ * The parts of the settings file the status answer and the health checks read: lending and
+ * its keys, the T3 Code environments, and the switching list with its spending limits and
+ * approvals. A change to any of them, from the window or from `switchboard` in a terminal,
+ * runs the checks again; a change to anything else (where a window was left, a colour
+ * scheme) does not. The "When an account runs out" choice is read when the sentence is built
+ * and redraws it through its own notice, so it needs no run. Kept as a hash, because the keys
+ * and approvals hold secrets and this value is kept in memory to compare.
+ */
+const STATUS_SETTINGS = ['gateway', 'gatewayKeys', 't3Environments', 'lanes', 'spendPolicies', 'laneTokens'];
+export function statusSettingsKey(settings) {
+  const picked = STATUS_SETTINGS.map((name) => [name, settings?.[name] ?? null]);
+  return crypto.createHash('sha256').update(JSON.stringify(picked)).digest('hex');
+}
+
+/**
+ * The one status answer and when it is worked out again, for the main process.
+ *
+ * `check` runs the health checks and `extras` finds the other things that need the person
+ * that cost a run to find (switching list rows, T3 Code sign-ins); both run together, one run
+ * at a time (oneRunAtATime). `facts` reads what is cheap and current at the moment of asking
+ * (the settings, whether lending runs, the tray's warnings, all synchronous), and `answer`
+ * builds the sentence from the last run and those facts without running anything. `redraw`
+ * is called with the new answer whenever it would be drawn differently (statusKey), so the
+ * window's line and Health dot, the tray icon and hover and the Usage Monitor are redrawn
+ * together from one answer; `drawn` records an answer drawn by any other redraw so the next
+ * comparison is with what is really on screen.
+ *
+ * The checks run again on events, not only on a timer: `recheckSoon` (after a sign-in lands,
+ * a T3 Code environment is set up or removed, lending finishes starting, the window is shown)
+ * waits `debounceMs` so a burst of events costs one run, and a run never starts beside one
+ * already working. `noticeSettings` and `noticeSignIns` call it only when what they are given
+ * differs from last time; the first value they see is only remembered.
+ */
+export function statusKeeper({ check, extras = async () => [], facts = () => ({}), redraw = () => {}, debounceMs = 1500, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now } = {}) {
+  let last = null;
+  let lastKey = null;
+  let timer = null;
+  const seen = { settings: undefined, signIns: undefined, accounts: undefined };
+  const runs = oneRunAtATime(async () => {
+    const [checks, others] = await Promise.all([check(), extras().catch(() => [])]);
+    last = { checks, others: Array.isArray(others) ? others : [] };
+    changed();
+    return checks;
+  }, { now });
+
+  /** The answer now, from the last run and the facts as they are at this moment. */
+  function answer(current = facts()) {
+    const f = current ?? {};
+    const known = Array.isArray(last?.checks);
+    return statusView({
+      checks: last?.checks ?? null,
+      watchMode: f.settings?.quotaWatch,
+      lending: lendingAttention({ settings: f.settings ?? {}, running: f.running === true }),
+      others: [...(typeof f.warnings === 'function' ? f.warnings({ checksKnown: known }) : []), ...(last?.others ?? [])],
+    });
+  }
+  /** Records an answer some redraw has just drawn. */
+  function drawn(view) {
+    lastKey = statusKey(view);
+  }
+  /** Redraws everything when the answer has changed since it was last drawn; says whether it did. */
+  function changed(current) {
+    const view = answer(current);
+    const key = statusKey(view);
+    if (key === lastKey) return false;
+    lastKey = key;
+    redraw(view);
+    return true;
+  }
+  /** Runs the checks again shortly, once for a burst of requests. */
+  function recheckSoon() {
+    if (timer) clearTimer(timer);
+    timer = setTimer(() => {
+      timer = null;
+      runs.fresh().catch(() => {});
+    }, debounceMs);
+  }
+  /** Runs the checks again when `value` differs from the last one seen under `name`. */
+  function notice(name, value) {
+    const before = seen[name];
+    seen[name] = value;
+    if (before !== undefined && before !== value) recheckSoon();
+  }
+  return {
+    answer,
+    drawn,
+    changed,
+    recheckSoon,
+    noticeSettings: (settings) => notice('settings', statusSettingsKey(settings)),
+    noticeSignIns: (signedIn) => notice('signIns', JSON.stringify(signedIn ?? {})),
+    noticeAccounts: (signature) => notice('accounts', String(signature ?? '')),
+    run: runs.run,
+    recent: runs.recent,
+    fresh: runs.fresh,
   };
 }
 

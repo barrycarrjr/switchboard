@@ -13,7 +13,7 @@ const signedOut = { id: 'cred-claude-work', level: 'warn', title: 'Claude Code W
 const calm = statusView({ checks: [], watchMode: 'auto', lending: { on: true, needsYou: false } });
 const busy = statusView({ checks: [signedOut], watchMode: 'auto', lending: lendingAttention({ settings: { gatewayKeys: { k: { id: 'k' } } }, running: false }) });
 
-const DRAW = ['STATUS_TONES', 'statusTone', 'statusLineView', 'drawStatusLine', 'showAttention', 'revealPendingCheck'];
+const DRAW = ['STATUS_TONES', 'statusTone', 'statusLineView', 'drawStatusLine', 'showAttention', 'revealPendingCheck', 'healthDotView', 'drawHealthDot', 'drawStatus'];
 
 function page({ opened = [], sb = null, extra = [] } = {}) {
   const line = makeNode('div');
@@ -91,7 +91,7 @@ test('before the checks have run the line is grey, and an answer with no sentenc
 });
 
 test('the Health dot and the sentence are drawn from one answer, and the dot counts only what is on Health', async () => {
-  const p = page({ sb: { attention: async () => busy }, extra: ['healthDotView', 'refreshHealthDot'] });
+  const p = page({ sb: { attention: async () => busy }, extra: ['refreshHealthDot'] });
   await p.refreshHealthDot();
   assert.equal(p.dot.hidden, false);
   assert.equal(p.tab.attrs['aria-label'], 'Health: 1 check needs you', 'lending being off is fixed on Other places, so it is not counted on Health');
@@ -142,4 +142,49 @@ test('Health puts its billing checks under "Billing" with the line that says wha
 test('the status sentence sits between the tab strip and the messages, in the flow of the window', () => {
   assert.match(HTML, /<\/div>\n {2}<div class="status-line" id="statusLine" role="status" hidden><\/div>\n {2}<div class="notices" id="notices"/);
   assert.ok(lift('drawStatusLine').includes("box.className = 'status-line ' + statusTone(view.tone);"));
+});
+
+test('a refresh with a changed answer moves the Health dot with the sentence, both ways', async () => {
+  let answer = busy;
+  const p = page({ sb: { status: async () => answer }, extra: ['refreshStatusLine'] });
+  await p.refreshStatusLine();
+  assert.equal(p.dot.hidden, false, 'a check needs the person: the dot shows');
+  assert.equal(p.tab.attrs['aria-label'], 'Health: 1 check needs you');
+  answer = calm;
+  await p.refreshStatusLine();
+  assert.equal(words(p.line), calm.text);
+  assert.equal(p.dot.hidden, true, 'fixed: the dot goes with the sentence');
+  assert.equal(p.tab.attrs['aria-label'], undefined);
+  answer = busy;
+  await p.refreshStatusLine();
+  assert.equal(p.dot.hidden, false, 'a new warning shows on the tab at once');
+});
+
+test('the same answer again leaves the line as it is, so a screen reader does not read it again', () => {
+  const p = page();
+  p.drawStatusLine(busy);
+  const first = p.line.children[1];
+  p.drawStatusLine(busy);
+  assert.equal(p.line.children[1], first, 'not rebuilt');
+  p.drawStatusLine(calm);
+  assert.notEqual(p.line.children[1], first, 'a different answer is drawn');
+});
+
+test('the line takes its colour from core, not from what it says', () => {
+  const p = page();
+  assert.equal(p.statusLineView({ ...busy, tone: 'bad' }).tone, 'bad');
+  assert.equal(p.statusLineView({ ...calm, tone: 'warn' }).tone, 'warn');
+  assert.equal(p.statusLineView({ ...calm, tone: undefined }).tone, 'off', 'a tone core did not send is grey');
+});
+
+test('Show in the Usage Monitor opens Health with the check brought into view, as the window\'s own Show does', async () => {
+  const p = page({ extra: ['navigationTarget', 'navigateTo'] });
+  assert.deepEqual(p.navigationTarget('health?check=cred-claude-work'), { place: 'health', id: 'cred-claude-work' });
+  assert.deepEqual(p.navigationTarget('gateway'), { place: 'gateway', id: '' });
+  assert.deepEqual(p.navigationTarget('health?check=a%20b'), { place: 'health', id: 'a b' });
+  p.navigateTo(busy.show.action.slice('open:'.length));
+  assert.deepEqual(p.opened, ['health']);
+  p.navigateTo('accounts');
+  assert.deepEqual(p.opened, ['health', 'accounts']);
+  assert.ok(HTML.includes('\nsb.onNavigate((hash) => navigateTo(hash));\n'));
 });

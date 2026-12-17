@@ -119,7 +119,7 @@ test('a sign-in that could not be read is called unknown with when it was checke
   const card = accountCardView({ tool: CODEX, account: acct('codex-personal', 'codex', 'Personal'), login: null, checkedAt: 1234 });
   assert.equal(card.state, 'unknown');
   assert.equal(card.stateText, 'Sign-in not known');
-  assert.equal(card.tone, 'unknown');
+  assert.equal(card.tone, 'off', 'grey, from the one table of state colours');
   assert.equal(card.stateAt, 'line');
   assert.equal(card.checkedAt, 1234);
   assert.equal(card.quiet, 'Switchboard could not check this sign-in.');

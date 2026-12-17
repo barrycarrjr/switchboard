@@ -3,7 +3,8 @@ import { RUN_OUT_CHOICES } from './everyday.js';
 import { addLane, VENDOR_NAMES } from './lane-admin.js';
 import { approvalFix, laneApproval } from './lane-tokens.js';
 import { laneStatus, ordersBySoonestReset, soonestResetOrder, tooFullForDefault } from './lanes.js';
-import { gatingWindowsOf, takenAt } from './lanes-util.js';
+import { gatingWindowsOf, resetWhen, takenAt } from './lanes-util.js';
+import { stateTone } from './state-tones.js';
 import { toolName } from './providers.js';
 import { readClaudeAccountIdentity } from './quota.js';
 import { reportsUsage, usageReporting } from './usage-reading.js';
@@ -43,16 +44,18 @@ function modeLabel(mode) {
   return (RUN_OUT_CHOICES.find((c) => c.id === mode) ?? RUN_OUT_CHOICES[0]).label;
 }
 
-/**
- * When a limit resets, short enough for one row: "Thu 8:00 PM" within the coming six days,
- * otherwise the date and time. The formatting is an argument so a test can pin it; left
- * alone it follows the machine, as the tray's times do.
- */
-export function resetWhen(at, now = Date.now(), { locale, timeZone } = {}) {
-  const when = new Date(at);
-  if (at - now < 6 * 24 * 60 * 60 * 1000) return when.toLocaleString(locale, { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone });
-  return when.toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone });
-}
+// /**
+//  * When a limit resets, short enough for one row: "Thu 8:00 PM" within the coming six days,
+//  * otherwise the date and time. The formatting is an argument so a test can pin it; left
+//  * alone it follows the machine, as the tray's times do.
+//  */
+// export function resetWhen(at, now = Date.now(), { locale, timeZone } = {}) {
+//   const when = new Date(at);
+//   if (at - now < 6 * 24 * 60 * 60 * 1000) return when.toLocaleString(locale, { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone });
+//   return when.toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone });
+// }
+// A reset time is worded by one function, shared with the Usage Monitor (core/lanes-util.js).
+export { resetWhen };
 
 /**
  * When something was last read, short enough for one row: the time alone on the same day,
@@ -78,20 +81,21 @@ function fullestReset(snapshot) {
 }
 
 /**
- * One row's state: a tone (ok, warn or unknown, the colours the account cards use), the
+ * One row's state: a tone (from core/state-tones.js, the table the account cards use), the
  * words, and the button that fixes it when there is one. In the order a person needs to
  * know them: a row that can never be picked, then a sign-in, then a missing spending limit,
  * then a limit, then what is fine. What cannot be read says how old the last reading is, as
  * the account cards do: `checkedAt` is when the sign-in was last checked.
  */
 function rowState(lane, { account, registered, status, quotas, isDefault, budget, now, format, checkedAt, antigravity = null }) {
-  if (!account) return { tone: 'warn', text: 'Cannot be picked: the account is no longer on Switchboard\'s list', action: { kind: 'remove', label: 'Remove', confirm: REMOVE_ROW_CONFIRM } };
-  if (status.status === 'signed-out') return { tone: 'warn', text: 'Not signed in', action: registered ? { kind: 'signin', label: 'Sign in' } : null };
+  if (!account) return { tone: stateTone('row-account-gone'), text: 'Cannot be picked: the account is no longer on Switchboard\'s list', action: { kind: 'remove', label: 'Remove', confirm: REMOVE_ROW_CONFIRM } };
+  if (status.status === 'signed-out') return { tone: stateTone('signed-out'), text: 'Not signed in', action: registered ? { kind: 'signin', label: 'Sign in' } : null };
   // if (status.status === 'unknown') return { tone: 'unknown', text: 'Sign-in not known', action: null };
-  if (status.status === 'unknown') return { tone: 'unknown', text: checkedAt ? `Sign-in not known · checked ${readWhen(checkedAt, now, format)}` : 'Sign-in not known', action: null };
-  if (lane.billing === 'metered' && !budget) return { tone: 'warn', text: 'No spending limit, so this row is skipped', action: { kind: 'budget', label: 'Set spending limit' } };
+  if (status.status === 'unknown') return { tone: stateTone('sign-in-unknown'), text: checkedAt ? `Sign-in not known · checked ${readWhen(checkedAt, now, format)}` : 'Sign-in not known', action: null };
+  if (lane.billing === 'metered' && !budget) return { tone: stateTone('row-no-spending-limit'), text: 'No spending limit, so this row is skipped', action: { kind: 'budget', label: 'Set spending limit' } };
   if (status.status === 'exhausted' || status.status === 'cooldown') {
-    return { tone: 'warn', text: status.resetsAt ? `Limit reached, back ${resetWhen(status.resetsAt, now, format)}` : 'Limit reached', action: null };
+    // return { tone: 'warn', text: status.resetsAt ? `Limit reached, back ${resetWhen(status.resetsAt, now, format)}` : 'Limit reached', action: null };
+    return { tone: stateTone('limit-reached'), text: status.resetsAt ? `Limit reached, back ${resetWhen(status.resetsAt, now, format)}` : 'Limit reached', action: null };
   }
   // if (status.status === 'quota-unknown') return { tone: 'unknown', text: 'Usage unknown', action: null };
   if (status.status === 'quota-unknown') {
@@ -99,19 +103,44 @@ function rowState(lane, { account, registered, status, quotas, isDefault, budget
     // account card says rather than waiting for one (usageReporting).
     // const usage = usageReporting(lane.harness);
     const usage = usageReporting(lane.harness, { antigravity });
-    if (!usage.reported) return { tone: 'unknown', text: usage.title, action: null };
+    if (!usage.reported) return { tone: stateTone('usage-not-reported'), text: usage.title, action: null };
     const reading = quotas[lane.accountId];
     const at = takenAt(reading);
     // A reading that failed and does not say when it was taken was still read, so it is
     // not "not read yet".
     // return { tone: 'unknown', text: at ? `Usage unknown · last read ${readWhen(at, now, format)}` : 'Usage unknown · not read yet', action: null };
-    return { tone: 'unknown', text: at ? `Usage unknown · last read ${readWhen(at, now, format)}` : (reading ? 'Usage unknown' : 'Usage unknown · not read yet'), action: null };
+    return { tone: stateTone('usage-unknown'), text: at ? `Usage unknown · last read ${readWhen(at, now, format)}` : (reading ? 'Usage unknown' : 'Usage unknown · not read yet'), action: null };
   }
   if (lane.billing !== 'metered' && tooFullForDefault(quotas[lane.accountId], isDefault)) {
     const at = fullestReset(quotas[lane.accountId]);
-    return { tone: 'warn', text: at ? `Nearly at limit, resets ${resetWhen(at, now, format)}` : 'Nearly at limit', action: null };
+    return { tone: stateTone('nearly-at-limit'), text: at ? `Nearly at limit, resets ${resetWhen(at, now, format)}` : 'Nearly at limit', action: null };
   }
-  return { tone: 'ok', text: isDefault ? 'New terminals use this' : 'Ready', action: null };
+  return { tone: stateTone('row-ready'), text: isDefault ? 'New terminals use this' : 'Ready', action: null };
+}
+
+/**
+ * The switching list rows that cannot be used until the person fixes them, as things that
+ * need the person for the status sentence (core/attention.js): a row whose account is no
+ * longer on Switchboard's list, and a pay per use row with no spending limit. The page draws
+ * both in amber with the button that fixes them (rowState), so the sentence counts them
+ * rather than saying nothing needs the person beside them. A row that is not signed in is
+ * not counted here, because the health checks already name that sign-in. `accounts` are the
+ * accounts a row can name (the page's laneAccounts), and Show goes to the Switching list.
+ */
+export function switchingListNeeds({ settings = {}, accounts = [] } = {}) {
+  const lanes = Array.isArray(settings?.lanes) ? settings.lanes : [];
+  const spendPolicies = settings?.spendPolicies ?? {};
+  const needs = [];
+  for (const lane of lanes) {
+    if (!lane) continue;
+    const account = accounts.find((a) => a.id === lane.accountId) ?? null;
+    if (!account) {
+      needs.push({ id: `lane-gone-${lane.id}`, level: 'warn', title: 'A switching list row names an account that is no longer on Switchboard\'s list', place: 'lanes' });
+    } else if (lane.billing === 'metered' && !(spendPolicies[lane.id]?.budget ?? null)) {
+      needs.push({ id: `lane-budget-${lane.id}`, level: 'warn', title: `${account.label} on the switching list has no spending limit`, place: 'lanes' });
+    }
+  }
+  return needs;
 }
 
 /**

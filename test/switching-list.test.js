@@ -180,11 +180,12 @@ test('a row\'s state: not signed in with Sign in, sign-in not known, a limit wit
     settings: { lanes: [L1, L2], quotaWatch: 'off', ...settings }, accounts: [work, account], quotas: { 'claude-work': reading(1, 1), 'claude-personal': quota }, activeIds: { claude: 'claude-work' }, now: NOW, format: FORMAT, ...view,
   }).rows[1].state;
   assert.deepEqual(row({ ...personal, login: signedOut }, null), { tone: 'warn', text: 'Not signed in', action: { kind: 'signin', label: 'Sign in' } });
-  assert.deepEqual(row({ ...personal, login: null }, null), { tone: 'unknown', text: 'Sign-in not known', action: null }, 'with no time to give');
-  assert.deepEqual(row(personal, reading(100, 40)), { tone: 'warn', text: 'Limit reached, back Thu 2:00 PM', action: null });
-  assert.deepEqual(row(personal, { windows: [{ key: 'week', usedPercent: 100 }] }), { tone: 'warn', text: 'Limit reached', action: null }, 'no reset stated');
-  assert.deepEqual(row(personal, reading(5, 5), { cooldowns: { 'lane-2': NOW + 2 * DAY } }), { tone: 'warn', text: 'Limit reached, back Sat 12:00 PM', action: null }, 'a row held after a refusal');
-  assert.deepEqual(row(personal, { error: 'unavailable' }), { tone: 'unknown', text: 'Usage unknown', action: null }, 'read, but it failed');
+  assert.deepEqual(row({ ...personal, login: null }, null), { tone: 'off', text: 'Sign-in not known', action: null }, 'with no time to give');
+  // A limit reached is red, as LIMIT REACHED is on the account's card (core/state-tones.js).
+  assert.deepEqual(row(personal, reading(100, 40)), { tone: 'bad', text: 'Limit reached, back 2:00 PM', action: null });
+  assert.deepEqual(row(personal, { windows: [{ key: 'week', usedPercent: 100 }] }), { tone: 'bad', text: 'Limit reached', action: null }, 'no reset stated');
+  assert.deepEqual(row(personal, reading(5, 5), { cooldowns: { 'lane-2': NOW + 2 * DAY } }), { tone: 'bad', text: 'Limit reached, back Sat 12:00 PM', action: null }, 'a row held after a refusal');
+  assert.deepEqual(row(personal, { error: 'unavailable' }), { tone: 'off', text: 'Usage unknown', action: null }, 'read, but it failed');
   assert.deepEqual(row(personal, reading(20, 96, 2 * DAY)), { tone: 'warn', text: 'Nearly at limit, resets Sat 12:00 PM', action: null });
   assert.deepEqual(row(personal, { windows: [{ key: 'week', usedPercent: 96 }] }), { tone: 'warn', text: 'Nearly at limit', action: null }, 'no reset stated');
   // A reading with no five-hour or weekly figure cannot show room for the default, so the
@@ -217,7 +218,7 @@ test('a row of a tool Switchboard reads no usage for says Usage not reported, as
   for (const quotaWatch of ['off', 'notify', 'auto']) {
     const view = switchingListView({ settings: { lanes, quotaWatch }, accounts: [gemA, gemB, qwenA], activeIds: { gemini: 'gemini-a', qwen: 'qwen-a' }, now: NOW, format: FORMAT });
     // Every row says it, the account new terminals use too, as every card of the tool does.
-    assert.deepEqual(view.rows.map((r) => r.state), Array(3).fill({ tone: 'unknown', text: 'Usage not reported', action: null }), quotaWatch);
+    assert.deepEqual(view.rows.map((r) => r.state), Array(3).fill({ tone: 'off', text: 'Usage not reported', action: null }), quotaWatch);
     if (quotaWatch === 'auto') assert.equal(view.uses[0].text, 'Gemini CLI reports no usage, so its plan accounts are not switched.', 'the line above says the same thing');
   }
   // The words are the card's (the window sends usageReporting's title as the card's title),
@@ -258,7 +259,7 @@ test('an Antigravity row reads the usage the tray menu shows, judged on the wind
   // Light use is ready on every setting, as the Usage Monitor's 5% and 8% say.
   for (const mode of ['off', 'notify', 'auto']) assert.deepEqual(view(antigravityReading([5, 10, 3, 8]), mode), { tone: 'ok', text: 'Ready', action: null }, mode);
   // One window near its limit says so, with that window's reset.
-  assert.deepEqual(view(antigravityReading([5, 10, 97, 8])), { tone: 'warn', text: 'Nearly at limit, resets Thu 4:00 PM', action: null });
+  assert.deepEqual(view(antigravityReading([5, 10, 97, 8])), { tone: 'warn', text: 'Nearly at limit, resets 4:00 PM', action: null });
   assert.deepEqual(view(antigravityReading([5, 96, 3, 8])), { tone: 'warn', text: 'Nearly at limit, resets Sun 12:00 PM', action: null });
   // assert.equal(view({ ...reading(5, 100), observedAt: NOW }).text, 'Limit reached, back Sun 12:00 PM');
   assert.equal(view(antigravityReading([5, 100, 3, 8])).text, 'Limit reached, back Sun 12:00 PM');
@@ -276,7 +277,7 @@ test('an Antigravity row says Usage not reported where its card does: the deskto
     accounts: [], laneAccounts: [ag], quotas: usageReadings({ antigravityQuota: { error: 'unavailable' } }), now: NOW, antigravity: presence,
   }).rows;
   const card = antigravityForWindow(presence).usage;
-  assert.deepEqual(row.state, { tone: 'unknown', text: card.title, action: null });
+  assert.deepEqual(row.state, { tone: 'off', text: card.title, action: null });
   assert.equal(card.title, USAGE_NOT_REPORTED);
   assert.equal(card.note, ANTIGRAVITY_NO_CLI_NOTE);
 });
@@ -434,10 +435,15 @@ test('"switchboard run:" names the move between tools only when the list holds t
   assert.equal(run([L1, L3, lane('g', 'gemini', 'gemini', 'google')]), 'a job moves to the next ready row, also from one tool to another.');
 });
 
-test('a reset time reads as a short weekday and time within the week, otherwise as a date', () => {
-  assert.equal(resetWhen(NOW + 8 * HOUR, NOW, FORMAT), 'Thu 8:00 PM');
+test('a reset time is the time alone today, the weekday and time up to seven days out, and the date alone further out', () => {
+  // One function words a reset for the Switching list and the Usage Monitor (core/lanes-util.js).
+  assert.equal(resetWhen(NOW + 8 * HOUR, NOW, FORMAT), '8:00 PM');
   assert.equal(resetWhen(NOW + 2 * DAY, NOW, FORMAT), 'Sat 12:00 PM');
-  assert.equal(resetWhen(NOW + 10 * DAY, NOW, FORMAT), 'Dec 27, 12:00 PM');
+  assert.equal(resetWhen(NOW + 6.25 * DAY, NOW, FORMAT), 'Wed 6:00 PM', 'a weekly limit more than six days out keeps its time');
+  assert.equal(resetWhen(NOW + 6.5 * DAY, NOW, FORMAT), 'Dec 24, 12:00 AM', 'six and a half days out falls on today\'s weekday, so the date and time');
+  assert.equal(resetWhen(NOW + 7 * DAY - HOUR, NOW, FORMAT), 'Dec 24, 11:00 AM', 'on today\'s weekday next week it is the date and time, never a weekday that reads as today');
+  assert.equal(resetWhen(NOW + 7 * DAY, NOW, FORMAT), 'Dec 24');
+  assert.equal(resetWhen(NOW + 10 * DAY, NOW, FORMAT), 'Dec 27');
 });
 
 // ---- putting accounts on the list

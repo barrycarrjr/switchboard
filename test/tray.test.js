@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseAntigravityUsage } from '../core/quota.js';
 import { withoutComments } from '../test-support/code-only.js';
 import { statusView } from '../core/attention.js';
-import { colorDotBitmap, orderWord, trayModel, trayTooltip, trayFlyoutModel, accountNote, accountUsage, noteSaysOut, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
+import { colorDotBitmap, orderWord, trayModel, trayWarnings, trayWarningNeeds, trayTooltip, trayFlyoutModel, accountNote, accountUsage, noteSaysOut, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
 
 /**
  * The tray menu is the part of Switchboard most people see most days, and until the rows
@@ -670,14 +670,14 @@ test('an account row and its terminal entry carry the account color, and a plain
   assert.equal(kinds(rows, 'account')[0].label, 'Main Account', 'the color never changes the words on the row');
 });
 
-test('the tray swatch is a round dot of exactly that color on a clear background', () => {
+test('the tray swatch is exactly that color on a clear background', () => {
   const dot = colorDotBitmap('#2563eb');
   assert.equal(dot.width, 16);
   assert.equal(dot.height, 16);
   assert.equal(dot.buffer.length, 16 * 16 * 4);
   const pixel = (x, y) => [...dot.buffer.subarray((y * 16 + x) * 4, (y * 16 + x) * 4 + 4)];
   assert.deepEqual(pixel(8, 8), [0xeb, 0x63, 0x25, 255], 'the middle is the color itself, stored blue first');
-  assert.deepEqual(pixel(0, 0), [0, 0, 0, 0], 'the corners stay see-through, so it reads as a dot');
+  assert.deepEqual(pixel(0, 0), [0, 0, 0, 0], 'the edge stays see-through, so the swatch sits apart from the words');
   assert.equal(colorDotBitmap('blue'), null, 'a value that is not hex draws nothing');
   assert.equal(colorDotBitmap(null), null);
 });
@@ -758,7 +758,7 @@ test('trayFlyoutModel badges 100%-used accounts as LIMIT REACHED instead of NEAR
   const exhausted = claude.accounts.find((a) => a.id === 'claude-default');
   assert.equal(exhausted.badge, 'LIMIT REACHED');
   assert.match(exhausted.note, /^out/);
-  assert.equal(exhausted.badgeTone, 'err');
+  assert.equal(exhausted.badgeTone, 'bad', 'red, the tone the window\'s card gives LIMIT REACHED');
   assert.equal(exhausted.noteChip, null, 'the note says what the badge says, so no chip repeats it');
 });
 
@@ -773,13 +773,14 @@ test('the Usage Monitor draws the badge words and colour the panel model gives i
     signedIn: { 'claude-default': true, 'claude-account-2': true, 'codex-default': true },
   });
   for (const a of flyout.providers.flatMap((p) => p.accounts)) {
-    if (a.badge) assert.ok(['current', 'err', 'warn'].includes(a.badgeTone), `${a.badge} has a colour`);
+    if (a.badge) assert.ok(['current', 'bad', 'warn'].includes(a.badgeTone), `${a.badge} has a colour`);
     else assert.equal(a.badgeTone, null);
   }
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const panel = fs.readFileSync(path.join(root, 'src', 'ui', 'usage-monitor.html'), 'utf8');
   assert.match(panel, /b\.textContent = a\.badge;/);
   assert.match(panel, /n\.textContent = a\.noteChip;/);
+  assert.match(panel, /n\.className = 'badge note ' \+ toneClass\(a\.noteTone\);/, 'the chip takes core\'s tone too');
   assert.doesNotMatch(panel, /a\.badge === '|a\.note !== '|a\.note\.startsWith\(/,
     'the panel does not repeat the wording rules core/tray.js decides');
 });
@@ -895,4 +896,44 @@ test('an account card in the Usage Monitor says where it stands in words, only w
   assert.deepEqual(words('auto', LANES, {}), { claude: ['new terminals', 'next'], codex: [null] }, 'with no account marked, the first is the one new terminals get');
   assert.equal(orderWord(2, { followsLanes: true, count: 4, hasCurrent: true }), 'then');
   assert.equal(orderWord(0, { followsLanes: true, count: 1 }), null);
+});
+
+test('"next" and "then" go only to accounts on the switching list, never to one Switchboard does not move to', () => {
+  const accounts = [
+    { id: 'work', provider: 'claude', label: 'Work' },
+    { id: 'personal', provider: 'claude', label: 'Personal' },
+    { id: 'spare', provider: 'claude', label: 'Spare' },
+  ];
+  const signedIn = { work: true, personal: true, spare: true };
+  const words = (lanes, activeIds = { claude: 'work' }) => {
+    const flyout = trayFlyoutModel({ providers: [PROVIDERS[0]], accounts, activeIds, lanes, signedIn, watchMode: 'auto', now: NOW });
+    return Object.fromEntries(flyout.providers[0].accounts.map((a) => [a.id, a.order]));
+  };
+  const lane = (id, accountId) => ({ id, harness: 'claude', provider: 'anthropic', accountId, billing: 'subscription' });
+  assert.deepEqual(words([lane('l1', 'work')]), { work: null, personal: null, spare: null }, 'only Work is on the list, so there is no order to tell');
+  assert.deepEqual(words([lane('l1', 'work'), lane('l2', 'personal')]), { work: null, personal: 'next', spare: null }, 'Spare is off the list and is never moved to');
+  assert.deepEqual(words([lane('l1', 'work'), lane('l2', 'personal'), lane('l3', 'spare')]), { work: null, personal: 'next', spare: 'then' });
+});
+
+test('a signed-out account reads "Not signed in" in amber in the Usage Monitor, as its card does', () => {
+  const flyout = trayFlyoutModel({
+    providers: [PROVIDERS[0]], accounts: ACCOUNTS.slice(0, 2), activeIds: { claude: 'claude-account-2' },
+    signedIn: { 'claude-default': false, 'claude-account-2': true }, now: NOW,
+    quotas: { 'claude-account-2': { windows: [{ key: 'session', usedPercent: 10, resetsAt: NOW + HOUR }, { key: 'week', usedPercent: 20, resetsAt: NOW + DAY }] } },
+  });
+  const out = flyout.providers[0].accounts.find((a) => a.id === 'claude-default');
+  assert.equal(out.noteChip, 'Not signed in');
+  assert.equal(out.noteTone, 'warn');
+  assert.equal(out.note, 'signed out', 'the tray menu keeps its own short word');
+  const fine = flyout.providers[0].accounts.find((a) => a.id === 'claude-account-2');
+  assert.equal(fine.noteChip, null);
+  assert.equal(fine.noteTone, null);
+});
+
+test('the warnings the Usage Monitor draws in amber are things that need the person, with where Show goes', () => {
+  const facts = { accounts: [], overrideBlocking: true, strandedProviders: ['Codex'], update: 'v9.9.9' };
+  assert.deepEqual(trayWarningNeeds(facts).map((n) => [n.id, n.place]), [['no-accounts', 'accounts'], ['override-blocking', 'health'], ['stranded-Codex', 'accounts'], ['update', 'about']]);
+  assert.deepEqual(trayWarningNeeds(facts, { checksKnown: true }).map((n) => n.id), ['no-accounts', 'stranded-Codex', 'update'], 'a blocking sign-in setting is a health check of its own once the checks have run');
+  assert.deepEqual(trayWarnings(facts).map((w) => w.label), trayWarningNeeds(facts).map((n, i) => trayWarnings(facts)[i].label), 'the same warnings, in the same order');
+  assert.ok(trayWarningNeeds(facts).every((n) => n.level === 'warn' && n.title));
 });

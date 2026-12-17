@@ -150,10 +150,18 @@ with words, never a colour alone:
 - Grey, off or not known: "Sign-in not known", a server switched off, a service with no
   live check.
 
-Blue is only for buttons, the lit tab and the NEW TERMINALS label. An account's own colour
+Blue is never a state: it marks buttons, the lit tab, the NEW TERMINALS label with the
+edge of the card new terminals use, and a box around a step under way (Getting started, a
+sign-in being waited for, setting up shared rules). An account's own colour
 is a small square wherever it is shown, so it is never read as one of the round state dots.
 A T3 Code environment that is set up but still needs a sign-in of its own there reads
 "Ready" with an amber "1 sign-in left" (or "2 sign-ins left").
+
+Which of the four a state gets is decided once, in `core/state-tones.js`, and every page and
+the Usage Monitor take it from there: a signed-out account reads "Not signed in" in amber on
+its card, its switching list row and in the Usage Monitor, and "Limit reached" is red on the
+Switching list as LIMIT REACHED is on the card. A lent request that was moved to another
+account and then failed is red, never green.
 
 A box on a row with other boxes has a short label above it and only a short example inside:
 Who is it for? and Who may connect (Make access key), Where and Another computer (ssh host
@@ -172,12 +180,23 @@ view on Health; lending on Other places). The window names three things and coun
 rest ("And 2 more."); the tray hover names as many as fit. Before the health checks have run
 once it starts "Not checked yet." Lending being off needs you only when something depends on
 it: lending was turned on but is not running, or an access key or a T3 Code environment is
-set up. While something needs you the tray icon has a small amber dot.
+set up. Besides the health checks and lending, the sentence counts what the window and the
+Usage Monitor already show in amber as needing you: the Usage Monitor's warnings ("Update
+available", "No accounts set up yet", a tool pointed at a folder that is not one of your
+accounts), a switching list row that cannot be used until it is fixed (no spending limit,
+or an account no longer on Switchboard's list) and a sign-in T3 Code still needs in an
+environment. Usage nearing or at a limit is shown on each account and is not counted. While
+something needs you the tray icon has a small amber dot. The sentence, the Health dot, the
+tray icon and hover and the Usage Monitor are always redrawn together from one answer, and
+the checks behind it run again soon after a sign-in lands, an account is added or removed,
+a key, a T3 Code environment or the switching list changes (in the window or from a
+terminal), lending finishes starting, or the window is shown.
 
 A message that carries something to act on stays under the tab strip with Dismiss (and
-Copy, when it holds a command): the sign-in command after an account is added, a key or an
-address that could not be put on the clipboard, and a next step only you can take. A quick
-confirmation still shows briefly at the bottom of the window.
+Copy, when it holds a command): Sign in after an account is added (the sign-in for that
+account's own folder), a key or an address that could not be put on the clipboard, an update
+check that needs `gh auth login`, and a next step only you can take. A quick confirmation
+still shows briefly at the bottom of the window.
 
 ## What each Remove takes away
 

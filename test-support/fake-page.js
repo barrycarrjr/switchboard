@@ -121,6 +121,7 @@ export function makeNode(tag) {
       };
     },
     setAttribute: (k, v) => { node.attrs[k] = String(v); },
+    removeAttribute: (k) => { delete node.attrs[k]; },
     getAttribute: (k) => (Object.prototype.hasOwnProperty.call(node.attrs, k) ? node.attrs[k] : null),
     addEventListener: (ev, fn) => { (node.handlers[ev] ||= []).push(fn); },
     appendChild: (child) => {

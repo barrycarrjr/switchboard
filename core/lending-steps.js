@@ -3,6 +3,7 @@ import { approvalFix, laneApproval } from './lane-tokens.js';
 import { DEFAULT_GATEWAY_SCOPE, GATEWAY_SCOPES, LENDING_SCOPE_WORDS, listGatewayKeys, normalizeGatewaySettings, readWslKeyPut } from './gateway-keys.js';
 import { gatewayRequestKind } from './gateway.js';
 import { toolName } from './providers.js';
+import { signInsLeftCount } from './t3env.js';
 import { readClaudeAccountIdentity } from './quota.js';
 import { startWithWindowsNote } from './startup.js';
 
@@ -449,7 +450,9 @@ function connectStep(place, { settings, t3Environments, wslDistros }) {
     const ok = envs.filter((e) => e?.state === 'ok');
     const broken = envs.filter((e) => e?.state !== 'ok');
     const lines = [];
-    if (ok.length) lines.push(`T3 Code is set up in ${listed(ok.map((e) => String(e.id)))}.`);
+    // if (ok.length) lines.push(`T3 Code is set up in ${listed(ok.map((e) => String(e.id)))}.`);
+    // An environment where T3 Code still needs a sign-in says so, as its row on the table does.
+    if (ok.length) lines.push(`T3 Code is set up in ${listed(ok.map(withSignInsLeft))}.`);
     if (broken.length) lines.push(`${listed(broken.map((e) => String(e.id)))} ${broken.length === 1 ? 'needs' : 'need'} Set up again under Connect T3 Code.`);
     if (!envs.length) lines.push('Set up gives T3 Code its own access key and turns lending on. Pick WSL or another computer there.');
     return { id: 'connect', title: '5. Connect T3 Code', done: ok.length > 0, note: lines.join(' '), action: ok.length ? null : { kind: 't3-setup', label: 'Set up' } };
@@ -569,6 +572,12 @@ function lendingStatus(input) {
   return ready([`${usable} of ${rows.length} accounts on the switching list can be lent.`, needs].filter(Boolean).join(' '));
 }
 
+/** An environment's name, with the sign-ins T3 Code still needs there: "wsl:Ubuntu (1 sign-in left)". */
+function withSignInsLeft(e) {
+  const left = signInsLeftCount(e);
+  return left ? `${String(e.id)} (${left} sign-in${left === 1 ? '' : 's'} left)` : String(e.id);
+}
+
 /**
  * The one grey status beside each folded card under the setup box, from the same readings
  * the cards themselves draw: the T3 Code environments, the access keys (as listGatewayKeys
@@ -578,7 +587,8 @@ function lendingStatus(input) {
 function lendingCards({ t3Environments, keys, events }) {
   const envs = Array.isArray(t3Environments) ? t3Environments : [];
   const unread = t3Environments === null;
-  const ok = envs.filter((e) => e?.state === 'ok').map((e) => String(e.id));
+  // const ok = envs.filter((e) => e?.state === 'ok').map((e) => String(e.id));
+  const ok = envs.filter((e) => e?.state === 'ok').map(withSignInsLeft);
   const broken = envs.filter((e) => e?.state !== 'ok').map((e) => String(e?.id));
   const t3 = unread ? T3_NOT_READ : envs.length
     ? [ok.length ? `Ready in ${listed(ok)}.` : '', broken.length ? `${listed(broken)} ${broken.length === 1 ? 'needs' : 'need'} Set up again.` : ''].filter(Boolean).join(' ')

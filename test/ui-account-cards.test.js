@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { accountBadge } from '../core/state-tones.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,9 +30,10 @@ const lift = lifter(HTML);
 const EMAIL = ['you', 'example.com'].join('@');
 const signedIn = (extra = {}) => ({ signedIn: true, level: 'ok', detail: 'Signed in', ...extra });
 const signedOut = () => ({ signedIn: false, level: 'warn', detail: 'Not signed in' });
-const CLAUDE = { id: 'claude', name: 'Claude Code', installed: true, hasQuota: false, quotaNote: 'No reading here.', usageTitle: 'Usage not reported', canSignOut: true, followsLanes: false, activeAccountId: 'claude-work' };
+// main.js gives each tool its accounts' badges from core (core/state-tones.js accountBadge).
+const CLAUDE = { id: 'claude', name: 'Claude Code', installed: true, hasQuota: false, quotaNote: 'No reading here.', usageTitle: 'Usage not reported', canSignOut: true, followsLanes: false, activeAccountId: 'claude-work', badges: { 'claude-work': accountBadge({ current: true }) } };
 
-const HELPERS = ['el', 'esc', 'STATUS_TONES', 'statusTone', 'statusMark', 'ACCOUNT_BADGE_TONES', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
+const HELPERS = ['el', 'esc', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
   'cardButton', 'cardArea', 'cardUsage', 'cardSignIn', 'setUsageSummary', 'showUsageState', 'accountBadge', 'attachMenu', 'closeMenus',
   'cardStateMark', 'cardLines', 'placeMenu', 'accountCard', 'ADD_ACCOUNT_NOTE', 'signInWaitCard', 'answerSignInWait', 'signInWatches',
   'watchSignInWait', 'themeChoiceStep', 'runOutChoiceGroup', 'antigravityInstallButton', 'antigravityShelfRow', 'MARK', 'healthCheckRow',
@@ -186,7 +188,7 @@ test('a card opened last time opens again, a card that needs the person is open,
 
 test('a Details card with no lines of its own shows the person, if any, as its line', () => {
   const { cardShell } = load();
-  const { card } = cardShell({ titleId: 'b', title: 'Antigravity', person: 'Signed in with Google', badge: 'LIMIT REACHED', details: true });
+  const { card } = cardShell({ titleId: 'b', title: 'Antigravity', person: 'Signed in with Google', badge: accountBadge({ out: true }), details: true });
   assert.equal(outline(card.children[0]), lines(`
     header.account-head.stacked on:click
       div.head-row

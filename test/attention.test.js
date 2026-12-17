@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attentionSummary, lendingAttention, oneRunAtATime, statusView, trayIconFile, STATUS_TRAY_MAX } from '../core/attention.js';
+import { attentionSummary, lendingAttention, oneRunAtATime, statusKeeper, statusSettingsKey, statusView, trayIconFile, STATUS_TRAY_MAX } from '../core/attention.js';
+import { trayWarningNeeds } from '../core/tray.js';
+import { switchingListNeeds } from '../core/switching-list.js';
+import { t3SignInNeeds } from '../core/t3env.js';
 
 test('nothing needs the person when every check is green or only a note', () => {
   const r = attentionSummary({ checks: [
@@ -131,11 +134,11 @@ test('with nothing to do the sentence says so, and names the switching choice an
 test('with things to do the sentence counts them, names each, and Show goes to the first', () => {
   const r = statusView({ checks: [signedOut], watchMode: 'auto', lending: { on: false, needsYou: true } });
   assert.equal(r.text, '2 things need you: Claude Code Work is not signed in. Lending is off.');
-  assert.deepEqual(r.show, { place: 'health', id: 'cred-claude-work' });
+  assert.deepEqual(r.show, { place: 'health', id: 'cred-claude-work', action: 'open:health?check=cred-claude-work' });
   assert.equal(r.tray, r.text);
   const one = statusView({ checks: [], lending: { on: false, needsYou: true } });
   assert.equal(one.text, '1 thing needs you: Lending is off.');
-  assert.deepEqual(one.show, { place: 'gateway', id: 'lending-off' });
+  assert.deepEqual(one.show, { place: 'gateway', id: 'lending-off', action: 'open:gateway' });
 });
 
 test('the window names three things and counts the rest', () => {
@@ -166,4 +169,146 @@ test('the tray icon gets the amber dot while something needs the person, and onl
   assert.equal(trayIconFile(statusView({ checks: allGreen })), 'tray.png');
   assert.equal(trayIconFile(statusView({ checks: null })), 'tray.png', 'not checked yet is no alarm');
   assert.equal(trayIconFile(null), 'tray.png');
+});
+
+// ---- Everything amber the sentence covers, and when the answer is worked out again.
+
+test('the Usage Monitor\'s warnings, switching list rows and T3 Code sign-ins left are counted, so "Nothing needs you" never sits beside them', () => {
+  const warnings = trayWarningNeeds({ accounts: [{ id: 'a' }], strandedProviders: ['Codex'], update: 'v9.9.9' }, { checksKnown: true });
+  const lanes = switchingListNeeds({
+    settings: { lanes: [{ id: 'l1', accountId: 'gone' }, { id: 'l2', accountId: 'work', billing: 'metered' }, { id: 'l3', accountId: 'work', billing: 'metered' }], spendPolicies: { l3: { budget: 20 } } },
+    accounts: [{ id: 'work', label: 'Work' }],
+  });
+  const t3 = t3SignInNeeds([{ id: 'wsl:Ubuntu', state: 'ok', signInsMissing: ['Codex'] }, { id: 'local', state: 'ok', signInsMissing: [] }]);
+  const r = statusView({ checks: [], watchMode: 'auto', lending: { on: true, needsYou: false }, others: [...warnings, ...lanes, ...t3] });
+  assert.equal(r.needed, true);
+  assert.equal(r.count, 5);
+  assert.deepEqual(r.items.map((i) => i.place), ['accounts', 'about', 'lanes', 'lanes', 'gateway']);
+  assert.equal(r.text, '5 things need you: Codex is pointed at a folder that is not one of your accounts. Update available: v9.9.9. A switching list row names an account that is no longer on Switchboard\'s list. And 2 more.');
+  assert.ok(r.items.some((i) => i.title === 'Work on the switching list has no spending limit'));
+  assert.ok(r.items.some((i) => i.title === 'T3 Code in wsl:Ubuntu still needs 1 sign-in'));
+  assert.equal(r.healthCount, 0, 'none of them is on Health, so the Health dot stays off');
+  assert.equal(r.tone, 'warn');
+  assert.equal(statusView({ checks: [], others: [] }).text, 'Nothing needs you. Switching: off. Lending: off.');
+});
+
+test('before the checks have run, the warnings still count, and the one the checks name is counted until they have', () => {
+  const facts = { accounts: [], overrideBlocking: true };
+  const before = statusView({ checks: null, others: trayWarningNeeds(facts, { checksKnown: false }) });
+  assert.equal(before.text, '2 things need you: No accounts are set up yet. A sign-in setting is blocking switching.');
+  const after = statusView({ checks: [{ id: 'billing-override-ANTHROPIC_API_KEY', level: 'bad', title: 'ANTHROPIC_API_KEY would override subscription billing' }], others: trayWarningNeeds(facts, { checksKnown: true }) });
+  assert.equal(after.count, 2, 'the check and the missing accounts, not the warning a second time');
+  assert.equal(after.healthCount, 1);
+});
+
+test('the settings that start a new run are the ones the checks read, kept only as a hash', () => {
+  const base = { gateway: { enabled: false }, gatewayKeys: { k: { token: 'secret-value' } }, lanes: [], windowBounds: { x: 1 } };
+  const key = statusSettingsKey(base);
+  assert.equal(statusSettingsKey({ ...base, windowBounds: { x: 2 }, theme: 'dark', quotaWatch: 'auto' }), key, 'where a window was left changes nothing');
+  assert.notEqual(statusSettingsKey({ ...base, gatewayKeys: {} }), key, 'a key cancelled from a terminal');
+  assert.notEqual(statusSettingsKey({ ...base, t3Environments: { local: { id: 'local' } } }), key);
+  assert.notEqual(statusSettingsKey({ ...base, spendPolicies: { l1: { budget: 5 } } }), key);
+  assert.doesNotMatch(key, /secret/);
+});
+
+/** A clock and timers a test moves by hand. */
+function fakeTimers() {
+  let next = 1;
+  const pending = new Map();
+  return {
+    setTimer: (fn, ms) => { const id = next++; pending.set(id, fn); return id; },
+    clearTimer: (id) => { pending.delete(id); },
+    flush: () => { const fns = [...pending.values()]; pending.clear(); for (const fn of fns) fn(); },
+    count: () => pending.size,
+  };
+}
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test('a sign-in that lands runs the checks again, and the sentence, the dot and every screen follow from one answer', async () => {
+  const timers = fakeTimers();
+  let signedIn = false;
+  let runs = 0;
+  const drawn = [];
+  const keeper = statusKeeper({
+    check: async () => { runs += 1; return signedIn ? [] : [signedOut]; },
+    facts: () => ({ settings: { quotaWatch: 'auto' }, running: false }),
+    redraw: (view) => drawn.push(view.text),
+    setTimer: timers.setTimer,
+    clearTimer: timers.clearTimer,
+  });
+  assert.equal(keeper.answer().text, 'Not checked yet. Switching: automatic. Lending: off.');
+  await keeper.run();
+  assert.deepEqual(drawn, ['1 thing needs you: Claude Code Work is not signed in.']);
+  keeper.noticeSignIns({ 'claude-work': false });
+  assert.equal(timers.count(), 0, 'the first reading is only remembered');
+  signedIn = true;
+  keeper.noticeSignIns({ 'claude-work': true });
+  keeper.noticeSignIns({ 'claude-work': true });
+  assert.equal(timers.count(), 1);
+  timers.flush();
+  await settle();
+  assert.equal(runs, 2);
+  assert.deepEqual(drawn, ['1 thing needs you: Claude Code Work is not signed in.', 'Nothing needs you. Switching: automatic. Lending: off.']);
+  assert.equal(keeper.answer().healthCount, 0);
+});
+
+test('a burst of events costs one run, a run never starts beside another, and an unchanged answer redraws nothing', async () => {
+  const timers = fakeTimers();
+  let runs = 0;
+  let finish = null;
+  const drawn = [];
+  const keeper = statusKeeper({
+    check: () => { runs += 1; return new Promise((resolve) => { finish = resolve; }); },
+    redraw: (view) => drawn.push(view.text),
+    setTimer: timers.setTimer,
+    clearTimer: timers.clearTimer,
+  });
+  const first = keeper.run();
+  keeper.recheckSoon();
+  keeper.recheckSoon();
+  keeper.recheckSoon();
+  assert.equal(timers.count(), 1, 'one timer for the burst');
+  timers.flush();
+  await settle();
+  assert.equal(runs, 1, 'the new run waits for the one working');
+  finish([]);
+  await first;
+  await settle();
+  assert.equal(runs, 2, 'then runs once');
+  finish([]);
+  await settle();
+  assert.deepEqual(drawn, ['Nothing needs you. Switching: off. Lending: off.'], 'the same answer twice is drawn once');
+  keeper.drawn(keeper.answer());
+  assert.equal(keeper.changed(), false);
+});
+
+test('settings and accounts start a run only when what the checks read changes', () => {
+  const timers = fakeTimers();
+  const keeper = statusKeeper({ check: async () => [], setTimer: timers.setTimer, clearTimer: timers.clearTimer });
+  keeper.noticeSettings({ gatewayKeys: {} });
+  keeper.noticeSettings({ gatewayKeys: {}, windowBounds: { x: 9 } });
+  assert.equal(timers.count(), 0);
+  keeper.noticeSettings({ gatewayKeys: { k: { id: 'k' } } });
+  assert.equal(timers.count(), 1, 'a key made from a terminal');
+  timers.clearTimer(1);
+  keeper.noticeAccounts('a|b');
+  keeper.noticeAccounts('a|b');
+  assert.equal(timers.count(), 0, 'the first list of accounts is only remembered');
+  keeper.noticeAccounts('a');
+  assert.equal(timers.count(), 1, 'an account removed: one pending run');
+});
+
+test('the answer counts the warnings of the moment and the extras of the last run', async () => {
+  const keeper = statusKeeper({
+    check: async () => [],
+    extras: async () => [{ id: 'lane-budget-l2', level: 'warn', title: 'Work on the switching list has no spending limit', place: 'lanes' }],
+    facts: () => ({ settings: {}, running: false, warnings: (opts) => trayWarningNeeds({ accounts: [{ id: 'a' }], update: 'v9.9.9', overrideBlocking: true }, opts) }),
+  });
+  await keeper.run();
+  const r = keeper.answer();
+  assert.deepEqual(r.items.map((i) => i.id), ['update', 'lane-budget-l2'], 'the blocking setting is left to the checks once they have run');
+  assert.equal(r.show.action, 'open:about');
+  const failing = statusKeeper({ check: async () => [], extras: async () => { throw new Error('no'); } });
+  await failing.run();
+  assert.equal(failing.answer().text, 'Nothing needs you. Switching: off. Lending: off.', 'extras that fail cost nothing but themselves');
 });

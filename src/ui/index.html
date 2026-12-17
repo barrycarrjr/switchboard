@@ -687,6 +687,7 @@
      not amber: amber means the person has something to do. */
   .gw-feed-outcome.failover{background:var(--ok-bg);color:var(--ok)}
   .gw-feed-outcome.err{background:var(--tone-bg);color:var(--tone)}
+  .gw-feed-outcome.ok,.gw-feed-outcome.warn,.gw-feed-outcome.bad,.gw-feed-outcome.off{background:var(--tone-bg);color:var(--tone)}
   /* Recent activity: a place label stays on one line, and an account's dot keeps clear of
      the name after it. A result label is one rounded block: a short one stays on one line,
      and a long one (some are whole sentences, such as why a request was refused) wraps
@@ -1057,8 +1058,33 @@ async function refreshHealthDot() {
   if (!dot || typeof sb === 'undefined' || !sb.attention) return;
   let r = null;
   try { r = await sb.attention(); } catch { return; }
-  // The same answer carries the status sentence, so the dot and the sentence never differ.
+  // // The same answer carries the status sentence, so the dot and the sentence never differ.
+  // drawStatusLine(r);
+  // const view = healthDotView(r);
+  // dot.hidden = !view.show;
+  // const tab = dot.closest('.tab');
+  // if (tab) {
+  //   if (view.label) tab.setAttribute('aria-label', view.label);
+  //   else tab.removeAttribute('aria-label');
+  //   tab.title = view.label;
+  // }
+  drawStatus(r);
+}
+
+/**
+ * Draws the status sentence and the Health tab's dot from one answer, together, so the two
+ * never differ: every redraw of either (the window shown, a refresh, Health drawn) comes
+ * through here.
+ */
+function drawStatus(r) {
   drawStatusLine(r);
+  drawHealthDot(r);
+}
+
+/** The Health tab's dot and its label for one answer. */
+function drawHealthDot(r) {
+  const dot = $('#healthDot');
+  if (!dot) return;
   const view = healthDotView(r);
   dot.hidden = !view.show;
   const tab = dot.closest('.tab');
@@ -1095,7 +1121,9 @@ async function healthDotAtStart(bridge, refresh) {
 function healthDotView(r) {
   const items = r && Array.isArray(r.items) ? r.items : null;
   // const count = r && r.needed ? Number(r.count) || 0 : 0;
-  const count = !r || !r.needed ? 0 : items ? items.filter((i) => !i.place || i.place === 'health').length : Number(r.count) || 0;
+  // const count = !r || !r.needed ? 0 : items ? items.filter((i) => !i.place || i.place === 'health').length : Number(r.count) || 0;
+  // Core counts the health checks among the things (healthCount); an older answer is counted here.
+  const count = !r || !r.needed ? 0 : Number.isFinite(r.healthCount) ? r.healthCount : items ? items.filter((i) => !i.place || i.place === 'health').length : Number(r.count) || 0;
   if (!count) return { show: false, label: '' };
   return { show: true, label: count === 1 ? 'Health: 1 check needs you' : `Health: ${count} checks need you` };
 }
@@ -1108,7 +1136,9 @@ function healthDotView(r) {
  */
 function statusLineView(r) {
   if (!r || typeof r.text !== 'string' || !r.text.trim()) return { show: false, text: '', tone: 'off', target: null };
-  const tone = r.needed ? 'warn' : r.known === false ? 'off' : 'ok';
+  // const tone = r.needed ? 'warn' : r.known === false ? 'off' : 'ok';
+  // The colour is core's (statusView's tone, core/state-tones.js); the page only draws it.
+  const tone = statusTone(r.tone);
   const target = r.needed && r.show && r.show.place ? { place: String(r.show.place), id: String(r.show.id ?? '') } : null;
   return { show: true, text: r.text, tone, target };
 }
@@ -1118,6 +1148,11 @@ function drawStatusLine(r) {
   const box = $('#statusLine');
   if (!box) return;
   const view = statusLineView(r);
+  // An answer drawn the same as the one on screen is left alone, so a screen reader does
+  // not read the sentence again on every refresh (the line is a status region).
+  const key = JSON.stringify(view);
+  if (box.dataset.drawn === key) return;
+  box.dataset.drawn = key;
   box.hidden = !view.show;
   if (!view.show) {
     box.replaceChildren();
@@ -1142,7 +1177,28 @@ async function refreshStatusLine() {
   if (typeof sb === 'undefined' || !sb.status) return;
   let r = null;
   try { r = await sb.status(); } catch { return; }
-  drawStatusLine(r);
+  // drawStatusLine(r);
+  drawStatus(r);
+}
+
+/**
+ * Where a name the main process sends asks to go. The Usage Monitor's Show sends the tab and
+ * the check to bring into view ("health?check=<id>", core/attention.js), the rest only a tab.
+ */
+function navigationTarget(hash) {
+  const raw = String(hash ?? '');
+  const cut = raw.indexOf('?check=');
+  if (cut < 0) return { place: raw, id: '' };
+  let id = raw.slice(cut + '?check='.length);
+  try { id = decodeURIComponent(id); } catch {}
+  return { place: raw.slice(0, cut), id };
+}
+
+/** Opens what the main process asked for, bringing a check into view when it names one. */
+function navigateTo(hash) {
+  const target = navigationTarget(hash);
+  if (target.id) showAttention(target);
+  else openTab(target.place);
 }
 
 /** The health check "Show" asked for, brought into view once Health has drawn. */
@@ -1810,9 +1866,16 @@ function statusMark(tone, text, { badge = false } = {}) {
  * The pill beside an account's name. NEW TERMINALS is a label, drawn in the accent; a limit
  * is a state, amber while nearly reached and red once reached, as in the Usage Monitor.
  */
-const ACCOUNT_BADGE_TONES = { 'LIMIT REACHED': 'bad', 'NEARLY AT LIMIT': 'warn' };
-function accountBadgeMark(text) {
-  const tone = ACCOUNT_BADGE_TONES[text];
+// const ACCOUNT_BADGE_TONES = { 'LIMIT REACHED': 'bad', 'NEARLY AT LIMIT': 'warn' };
+// function accountBadgeMark(text) {
+//   const tone = ACCOUNT_BADGE_TONES[text];
+//   return tone ? statusMark(tone, text, { badge: true }) : el('span', 'badge default-badge', esc(text));
+// }
+// The words and the colour both come from core (core/state-tones.js accountBadge, the same
+// badge the Usage Monitor draws). A badge with no tone, or plain words (FOUND), is a label.
+function accountBadgeMark(badge) {
+  const text = typeof badge === 'string' ? badge : String(badge?.text ?? '');
+  const tone = typeof badge === 'object' && badge ? badge.tone : null;
   return tone ? statusMark(tone, text, { badge: true }) : el('span', 'badge default-badge', esc(text));
 }
 
@@ -1863,10 +1926,12 @@ function fieldBox(label, control, { cls = '', flex = '' } = {}) {
  * A message that carries something to act on: a command to type, text that could not be
  * put on the clipboard, a next step only the person can take. It shows under the tab strip,
  * not over the bottom of the page, and stays until Dismiss, where a toast would vanish after
- * a few seconds. A command sits on its own line, selectable, with Copy beside it. The same
- * message again replaces the first rather than stacking a copy under it.
+ * a few seconds. A command sits on its own line, selectable, with Copy beside it. `button`
+ * ({ label, run }) is a step Switchboard can take for the person, such as signing in the
+ * account just added; pressing it takes the step and closes the message. The same message
+ * again replaces the first rather than stacking a copy under it.
  */
-function actionNote(text, { command = '' } = {}) {
+function actionNote(text, { command = '', button = null } = {}) {
   const box = $('#notices');
   if (!box) return null;
   const key = `${text}\n${command}`;
@@ -1878,6 +1943,9 @@ function actionNote(text, { command = '' } = {}) {
   if (command) words.appendChild(el('code', '', esc(command)));
   note.appendChild(words);
   const actions = el('div', 'notice-actions');
+  if (button && button.label && typeof button.run === 'function') {
+    actions.appendChild(cardButton(button.label, () => { note.remove(); button.run(); }, { primary: true }));
+  }
   if (command) actions.appendChild(cardButton('Copy', () => copyNoteText(command)));
   actions.appendChild(cardButton('Dismiss', () => note.remove()));
   note.appendChild(actions);
@@ -2039,9 +2107,22 @@ function accountsInListOrder(accounts, p) {
  * read as out of order. The tray menu says the same thing with its own words.
  */
 function accountBadge(p, a) {
-  if (a.id === p?.activeAccountId) return 'NEW TERMINALS';
-  if (Array.isArray(p?.outIds) && p.outIds.includes(a.id)) return 'LIMIT REACHED';
-  return Array.isArray(p?.nearlyOutIds) && p.nearlyOutIds.includes(a.id) ? 'NEARLY AT LIMIT' : null;
+  // if (a.id === p?.activeAccountId) return 'NEW TERMINALS';
+  // if (Array.isArray(p?.outIds) && p.outIds.includes(a.id)) return 'LIMIT REACHED';
+  // return Array.isArray(p?.nearlyOutIds) && p.nearlyOutIds.includes(a.id) ? 'NEARLY AT LIMIT' : null;
+  // Decided in core with the account data (accountBadge in core/state-tones.js): the words
+  // and the colour, the same the Usage Monitor's card is given.
+  return p && p.badges && p.badges[a.id] ? p.badges[a.id] : null;
+}
+
+/** Sign in from the message after an account was added: the card's own scoped sign-in. */
+async function signInAdded(accountId) {
+  try {
+    await sb.signin(accountId);
+  } catch (e) {
+    toast('Could not open sign-in: ' + (e.message || e));
+  }
+  renderAccounts();
 }
 
 async function addToolAccount(p) {
@@ -2050,7 +2131,11 @@ async function addToolAccount(p) {
     // if (r.ok) toast(`Added "${r.account.label}". Sign it in from a terminal: ${r.loginHint}`);
     // The sign-in command stays under the tabs until dismissed: a toast was gone before it
     // could be typed.
-    if (r.ok) actionNote(`Added "${r.account.label}". Sign it in from a terminal:`, { command: r.loginHint });
+    // if (r.ok) actionNote(`Added "${r.account.label}". Sign it in from a terminal:`, { command: r.loginHint });
+    // The tool's own sign-in line (loginHint) signs in the folder new terminals use, not the
+    // account just added, and for some tools it is not even a command. So the message offers
+    // the sign-in the card uses, scoped to this account's folder, instead of a line to copy.
+    if (r.ok) actionNote(`Added "${r.account.label}". If its folder is not signed in yet, sign it in now or later from its card.`, { button: { label: 'Sign in', run: () => signInAdded(r.account.id) } });
   } catch (e) {
     toast('Could not add that account: ' + (e.message || e));
   }
@@ -5784,9 +5869,12 @@ async function renderGateway() {
     for (const ev of st.events.slice(0, 50)) {
       // const tr = el('tr');
       const view = gatewayEventView(ev);
-      const isFailover = Boolean(ev.failoverFromLaneId || ev.failoverFromLabel);
-      const isErr = ev.status >= 400;
-      const badgeCls = 'gw-feed-outcome' + (isFailover ? ' failover' : isErr ? ' err' : '');
+      // const isFailover = Boolean(ev.failoverFromLaneId || ev.failoverFromLabel);
+      // const isErr = ev.status >= 400;
+      // const badgeCls = 'gw-feed-outcome' + (isFailover ? ' failover' : isErr ? ' err' : '');
+      // The result's colour comes from core with the record (resultTone): a request moved to
+      // another account and then failed is a failure.
+      const badgeCls = 'gw-feed-outcome ' + statusTone(ev.resultTone);
       const scopeCls = view.place === 'WSL' ? ' wsl' : view.place === 'My network' ? ' lan' : '';
       const lentText = view.lent ? (view.tool ? `${view.tool} \u00b7 ${view.lent}` : view.lent) : '';
       const routedHtml = lentText
@@ -8425,7 +8513,9 @@ function customizationMarketplaceRow(item, onInstall, onDetails) {
   const titleText = esc(item.title || item.label || item.name);
   const titleLine = el('div', 'mkt-title', titleText);
   if (item.featured) {
-    titleLine.appendChild(el('span', 'badge', 'Featured'));
+    // titleLine.appendChild(el('span', 'badge', 'Featured'));
+    // A label, not a state, so it is drawn plain like the source pill: a coloured badge is green OK.
+    titleLine.appendChild(el('span', 'src-pill', 'Featured'));
   }
   titleWrap.appendChild(titleLine);
 
@@ -9574,6 +9664,17 @@ const UPDATE_ERRORS = {
  * when gh is what was missing; a signed-in gh that failed too is not helped by being told to
  * sign in.
  */
+/**
+ * What a check that did not finish says, and the command in it when there is one, so the
+ * message can stay until it is dismissed with the command on its own line (actionNote). A
+ * toast is used only for words with nothing to type.
+ */
+function updateErrorNote(r) {
+  const text = updateErrorText(r);
+  const command = r.error === 'no-auth' || (r.error === 'rate-limited' && (r.ghError === 'no-gh' || r.ghError === 'no-auth')) ? 'gh auth login' : '';
+  return { text, command };
+}
+
 function updateErrorText(r) {
   if (r.error !== 'rate-limited') return UPDATE_ERRORS[r.error] || r.error;
   const time = r.resetAt ? new Date(r.resetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : null;
@@ -9634,7 +9735,13 @@ async function manualUpdateCheck() {
   if (r.available) { showUpdateButton(r); return; }
   v.textContent = original;
   if (r.error === 'no-repo') { openRepoModal(); return; }
-  if (r.error) { toast(updateErrorText(r)); return; }
+  // if (r.error) { toast(updateErrorText(r)); return; }
+  if (r.error) {
+    const note = updateErrorNote(r);
+    if (note.command) actionNote(note.text, { command: note.command });
+    else toast(note.text);
+    return;
+  }
   toast('Switchboard is up to date.');
 }
 
@@ -9699,7 +9806,8 @@ document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') switchin
 // "When an account runs out" or "Start with Windows" changed somewhere (the tray menu, the
 // Accounts row, the command line). Accounts redraws on the refresh that comes with it.
 if (sb.onEverydayChanged) sb.onEverydayChanged(() => refreshEverydayCard());
-sb.onNavigate((hash) => openTab(hash));
+// sb.onNavigate((hash) => openTab(hash));
+sb.onNavigate((hash) => navigateTo(hash));
 // The main process says when the window is shown. The first show fires no visibility event,
 // so this is what fills the dot in when the window is opened from the tray.
 if (sb.onWindowShown) sb.onWindowShown(() => refreshHealthDot());

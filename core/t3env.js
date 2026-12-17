@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { laneApproval, laneTokenState, laneTokenIdentityMatches } from './lane-tokens.js';
 import { readClaudeAccountIdentity } from './quota.js';
 import { normalizeColor } from './accounts.js';
+import { stateTone } from './state-tones.js';
 import { createGatewayKey, normalizeGatewaySettings, publicGatewayKey, readWslKeyPut, saveWslKeyPut } from './gateway-keys.js';
 
 /**
@@ -1320,10 +1321,38 @@ const RESTART_T3_NOTE_MS = 24 * 60 * 60 * 1000;
  * set up for works; the sign-in is a separate thing for the person to do there.
  */
 export function environmentStateView(line) {
-  const state = { ok: { tone: 'ok', text: 'Ready' }, stale: { tone: 'warn', text: 'Out of date' }, failed: { tone: 'bad', text: 'Not working' } }[line?.state]
-    ?? { tone: 'off', text: 'Unknown' };
-  const left = Array.isArray(line?.signInsMissing) ? line.signInsMissing.length : 0;
-  return { ...state, signInsLeft: left ? { tone: 'warn', text: `${left} sign-in${left === 1 ? '' : 's'} left` } : null };
+  // const state = { ok: { tone: 'ok', text: 'Ready' }, stale: { tone: 'warn', text: 'Out of date' }, failed: { tone: 'bad', text: 'Not working' } }[line?.state]
+  //   ?? { tone: 'off', text: 'Unknown' };
+  // const left = Array.isArray(line?.signInsMissing) ? line.signInsMissing.length : 0;
+  // return { ...state, signInsLeft: left ? { tone: 'warn', text: `${left} sign-in${left === 1 ? '' : 's'} left` } : null };
+  // The colours come from the one table every page uses (core/state-tones.js).
+  const named = { ok: ['environment-ready', 'Ready'], stale: ['environment-out-of-date', 'Out of date'], failed: ['environment-not-working', 'Not working'] }[line?.state]
+    ?? ['environment-unknown', 'Unknown'];
+  const left = signInsLeftCount(line);
+  return {
+    state: named[0],
+    tone: stateTone(named[0]),
+    text: named[1],
+    signInsLeft: left ? { state: 'sign-ins-left', tone: stateTone('sign-ins-left'), text: `${left} sign-in${left === 1 ? '' : 's'} left` } : null,
+  };
+}
+
+/** How many sign-ins T3 Code still needs in one environment, from its status line. */
+export function signInsLeftCount(line) {
+  return Array.isArray(line?.signInsMissing) ? line.signInsMissing.length : 0;
+}
+
+/**
+ * The T3 Code environments where T3 Code still needs a sign-in of its own, as things that
+ * need the person for the status sentence (core/attention.js). Other places draws the same
+ * count in amber on the environment's row, so the sentence counts it rather than saying
+ * nothing needs the person beside it. Show goes to Other places.
+ */
+export function t3SignInNeeds(lines = []) {
+  return (Array.isArray(lines) ? lines : []).filter((line) => signInsLeftCount(line) > 0).map((line) => {
+    const left = signInsLeftCount(line);
+    return { id: `t3-sign-ins-${line.id}`, level: 'warn', title: `T3 Code in ${line.id} still needs ${left} sign-in${left === 1 ? '' : 's'}`, place: 'gateway' };
+  });
 }
 
 /**

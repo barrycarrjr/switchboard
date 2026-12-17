@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pageText, styleOf, scriptOf, markupOf, rulesOf } from '../test-support/stylesheet.js';
 import { loadPage, makeNode, all, buttonNamed } from '../test-support/fake-page.js';
+import { TOOLS } from '../core/providers.js';
 
 // The window opens 560 px wide, which leaves 544 px for the page, and that is the size every
 // page is drawn for: nothing scrolls sideways, no button leaves the window, no sentence is
@@ -296,24 +297,189 @@ test('nothing makes a message with something to act on go away by itself', () =>
   }
 });
 
-test('adding an account leaves its sign-in command under the tabs instead of in a toast', async () => {
+test('adding an account offers the sign-in scoped to that account, never a line that signs in another folder', async () => {
   const notes = [];
   const toasts = [];
-  const { addToolAccount } = loadPage(['addToolAccount'], ['addToolAccount'], {
+  const signins = [];
+  const { addToolAccount } = loadPage(['addToolAccount', 'signInAdded'], ['addToolAccount'], {
     globals: {
-      sb: { addAccount: async () => ({ ok: true, account: { label: 'Work' }, loginHint: 'claude auth login --claudeai' }) },
+      sb: { addAccount: async () => ({ ok: true, account: { id: 'claude-work', label: 'Work' }, loginHint: 'claude auth login --claudeai' }), signin: async (id) => signins.push(id) },
       actionNote: (text, opts) => notes.push([text, opts]),
       toast: (t) => toasts.push(t),
+      renderAccounts: () => {},
     },
   });
   await addToolAccount({ id: 'claude' });
-  assert.deepEqual(notes, [['Added "Work". Sign it in from a terminal:', { command: 'claude auth login --claudeai' }]]);
+  assert.equal(notes.length, 1);
+  const [text, opts] = notes[0];
+  assert.equal(text, 'Added "Work". If its folder is not signed in yet, sign it in now or later from its card.');
+  // The tool's own sign-in line would sign in the folder new terminals use (and for some
+  // tools it is not a command at all), so nothing is offered to copy.
+  assert.equal(opts.command, undefined);
+  assert.equal(opts.button.label, 'Sign in');
+  await opts.button.run();
+  assert.deepEqual(signins, ['claude-work'], 'the sign-in the card uses, for the account just added');
   assert.deepEqual(toasts, []);
 });
 
-test('a toast never carries a command to type or a line to copy by hand', () => {
-  // A toast fades after a few seconds, before a command can be typed from it.
-  const offenders = [...scriptOf(WINDOW).matchAll(/toast\(([^;]*)\);/g)].map((m) => m[1])
-    .filter((arg) => /loginHint|Sign it in from a terminal|^p$|^url$|has no remove command|Check the terminal output|Sign in once from its terminal/.test(arg));
+test('a message button takes its step and closes the message; Copy stays for a real command', () => {
+  const notices = makeNode('div');
+  notices.id = 'notices';
+  const ran = [];
+  const p = loadPage(['cardButton', 'actionNote'], ['actionNote'], { roots: [notices], globals: { copyNoteText: () => {} } });
+  p.actionNote('Added "Work".', { button: { label: 'Sign in', run: () => ran.push('signin') } });
+  const note = notices.children[0];
+  assert.deepEqual(all(note).filter((n) => n.tag === 'button').map((n) => n.innerHTML), ['Sign in', 'Dismiss'], 'no Copy without a command');
+  for (const fn of buttonNamed(note, 'Sign in').handlers.click) fn({});
+  assert.deepEqual(ran, ['signin']);
+  assert.equal(notices.children.length, 0, 'the message closes once its step is taken');
+  p.actionNote('Run this:', { command: 'gh auth login' });
+  assert.deepEqual(all(notices.children[0]).filter((n) => n.tag === 'button').map((n) => n.innerHTML), ['Copy', 'Dismiss']);
+});
+
+/**
+ * Every toast(...) call in the window's script, with its argument as written. Comments are
+ * already gone (scriptOf keeps code only), and the argument is read to its closing bracket.
+ */
+function toastArguments(script) {
+  const out = [];
+  const re = /(^|[^\w.])toast\(/g;
+  let m;
+  while ((m = re.exec(script))) {
+    let depth = 1;
+    let i = m.index + m[0].length;
+    const start = i;
+    let quote = null;
+    for (; i < script.length && depth > 0; i += 1) {
+      const c = script[i];
+      if (quote) {
+        if (c === '\\') i += 1;
+        else if (c === quote) quote = null;
+      } else if (c === "'" || c === '"' || c === '`') quote = c;
+      else if (c === '/' && /[(,=:[!&|?{};]\s*$/.test(script.slice(Math.max(0, i - 3), i))) quote = '/';
+      else if (c === '(') depth += 1;
+      else if (c === ')') depth -= 1;
+    }
+    out.push(script.slice(start, i - 1).trim());
+  }
+  return out;
+}
+
+// What a command looks like inside words a person reads: a program this app or its tools
+// start (each tool's own program name from core, plus the few others the window names),
+// followed by a word in lower case, such as "gh auth login" or "codex login".
+const COMMAND_PROGRAMS = [...new Set([...TOOLS.map((t) => t.bin).filter(Boolean), 'switchboard', 'gh', 'git', 'npm', 'npx', 'wsl', 'winget', 'setx', 'powershell'])];
+const COMMAND_IN_WORDS = new RegExp(`(^|[^\\w-])(${COMMAND_PROGRAMS.join('|')}) (-{1,2})?[a-z][a-z-]*`);
+
+// Every name a toast is built from, beside its words, must be one of these, each with why it
+// carries no command and no key. A new kind of name fails until it is looked at and added
+// here, or its message is sent through actionNote. The words themselves are checked against
+// COMMAND_IN_WORDS.
+const SAFE_TOAST_NAMES = [
+  // Error text from a call that failed, shown as it came: core and the main process word
+  // their errors for the window, and one with a command goes through actionNote instead.
+  /^(e|e\.message|err|r\.error|res\??\.error|result\.error|result\.detail|widened\??\.error|res\.failed|r)$/,
+  // A name, label, count or other fact about a thing on the page, never a command.
+  /\.(label|name|title|id|tag|version|plan|path|file|changed|accounts|summary|filePath|toLabel|accountLabel|keyLabel|endpointUrl|length|alreadyListed|ok|running|status|did|webhook|command|clients|key|scope|scopeWords|on|checked|value|dataset|drawn|summary\.files)$/,
+  /^(length|x|name|label|where|wslNote|distros|files|warning|lines|failed|msg|message|nextEnabled|off|unsure|expectInstalled|latest|chosen|t)$/,
+  // An update check's words once updateErrorNote has found no command in them; one with a
+  // command goes through actionNote (tested below).
+  /^note\.text$/,
+  // The command a terminal was just opened running: it is already running there, so there
+  // is nothing left to type, and the message only says what started.
+  /^r\.cmd$/,
+];
+// The page's helpers that word a fact (each returns words about a thing, never a command),
+// and plain methods on text and lists.
+const SAFE_TOAST_CALLS = new Set(['String', 'mcpError', 'words', 'gatewayScopeLabel', 'configFilesNote', 'mcpClientNames', 'join', 'replace', 'map', 'trim', 'pop', 'split']);
+
+/** The words in one toast's argument, and the names and calls it is built from. */
+function toastParts(source) {
+  // A pattern given to .replace is not words and not a name.
+  const arg = source.replace(/\.replace\(\/(?:\\.|[^/])+\/[a-z]*/g, '.replace(');
+  const words = [];
+  const code = [];
+  let rest = '';
+  for (let i = 0; i < arg.length; i += 1) {
+    const c = arg[i];
+    if (c === "'" || c === '"' || c === '`') {
+      let j = i + 1;
+      let text = '';
+      while (j < arg.length && arg[j] !== c) {
+        if (arg[j] === '\\') { text += arg[j + 1]; j += 2; continue; }
+        if (c === '`' && arg[j] === '$' && arg[j + 1] === '{') {
+          let depth = 1;
+          let k = j + 2;
+          while (k < arg.length && depth > 0) { if (arg[k] === '{') depth += 1; else if (arg[k] === '}') depth -= 1; k += 1; }
+          code.push(...toastParts(arg.slice(j + 2, k - 1)).code);
+          words.push(...toastParts(arg.slice(j + 2, k - 1)).words);
+          text += ' ';
+          j = k;
+          continue;
+        }
+        text += arg[j];
+        j += 1;
+      }
+      words.push(text);
+      rest += " '' ";
+      i = j;
+    } else rest += c;
+  }
+  for (const m of rest.matchAll(/[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*(\s*\()?/g)) {
+    const chain = m[0].replace(/\s*\($/, '');
+    if (['true', 'false', 'null', 'undefined'].includes(chain)) continue;
+    if (m[1]) {
+      const fn = chain.split(/\??\./).pop();
+      const head = chain.includes('.') ? chain.slice(0, chain.lastIndexOf('.')).replace(/\?$/, '') : null;
+      code.push({ call: fn });
+      if (head) code.push({ name: head });
+    } else code.push({ name: chain });
+  }
+  return { words, code };
+}
+
+test('a toast never carries a command to type or a key: each one is checked by what it is made of', () => {
+  // A toast fades after a few seconds, before a command can be typed from it. Every toast is
+  // taken apart: its words must hold no command, and every name and call it is built from
+  // must be one the lists above explain. Text that can carry a command goes through actionNote.
+  const args = toastArguments(scriptOf(WINDOW));
+  assert.ok(args.length > 100, `found the toasts (${args.length})`);
+  const offenders = [];
+  for (const arg of args) {
+    if (/secret|token|apiKey|\.key\b(?!\.label|\.scope)/i.test(arg)) { offenders.push(`a key: ${arg}`); continue; }
+    const { words, code } = toastParts(arg);
+    for (const w of words) if (COMMAND_IN_WORDS.test(w)) offenders.push(`a command in words: ${arg}`);
+    for (const part of code) {
+      if (part.call !== undefined ? !SAFE_TOAST_CALLS.has(part.call) : !SAFE_TOAST_NAMES.some((re) => re.test(part.name))) {
+        offenders.push(`${part.call !== undefined ? `a call to ${part.call}` : `the name ${part.name}`} in: ${arg}`);
+      }
+    }
+  }
   assert.deepEqual(offenders, []);
+});
+
+test('the update check from the title bar keeps a sign-in command until dismissed, and words alone may fade', () => {
+  const notes = [];
+  const toasts = [];
+  const sb = {};
+  const ver = makeNode('span');
+  ver.id = 'ver';
+  const page = loadPage(['UPDATE_ERRORS', 'updateErrorNote', 'updateErrorText', 'manualUpdateCheck'], ['manualUpdateCheck', 'updateErrorNote'], {
+    roots: [ver],
+    globals: { actionNote: (text, opts) => notes.push([text, opts]), toast: (t) => toasts.push(t), showUpdateButton: () => {}, openRepoModal: () => {}, sb },
+  });
+  for (const r of [{ error: 'no-auth' }, { error: 'rate-limited', ghError: 'no-auth' }, { error: 'rate-limited', ghError: 'no-gh' }, { error: 'rate-limited' }, { error: 'no-gh' }, { error: 'no-release' }, { error: 'api' }]) {
+    const note = page.updateErrorNote(r);
+    // Whatever the words say, a command in them is carried as the command too.
+    assert.equal(COMMAND_IN_WORDS.test(note.text), Boolean(note.command), JSON.stringify(r));
+  }
+  return (async () => {
+    sb.updateCheck = async () => ({ error: 'no-auth' });
+    await page.manualUpdateCheck();
+    assert.deepEqual(notes, [['gh is not signed in; run: gh auth login', { command: 'gh auth login' }]]);
+    assert.deepEqual(toasts, []);
+    sb.updateCheck = async () => ({ error: 'api' });
+    await page.manualUpdateCheck();
+    assert.deepEqual(toasts, ['Update check failed; try again later.']);
+  })();
 });

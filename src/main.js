@@ -5,8 +5,11 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadRegistry, saveRegistry, addAccount, createAccount, removeAccount, renameAccount, setAccountColor, detectDefaults, detectCandidates, activeAccount, activeHome, setActive, normalizeHome, accountScopedEnv, configuredClaudeCredentialOverrides, PROVIDERS } from '../core/accounts.js';
 import { detectAll, detectInstalled, detectToolById, checkAllUpdates, uninstallCmdFor, installCmdFor, toolExecutable, toolName, toolNames, TOOLS } from '../core/providers.js';
-import { runChecks, accountLoginState, verifiedAccountLoginState, claudePlanName, readClaudeRateLimitTier } from '../core/doctor.js';
-import { lendingAttention, oneRunAtATime, statusView, trayIconFile } from '../core/attention.js';
+import { runChecks, runChecksWithoutBlocking, accountLoginState, verifiedAccountLoginState, claudePlanName, readClaudeRateLimitTier } from '../core/doctor.js';
+// import { lendingAttention, oneRunAtATime, statusView, trayIconFile } from '../core/attention.js';
+import { statusKeeper, trayIconFile } from '../core/attention.js';
+import { accountBadge } from '../core/state-tones.js';
+import { readEnvironmentHives } from '../core/env.js';
 import { DESKTOP_STALE_MS, heldReadingIsNewer, inheritResetTimes, providerQuota, readClaudeAccountIdentity, readDesktopUsage, fetchAntigravityQuota } from '../core/quota.js';
 import { lastSharedQuota, readSharedQuota, shareAntigravityQuota, sharedQuotaKey, writeSharedQuota } from '../core/quota-cache.js';
 import { createLoginRenewer } from '../core/claude-renew.js';
@@ -59,7 +62,7 @@ function effectiveUpdateRepo() {
 import { freshNotices, planDefaultSwitches } from '../core/watch.js';
 import { accountUseOrder, defaultFollowsLanes, followsLanesNote, ranksByReset, tooFullForDefault } from '../core/lanes.js';
 import { addLane, removeLane, reorderLanes, setLaneBudget, resolveAllAccounts, VENDOR_NAMES } from '../core/lane-admin.js';
-import { accountNote, colorDotBitmap, loginStatesFrom, noteSaysOut, trayFlyoutModel, trayModel, trayTooltip } from '../core/tray.js';
+import { accountNote, colorDotBitmap, loginStatesFrom, noteSaysOut, trayFlyoutModel, trayModel, trayTooltip, trayWarningNeeds } from '../core/tray.js';
 import { readUserEnv, readMachineEnv } from '../core/env.js';
 import { dataDir, samePath, writeJsonAtomic } from '../core/paths.js';
 import { CONFIG_SIZE_LIMIT, buildBackupConfig, configSummary, keepLocalEnv, parseSwitchboardConfig, settingsFromConfig } from '../core/config.js';
@@ -71,14 +74,14 @@ import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, shar
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
 import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, lendingReadings } from '../core/t3env-run.js';
-import { environmentStateView } from '../core/t3env.js';
+import { environmentStateView, t3SignInNeeds } from '../core/t3env.js';
 import { updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { connectLineFor, keyConnectViews, lendingSetup } from '../core/lending-steps.js';
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
 import { writeGettingStarted } from '../core/getting-started.js';
 import { readStartupEntry, repairStartupEntry, secondStartShowsWindow, startupReader, wasSetUpBefore, writeStartupEntry } from '../core/startup.js';
 import { accountCardViews, antigravityForWindow, createSignInWaits, registerFoundAccounts, signInWaitViews, startSignIn, SIGN_IN_OPENED } from '../core/account-cards.js';
-import { putOnListFromWindow, switchingListView, toolSummaries } from '../core/switching-list.js';
+import { putOnListFromWindow, switchingListNeeds, switchingListView, toolSummaries } from '../core/switching-list.js';
 import { usageReadings, usageReporting } from '../core/usage-reading.js';
 import { answerListQuestionFromWindow, everydaySettingsFor, gettingStartedForAccounts, gettingStartedFromWindow, installedToolIds, judgeStart, quitFromWindow, startWithWindowsActions, startupTargetFor, stillRunningNotifier, takeInstallerMarkerFile, tellEverydayChanged, watchModeActions } from '../core/app-actions.js';
 
@@ -369,6 +372,9 @@ async function stateSnapshot(forceAuthAccountId = null) {
   const signedInChanged = JSON.stringify(signedIn) !== JSON.stringify(trayFacts.signedIn);
   trayFacts.notes = notes;
   trayFacts.signedIn = signedIn;
+  // A sign-in that landed (or ended) changes what the health checks say, so they run again
+  // and the status sentence, the tray dot and the Usage Monitor follow.
+  attention.noticeSignIns(signedIn);
   if (notesChanged || signedInChanged) {
     refreshTray();
   }
@@ -391,6 +397,13 @@ async function stateSnapshot(forceAuthAccountId = null) {
     p.activeOnMetered = Boolean(p.activeAccountId)
       && !(settings.lanes ?? []).some((l) => l?.harness === p.id && l.accountId === p.activeAccountId && l.billing !== 'metered')
       && (settings.lanes ?? []).some((l) => l?.harness === p.id && l.accountId === p.activeAccountId);
+  }
+  // The badge beside each account's name, with its colour, from the function the Usage
+  // Monitor's cards use (core/state-tones.js accountBadge), so the two always agree.
+  for (const p of Object.values(providers)) {
+    p.badges = Object.fromEntries(accounts.filter((a) => a.provider === p.id)
+      .map((a) => [a.id, accountBadge({ current: a.id === p.activeAccountId, out: (p.outIds ?? []).includes(a.id), nearlyOut: (p.nearlyOutIds ?? []).includes(a.id) })])
+      .filter(([, badge]) => badge));
   }
   // What T3 Code would color each account, so the page can offer to match it. Read each
   // time because T3 is changed in T3, and the file is a few kilobytes.
@@ -519,6 +532,9 @@ function createWindow() {
   // main process says so, and the page fills in the Health dot then (sb:isWindowShown
   // below answers the same question for the page's own start).
   win.on('show', () => { if (win && !win.isDestroyed()) win.webContents.send('sb:windowShown'); });
+  // Something may have been fixed, or broken, while the window was hidden, so the checks
+  // behind the status sentence run again (debounced, and never beside a run already working).
+  win.on('show', () => { attention.recheckSoon(); });
   // Start with Windows may have been changed from the command line or in Windows' own
   // Startup apps page; the window reads it again whenever it is shown or brought forward,
   // and every screen is redrawn if it changed (startup's onChange).
@@ -792,6 +808,14 @@ async function refreshTrayFacts() {
  * from this, so the two can never end up describing different machines.
  */
 function trayInputs() {
+  const facts = trayFactsNow();
+  // The status sentence for the hover text and the Usage Monitor, from the last health
+  // checks and these facts; building it runs nothing (statusNow).
+  return { ...facts, status: statusNow(facts) };
+}
+
+/** What trayInputs gathers apart from the status sentence, which is built from it. */
+function trayFactsNow() {
   const reg = registry();
   const settings = loadSettings();
   const activeIds = {};
@@ -825,7 +849,7 @@ function trayInputs() {
     startWithWindows: startup.last()?.on ?? null,
     // The status sentence for the hover text and the Usage Monitor, from the last health
     // checks; building it runs nothing (statusNow).
-    status: statusNow(),
+    // status: statusNow(),
   };
 }
 
@@ -992,6 +1016,9 @@ function refreshTray() {
       const inputs = trayInputs();
       tray.setContextMenu(buildTrayMenu(inputs));
       setTrayIcon(inputs.status);
+      // The window and the Usage Monitor are told to redraw below from the same answer;
+      // noting it keeps the next comparison (status.changed) honest about what is shown.
+      attention.drawn(inputs.status);
       const flyoutOpen = Boolean(flyoutWin && !flyoutWin.isDestroyed() && flyoutWin.isVisible());
       tray.setToolTip(loadSettings().trayHoverFlyout || flyoutOpen ? '' : trayTooltip(inputs));
       if (flyoutOpen) {
@@ -1010,6 +1037,8 @@ function refresh() {
   // path without each one having to remember. refreshTrayFacts ends by calling back into
   // refresh, and by then the signature matches, so this does not loop.
   if (!factsInFlight && accountSignature() !== factsSignature) refreshTrayFacts();
+  // An account added, removed or renamed changes the checks (their titles carry the names).
+  attention.noticeAccounts(accountSignature());
 }
 
 // "When an account runs out", from the tray menu, the window or a change on disk
@@ -1165,6 +1194,7 @@ async function runQuotaWatch() {
     trayFacts.notes = notes;
     trayFacts.quotas = snapshots;
     trayFacts.signedIn = Object.fromEntries(reg.accounts.map((a) => [a.id, loginStates[a.id]?.signedIn ?? null]));
+    attention.noticeSignIns(trayFacts.signedIn);
     if (trayFacts.alsoSignedIn.some((t) => t.name === 'Antigravity' && t.signedIn)) {
       try {
         trayFacts.antigravityQuota = await getAntigravityQuota(false);
@@ -1317,6 +1347,7 @@ app.whenReady().then(async () => {
   const startupTray = trayInputs();
   trayIconShown = trayIconFile(startupTray.status);
   tray = new Tray(trayIconImage(trayIconShown));
+  attention.drawn(startupTray.status);
   tray.setContextMenu(buildTrayMenu(startupTray));
   tray.setToolTip(loadSettings().trayHoverFlyout ? '' : trayTooltip(startupTray));
   // Option C: left-click toggles the read-only Quota Flyout; double-click opens the main
@@ -1361,9 +1392,15 @@ app.whenReady().then(async () => {
   }
 
   if (loadSettings().gateway?.enabled) {
+    // gatewayServer.start().catch((err) => {
+    //   console.error('gateway startup error', err);
+    // });
+    // The tray was drawn before lending started, so until it has, the sentence says lending
+    // is off; once the start has finished (or failed) the checks run again and every screen
+    // is redrawn from the new answer.
     gatewayServer.start().catch((err) => {
       console.error('gateway startup error', err);
-    });
+    }).finally(() => { attention.recheckSoon(); });
     // The wrapper inside each WSL distro follows this version of the app; a copy that
     // already matches is left alone, and so is a symlink (a developer's link into a checkout).
     if (process.platform === 'win32') {
@@ -1379,7 +1416,12 @@ app.whenReady().then(async () => {
     // Claude it finds there in the wrapper's place, on this machine's own sign-in.
     refreshStaleT3Environments().catch(() => {});
   }
-  settingsWatcher = createSettingsWatcher({ file: settingsFile(), onChange: () => { applyGatewaySettings(); watchMode.noticeFileChange(); } });
+  // settingsWatcher = createSettingsWatcher({ file: settingsFile(), onChange: () => { applyGatewaySettings(); watchMode.noticeFileChange(); } });
+  // A key made or cancelled, a T3 Code environment, the switching list or lending changed in
+  // the file (from the window or `switchboard` in a terminal) runs the checks again; the first
+  // reading is only remembered.
+  attention.noticeSettings(loadSettings());
+  settingsWatcher = createSettingsWatcher({ file: settingsFile(), onChange: () => { applyGatewaySettings(); watchMode.noticeFileChange(); attention.noticeSettings(loadSettings()); } });
 
   // Rules from one source: build every tool's instruction file now, again the moment a
   // source file is saved, and on a slow timer in case a folder cannot be watched. Files
@@ -1404,7 +1446,8 @@ app.whenReady().then(async () => {
   // otherwise run only when the window asks. So the tray takes an answer at most five
   // minutes old: shortly after start-up, then on the quota watch's timer. An answer the
   // window caused within the last minute is reused rather than run again.
-  const checksForTray = () => { doctorRuns.recent(DOCTOR_REUSE_MS).catch(() => {}); };
+  // const checksForTray = () => { doctorRuns.recent(DOCTOR_REUSE_MS).catch(() => {}); };
+  const checksForTray = () => { attention.recent(DOCTOR_REUSE_MS).catch(() => {}); };
   setTimeout(checksForTray, 25 * 1000);
   setInterval(checksForTray, 5 * 60 * 1000);
   // The same pass reads Start with Windows again, as the tray did before it moved into the
@@ -2167,54 +2210,66 @@ ipcMain.handle('sb:install', (_e, toolId, mode = 'install') => {
 const DOCTOR_REUSE_MS = 60 * 1000;
 
 async function runDoctorChecks() {
-  const accounts = registry().accounts;
-  const loginStates = {};
-  await Promise.all(accounts.map(async (account) => {
-    loginStates[account.id] = await cachedLoginState(account);
-  }));
-  // Settings ride along so a dead lane token surfaces here; the checks only ever name
-  // the lane and account, never the token value.
-  const installedIds = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
-  return runChecks({ accounts, loginStates, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), ...t3HealthInputs() });
+  // const accounts = registry().accounts;
+  // const loginStates = {};
+  // await Promise.all(accounts.map(async (account) => {
+  //   loginStates[account.id] = await cachedLoginState(account);
+  // }));
+  // // Settings ride along so a dead lane token surfaces here; the checks only ever name
+  // // the lane and account, never the token value.
+  // const installedIds = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
+  // return runChecks({ accounts, loginStates, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), ...t3HealthInputs() });
+  // Settings ride along so a dead lane token surfaces here; the checks only ever name the
+  // lane and account, never the token value. The registry is read without blocking the main
+  // process (runChecksWithoutBlocking), because this also runs on a timer with the window shut.
+  return runChecksWithoutBlocking({ accounts: registry().accounts, loginStateOf: (account) => cachedLoginState(account), settings: loadSettings(), extra: t3HealthInputs() });
 }
-// const doctorRuns = oneRunAtATime(runDoctorChecks);
-// The last answer of the checks, kept for the status sentence, which the tray hover, the
-// tray icon and the Usage Monitor build without running anything (statusNow). Each run
-// that changes the sentence redraws them and tells the window.
-let lastChecks = null;
-let lastStatusKey = null;
-const doctorRuns = oneRunAtATime(async () => {
-  const checks = await runDoctorChecks();
-  lastChecks = checks;
-  noteStatusChange();
-  return checks;
-});
 
 /**
- * Redraws the tray and tells the window and the Usage Monitor when the status sentence has
- * changed: after a run of the checks, and after lending is turned on or off or a key is
- * made or cancelled, which can change whether lending needs the person.
+ * The other things that need the person that take a run to find, found after the checks:
+ * switching list rows that cannot be used until fixed, and sign-ins T3 Code still needs. The
+ * registry reading the checks just took is reused (readEnvironmentHives), so the PATH
+ * lookups behind the accounts a row can name start no waiting `reg` either.
+ */
+async function statusExtras() {
+  await readEnvironmentHives({ freshFor: 10 * 1000 });
+  const reg = registry();
+  const settings = loadSettings();
+  const antigravity = await antigravityPresence().catch(() => null);
+  const laneAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });
+  return [...switchingListNeeds({ settings, accounts: laneAccounts }), ...t3SignInNeeds(currentT3Status({ settings, registry: reg }))];
+}
+
+// const doctorRuns = oneRunAtATime(runDoctorChecks);
+// The one status answer (core/attention.js, statusKeeper): the last run of the checks and the
+// extras, and the facts read at the moment of asking. Whenever the answer would be drawn
+// differently it redraws everything at once: the tray icon, menu and hover, the window's
+// sentence and Health dot, and the Usage Monitor (refresh).
+const attention = statusKeeper({ check: runDoctorChecks, extras: statusExtras, facts: () => statusFacts(), redraw: () => refresh() });
+const doctorRuns = attention;
+
+/** What the status answer reads at the moment of asking; nothing here starts a run. */
+function statusFacts(inputs = trayFactsNow()) {
+  return { settings: loadSettings(), running: gatewayServer.isRunning(), warnings: (opts) => trayWarningNeeds(inputs, opts) };
+}
+
+/**
+ * Redraws everything when the status answer has changed: after lending is turned on or off
+ * or a key is made or cancelled, which can change whether lending needs the person. A run of
+ * the checks does this itself.
  */
 function noteStatusChange() {
-  const view = statusNow();
-  const key = `${view.needed}|${view.text}`;
-  if (key === lastStatusKey) return;
-  lastStatusKey = key;
-  refresh();
+  attention.changed();
 }
 
 /**
- * The status sentence now (core/attention.js, statusView): the last health checks, the
- * "When an account runs out" setting and whether lending is running, all read as they are
- * at this moment. Nothing is run to build it, so the tray can ask on every redraw.
+ * The status sentence now (core/attention.js, statusView): the last health checks and extras,
+ * the "When an account runs out" setting, whether lending is running and the tray's warnings,
+ * all read as they are at this moment. Nothing is run to build it, so the tray can ask on
+ * every redraw.
  */
-function statusNow() {
-  const settings = loadSettings();
-  return statusView({
-    checks: lastChecks,
-    watchMode: settings.quotaWatch,
-    lending: lendingAttention({ settings, running: gatewayServer.isRunning() }),
-  });
+function statusNow(inputs) {
+  return attention.answer(statusFacts(inputs));
 }
 
 ipcMain.handle('sb:doctor', (_e, opts) => (opts?.fresh ? doctorRuns.fresh() : doctorRuns.run()));
@@ -3131,11 +3186,13 @@ ipcMain.handle('sb:gatewayToggle', async (_e, enabled) => {
     gw.enabled = Boolean(enabled);
     s.gateway = gw;
     saveSettings(s);
-    const status = gw.enabled ? await gatewayServer.start() : await gatewayServer.stop();
-    noteStatusChange();
-    return { ok: true, status };
+    const answer = gw.enabled ? await gatewayServer.start() : await gatewayServer.stop();
+    return { ok: true, status: answer };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
+  } finally {
+    // Also when the start failed: the sentence then says lending is off, as it is.
+    noteStatusChange();
   }
 });
 
@@ -3264,6 +3321,10 @@ ipcMain.handle('sb:t3EnvSetup', async (_e, { targets = [], replaceSymlink = fals
     return res.value;
   } catch (e) {
     return { ok: false, error: String(e.message || e), lines };
+  } finally {
+    // A set-up environment changes whether lending being off needs the person, and what
+    // its checks and sign-ins say.
+    attention.recheckSoon();
   }
 });
 ipcMain.handle('sb:t3EnvForget', async (_e, targetId) => {
@@ -3272,6 +3333,8 @@ ipcMain.handle('sb:t3EnvForget', async (_e, targetId) => {
     return { ok: true };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
+  } finally {
+    attention.recheckSoon();
   }
 });
 
