@@ -64,8 +64,12 @@ export const STATIC_SOURCES = {
   opencode: { tier: 'not-applicable', pageUrl: null, summary: "OpenCode is not a hosted service on its own. It runs against whichever AI service you connect it to, so its real health is that service's card." },
   aider: { tier: 'not-applicable', pageUrl: null, summary: "Aider is not a hosted service either. It runs against whichever AI service's API key you give it, so check that service's card instead." },
   antigravity: { tier: 'limited', pageUrl: 'https://status.cloud.google.com', summary: 'Google has not published a dedicated status page for Antigravity yet. The closest official signal is the same Google Cloud dashboard shown for Gemini.' },
-  ollama: { tier: 'local', pageUrl: null, summary: 'Ollama runs on this machine, so there is no vendor status page to check. See the Ollama check below instead.' },
+  ollama: { tier: 'local', pageUrl: null, summary: 'Ollama runs on this machine, so there is no vendor status page to check. See the Ollama check under Health, Checks.' },
 };
+
+// The Ollama check on Health, Checks is left out when Ollama is not installed (see
+// shouldCheckOllama in core/doctor.js), so the card cannot point at it then.
+const OLLAMA_NOT_INSTALLED = 'Ollama runs on this machine, so there is no vendor status page to check. Its check shows under Health, Checks once Ollama is installed.';
 
 const COMPONENT_LEVEL = {
   operational: 'ok',
@@ -153,4 +157,38 @@ export async function fetchAllProviderStatus({ fetchImpl = fetch, now = Date.now
     out[id] = { tier: def.tier, level: 'info', components: [], summary: def.summary, pageUrl: def.pageUrl, error: null, checkedAt: null };
   }
   return out;
+}
+
+/**
+ * The Service status list the window draws: one entry per tool, in the tool table's
+ * order, each marked with whether that tool is installed here. The page shows the
+ * installed ones first and keeps the rest behind "Show all", so a new person sees the
+ * services they use rather than fourteen they may never have heard of. Decided here, with
+ * the same installed list the health checks use, so the Ollama card and the Ollama check
+ * cannot disagree about whether the check exists. `installedIds` is a Set or an array of
+ * tool ids, or null when it could not be read.
+ */
+export function serviceStatusEntries(tools, health, installedIds) {
+  // No installed list (the lookup failed) is not the same as nothing installed: each
+  // entry then says null, unknown, and the page shows it rather than hiding it.
+  const installed = installedIds == null ? null : new Set(installedIds);
+  return (tools ?? []).map((t) => {
+    const entry = { id: t.id, name: t.name, ...(health?.[t.id] ?? {}), installed: installed ? installed.has(t.id) : null };
+    if (t.id === 'ollama' && entry.installed === false) entry.summary = OLLAMA_NOT_INSTALLED;
+    return entry;
+  });
+}
+
+/**
+ * Service status as the window asks for it (sb:providerHealth): each tool's status page
+ * and which tools are installed, read side by side. An installed list that cannot be read
+ * is null, so every entry says unknown and the page shows it, rather than the whole
+ * answer failing or every service being hidden.
+ */
+export async function loadServiceStatus(tools, { fetchHealth, readInstalled }) {
+  const [health, installedIds] = await Promise.all([
+    fetchHealth(),
+    Promise.resolve().then(readInstalled).catch(() => null),
+  ]);
+  return serviceStatusEntries(tools, health, installedIds);
 }

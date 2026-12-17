@@ -6,6 +6,7 @@ import path from 'node:path';
 import { freshPathDirs } from './env.js';
 import { agyUpdateClaim, markAgyCheckDone } from './agy-updates.js';
 import { cliLaunch } from './cli-launch.js';
+import { PROVIDERS } from './accounts.js';
 
 const run = promisify(execFile);
 
@@ -55,6 +56,16 @@ export const TOOLS = [
 export function toolName(id) {
   const key = String(id ?? '');
   return TOOLS.find((t) => t.id === key)?.name ?? key;
+}
+
+/**
+ * Whether Switchboard can keep several accounts of a tool, each in its own folder. Only
+ * the tools in core/accounts.js PROVIDERS can; every other tool has one sign-in per
+ * computer. The Tools page labels a card "Several accounts" and offers "Add account"
+ * from this answer, so the page never keeps a second list of its own.
+ */
+export function holdsSeveralAccounts(id) {
+  return Object.prototype.hasOwnProperty.call(PROVIDERS, String(id ?? ''));
 }
 
 /** Every tool's name by its id, for a page that names tools from data core sends. */
@@ -154,7 +165,7 @@ export async function toolExecutable(id) {
 }
 
 export async function detectTool(tool) {
-  const out = { id: tool.id, name: tool.name, url: tool.url ?? null, note: tool.note ?? null, bin: tool.bin ?? null, installed: false, onPath: false, version: null, path: null, install: tool.install, uninstallCmd: uninstallCmdFor(tool) };
+  const out = { id: tool.id, name: tool.name, url: tool.url ?? null, note: tool.note ?? null, bin: tool.bin ?? null, installed: false, onPath: false, version: null, path: null, install: tool.install, uninstallCmd: uninstallCmdFor(tool), severalAccounts: holdsSeveralAccounts(tool.id) };
   const found = await locate(tool);
   out.path = found.path;
   out.onPath = found.onPath;
@@ -193,9 +204,25 @@ export async function detectToolById(id) {
   return detectTool(tool);
 }
 
+/**
+ * What winget's own "nothing to do" messages mean, or null when the text is neither.
+ *
+ * "No applicable upgrade" is an answer: winget knows the package and has nothing newer.
+ * "No installed package found" is not: winget does not know this copy at all (it came
+ * from the vendor's own installer, or from npm), so it cannot say whether a newer version
+ * exists. Reading that as "up to date" showed a green "Installed, up to date" for a tool
+ * whose updates nobody had checked.
+ */
+function wingetNothingToDo(text) {
+  if (/No applicable up(grade|date)/i.test(text)) return { updateAvailable: false, latest: null };
+  if (/No installed package/i.test(text)) return { updateAvailable: null, latest: null };
+  return null;
+}
+
 /** Pure parser for `winget upgrade --id X` output. Exported for tests. */
 export function parseWingetUpgrade(stdout, id) {
-  if (/No applicable up(grade|date)|No installed package/i.test(stdout)) return { updateAvailable: false, latest: null };
+  const settled = wingetNothingToDo(stdout);
+  if (settled) return settled;
   const row = stdout.split(/\r?\n/).find((l) => l.includes(id));
   if (!row) return { updateAvailable: null, latest: null }; // unparseable: claim nothing
   const versions = row.match(/\d+[\w.-]*\.\d+[\w.-]*/g) || [];
@@ -245,7 +272,8 @@ export async function checkUpdate(tool, installedVersion, state = {}) {
   } catch (e) {
     // winget exits non-zero when no upgrade applies; read its message before giving up
     const text = String(e.stdout || e.message || '');
-    if (/No applicable up(grade|date)|No installed package/i.test(text)) return { updateAvailable: false, latest: null };
+    const settled = wingetNothingToDo(text);
+    if (settled) return settled;
   }
   return { updateAvailable: null, latest: null };
 }

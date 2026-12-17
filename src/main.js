@@ -10,7 +10,7 @@ import { attentionSummary, oneRunAtATime } from '../core/attention.js';
 import { DESKTOP_STALE_MS, heldReadingIsNewer, inheritResetTimes, providerQuota, readClaudeAccountIdentity, readDesktopUsage, fetchAntigravityQuota } from '../core/quota.js';
 import { lastSharedQuota, readSharedQuota, shareAntigravityQuota, sharedQuotaKey, writeSharedQuota } from '../core/quota-cache.js';
 import { createLoginRenewer } from '../core/claude-renew.js';
-import { fetchAllProviderStatus } from '../core/provider-status.js';
+import { fetchAllProviderStatus, loadServiceStatus } from '../core/provider-status.js';
 import { applyFix } from '../core/fixes.js';
 import { signinTerminal, laneTokenTerminal } from '../core/signin.js';
 import { signOutAccount, signoutSupported } from '../core/signout.js';
@@ -25,11 +25,12 @@ import { appRunning, bridgeProblem, bridgeRunning, candidateBridgeProcesses, lis
 import { terminalRows, terminalChips } from '../core/terminals.js';
 import { matchT3Colors, readT3Instances } from '../core/t3colors.js';
 import { checkAppUpdate, downloadUpdate, validRepoSlug } from '../core/updatecheck.js';
-import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools } from '../core/mcp.js';
+import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools, registerAndConfirm, addServerToTools, mcpWindowState, mcpBrowseState } from '../core/mcp.js';
 import {
   MARKETPLACE_SOURCES,
   customizationsSnapshot,
   loadMarketplaceCatalog,
+  marketplacePage,
   searchMarketplace,
   installMarketplaceItem,
   installFromGitHub,
@@ -64,7 +65,7 @@ import { dataDir, samePath, writeJsonAtomic } from '../core/paths.js';
 import { CONFIG_SIZE_LIMIT, buildBackupConfig, configSummary, keepLocalEnv, parseSwitchboardConfig, settingsFromConfig } from '../core/config.js';
 import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
 import { createGatewayServer, gatewayRecordFacts, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
-import { createRulesWatcher, loadRulesSources, saveRulesSources, sourcesOutsideSharedFolder, syncRules } from '../core/rules-sync.js';
+import { createRulesWatcher, loadRulesSources, planRulesSetup, saveRulesSources, sourcesOutsideSharedFolder, syncRules } from '../core/rules-sync.js';
 import { createSkillsWatcher, setSkillState, syncSkills } from '../core/skills-sync.js';
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
@@ -2155,10 +2156,7 @@ ipcMain.handle('sb:attention', async () => attentionSummary({ checks: await doct
 // A vendor status page belongs to the tool, not to any one account, so this needs
 // none of sb:doctor's account/settings gathering. `force` is what the Health tab's
 // "Check now" button sends to skip the shared five-minute cache.
-ipcMain.handle('sb:providerHealth', async (_e, force = false) => {
-  const health = await fetchAllProviderStatus({ force });
-  return TOOLS.map((t) => ({ id: t.id, name: t.name, ...health[t.id] }));
-});
+ipcMain.handle('sb:providerHealth', (_e, force = false) => loadServiceStatus(TOOLS, { fetchHealth: () => fetchAllProviderStatus({ force }), readInstalled: installedCustomizationToolIds }));
 
 /**
  * MCP servers. Switchboard keeps the definition (a name and an https url, or a local
@@ -2166,35 +2164,12 @@ ipcMain.handle('sb:providerHealth', async (_e, force = false) => {
  * and nothing is proxied: every client still signs in for itself and keeps its own
  * credentials.
  */
-ipcMain.handle('sb:mcpState', async () => {
-  const reg = loadServers();
-  // Opening the tab is when someone wants to see every account's servers, so it is when
-  // they are shared across accounts. A failure here must not stop the tab from opening.
-  try { syncClientAccountMirrors(reg); } catch { /* the panel still shows what each file has */ }
-  const clients = await cachedMcpClients();
-  // Only ask about clients that are actually here; reading a config for a tool that is
-  // not installed would report nothing anyway and just muddies the panel.
-  const usable = clients.filter((c) => c.available).map((c) => c.id);
-  return { servers: registrationMatrix(activeServers(reg, usable), usable), local: reg.servers, clients };
-});
+// What the page draws is decided in core (mcpWindowState), which also shares every
+// account's servers first and says why each tool cannot take a server.
+ipcMain.handle('sb:mcpState', async () => mcpWindowState({ registry: loadServers(), clients: await cachedMcpClients() }));
 
 /** The browse screen: the whole catalogue, filtered, with the categories to filter by. */
-ipcMain.handle('sb:mcpBrowse', async (_e, { query = '', category = '' } = {}) => {
-  const reg = loadServers();
-  const all = browseServers(reg);
-  const clients = await cachedMcpClients();
-  const usable = clients.filter((c) => c.available).map((c) => c.id);
-  const matched = searchCatalog(all, { query, category });
-  return {
-    total: all.length,
-    matched: matched.length,
-    categories: categoriesOf(all),
-    // The catalogue ships with the application and is a few dozen rows, so it is sent
-    // whole. It was once capped at sixty, which hid four servers behind a search box on a
-    // screen whose whole job is to show what is available.
-    servers: registrationMatrix(matched, usable),
-  };
-});
+ipcMain.handle('sb:mcpBrowse', async (_e, { query = '', category = '' } = {}) => mcpBrowseState({ registry: loadServers(), clients: await cachedMcpClients(), query, category }));
 
 ipcMain.handle('sb:mcpAdd', (_e, payload = {}) => {
   const reg = loadServers();
@@ -2215,7 +2190,13 @@ ipcMain.handle('sb:mcpRemove', (_e, name) => {
 // cannot invent one.
 const resolveServer = (name) => resolveServerByName(name);
 
-ipcMain.handle('sb:mcpRegister', (_e, clientId, name) => registerServer(clientId, resolveServer(name)));
+// Through the same read-back as `switchboard mcp register` and "Add to my tools".
+ipcMain.handle('sb:mcpRegister', (_e, clientId, name) => registerAndConfirm(clientId, resolveServer(name)));
+
+// "Add to my tools": one server into every tool here that takes MCP servers, or into the
+// ones the person chose, with one line per tool saying what happened (core/mcp.js
+// addServerToTools).
+ipcMain.handle('sb:mcpAddToTools', async (_e, name, clientIds = null) => addServerToTools(resolveServer(name), await cachedMcpClients(), clientIds));
 
 ipcMain.handle('sb:mcpUnregister', (_e, clientId, name) => unregisterServer(clientId, resolveServer(name)));
 
@@ -2242,16 +2223,7 @@ ipcMain.handle('sb:customizationsState', async () => {
   return serializable;
 });
 
-ipcMain.handle('sb:customizationsMarketplace', (_e, opts = {}) => {
-  const all = loadMarketplaceCatalog();
-  const matched = searchMarketplace(all, opts);
-  return {
-    total: all.length,
-    matched: matched.length,
-    sources: MARKETPLACE_SOURCES,
-    items: matched,
-  };
-});
+ipcMain.handle('sb:customizationsMarketplace', (_e, opts = {}) => marketplacePage(loadMarketplaceCatalog(), opts));
 
 ipcMain.handle('sb:customizationsInstall', async (_e, { target = '', clients = [] } = {}) => {
   const cleanTarget = String(target ?? '').trim();
@@ -2306,6 +2278,10 @@ ipcMain.handle('sb:rulesSetSources', async (_e, sources = []) => {
 });
 
 ipcMain.handle('sb:rulesSync', async () => runRulesSync(await installedCustomizationToolIds()));
+
+// What "Set up" on Add-ons, Rules lists before anything changes: every rules file the
+// first sync would replace or make. Read only.
+ipcMain.handle('sb:rulesSetupPlan', async () => planRulesSetup({ installedToolIds: await installedCustomizationToolIds() }));
 
 // Skills from the shared AI folder (core/skills-sync.js). State is a dry run, as for rules.
 ipcMain.handle('sb:skillsSyncState', async () => {

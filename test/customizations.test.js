@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   customizationClients,
   customizationsSnapshot,
@@ -13,6 +14,7 @@ import {
   listInstalledPlugins,
   listInstalledSkills,
   loadMarketplaceCatalog,
+  marketplacePage,
   parseGitHubSourceSpec,
   parseMarkdownFrontmatter,
   saveCustomAgent,
@@ -23,11 +25,13 @@ import {
   syncGlobalInstructionToClients,
 } from '../core/customizations.js';
 import {
+  browseServers,
   isDockerAvailable,
   listServerTools,
   registrationMatrix,
   serverRuntime,
 } from '../core/mcp.js';
+import { withoutComments } from '../test-support/code-only.js';
 
 function makeTempEnv() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-cust-test-'));
@@ -400,4 +404,38 @@ test('parseMarkdownFrontmatter handles YAML frontmatter, block scalars (>-), and
   const snap = customizationsSnapshot({ home: os.tmpdir(), installedToolIds: ['claude'] });
   assert.ok(Array.isArray(snap.clients));
   assert.ok(snap.marketplaceCount > 0);
+});
+
+test('Browse loses nothing by listing MCP servers once: skills and plugins plus the MCP catalogue cover the whole catalogue', () => {
+  const env = makeTempEnv();
+  try {
+    const registry = { servers: [] };
+    const catalog = loadMarketplaceCatalog({ home: env.home, envReader: env.envReader, registry, force: true });
+    const rest = searchMarketplace(catalog, { kind: 'skills-and-plugins' });
+    const mcp = searchMarketplace(catalog, { kind: 'mcp' });
+    assert.ok(rest.length > 0 && mcp.length > 0, 'both kinds are in the catalogue');
+    assert.equal(rest.length + mcp.length, catalog.length, 'the two kinds split the catalogue with nothing left over');
+    assert.ok(rest.every((i) => !String(i.kind).startsWith('mcp')), 'skills and plugins hold no MCP server');
+    const listed = new Set(browseServers(registry).map((s) => s.name));
+    assert.deepEqual(mcp.filter((i) => !listed.has(i.name)).map((i) => i.name), [], 'every MCP server in the catalogue is in the MCP list Browse shows');
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('Browse counts its skills and plugins before a search, without the MCP servers it lists elsewhere', () => {
+  const items = [
+    { name: 'a-skill', kind: 'skill', sources: ['anthropic'] },
+    { name: 'b-plugin', kind: 'plugin', sources: ['openai'] },
+    { name: 'c-server', kind: 'mcp-remote', sources: ['mcp-registry'] },
+  ];
+  const page = marketplacePage(items, { kind: 'skills-and-plugins', query: 'plugin' });
+  assert.equal(page.total, 3, 'the whole catalogue');
+  assert.equal(page.kindTotal, 2, 'the skills and plugins, before the search');
+  assert.equal(page.matched, 1);
+  assert.deepEqual(page.items.map((i) => i.name), ['b-plugin']);
+  assert.ok(Array.isArray(page.sources) && page.sources.length > 0, 'and the sources to filter by');
+  // Pinned at source because main.js needs the whole app to run.
+  const main = withoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main.js'), 'utf8'));
+  assert.match(main, /ipcMain\.handle\('sb:customizationsMarketplace', \(_e, opts = \{\}\) => marketplacePage\(loadMarketplaceCatalog\(\), opts\)\);/);
 });

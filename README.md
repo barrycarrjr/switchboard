@@ -240,11 +240,33 @@ Six tabs, each with one line under the strip that says what it is for:
   lane, `switchboard lanes`).
 - Tools: Command-line tools (install and update) and Desktop apps (the app launchers).
   Open terminal, which starts a tool on one account in a new terminal, is on each account
-  card on Accounts and in the tray menu; the Terminals strip that used to sit on Desktop apps
-  is gone.
+  card on Accounts, on each installed tool's card on Command-line tools and in the tray
+  menu; the Terminals strip that used to sit on Desktop apps is gone. Command-line tools
+  shows what is on this computer first: under "On this computer" one card per installed
+  tool, with Open terminal (a new terminal on the account new terminals use, or on the
+  tool's first account when new terminals use a folder that is not one of its accounts)
+  and, on the four tools marked
+  "Several accounts" (Claude Code, Codex, Gemini CLI, Qwen Code), Add account, which opens
+  the Accounts tab at that tool's add form (for a tool with no account yet, inside the
+  "+ Add another tool" fold, which it opens). The card's "..." button holds the rest:
+  Reinstall, Uninstall, Vendor site, and a terminal on any other account of that tool. A
+  card says "Installed, up to date" in green only when the update check answered for that
+  tool; otherwise it says "update status unknown" in grey (also for a copy winget did not
+  install, which winget cannot check), and with an update waiting it says so and offers
+  Update. Every tool that is not installed waits in one folded row ("12 more tools you can
+  add"), each with an Install button where the vendor has an automatic install (Cursor CLI
+  says it has none and links to its site), together with the note on how installs run,
+  which also says that the arrow on those cards opens the vendor site; with every tool
+  installed that note follows the cards, without the arrow sentence, since no card there
+  shows one. No button on the Tools pages is
+  filled blue, because none of them has one next step.
 - Add-ons: Rules (shared rules, the shared AI folder and its rule files, each tool's rules
   file, custom agents), Skills & plugins, MCP servers, Browse (ready-made skills, plugins
-  and MCP servers, picked with a Type list) and Scheduled.
+  and MCP servers, picked with a Type list) and Scheduled. Each page shows what you have
+  first. A section with nothing in it says in one sentence what it is for and offers at
+  most one button (for example "No plugins yet. Plugins add ready-made skills to your
+  tools." with Browse); "Nothing matches" appears only when a filter hides everything
+  (something typed, or a kind, source or category chosen). Only the one next step on a screen is a filled blue button.
 - Other places: lending the Claude Code accounts signed in here to WSL, T3 Code or another
   computer (`switchboard gateway`, `switchboard t3`).
 - Health: Checks (sign-in, billing and setup problems, plus the background programs being
@@ -252,7 +274,11 @@ Six tabs, each with one line under the strip that says what it is for:
   a problem is on the same line: "Claude Code Work is not signed in" with "Sign in" (it opens
   the sign-in terminal and the waiting card on Accounts), "Lending for Work needs approval"
   with "Approve" ("Approve again" when it had one before). Terminal commands appear only in
-  what `switchboard doctor` prints in a terminal. The tab shows a small
+  what `switchboard doctor` prints in a terminal. The Ollama check is there only when
+  Ollama is installed (or when Switchboard cannot tell what is installed), in the window
+  and in `switchboard doctor` alike. Service status shows the services of the tools
+  installed here (and any whose install state could not be read), and "Show all 14" adds
+  the rest for as long as the window stays open. The tab shows a small
   amber dot while a check is a warning or a failure; the tray's "Run health checks" and the
   notices that point at problems open Checks.
 - Settings: General, Alerts (Send to Slack and Run a command, folded behind one row),
@@ -378,14 +404,54 @@ new machine repeats all of it.
 The MCP servers page (Add-ons tab) keeps the list in one place and turns it on for each tool you choose. Claude
 Code, Codex, Antigravity, Junie and VS Code are supported today. The MCP servers page shows
 what is switched on right now, with a chip per tool, including anything a tool was given
-outside Switchboard; "Browse" is a catalogue of public servers with search and categories,
-and a short suggested list at the top of it.
+outside Switchboard. With none yet, it says "No MCP servers yet." and its Browse button
+opens Browse with Type set to MCP servers: a catalogue of public servers with search and
+categories, and a short suggested list at the top of it. Each row says what the server is
+and where it points (its address, or the program the tool starts), and its Details opens
+the full description, the catalogue that lists it and that address or command. Once a
+tool on this computer has listed what a server lets it do, its row also counts those
+actions ("26 actions"). On Skills & plugins, a tool that several accounts share reads
+"Claude Code (4 accounts)".
 
+- Adding a server to a tool goes through one piece of Switchboard: "Add to my tools", with
+  a small "Choose tools" beside it that opens a tick per tool. A tool that cannot take the
+  server is greyed out with the reason under its name. Afterwards a box at the top of MCP
+  servers says what happened in each tool, one line each. "added" is said only once the
+  server's name reads back from that tool's config: "Codex: added, sign-in not known."
+  (the tool cannot report its sign-in), "Claude Code: added. Sign in to it inside Claude
+  Code the first time it connects.". The other lines are "already had it", "cannot use
+  it." with the reason, "could not add it." with a fixed reason for the kind of failure
+  (the tool's own command reported an error, the tool did not answer within 60 seconds,
+  the tool is not on this computer, its config does not list the server afterwards, or
+  its config file could not be written), and "not known whether it was added." when its
+  config could not be read afterwards. The box never shows what the tool itself printed,
+  because that can carry a key; where the tool had something to say, the line ends "To
+  see Codex's own message, add the server inside Codex.", and `switchboard mcp register`
+  still prints the tool's own reason in the terminal. One limit: the window runs each
+  tool's own command with the settings Switchboard started with, so after the default
+  Codex account is switched while Switchboard is running, "Add to my tools" puts the server
+  into the account that was in use when Switchboard started, not the one the window then
+  shows. A tool whose config cannot be read
+  gets a line of its own at the top of MCP servers and Browse ("Not known which MCP
+  servers Codex has"; for Claude Code when some of its several configs were read and
+  others could not be, "Not known which other MCP servers Claude Code has", ending "could
+  not read one of its configs." or, when more than one could not be read, how many, such
+  as "could not read 2 of its configs."). On each row below it, that tool is
+  shown as not known ("Not known whether Codex has it.") for every server it was not read
+  to have: it is not counted in "On in N of M", its entry in that list cannot be pressed,
+  and "Turn on for all" leaves it out. "Add to my tools" still tries it and says what it
+  found. `switchboard mcp list` shows that tool's state as `unknown` in the same places
+  (`codex:unknown`); its `--json` keeps `off` there. A server some tool
+  already has keeps the row's "On in N of M" list, which
+  turns it on in one more tool or, with "Turn on for all", in every tool that does not
+  have it yet, through the same piece and with the same lines; removing it from one tool
+  is on that list too.
 - A server is either remote (an https address) or local (a program the tool starts
   itself, with optional arguments and environment values, for example `node` and the path
-  to a script). The add form at the foot of the page takes either: an address starting
-  `https://`, or a command with its arguments in the box beside it. Environment values, and
-  an argument with a space in it, need the terminal (see below).
+  to a script). The "Add your own" form at the foot of the page takes either: an address
+  starting `https://`, or a command with its arguments in the box beside it, and adds it
+  to Switchboard's list and to your tools in the same press. Environment values, and an
+  argument with a space in it, need the terminal (see below).
 - For a remote server, Switchboard stores a name and an https address, nothing more. **No
   sign-in ever passes through it, and it opens no port and proxies nothing.** Each tool
   still signs in for itself and keeps its own credentials, exactly as it does today. A
@@ -467,6 +533,15 @@ switchboard mcp sync [--json]                       share servers across account
 means all of them. With `--json`, anything Switchboard has to say about a file it left
 alone goes to standard error, so standard output is only the JSON.
 
+`register` reads each tool's config back after the tool's own command, as the window's
+"Add to my tools" does. It reads two places: the config Switchboard reads for that tool,
+and the one the tool's command was pointed at by the terminal it ran in (its own
+`CODEX_HOME`, `CLAUDE_CONFIG_DIR` or `GEMINI_HOME`), so a terminal opened on a second
+Codex account says "registered" for a server added to that account. Found in either is
+"registered". Found in neither, with both read, is a failure ("Codex said it added it, but
+its config does not list it."), and found in neither with one that cannot be read prints
+"not known whether it was added." without failing.
+
 ## Add-ons and scheduled prompts
 
 The Add-ons tab (once called Customizations; `switchboard customizations`) takes that same
@@ -481,12 +556,16 @@ below).
 - Skills, rules, and custom agents are stored in `%APPDATA%\Switchboard\customizations` and
   copied into every account folder of each tool they are turned on for, with timestamped
   backups before any existing file is updated.
-- Browse (Add-ons, with Type set to "Skills & plugins") aggregates trusted catalogs from Google Antigravity, Anthropic
-  Claude Code, OpenAI Codex, and the official MCP catalogue, and can also install skills or
-  plugins directly from any GitHub `owner/repo`.
+- Browse (Add-ons) is one page with one search box and one Type list (All, Skills,
+  Plugins, MCP servers). Skills and plugins come from the trusted catalogs of Google
+  Antigravity, Anthropic Claude Code and OpenAI Codex, with a list to narrow them to one
+  source, and can also be installed from any GitHub `owner/repo`. MCP servers come from
+  the MCP catalogue, with a category list, show their address or command with a Details
+  button, and are added with the same "Add to my tools" as on the MCP servers page.
 - Scheduled prompts (Add-ons, Scheduled; `switchboard automations`) are saved with a timer,
-  but nothing runs them yet. The page says "Not working yet", and its Run now button only
-  notes the time.
+  but nothing runs them yet. The page says "Scheduled prompts. Not working yet: nothing
+  runs a saved prompt today.", and each prompt's Run now button is shown but switched off,
+  with the reason written above the list.
 
 ```
 switchboard customizations [list] [--json]          installed plugins, skills, rules, agents and MCP
@@ -537,6 +616,15 @@ switchboard rules sync [--dry-run] [--json]   build every tool's rules file from
   only in one tool's copy into a source file first. The first time a file Switchboard did
   not generate is replaced, a copy is kept beside it as `<file>.before-switchboard-rules`
   and never pruned; the ordinary backups keep only the newest three.
+- In the window, Add-ons, Rules says "Shared rules: off." while there is no rule file,
+  with a Set up button. Set up first lists the rules files that will change, one line per
+  file ("Codex: ~/.codex/AGENTS.md is replaced", or "is made" where none exists yet). When
+  every listed file exists it says "This replaces the current rules file of each tool. A
+  copy of the old one is kept." (when only some do, that those are replaced; when none
+  does, that nothing is replaced; a file that is there but cannot be read is listed as
+  not known, never as new), and only then offers "Choose a rule file...". Nothing is
+  written before a file is chosen.
+  Each tool's rules file is listed under it, with Open file once the file exists.
 
 #### Rule file history
 
@@ -624,7 +712,9 @@ The last two are the Everyday settings from Settings, General, under the command
 words. `switchboard settings` (without `--json`) lists them too.
 
 - Switchboard never creates the folder because the setting names it. Until it exists,
-  nothing uses it and rule files can live anywhere.
+  nothing uses it and rule files can live anywhere. The card on Add-ons, Rules then says
+  it is optional and which folder will be used once it exists, with "Choose another
+  folder" and "Do not use a shared folder".
 - It must be a folder inside your home folder: the home folder itself, a folder outside
   it (a link leading outside it included) and a network folder (`\\server\share`) are
   refused, from the window (Add-ons, Rules), the command line and an import alike. A stored value like that
@@ -639,7 +729,8 @@ words. `switchboard settings` (without `--json`) lists them too.
 - Once the folder exists, a rule file added to the list must be inside it, and anything
   else is refused with its name. A rule file listed before then keeps working;
   `switchboard rules` and the Add-ons tab mark it as outside the shared folder.
-- The Shared AI folder card on Add-ons, Rules also holds the rule file list: add (the file chooser starts in the
+- The Shared AI folder card on Add-ons, Rules also holds the rule file list: add (the
+  first one goes through Set up, described under "Shared rules"; the file chooser starts in the
   folder's `rules`), remove, and move up or down. It saves through the same code as
   `switchboard rules sources`, and syncs straight away.
 

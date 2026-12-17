@@ -65,7 +65,8 @@ export function makeDocument() {
       replaceChildren: (...kids) => { node.children = []; kids.forEach((k) => node.appendChild(k)); },
       replaceWith: (other) => { const p = node.parentElement; p.children[p.children.indexOf(node)] = other; other.parentElement = p; node.parentElement = null; },
       // '*' is every element under the node, as a browser gives it: text nodes are not elements.
-      querySelectorAll: (sel) => walk(node).slice(1).filter((n) => (sel === '*' ? n.tag !== '#text' : sel.startsWith('.') && n.className.split(' ').includes(sel.slice(1)))),
+      // A bare tag name (such as 'button') matches by tag, a '.name' by class.
+      querySelectorAll: (sel) => walk(node).slice(1).filter((n) => (sel === '*' ? n.tag !== '#text' : sel.startsWith('.') ? n.className.split(' ').includes(sel.slice(1)) : /^[a-z]+$/.test(sel) && n.tag === sel)),
       querySelector: (sel) => node.querySelectorAll(sel)[0] ?? null,
       contains: (other) => walk(node).includes(other),
       closest: (sel) => {
@@ -78,6 +79,7 @@ export function makeDocument() {
       // What the focus was given with is kept, so a test can tell that it did not scroll.
       focus: (options) => { document.activeElement = node; node.focused = true; node.focusOptions = options; },
       select: () => { node.selected = true; },
+      scrollIntoView: (options) => { node.scrolled = options ?? true; },
       click: () => node.fire('click'),
     };
     return node;

@@ -369,10 +369,21 @@ function accountsDrawing({ tools = ['claude', 'codex', 'gemini'] } = {}) {
     watchAccountUsage: () => {},
     toast: () => {},
     addToolAccount: () => {},
+    // For "Add account" on a Tools card (openAddAccount), which lands on this page.
+    openTab: () => {},
+    CSS: { escape: (s) => String(s) },
+  };
+  // openAddAccount finds its place with the two attribute selectors below, asked of the whole
+  // document; this small page answers those two from the drawn Accounts panel.
+  document.querySelector = (sel) => {
+    const m = /^#tab-accounts (section|\.tool-row)\[([\w-]+)="([^"]*)"\]$/.exec(sel);
+    assert.ok(m, `a selector this page answers: ${sel}`);
+    const fits = (n) => (m[1] === 'section' ? n.tag === 'section' : n.className.split(' ').includes('tool-row')) && n.getAttribute(m[2]) === m[3];
+    return realPanel.querySelectorAll('*').find(fits) ?? null;
   };
   const names = ['el', 'esc', 'cardButton', 'ADD_ACCOUNT_NOTE', 'addAccountForm', 'accountsOpen', 'foldRow', 'shelfNote', 'shelfSection',
     'toolSection', 'splitToolsByPresence', 'reopenAddForms', 'editingIn', 'keepFocus', 'signInSignature', 'listOrderSignature',
-    'refreshAccountsIfChanged', 'renderAccounts'];
+    'refreshAccountsIfChanged', 'renderAccounts', 'addAccountTarget', 'openAddAccount'];
   const src = `let drawnSignIns = null;\nlet drawnOrder = null;\nlet t3Colors = {};\nlet gettingStartedShow = null;\n${names.map(lifter(HTML)).join('\n')}\nreturn { ${names.join(', ')} };`;
   const api = new Function('document', ...Object.keys(page), src)(document, ...Object.values(page));
   return {
@@ -442,6 +453,55 @@ test('with nothing registered, the tool list is drawn open until the person clos
   await button(page.panel, 'Hide other tools').click();
   await page.renderAccounts();
   assert.equal(shelfList().classList.contains('open'), false);
+});
+
+test('"Add account" on a Tools card opens its tool\'s add form on Accounts, and every later drawing keeps it there with the list open', async () => {
+  const page = accountsDrawing();
+  await page.renderAccounts();
+  const shelfList = () => byClass(page.panel, 'tool-shelf')[0];
+  const row = (id) => byClass(page.panel, 'tool-row').find((r) => r.getAttribute('data-tool') === id);
+  const nameBox = () => byClass(page.panel, 'account-name-input')[0];
+
+  // Gemini CLI has no account yet, so it is a row inside the folded "+ Add another tool" list.
+  assert.equal(shelfList().classList.contains('open'), false);
+  await page.openAddAccount({ id: 'gemini', name: 'Gemini CLI' });
+  assert.equal(shelfList().classList.contains('open'), true, 'the list is opened');
+  assert.ok(byClass(row('gemini'), 'add-account-form').length, 'the add form is in Gemini CLI\'s own row');
+  assert.equal(page.document.activeElement, nameBox(), 'with the keyboard in its box');
+  nameBox().value = 'Work';
+  await nameBox().fire('input');
+
+  await page.renderAccounts();
+  assert.equal(shelfList().classList.contains('open'), true, 'the next drawing keeps the list open');
+  assert.equal(byClass(row('gemini'), 'add-account-form').length, 1, 'and the form in the same row');
+  assert.equal(nameBox().value, 'Work', 'with the name typed in it');
+
+  // A tool with a section of its own: its "+ Add" button opens the form there, and it stays.
+  await button(page.panel, 'Cancel').click();
+  await page.openAddAccount({ id: 'claude', name: 'Claude Code' });
+  await page.renderAccounts();
+  const claude = page.panel.children.find((c) => c.getAttribute('aria-labelledby') === 'provider-claude');
+  assert.equal(byClass(claude, 'add-account-form').length, 1, 'Claude Code\'s form is drawn again in its section');
+  assert.equal(button(page.panel, '+ Add Claude Code account'), undefined);
+});
+
+test('a form open for a tool with no section is drawn again at the button it was opened at: Getting started\'s or its row under "+ Add another tool"', () => {
+  for (const inShelf of [false, true]) {
+    const page = accountsDrawing();
+    const { document } = page;
+    const panel = document.createElement('div');
+    const start = panel.appendChild(document.createElement('button', '+ Claude Code'));
+    start.dataset.addTool = 'claude';
+    const shelf = panel.appendChild(document.createElement('div'));
+    shelf.className = 'tool-shelf open';
+    const rowButton = shelf.appendChild(document.createElement('div')).appendChild(document.createElement('button', 'Add account'));
+    rowButton.dataset.addTool = 'claude';
+    page.accountsOpen.forms.set('claude', { tool: { id: 'claude', name: 'Claude Code' }, name: 'Work', inShelf });
+    page.reopenAddForms(panel);
+    const form = byClass(panel, 'add-account-form')[0];
+    assert.equal(Boolean(form.closest('.tool-shelf')), inShelf, inShelf ? 'in the row it was opened in' : 'in Getting started, where it was opened');
+    assert.equal(byClass(form, 'account-name-input')[0].value, 'Work');
+  }
 });
 
 test('two controls with the same label in one place keep the keyboard on the same one through a drawing, and on neither when their number changes', async () => {
