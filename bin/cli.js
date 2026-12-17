@@ -7,6 +7,7 @@ import { runChecks, accountLoginState } from '../core/doctor.js';
 import { lastSharedQuota, sharedProviderQuota } from '../core/quota-cache.js';
 import { collectStatus, formatStatus } from '../core/status.js';
 import { loadSettings, saveSettings } from '../core/settings.js';
+import { endpoint, checkModels, ollamaLanes, qwenChoice, runQwen } from '../core/ollama.js';
 import { addLane, removeLane, reorderLanes, setLaneBudget, unknownLaneIds, setLaneToken, removeLaneToken, BILLING_KINDS, resolveAllAccounts } from '../core/lane-admin.js';
 import { laneTokenFor, laneTokenIdentityMatches, validateLaneTokens, mergeLaneTokenResults, extractSetupToken, probeSetupToken, laneTokenState, claudeLanesWithoutToken } from '../core/lane-tokens.js';
 import { readClaudeAccountIdentity } from '../core/quota.js';
@@ -598,7 +599,12 @@ async function main() {
     }
     case 'run': {
       const settings = loadSettings();
-      const parsed = parseRunArgs(args);
+      const choice = qwenChoice(args);
+      if (choice && !choice.fallback) {
+        process.exitCode = await runQwen(settings.ollamaEndpoint, choice);
+        return;
+      }
+      const parsed = parseRunArgs(choice ? ['--', choice.prompt] : args);
       // With --quiet switchboard's own lines go to stderr, so a caller parsing the child's
       // stdout as JSON is never handed a status line it did not ask for.
       const say = (msg) => parsed.quiet ? process.stderr.write(msg + '\n') : out(msg);
@@ -636,6 +642,11 @@ async function main() {
         : null;
 
       if (!selected) {
+        if (choice?.fallback) {
+          say('No account lane is available. Using ' + choice.lane.id);
+          process.exitCode = await runQwen(settings.ollamaEndpoint, choice);
+          return;
+        }
         say(selectionFailure(settings.lanes, currentPool));
         process.exitCode = 1;
         return;
@@ -1299,9 +1310,11 @@ async function main() {
       if (!sub || sub === 'list' || sub === '--json') {
         if (args.includes('--json')) {
           // setupToken is one word per lane (live, dead, unreadable, none), never the value.
-          out(JSON.stringify({ lanes: settings.lanes.map((lane) => ({ ...lane, setupToken: laneTokenState(settings, lane.id) })), spendPolicies: settings.spendPolicies }, null, 2));
+          out(JSON.stringify({ lanes: settings.lanes.map((lane) => ({ ...lane, setupToken: laneTokenState(settings, lane.id) })),
+            explicitLanes: settings.ollamaEndpoint ? ollamaLanes : [], spendPolicies: settings.spendPolicies }, null, 2));
           return;
         }
+        if (settings.ollamaEndpoint) out('Explicit Pi lanes: ' + ollamaLanes.map(l => l.id).join(', '));
         if (!settings.lanes.length) {
           out('No lanes configured. Add one: switchboard lanes add <accountId>');
           out('Account ids come from: switchboard accounts');
@@ -2160,6 +2173,16 @@ async function main() {
       // A bare `switchboard t3`, or one with only flags, is the status.
       const sub = !args[0] || args[0].startsWith('--') ? 'status' : args[0];
       const asJson = args.includes('--json');
+      if (sub === 'ollama') {
+        const value = args.slice(1).find(a => !a.startsWith('--'));
+        const origin = endpoint(value ?? loadSettings().ollamaEndpoint);
+        const lanes = await checkModels(origin, ollamaLanes);
+        if (lanes.some(l => !l.available)) process.exitCode = 1;
+        else if (value) saveSettings({ ...loadSettings(), ollamaEndpoint: origin });
+        if (asJson) out(JSON.stringify({ origin, lanes }, null, 2));
+        else for (const l of lanes) out(`${l.id}  ${l.model}  ${!l.available ? 'missing' : l.warm == null ? 'warm state unknown' : l.warm ? 'warm' : 'available'}`);
+        return;
+      }
       if (sub === 'status') {
         // Asks each machine live unless --saved; a machine that does not answer shows its saved
         // reading with its age.
@@ -2200,6 +2223,7 @@ async function main() {
           return;
         }
         const reports = await runT3Setup(targets, {
+          ollamaOnly: args.includes('--ollama-only'),
           replaceSymlink: args.includes('--replace-symlink'),
           prove: !args.includes('--no-proof'),
           onProgress: (line) => { if (!asJson) out(line); },
@@ -2325,7 +2349,9 @@ async function main() {
       out('  lane-token <laneId> [--remove|--check] | --missing   mint, delete or validate the token a lane hands to automation; --missing mints for every Claude lane without one');
       out('  gateway [status|serve|enable|disable|scope|port]   manage the local pass-through API gateway and lease broker');
       out('  gateway provision-client [--label <text>] [--replace-symlink] [--yes] [--json]   broker on, a key with the gateway scope, key file and wrapper here and in every WSL distro');
-      out('  t3 setup [local|wsl:<distro>|ssh:<host> ...] [--all] [--replace-symlink] [--no-proof] [--json]   give T3 Code there one provider per Claude account, borrowed from the broker (no target: every WSL distro)');
+      out('  t3 ollama [url] [--json]   configure or check the two private Pi lanes');
+      out('  run --lane <qwen-7b|qwen-14b> -- <prompt>   run a specific managed Pi model');
+      out('  t3 setup [local|wsl:<distro>|ssh:<host> ...] [--all] [--ollama-only] [--replace-symlink] [--no-proof] [--json]   configure T3 providers (no target: every WSL distro)');
       out('  t3 status [--saved] [--json]   the T3 environments set up so far, their sign-ins asked of each machine now (--saved: last reading, no network)');
       out('  t3 sign-in <local|wsl:<distro>|ssh:<host>>   sign each Codex account in on that machine (once; Codex shows a code for your browser)');
       out('  t3 forget <local|wsl:<distro>|ssh:<host>>   stop listing and checking one (nothing on it is changed)');

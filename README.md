@@ -667,6 +667,27 @@ program opens its Google sign-in page with that command and WSL has none. Health
 its wrapper is older than this Switchboard, or (on this machine) T3 would start something
 other than the wrapper. The full behaviour is in `docs/references/cli-commands.md`.
 
+### Remote Ollama through Pi
+
+1. Run `switchboard t3 ollama http://model-host:11434` with your trusted server address.
+2. Run `switchboard t3 setup --all --ollama-only` for remembered environments, or name
+   targets such as `switchboard t3 setup local wsl:Ubuntu ssh:worker --ollama-only`.
+3. In a new T3 chat, choose Ollama VM and select Qwen2.5-Coder 7B or 14B.
+4. Run `switchboard t3 ollama` to see which profiles are installed and warm.
+
+The server needs the exact profiles `qwen2.5-coder:7b-t3` and `qwen2.5-coder:14b-t3`.
+Each uses 24,576 tokens of context and 2,048 output tokens. Pi defaults internally to
+14B. T3 hides the generic default. Setup checks each target, installs private Pi 1.10.0
+with npm under `~/.local/share/switchboard/pi-ollama`, and backs up T3 settings before
+changing them. Use Node 22.23 or later and an existing T3 settings file. The server sees
+prompts and tool results. Use a trusted network for HTTP.
+
+Once configured, normal T3 setup from the Gateway tab or CLI also distributes Pi.
+Use `--ollama-only` to leave account lending alone. Repeat setup after changing the address.
+For explicit runs and optional fallback see the [CLI guide](docs/references/cli-commands.md).
+
+### Local T3 on Windows
+
 The target `local` is T3 Code on this Windows machine itself, which gets the same entries.
 T3 on Windows cannot start a script file as Claude, but it does start the folder layout an
 npm install of Claude leaves, so each account gets a folder of that shape under
