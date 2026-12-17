@@ -103,11 +103,13 @@ It does not check:
 | A bot or script | Background programs (on Health, Checks) | A bot or script with no window. Switchboard shows whether it is running. | |
 | Rules, skills and MCP servers | Add-ons | Rules, skills and MCP servers. Set them up once here and switch them on for the tools you choose. | `switchboard customizations` |
 | Instructions each tool reads | Shared rules | The instructions each AI tool reads when it starts (CLAUDE.md, AGENTS.md), built from one set of files you choose. | `switchboard rules` |
+| Turning shared rules on | Shared rules: off, with the button Set up, which lists every file that will change and then offers Choose a rule file... | This replaces the current rules file of each tool. A copy of the old one is kept. | `switchboard rules sources` |
 | The shared folder | Shared AI folder | One folder for the rules and skills that all your AI tools share. | |
 | Saved slash commands | Skills, Short name | Saved instructions an AI tool runs when you type a slash and the name. | `switchboard skills` |
-| Connections to other services | MCP servers (On in 4 of 5; Turn on for (the 5 programs that take MCP servers)) | Connections that let an AI tool use another service, such as Jira. Add one here and switch it on for the tools you choose. | `switchboard mcp` |
-| Ready-made add-ons | Browse | Ready-made skills, plugins and MCP servers you can add. | `switchboard customizations marketplace` |
-| Prompts on a timer | Scheduled prompts (sub-page: Scheduled), marked Not working yet | A prompt saved to run on a timer. | `switchboard automations` |
+| Connections to other services | MCP servers (On in 4 of 5; Turn on for (the 5 programs that take MCP servers); what one lets a tool do is counted in actions, such as 26 actions) | Connections that let an AI tool use another service, such as Jira. Add one here and switch it on for the tools you choose. | `switchboard mcp` |
+| Adding an MCP server | Add to my tools, with Choose tools beside it; afterwards one line per tool, such as "Codex: added, sign-in not known." or "Junie: cannot use it." with the reason | An MCP server lets your AI tools use another service, such as Jira. | `switchboard mcp add`, `switchboard mcp register <name> all` |
+| Ready-made add-ons | Browse (one Type list: All, Skills, Plugins, MCP servers) | Ready-made skills, plugins and MCP servers you can add. | `switchboard customizations marketplace` |
+| Prompts on a timer | Scheduled prompts (sub-page: Scheduled), marked Not working yet; its Run now is shown but switched off | A prompt saved to run on a timer. | `switchboard automations` |
 | Checking this computer | Health (tab) with the sub-page Checks; health checks in the tray menu and in notices | Checks for sign-in and billing problems on this computer, and whether each AI service is up. | `switchboard doctor` |
 | Switchboard's own settings | Settings (tab), with General, Alerts, Backup and About | How Switchboard starts, alerts you and backs up its own records. | |
 | Messages when an account nears its limit | Alerts: Send to Slack, Run a command (optional), Save | Send a Slack message or run a command when an account nears its limit. | `switchboard notify` |

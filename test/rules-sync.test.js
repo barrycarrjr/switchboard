@@ -7,6 +7,7 @@ import {
   createRulesWatcher,
   composeRules,
   loadRulesSources,
+  planRulesSetup,
   planRulesSync,
   saveRulesSources,
   syncRules,
@@ -243,4 +244,37 @@ test('setting sources refuses to save over a settings file that will not parse',
   fs.writeFileSync(m.cFile, '{ "installedPlugins": [ broken', 'utf8');
   assert.throws(() => saveRulesSources([a], m.cFile, { home: m.home }), /will not parse/);
   assert.equal(read(m.cFile), '{ "installedPlugins": [ broken', 'the unreadable file is left exactly as it was');
+});
+
+test('the setup plan lists every rules file the first sync would write, before any rule file is chosen, and changes nothing', () => {
+  const m = machine({ tools: ['.codex', '.gemini'] });
+  const codexFile = path.join(m.home, '.codex', 'AGENTS.md');
+  fs.writeFileSync(codexFile, '# My own Codex rules\n', 'utf8');
+  const plan = planRulesSetup(m.opts());
+  const codex = plan.find((t) => t.file === codexFile);
+  assert.ok(codex, 'the Codex file is listed');
+  assert.equal(codex.action, 'replace', 'a file that is there is replaced');
+  assert.equal(codex.handWritten, true, 'and a person wrote it, so the first sync keeps a copy that is never pruned');
+  assert.deepEqual(codex.clientNames, ['Codex']);
+  assert.equal(codex.shown, '~/.codex/AGENTS.md', 'shown under ~, the way the generated header shows paths');
+  const gemini = plan.filter((t) => t.file === path.join(m.home, '.gemini', 'GEMINI.md'));
+  assert.equal(gemini.length, 1, 'a file two tools share is listed once');
+  assert.equal(gemini[0].action, 'create', 'a file that is not there yet is made');
+  assert.deepEqual(gemini[0].clientNames, ['Antigravity', 'Gemini CLI'], 'naming both tools that read it');
+  assert.equal(fs.existsSync(path.join(m.home, '.grok')), false, 'a tool that is not on the machine is not listed and gets no folder');
+  assert.equal(read(codexFile), '# My own Codex rules\n', 'nothing was written');
+  assert.equal(fs.existsSync(gemini[0].file), false);
+});
+
+test('what the setup plan promises about the old file is what the first sync does', () => {
+  const m = machine({ tools: ['.codex'] });
+  const codexFile = path.join(m.home, '.codex', 'AGENTS.md');
+  fs.writeFileSync(codexFile, '# My own Codex rules\n', 'utf8');
+  const [planned] = planRulesSetup(m.opts());
+  assert.equal(planned.action, 'replace');
+  syncRules(m.opts({ sources: [m.source('global.md', '# Shared\n')] }));
+  assert.equal(read(`${codexFile}.before-switchboard-rules`), '# My own Codex rules\n', 'a copy of the old one is kept');
+  assert.equal(backupsOf(codexFile).length, 1, 'beside the timed backup every replaced file gets');
+  const [again] = planRulesSetup(m.opts());
+  assert.equal(again.handWritten, false, 'a file an earlier sync wrote is not a person\'s own');
 });

@@ -40,6 +40,8 @@ import {
   authorizedUrls,
   claudeUserConfigFile,
   registrationMatrix,
+  cannotAddReason,
+  addServerToClients,
   searchCatalog,
   categoriesOf,
   catalogServers,
@@ -1562,4 +1564,64 @@ test('switching back on puts the server into every list it was taken out of, the
   for (const f of [...files.claude, ...files.antigravity, ...files.junie, ...files.vscode]) {
     assert.ok(backupsOf(f).length >= 1, `${f} was backed up before it was changed`);
   }
+});
+
+// ---- Why a server cannot go into a tool, and what "Add to my tools" says per tool ----
+
+test('a server that cannot go into a tool says why, naming the part that is the problem', () => {
+  assert.equal(cannotAddReason({ name: 'sentry', url: 'https://mcp.sentry.dev/mcp' }, 'claude'), null, 'one that can go in has no reason');
+  assert.equal(
+    cannotAddReason({ name: 'unifi-home', command: 'D:\\tools\\unifi.exe & more' }, 'claude'),
+    'unifi-home starts a program with characters Switchboard will not put on a command line, so it has to be set up inside Claude Code.',
+  );
+  assert.equal(
+    cannotAddReason({ name: 'MCP_DOCKER', command: 'docker' }, 'claude'),
+    'MCP_DOCKER has a name Switchboard does not copy between tools (lowercase letters, digits and hyphens only), so it has to be set up inside Claude Code.',
+    'blaming the command would send someone to fix the wrong thing',
+  );
+  assert.equal(
+    cannotAddReason({ name: 'phpstorm', url: 'http://127.0.0.1:64410/stream' }, 'codex'),
+    'Switchboard adds remote https servers only, so phpstorm has to be set up inside Codex.',
+  );
+  const slack = FEATURED.find((s) => s.name === 'slack');
+  assert.equal(cannotAddReason(slack, 'codex'), slack.caveat, 'a server that cannot work there at all says so in its own words');
+  assert.equal(cannotAddReason(slack, 'claude'), null);
+});
+
+test('each server the window shows carries the reason for every tool that cannot take it', () => {
+  const [row] = registrationMatrix([FEATURED.find((s) => s.name === 'slack')], ['claude', 'codex'], { names: () => [], auth: () => null, tools: () => 0 });
+  assert.deepEqual(Object.keys(row.cannot), ['codex'], 'only the tools that cannot');
+  assert.match(row.cannot.codex, /approved in advance/);
+});
+
+test('Add to my tools reports one honest line per tool, from what happened and what can be read afterwards', async () => {
+  const url = 'https://mcp.example.com/mcp';
+  const server = { name: 'tracker', label: 'Tracker', url, only: ['claude', 'codex', 'vscode', 'antigravity'], caveat: 'Only some tools can sign in to Tracker.' };
+  const registered = [];
+  const register = async (id, s) => {
+    if (id === 'vscode') throw new Error(`VS Code could not add ${s.name}: the settings file will not parse`);
+    registered.push(id);
+  };
+  const readNames = (id) => (id === 'antigravity' ? ['tracker'] : []);
+  // Claude Code records its sign-ins where Switchboard can read them; the rest do not.
+  const readAuth = (id) => (id === 'claude' ? ['https://other.example.com/mcp'] : null);
+  const results = await addServerToClients(server, ['claude', 'codex', 'junie', 'vscode', 'antigravity'], { register, readNames, readAuth });
+  assert.deepEqual(results.map((r) => r.line), [
+    'Claude Code: added. Sign in to it inside Claude Code the first time it connects.',
+    'Codex: added, sign-in not known.',
+    'Junie: cannot use it. Only some tools can sign in to Tracker.',
+    'VS Code: could not add it. The settings file will not parse.',
+    'Antigravity: already had it, sign-in not known.',
+  ]);
+  assert.deepEqual(registered, ['claude', 'codex'], 'a tool that cannot take it, or already has it, is never asked');
+  assert.deepEqual(results.map((r) => r.outcome), ['added', 'added', 'cannot', 'failed', 'already']);
+});
+
+test('a tool already signed in, and a server with nothing to sign in to, are said as they are', async () => {
+  const remote = { name: 'tracker', url: 'https://mcp.example.com/mcp' };
+  const [signedIn] = await addServerToClients(remote, ['claude'], { register: async () => {}, readNames: () => [], readAuth: () => [remote.url] });
+  assert.equal(signedIn.line, 'Claude Code: added, and already signed in.');
+  const local = { name: 'workspace', command: 'node', args: ['server.mjs'] };
+  const [started] = await addServerToClients(local, ['claude'], { register: async () => {}, readNames: () => [], readAuth: () => [] });
+  assert.equal(started.line, 'Claude Code: added.', 'a program the tool starts itself has no sign-in to mention');
 });

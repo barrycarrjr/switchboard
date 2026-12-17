@@ -19,11 +19,12 @@ function lift(name) {
 // eslint-disable-next-line no-new-func
 const rulesSourceSummary = new Function(`${lift('rulesSourceSummary')}; return rulesSourceSummary;`)();
 
-test('with no sources the line says the feature is off and how to turn it on', () => {
+test('with no sources the line says shared rules are off and each tool reads its own file, with no command to type', () => {
   const t = rulesSourceSummary({ sources: [], targets: [] });
   assert.equal(t.tone, 'info');
-  assert.match(t.text, /^Off\./);
-  assert.match(t.text, /switchboard rules sources/);
+  assert.equal(t.off, true, 'so the page offers Set up in its place');
+  assert.equal(`${t.title} ${t.text}`, 'Shared rules: off. Each tool reads its own rules file (CLAUDE.md, AGENTS.md).');
+  assert.doesNotMatch(t.text, /switchboard/, 'a button does this now, so no command is given');
 });
 
 test('a file out of step is a warning that says how many of how many', () => {

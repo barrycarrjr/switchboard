@@ -97,6 +97,7 @@ test('the old names of moved and renamed pages land on their new homes', () => {
   assert.equal(resolveTab('mcp:active').view, 'rules', 'Installed opens on the first of its parts');
   assert.deepEqual([resolveTab('mcp:marketplace').view, resolveTab('mcp:marketplace').browse], ['browse', 'market']);
   assert.deepEqual([resolveTab('mcp:catalog').view, resolveTab('mcp:catalog').browse], ['browse', 'catalog']);
+  assert.deepEqual([resolveTab('mcp:browse-plugins').view, resolveTab('mcp:browse-plugins').browse], ['browse', 'plugin'], 'an empty plugin list opens Browse on plugins');
   assert.equal(resolveTab('mcp').view, null, 'with no sub-page named, Add-ons keeps the last one open');
 });
 

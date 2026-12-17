@@ -25,7 +25,7 @@ import { appRunning, bridgeProblem, bridgeRunning, candidateBridgeProcesses, lis
 import { terminalRows, terminalChips } from '../core/terminals.js';
 import { matchT3Colors, readT3Instances } from '../core/t3colors.js';
 import { checkAppUpdate, downloadUpdate, validRepoSlug } from '../core/updatecheck.js';
-import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools } from '../core/mcp.js';
+import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools, addServerToClients } from '../core/mcp.js';
 import {
   MARKETPLACE_SOURCES,
   customizationsSnapshot,
@@ -64,7 +64,7 @@ import { dataDir, samePath, writeJsonAtomic } from '../core/paths.js';
 import { CONFIG_SIZE_LIMIT, buildBackupConfig, configSummary, keepLocalEnv, parseSwitchboardConfig, settingsFromConfig } from '../core/config.js';
 import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
 import { createGatewayServer, gatewayRecordFacts, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
-import { createRulesWatcher, loadRulesSources, saveRulesSources, sourcesOutsideSharedFolder, syncRules } from '../core/rules-sync.js';
+import { createRulesWatcher, loadRulesSources, planRulesSetup, saveRulesSources, sourcesOutsideSharedFolder, syncRules } from '../core/rules-sync.js';
 import { createSkillsWatcher, setSkillState, syncSkills } from '../core/skills-sync.js';
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
@@ -2045,6 +2045,17 @@ const resolveServer = (name) => resolveServerByName(name);
 
 ipcMain.handle('sb:mcpRegister', (_e, clientId, name) => registerServer(clientId, resolveServer(name)));
 
+// "Add to my tools": one server into every tool on this computer that takes MCP servers,
+// or into the ones the person chose, with one line per tool saying what happened
+// (core/mcp.js addServerToClients). Only tools that are here are tried, and a chosen id
+// that is not one of them is ignored rather than trusted.
+ipcMain.handle('sb:mcpAddToTools', async (_e, name, clientIds = null) => {
+  const server = resolveServer(name);
+  const here = (await cachedMcpClients()).filter((c) => c.available).map((c) => c.id);
+  const chosen = Array.isArray(clientIds) ? here.filter((id) => clientIds.includes(id)) : here;
+  return { server: server.name, title: server.label || server.title || server.name, results: await addServerToClients(server, chosen) };
+});
+
 ipcMain.handle('sb:mcpUnregister', (_e, clientId, name) => unregisterServer(clientId, resolveServer(name)));
 
 ipcMain.handle('sb:mcpList', (_e, clientId) => listRegistered(clientId));
@@ -2075,6 +2086,9 @@ ipcMain.handle('sb:customizationsMarketplace', (_e, opts = {}) => {
   const matched = searchMarketplace(all, opts);
   return {
     total: all.length,
+    // How many of the kind asked for, before the search and the source filter: Browse
+    // counts its skills and plugins without the MCP servers it lists elsewhere.
+    kindTotal: searchMarketplace(all, { kind: opts?.kind ?? 'all' }).length,
     matched: matched.length,
     sources: MARKETPLACE_SOURCES,
     items: matched,
@@ -2134,6 +2148,10 @@ ipcMain.handle('sb:rulesSetSources', async (_e, sources = []) => {
 });
 
 ipcMain.handle('sb:rulesSync', async () => runRulesSync(await installedCustomizationToolIds()));
+
+// What "Set up" on Add-ons, Rules lists before anything changes: every rules file the
+// first sync would replace or make. Read only.
+ipcMain.handle('sb:rulesSetupPlan', async () => planRulesSetup({ installedToolIds: await installedCustomizationToolIds() }));
 
 // Skills from the shared AI folder (core/skills-sync.js). State is a dry run, as for rules.
 ipcMain.handle('sb:skillsSyncState', async () => {

@@ -212,7 +212,11 @@ Six tabs, each with one line under the strip that says what it is for:
   one next step.
 - Add-ons: Rules (shared rules, the shared AI folder and its rule files, each tool's rules
   file, custom agents), Skills & plugins, MCP servers, Browse (ready-made skills, plugins
-  and MCP servers, picked with a Type list) and Scheduled.
+  and MCP servers, picked with a Type list) and Scheduled. Each page shows what you have
+  first. A section with nothing in it says in one sentence what it is for and offers at
+  most one button (for example "No plugins yet. Plugins add ready-made skills to your
+  tools." with Browse); "Nothing matches" appears only when a typed filter hides
+  everything. Only the one next step on a screen is a filled blue button.
 - Other places: lending the Claude Code accounts signed in here to WSL, T3 Code or another
   computer (`switchboard gateway`, `switchboard t3`).
 - Health: Checks (sign-in, billing and setup problems, plus the background programs being
@@ -235,14 +239,26 @@ new machine repeats all of it.
 The MCP servers page (Add-ons tab) keeps the list in one place and turns it on for each tool you choose. Claude
 Code, Codex, Antigravity, Junie and VS Code are supported today. The MCP servers page shows
 what is switched on right now, with a chip per tool, including anything a tool was given
-outside Switchboard; "Browse" is a catalogue of public servers with search and categories,
-and a short suggested list at the top of it.
+outside Switchboard. With none yet, it says "No MCP servers yet." and its Browse button
+opens Browse with Type set to MCP servers: a catalogue of public servers with search and
+categories, and a short suggested list at the top of it. Each row says how many actions
+(the things a server lets a tool do) it offers, and a tool row reads "Claude Code
+(4 accounts)" when several accounts share it.
 
+- Adding a server has one way in: "Add to my tools", with a small "Choose tools" beside it
+  that opens a tick per tool. A tool that cannot take the server is greyed out with the
+  reason under its name. Afterwards a box at the top of MCP servers says what happened in
+  each tool, one line each, built from what the tool's config says after the attempt:
+  "Codex: added, sign-in not known." (the tool cannot report its sign-in), "Claude Code:
+  added. Sign in to it inside Claude Code the first time it connects.", "already had it",
+  "cannot use it." with the reason, or "could not add it." with the tool's own error.
+  Removing a server from one tool stays on the row's "On in N of M" list.
 - A server is either remote (an https address) or local (a program the tool starts
   itself, with optional arguments and environment values, for example `node` and the path
-  to a script). The add form at the foot of the page takes either: an address starting
-  `https://`, or a command with its arguments in the box beside it. Environment values, and
-  an argument with a space in it, need the terminal (see below).
+  to a script). The "Add your own" form at the foot of the page takes either: an address
+  starting `https://`, or a command with its arguments in the box beside it, and adds it
+  to Switchboard's list and to your tools in the same press. Environment values, and an
+  argument with a space in it, need the terminal (see below).
 - For a remote server, Switchboard stores a name and an https address, nothing more. **No
   sign-in ever passes through it, and it opens no port and proxies nothing.** Each tool
   still signs in for itself and keeps its own credentials, exactly as it does today. A
@@ -338,12 +354,16 @@ below).
 - Skills, rules, and custom agents are stored in `%APPDATA%\Switchboard\customizations` and
   copied into every account folder of each tool they are turned on for, with timestamped
   backups before any existing file is updated.
-- Browse (Add-ons, with Type set to "Skills & plugins") aggregates trusted catalogs from Google Antigravity, Anthropic
-  Claude Code, OpenAI Codex, and the official MCP catalogue, and can also install skills or
-  plugins directly from any GitHub `owner/repo`.
+- Browse (Add-ons) is one page with one search box and one Type list (All, Skills,
+  Plugins, MCP servers). Skills and plugins come from the trusted catalogs of Google
+  Antigravity, Anthropic Claude Code and OpenAI Codex, with a list to narrow them to one
+  source, and can also be installed from any GitHub `owner/repo`. MCP servers come from
+  the MCP catalogue, with a category list, and are added with the same "Add to my tools"
+  as on the MCP servers page.
 - Scheduled prompts (Add-ons, Scheduled; `switchboard automations`) are saved with a timer,
-  but nothing runs them yet. The page says "Not working yet", and its Run now button only
-  notes the time.
+  but nothing runs them yet. The page says "Scheduled prompts. Not working yet: nothing
+  runs a saved prompt today.", and each prompt's Run now button is shown but switched off,
+  with the reason written above the list.
 
 ```
 switchboard customizations [list] [--json]          installed plugins, skills, rules, agents and MCP
@@ -394,6 +414,12 @@ switchboard rules sync [--dry-run] [--json]   build every tool's rules file from
   only in one tool's copy into a source file first. The first time a file Switchboard did
   not generate is replaced, a copy is kept beside it as `<file>.before-switchboard-rules`
   and never pruned; the ordinary backups keep only the newest three.
+- In the window, Add-ons, Rules says "Shared rules: off." while there is no rule file,
+  with a Set up button. Set up first lists every rules file that will change, one line per
+  file ("Codex: ~/.codex/AGENTS.md is replaced", or "is made" where none exists yet), says
+  "This replaces the current rules file of each tool. A copy of the old one is kept.", and
+  only then offers "Choose a rule file...". Nothing is written before a file is chosen.
+  Each tool's rules file is listed under it, with Open file once the file exists.
 
 #### Rule file history
 
@@ -476,7 +502,9 @@ switchboard settings backup-folders <name> [name ...]  which of its top-level fo
 ```
 
 - Switchboard never creates the folder because the setting names it. Until it exists,
-  nothing uses it and rule files can live anywhere.
+  nothing uses it and rule files can live anywhere. The card on Add-ons, Rules then says
+  it is optional and which folder will be used once it exists, with "Choose another
+  folder" and "Do not use a shared folder".
 - It must be a folder inside your home folder: the home folder itself, a folder outside
   it (a link leading outside it included) and a network folder (`\\server\share`) are
   refused, from the window (Add-ons, Rules), the command line and an import alike. A stored value like that
@@ -491,7 +519,8 @@ switchboard settings backup-folders <name> [name ...]  which of its top-level fo
 - Once the folder exists, a rule file added to the list must be inside it, and anything
   else is refused with its name. A rule file listed before then keeps working;
   `switchboard rules` and the Add-ons tab mark it as outside the shared folder.
-- The Shared AI folder card on Add-ons, Rules also holds the rule file list: add (the file chooser starts in the
+- The Shared AI folder card on Add-ons, Rules also holds the rule file list: add (the
+  first one goes through Set up, described under "Shared rules"; the file chooser starts in the
   folder's `rules`), remove, and move up or down. It saves through the same code as
   `switchboard rules sources`, and syncs straight away.
 

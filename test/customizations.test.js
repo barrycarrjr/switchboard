@@ -23,6 +23,7 @@ import {
   syncGlobalInstructionToClients,
 } from '../core/customizations.js';
 import {
+  browseServers,
   isDockerAvailable,
   listServerTools,
   registrationMatrix,
@@ -400,4 +401,21 @@ test('parseMarkdownFrontmatter handles YAML frontmatter, block scalars (>-), and
   const snap = customizationsSnapshot({ home: os.tmpdir(), installedToolIds: ['claude'] });
   assert.ok(Array.isArray(snap.clients));
   assert.ok(snap.marketplaceCount > 0);
+});
+
+test('Browse loses nothing by listing MCP servers once: skills and plugins plus the MCP catalogue cover the whole catalogue', () => {
+  const env = makeTempEnv();
+  try {
+    const registry = { servers: [] };
+    const catalog = loadMarketplaceCatalog({ home: env.home, envReader: env.envReader, registry, force: true });
+    const rest = searchMarketplace(catalog, { kind: 'skills-and-plugins' });
+    const mcp = searchMarketplace(catalog, { kind: 'mcp' });
+    assert.ok(rest.length > 0 && mcp.length > 0, 'both kinds are in the catalogue');
+    assert.equal(rest.length + mcp.length, catalog.length, 'the two kinds split the catalogue with nothing left over');
+    assert.ok(rest.every((i) => !String(i.kind).startsWith('mcp')), 'skills and plugins hold no MCP server');
+    const listed = new Set(browseServers(registry).map((s) => s.name));
+    assert.deepEqual(mcp.filter((i) => !listed.has(i.name)).map((i) => i.name), [], 'every MCP server in the catalogue is in the MCP list Browse shows');
+  } finally {
+    env.cleanup();
+  }
 });

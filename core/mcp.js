@@ -934,6 +934,110 @@ export function supportsClient(server, clientId) {
 }
 
 /**
+ * Why a server cannot be put into one client, in one sentence, or null when it can.
+ *
+ * Two different reasons, said apart. A server that cannot work in that client at all
+ * (Slack's pre-registered sign-in) says so in the catalogue's own caveat. A server that
+ * could work there but that Switchboard has no safe way to write (a name another client
+ * may refuse, a command line with characters that would reach a shell, a loopback
+ * address) has to be set up inside that client, and the sentence names which part is the
+ * problem, so nobody goes off to fix the wrong thing. The window's greyed entries and the
+ * lines after "Add to my tools" both read this, so they cannot disagree.
+ */
+export function cannotAddReason(server, clientId) {
+  const clientName = CLIENTS[clientId]?.name ?? String(clientId);
+  const name = server?.label || server?.title || server?.name;
+  if (!supportsClient(server, clientId)) return server?.caveat || `${name} cannot be used from ${clientName}.`;
+  if (canRegister(server)) return null;
+  if (!isValidServerName(server?.name)) {
+    return `${name} has a name Switchboard does not copy between tools (lowercase letters, digits and hyphens only), so it has to be set up inside ${clientName}.`;
+  }
+  if (!server?.url) {
+    return `${name} starts a program with characters Switchboard will not put on a command line, so it has to be set up inside ${clientName}.`;
+  }
+  return `Switchboard adds remote https servers only, so ${name} has to be set up inside ${clientName}.`;
+}
+
+/**
+ * Whether a tool is signed in to a server, as far as Switchboard can tell:
+ * 'none' when there is nothing to sign in to (a program the tool starts itself, or a
+ * loopback address), 'signed-in' or 'needed' when the tool records its sign-ins where
+ * Switchboard can read them, and 'unknown' when it does not. Codex, Antigravity, Junie
+ * and VS Code keep theirs in places Switchboard cannot read, so for them the honest
+ * answer is unknown, never a guess either way.
+ */
+export function signInState(server, clientId, readAuth = authorizedUrls) {
+  if (!isValidHttpUrl(server?.url)) return 'none';
+  const urls = readAuth(clientId);
+  if (urls === null || urls === undefined) return 'unknown';
+  return urls.includes(server.url) ? 'signed-in' : 'needed';
+}
+
+/**
+ * The one line the window shows for one tool after "Add to my tools", built only from
+ * what happened and what Switchboard can read afterwards.
+ */
+export function addOutcomeLine(result) {
+  const who = result.clientName;
+  const signIn = {
+    needed: `. Sign in to it inside ${who} the first time it connects.`,
+    unknown: ', sign-in not known.',
+    'signed-in': ', and already signed in.',
+    none: '.',
+  }[result.signIn] ?? '.';
+  if (result.outcome === 'added') return `${who}: added${signIn}`;
+  if (result.outcome === 'already') return `${who}: already had it${signIn}`;
+  if (result.outcome === 'cannot') return `${who}: cannot use it. ${result.reason}`;
+  return `${who}: could not add it. ${result.reason}`;
+}
+
+/**
+ * Put one server into several tools and say, for each, what happened. A tool that
+ * cannot take the server is never tried (its line gives the reason), one that already
+ * has it is left alone, and one whose own command fails is reported with that command's
+ * reason without stopping the others. Each result carries the line the window shows.
+ *
+ * `register`, `readNames` and `readAuth` exist for the tests, which must not reach a
+ * real tool or a real config file.
+ */
+export async function addServerToClients(server, clientIds, {
+  register = registerServer,
+  readNames = registeredNames,
+  readAuth = authorizedUrls,
+} = {}) {
+  const results = [];
+  for (const id of clientIds) {
+    const clientName = CLIENTS[id]?.name ?? String(id);
+    const base = { clientId: id, clientName };
+    const reason = cannotAddReason(server, id);
+    let result;
+    if (reason) {
+      result = { ...base, outcome: 'cannot', reason };
+    } else {
+      let had = false;
+      try { had = readNames(id).includes(server.name); } catch { had = false; }
+      if (had) {
+        result = { ...base, outcome: 'already', signIn: signInState(server, id, readAuth) };
+      } else {
+        try {
+          await register(id, server);
+          result = { ...base, outcome: 'added', signIn: signInState(server, id, readAuth) };
+        } catch (e) {
+          // registerServer words its failure as "<tool> could not add <server>: <why>"; the
+          // line says the first half itself, so only the why is kept.
+          // The why starts a sentence on the line, so it starts with a capital and ends with a stop.
+          const raw = String(e?.message ?? e).replace(/^.*? could not add [^:]*:\s*/, '').trim() || 'its own command failed without saying why';
+          const why = raw.charAt(0).toUpperCase() + raw.slice(1);
+          result = { ...base, outcome: 'failed', reason: /[.!?]$/.test(why) ? why : `${why}.` };
+        }
+      }
+    }
+    results.push({ ...result, line: addOutcomeLine(result) });
+  }
+  return results;
+}
+
+/**
  * Trim a CLI failure down to the part a person can act on.
  *
  * Raw, these arrive as the whole invocation followed by the tool's own stack of prefixes:
@@ -1441,6 +1545,9 @@ export function registrationMatrix(servers, clientIds = Object.keys(CLIENTS), re
     // address, or a local command that passes the same checks as one typed in. A loopback
     // http address is shown where it is and offered nowhere else.
     addable: canRegister(s),
+    // Why each client cannot take it, for the window's greyed entries: one sentence per
+    // client that cannot, worded here so the window keeps no copy of its own.
+    cannot: Object.fromEntries(clientIds.map((id) => [id, cannotAddReason(s, id)]).filter(([, why]) => why)),
     state: Object.fromEntries(clientIds.map((id) => {
       if (!names[id].has(s.name)) return [id, 'off'];
       if (s.disabled) return [id, 'on-despite-disabled'];

@@ -207,6 +207,65 @@ export function composeRules(sources, { home = os.homedir(), budget = Infinity }
 }
 
 /**
+ * The instruction files a sync writes, one entry per distinct file, with every tool
+ * that reads it and the smallest byte budget among them. Two tools can share one file,
+ * and then the smaller of their budgets has to win or the tighter tool would be cut
+ * short again. Only tools Switchboard counts as available, and only account folders
+ * that already exist, are included.
+ */
+function rulesTargetFiles({ clientIds = null, home = os.homedir(), envReader = readUserEnv, accountsPath = accountsFile(), installedToolIds = null } = {}) {
+  const clients = customizationClients({ home, envReader, accountsPath, installedToolIds })
+    .filter((c) => c.available && (!clientIds || clientIds.includes(c.id)));
+  const byFile = [];
+  for (const client of clients) {
+    for (const h of client.homes) {
+      if (!fs.existsSync(h)) continue;
+      const file = path.join(h, client.ruleFile);
+      let entry = byFile.find((e) => samePath(e.file, file));
+      if (!entry) {
+        entry = { clientId: client.id, clientNames: [], home: h, file, ruleFile: client.ruleFile, budget: Infinity };
+        byFile.push(entry);
+      }
+      if (!entry.clientNames.includes(client.name)) entry.clientNames.push(client.name);
+      entry.budget = Math.min(entry.budget, RULES_BYTE_BUDGET[client.id] ?? Infinity);
+    }
+  }
+  return byFile;
+}
+
+/**
+ * What turning shared rules on would change, before any rule file is chosen: every
+ * instruction file the first sync would write, whether it is there now (and so would be
+ * replaced) or not (and so would be made), and whether a person wrote it rather than an
+ * earlier sync. The window shows this list before it changes anything.
+ *
+ * What it can promise about the old text comes from syncRules: every file a sync
+ * replaces is first copied beside itself (`<file>.bak-<time>`, the newest few kept), and
+ * the first time it replaces a file a person wrote, that text is also kept as
+ * `<file>.before-switchboard-rules`, which is never pruned.
+ *
+ * One case it cannot know yet: a Claude Code account whose rules folder will already
+ * hold every chosen file is left alone by the sync. Which files those are is only known
+ * once they are chosen, so such an account is listed here as one that would change.
+ *
+ * @returns {Array<{clientId: string, clientNames: string[], file: string, shown: string, action: 'replace'|'create', handWritten: boolean}>}
+ */
+export function planRulesSetup({ home = os.homedir(), ...opts } = {}) {
+  return rulesTargetFiles({ home, ...opts }).map((e) => {
+    let current = null;
+    try { current = fs.readFileSync(e.file, 'utf8'); } catch { current = null; }
+    return {
+      clientId: e.clientId,
+      clientNames: e.clientNames,
+      file: e.file,
+      shown: displayPath(e.file, home),
+      action: current === null ? 'create' : 'replace',
+      handWritten: current !== null && !current.includes(GENERATED_MARK),
+    };
+  });
+}
+
+/**
  * Work out, without writing anything, what a sync would do to each instruction
  * file. One entry per distinct file, so two tools sharing a file (Gemini and
  * Antigravity both read `~/.gemini/GEMINI.md`) are written once.
@@ -228,24 +287,7 @@ export function planRulesSync({
   if (!sources.length) return { text: null, texts: new Map(), targets: [] };
   // Read once up front, so a missing source refuses the sync before anything else.
   const text = composeRules(sources, { home });
-  const clients = customizationClients({ home, envReader, accountsPath, installedToolIds })
-    .filter((c) => c.available && (!clientIds || clientIds.includes(c.id)));
-
-  // Group by file first: two tools can share one file, and then the smaller of
-  // their budgets has to win or the tighter tool would be cut short again.
-  const byFile = [];
-  for (const client of clients) {
-    for (const h of client.homes) {
-      if (!fs.existsSync(h)) continue;
-      const file = path.join(h, client.ruleFile);
-      let entry = byFile.find((e) => samePath(e.file, file));
-      if (!entry) {
-        entry = { clientId: client.id, home: h, file, ruleFile: client.ruleFile, budget: Infinity };
-        byFile.push(entry);
-      }
-      entry.budget = Math.min(entry.budget, RULES_BYTE_BUDGET[client.id] ?? Infinity);
-    }
-  }
+  const byFile = rulesTargetFiles({ clientIds, home, envReader, accountsPath, installedToolIds });
 
   // A source that is also a file this sync writes would feed its own output back
   // in: every sync would wrap it in one more header, and the watcher would fire on

@@ -1420,7 +1420,8 @@ export function loadMarketplaceCatalog({
 
 /**
  * Filter and search the unified Marketplace catalog by query text, kind (`plugin`,
- * `skill`, `mcp-remote`, `mcp-stdio`, `mcp-docker`), vendor source (`google`, `anthropic`,
+ * `skill`, `mcp-remote`, `mcp-stdio`, `mcp-docker`, `mcp` for any of the three, or
+ * `skills-and-plugins` for everything else), vendor source (`google`, `anthropic`,
  * `openai`, `mcp-registry`), or category.
  */
 export function searchMarketplace(items = loadMarketplaceCatalog(), {
@@ -1436,7 +1437,12 @@ export function searchMarketplace(items = loadMarketplaceCatalog(), {
 
   return items.filter((item) => {
     if (k && k !== 'all') {
-      if (k === 'mcp' && !String(item.kind).startsWith('mcp')) return false;
+      const isMcp = String(item.kind).startsWith('mcp');
+      // Everything that is not an MCP server: Browse lists MCP servers from the MCP
+      // catalogue, which holds every one this catalogue has and says which tools have each.
+      if (k === 'skills-and-plugins') {
+        if (isMcp) return false;
+      } else if (k === 'mcp' && !isMcp) return false;
       else if (k !== 'mcp' && item.kind !== k) return false;
     }
     if (src && src !== 'all' && !(item.sources ?? []).includes(src)) return false;
