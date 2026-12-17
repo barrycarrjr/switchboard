@@ -437,6 +437,32 @@
   .signin-wait-warn{color:var(--warn);font-size:.78rem;margin-top:5px}
   .signin-wait-ask{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:8px;font-size:.78rem}
   .add-account-note{flex-basis:100%;color:var(--muted);font-size:.76rem;line-height:1.42;margin:2px 2px 0}
+  /* The Switching list: the rule in force, what the list is used for, one line per row. */
+  .provider-head.sl-head{flex-direction:row;align-items:baseline;gap:10px;margin-top:4px}
+  .provider-head.sl-head .provider-summary{text-align:right;flex:0 0 auto}
+  .sl-lead{font-size:.84rem;line-height:1.45;color:var(--ink);margin:0 2px 9px}
+  .sl-rule{background:var(--subtle);border-radius:6px;padding:7px 9px;margin:0 0 10px;font-size:.8rem;line-height:1.5;color:var(--ink);text-wrap:pretty}
+  .sl-rule b{font-weight:600}
+  .sl-rule .linkbtn,.sl-uses .linkbtn,.linkbtn.in-sentence{font-size:inherit;text-decoration:underline;text-underline-offset:2px}
+  .sl-uses{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;row-gap:3px;margin:0 2px 12px;color:var(--muted);font-size:.78rem;line-height:1.45}
+  .sl-uses b{color:var(--ink);font-weight:600;white-space:nowrap}
+  .sl-list{display:grid;gap:6px;margin:0 0 8px}
+  .acct.sl-row{display:flex;align-items:center;gap:9px;min-height:52px;margin:0;padding:5px 8px 5px 11px}
+  .sl-num{flex:0 0 auto;width:12px;text-align:center;font-size:.86rem;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+  .sl-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+  .sl-line1{display:flex;align-items:center;flex-wrap:wrap;gap:2px 7px;min-width:0;line-height:1.3}
+  .sl-dot{display:inline-flex;align-items:center}
+  .sl-name{font-size:.94rem;font-weight:700;white-space:nowrap}
+  .sl-tool{color:var(--muted);font-size:.76rem;margin-left:2px}
+  .sl-line2{display:flex;align-items:center;flex-wrap:wrap;gap:3px 10px;min-width:0;min-height:22px}
+  .sl-line2 .state{min-width:150px;white-space:normal}
+  .sl-lending{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
+  .sl-lend{color:var(--muted);font-size:.76rem;white-space:nowrap}
+  .btn.sl-btn{font-size:.74rem;padding:1px 9px}
+  .sl-row .menu-holder{flex:0 0 auto;margin-left:auto}
+  .btn.sl-put{margin:0 0 6px}
+  .sl-add{margin:4px 0 2px}
+  .sl-foot{margin:14px 2px 2px;font-size:.72rem}
   .account-meter{display:none;width:100%;box-sizing:border-box;margin:0;margin-top:auto;padding:8px 12px;background:var(--subtle);border-top:1px solid var(--line)}
   .account-meter-row + .account-meter-row{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}
   .account-meter-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.76rem;margin-bottom:4px}
@@ -2757,11 +2783,20 @@ async function renderAccounts() {
     const mine = accountsInListOrder(state.accounts.filter((a) => a.provider === p.id), p);
     const found = (state.candidates || []).filter((x) => x.provider === p.id);
     const active = mine.find((a) => a.id === p.activeAccountId);
-    const section = toolSection(p.id, p.name, accountsSectionSummary(mine.length, found.length, active, p.followsLanes === true && p.hasQuota !== false, p.ranksByReset !== false && p.activeOnMetered !== true));
+    // const section = toolSection(p.id, p.name, accountsSectionSummary(mine.length, found.length, active, p.followsLanes === true && p.hasQuota !== false, p.ranksByReset !== false && p.activeOnMetered !== true));
+    // Who new terminals use and why there is or is not something to switch to, worded in
+    // core (toolSummary). Only a tool none of whose accounts new terminals use keeps the
+    // count of accounts or folders, which needs the folders found on this page.
+    const summary = state.toolSummaries?.[p.id] ?? null;
+    const section = toolSection(p.id, p.name, summary ? summary.text : accountsSectionSummary(mine.length, found.length, active, p.followsLanes === true && p.hasQuota !== false, p.ranksByReset !== false && p.activeOnMetered !== true));
+    if (summary?.link) section.querySelector('.provider-summary').append(' ', putOnListButton(summary.link.label, summary.link.toolId, 'linkbtn in-sentence', renderAccounts));
     const t3Link = copyT3ColorsLink(mine);
     if (t3Link) section.querySelector('.provider-summary').append(' \u00b7 ', t3Link);
-    // What "When an account runs out" does for this tool, worded in core (runOutView).
-    const runOutLine = runOutLineFor(p);
+    // What "When an account runs out" does for this tool, worded in core (runOutView). The
+    // summary above says it now, so the line is kept only where there is no summary.
+    // const runOutLine = runOutLineFor(p);
+    // if (runOutLine) section.appendChild(runOutLine);
+    const runOutLine = summary ? null : runOutLineFor(p);
     if (runOutLine) section.appendChild(runOutLine);
 
     if (mine.length) {
@@ -3129,151 +3164,376 @@ function lanesWatchNote(watchMode, rankedTools = [], keptTools = []) {
 
 const SWITCHING_LIST_NOTE = 'The accounts Switchboard may move work between or lend, and how each is billed. On Switch automatically the account whose week resets soonest goes first, and this list decides the rest.';
 
-async function renderLanes() {
-  const seq = beginRender('lanes');
-  const realPanel = $('#tab-lanes');
-  let data, state;
-  try {
-    data = await sb.getLanes();
-    state = await sb.state();
-  } catch (e) {
-    if (isCurrentRender('lanes', seq)) realPanel.innerHTML = `<div class="empty">Could not load the switching list: ${esc(e.message || e)}</div>`;
-    return;
-  }
-  if (!isCurrentRender('lanes', seq)) return;
-  t3Colors = state.t3Colors ?? {};
-  const panel = el('div');
+// The page before the Switching list was drawn from core (switchingListPage below). Kept
+// as the undo path.
+// async function renderLanes() {
+//   const seq = beginRender('lanes');
+//   const realPanel = $('#tab-lanes');
+//   let data, state;
+//   try {
+//     data = await sb.getLanes();
+//     state = await sb.state();
+//   } catch (e) {
+//     if (isCurrentRender('lanes', seq)) realPanel.innerHTML = `<div class="empty">Could not load the switching list: ${esc(e.message || e)}</div>`;
+//     return;
+//   }
+//   if (!isCurrentRender('lanes', seq)) return;
+//   t3Colors = state.t3Colors ?? {};
+//   const panel = el('div');
+//
+//   panel.appendChild(tabSubtabs('accounts', 'lanes'));
+//
+//   // Reordering takes two lanes, so a single lane gets neither the grip nor the hint.
+//   const reorderable = data.lanes.length > 1;
+//   const section = toolSection('lanes', 'Switching list', data.lanes.length
+//     ? `${data.lanes.length} row${data.lanes.length === 1 ? '' : 's'}${reorderable ? ' · drag to reorder' : ''}`
+//     : 'Nothing on the list yet');
+//   let isLanesCompact = localStorage.getItem('sb-compact-lanes') === 'true';
+//   const lanesToolbar = el('div', 'accounts-toolbar');
+//   const lanesToggleBtn = el('button', 'btn', isLanesCompact ? 'Show details' : 'Hide details');
+//   lanesToggleBtn.type = 'button';
+//   lanesToggleBtn.style.fontSize = '.74rem';
+//   lanesToggleBtn.addEventListener('click', () => {
+//     isLanesCompact = !isLanesCompact;
+//     try { localStorage.setItem('sb-compact-lanes', isLanesCompact ? 'true' : 'false'); } catch {}
+//     lanesToggleBtn.textContent = isLanesCompact ? 'Show details' : 'Hide details';
+//     for (const c of realPanel.querySelectorAll('.account-card')) {
+//       c.classList.toggle('compact', isLanesCompact);
+//       const tog = c.querySelector('.account-head-toggle');
+//       if (tog) {
+//         tog.innerHTML = isLanesCompact ? '&#9656;' : '&#9662;';
+//         tog.setAttribute('aria-expanded', isLanesCompact ? 'false' : 'true');
+//       }
+//       const titleId = c.querySelector('.account-name')?.id;
+//       if (titleId) {
+//         try { localStorage.setItem(`sb-card-compact:${titleId}`, isLanesCompact ? 'true' : 'false'); } catch {}
+//       }
+//     }
+//   });
+//   lanesToolbar.appendChild(lanesToggleBtn);
+//   section.appendChild(lanesToolbar);
+//   const rankedTools = Object.values(state.providers || {}).filter((p) => p.ranksByReset).map((p) => p.name);
+//   const byReset = data.lanes.length && rankedTools.length ? ', in the order the note below explains' : '';
+//   const lanesInfo = el('p', 'panelnote', SWITCHING_LIST_NOTE);
+//   lanesInfo.style.marginTop = '4px';
+//   section.appendChild(lanesInfo);
+//   section.appendChild(el('p', 'panelnote', '"switchboard run" gives a job to the first ready row' + byReset + ', and a job stopped by a usage limit starts again on the next one. Between two Claude accounts the conversation goes with it, so the next account carries on mid-task rather than starting over. For any other move between Claude and Codex, it writes a handoff from what the stopped run said it did.'));
+//   const keptTools = Object.values(state.providers || {}).filter((p) => p.followsLanes && p.hasQuota === false).map((p) => p.name);
+//   const watchNote = data.lanes.length ? lanesWatchNote(state.watchMode, rankedTools, keptTools) : null;
+//   if (watchNote) section.appendChild(el('p', 'panelnote', esc(watchNote)));
+//
+//   const laneIds = data.lanes.map((l) => l.id);
+//   let draggedId = null;
+//   const grid = el('div', 'account-grid one-column');
+//
+//   const laneAccounts = state.laneAccounts || state.accounts;
+//   for (const lane of data.lanes) {
+//     const account = laneAccounts.find((a) => a.id === lane.accountId);
+//     // A lane is an account, so its color is that account's. Only a registered account can
+//     // be given one: a lane can point at an account Switchboard found but does not keep.
+//     const registered = account && state.accounts.some((a) => a.id === account.id);
+//     const card = laneCard(lane, account, {
+//       onColor: registered
+//         ? (anchor) => openColorPicker(anchor, account, { t3Color: t3Colors[account.id], onSaved: renderLanes })
+//         : null,
+//       reorderable,
+//       compact: isLanesCompact,
+//       toolName: state.toolNames?.[lane.harness] ?? state.providers?.[lane.harness]?.name ?? null,
+//       vendorName: state.vendorNames?.[lane.provider] ?? null,
+//       budget: data.spendPolicies[lane.id]?.budget ?? null,
+//       onSetBudget: async () => {
+//         const current = data.spendPolicies[lane.id]?.budget || '';
+//         const amt = prompt('Spending limit for this row, in dollars (a number only):', current);
+//         if (amt === null) return;
+//         const num = parseFloat(amt);
+//         if (!isNaN(num) && num > 0) {
+//           await sb.setLaneBudget(lane.id, num);
+//           renderLanes();
+//         } else if (amt.trim() === '') {
+//           await sb.setLaneBudget(lane.id, null);
+//           renderLanes();
+//         } else {
+//           toast('That is not a spending limit Switchboard can use. Enter a number, or leave it empty to clear it.');
+//         }
+//       },
+//       onRemove: async () => {
+//         if (!confirm('Remove this row from the switching list? Its approval and spending limit are discarded. The account and its sign-in stay.')) return;
+//         await sb.removeLane(lane.id);
+//         renderLanes();
+//       },
+//     });
+//
+//     card.draggable = reorderable;
+//     card.addEventListener('dragstart', () => { draggedId = lane.id; card.classList.add('dragging'); });
+//     card.addEventListener('dragend', () => { draggedId = null; card.classList.remove('dragging'); });
+//     card.addEventListener('dragover', (ev) => { if (draggedId && draggedId !== lane.id) { ev.preventDefault(); card.classList.add('dragover'); } });
+//     card.addEventListener('dragleave', () => card.classList.remove('dragover'));
+//     card.addEventListener('drop', async (ev) => {
+//       ev.preventDefault();
+//       card.classList.remove('dragover');
+//       if (!draggedId || draggedId === lane.id) return;
+//       const order = laneIds.filter((id) => id !== draggedId);
+//       order.splice(order.indexOf(lane.id), 0, draggedId);
+//       await sb.updateLaneOrder(order);
+//       renderLanes();
+//     });
+//     grid.appendChild(card);
+//   }
+//
+//   if (data.lanes.length) section.appendChild(grid);
+//
+//   const addGrid = el('div', 'account-grid one-column');
+//   const { card: addCard } = cardShell({
+//     titleId: 'lane-add',
+//     title: 'Add an account to the list',
+//     person: 'An account and how it is billed',
+//   });
+//   const { area } = cardArea(addCard, 'New row', 'note-area');
+//   const form = el('div', 'card-form');
+//
+//   const select = el('select');
+//   select.appendChild(new Option('Select account...', ''));
+//   for (const a of laneAccounts) select.appendChild(new Option(`${a.label} (${state.toolNames?.[a.provider] ?? state.providers?.[a.provider]?.name ?? a.provider})`, a.id));
+//   form.appendChild(select);
+//
+//   const billing = el('select');
+//   billing.appendChild(new Option('Subscription', 'subscription'));
+//   billing.appendChild(new Option('Pay per use (API key)', 'metered'));
+//   form.appendChild(billing);
+//
+//   form.appendChild(cardButton('Add', async () => {
+//     const accountId = select.value;
+//     if (!accountId) {
+//       toast('Choose an account first.');
+//       return;
+//     }
+//     // Which harness and vendor an account implies is decided in core, so a lane added
+//     // here and one added with "switchboard lanes add" come out identical.
+//     try {
+//       const res = await sb.addLane({ accountId, billing: billing.value });
+//       if (!res?.ok) {
+//         toast('Could not add that account to the list: ' + (res?.error || 'unknown reason'));
+//         return;
+//       }
+//       renderLanes();
+//     } catch (e) {
+//       toast('Could not add that account to the list: ' + (e.message || e));
+//     }
+//   }, { primary: true }));
+//   area.appendChild(form);
+//   addGrid.appendChild(addCard);
+//   section.appendChild(addGrid);
+//
+//   // The window does not teach the word lane, but the command line keeps it, so the one
+//   // place a row is named for the command line is here, once, in small type.
+//   const cliWord = el('p', 'panelnote', 'The command line calls each row a lane (switchboard lanes).');
+//   cliWord.style.fontSize = '.72rem';
+//   section.appendChild(cliWord);
+//
+//   panel.appendChild(section);
+//   realPanel.replaceChildren(...panel.childNodes);
+// }
 
-  panel.appendChild(tabSubtabs('accounts', 'lanes'));
+/**
+ * The rule line at the top of the Switching list: which choice "When an account runs out"
+ * is set to and the order the rows are used in on it, worded in core (switchingListView),
+ * with the link to the setting on Settings, General.
+ */
+function switchingRuleLine(rule) {
+  const box = el('div', 'sl-rule');
+  for (const part of rule.parts) box.appendChild(part.bold ? el('b', null, esc(part.text)) : document.createTextNode(part.text));
+  box.appendChild(document.createTextNode(' '));
+  box.appendChild(switchingSettingLink(rule.link));
+  return box;
+}
 
-  // Reordering takes two lanes, so a single lane gets neither the grip nor the hint.
-  const reorderable = data.lanes.length > 1;
-  const section = toolSection('lanes', 'Switching list', data.lanes.length
-    ? `${data.lanes.length} row${data.lanes.length === 1 ? '' : 's'}${reorderable ? ' · drag to reorder' : ''}`
-    : 'Nothing on the list yet');
-  let isLanesCompact = localStorage.getItem('sb-compact-lanes') === 'true';
-  const lanesToolbar = el('div', 'accounts-toolbar');
-  const lanesToggleBtn = el('button', 'btn', isLanesCompact ? 'Show details' : 'Hide details');
-  lanesToggleBtn.type = 'button';
-  lanesToggleBtn.style.fontSize = '.74rem';
-  lanesToggleBtn.addEventListener('click', () => {
-    isLanesCompact = !isLanesCompact;
-    try { localStorage.setItem('sb-compact-lanes', isLanesCompact ? 'true' : 'false'); } catch {}
-    lanesToggleBtn.textContent = isLanesCompact ? 'Show details' : 'Hide details';
-    for (const c of realPanel.querySelectorAll('.account-card')) {
-      c.classList.toggle('compact', isLanesCompact);
-      const tog = c.querySelector('.account-head-toggle');
-      if (tog) {
-        tog.innerHTML = isLanesCompact ? '&#9656;' : '&#9662;';
-        tog.setAttribute('aria-expanded', isLanesCompact ? 'false' : 'true');
-      }
-      const titleId = c.querySelector('.account-name')?.id;
-      if (titleId) {
-        try { localStorage.setItem(`sb-card-compact:${titleId}`, isLanesCompact ? 'true' : 'false'); } catch {}
-      }
+/** The link that opens "When an account runs out" on Settings, General. */
+function switchingSettingLink(label) {
+  const link = el('button', 'linkbtn', esc(label));
+  link.type = 'button';
+  link.addEventListener('click', () => openTab('settings'));
+  return link;
+}
+
+/** The three lines that say what the list is used for, each a bold label and core's words. */
+function switchingUses(uses) {
+  const box = el('div', 'sl-uses');
+  for (const use of uses) {
+    box.appendChild(el('b', null, esc(use.label)));
+    const text = el('span', null, esc(use.text));
+    if (use.link) {
+      text.appendChild(document.createTextNode(' '));
+      text.appendChild(switchingSettingLink(use.link));
     }
-  });
-  lanesToolbar.appendChild(lanesToggleBtn);
-  section.appendChild(lanesToolbar);
-  const rankedTools = Object.values(state.providers || {}).filter((p) => p.ranksByReset).map((p) => p.name);
-  const byReset = data.lanes.length && rankedTools.length ? ', in the order the note below explains' : '';
-  const lanesInfo = el('p', 'panelnote', SWITCHING_LIST_NOTE);
-  lanesInfo.style.marginTop = '4px';
-  section.appendChild(lanesInfo);
-  section.appendChild(el('p', 'panelnote', '"switchboard run" gives a job to the first ready row' + byReset + ', and a job stopped by a usage limit starts again on the next one. Between two Claude accounts the conversation goes with it, so the next account carries on mid-task rather than starting over. For any other move between Claude and Codex, it writes a handoff from what the stopped run said it did.'));
-  const keptTools = Object.values(state.providers || {}).filter((p) => p.followsLanes && p.hasQuota === false).map((p) => p.name);
-  const watchNote = data.lanes.length ? lanesWatchNote(state.watchMode, rankedTools, keptTools) : null;
-  if (watchNote) section.appendChild(el('p', 'panelnote', esc(watchNote)));
-
-  const laneIds = data.lanes.map((l) => l.id);
-  let draggedId = null;
-  const grid = el('div', 'account-grid one-column');
-
-  const laneAccounts = state.laneAccounts || state.accounts;
-  for (const lane of data.lanes) {
-    const account = laneAccounts.find((a) => a.id === lane.accountId);
-    // A lane is an account, so its color is that account's. Only a registered account can
-    // be given one: a lane can point at an account Switchboard found but does not keep.
-    const registered = account && state.accounts.some((a) => a.id === account.id);
-    const card = laneCard(lane, account, {
-      onColor: registered
-        ? (anchor) => openColorPicker(anchor, account, { t3Color: t3Colors[account.id], onSaved: renderLanes })
-        : null,
-      reorderable,
-      compact: isLanesCompact,
-      toolName: state.toolNames?.[lane.harness] ?? state.providers?.[lane.harness]?.name ?? null,
-      vendorName: state.vendorNames?.[lane.provider] ?? null,
-      budget: data.spendPolicies[lane.id]?.budget ?? null,
-      onSetBudget: async () => {
-        const current = data.spendPolicies[lane.id]?.budget || '';
-        const amt = prompt('Spending limit for this row, in dollars (a number only):', current);
-        if (amt === null) return;
-        const num = parseFloat(amt);
-        if (!isNaN(num) && num > 0) {
-          await sb.setLaneBudget(lane.id, num);
-          renderLanes();
-        } else if (amt.trim() === '') {
-          await sb.setLaneBudget(lane.id, null);
-          renderLanes();
-        } else {
-          toast('That is not a spending limit Switchboard can use. Enter a number, or leave it empty to clear it.');
-        }
-      },
-      onRemove: async () => {
-        if (!confirm('Remove this row from the switching list? Its approval and spending limit are discarded. The account and its sign-in stay.')) return;
-        await sb.removeLane(lane.id);
-        renderLanes();
-      },
-    });
-
-    card.draggable = reorderable;
-    card.addEventListener('dragstart', () => { draggedId = lane.id; card.classList.add('dragging'); });
-    card.addEventListener('dragend', () => { draggedId = null; card.classList.remove('dragging'); });
-    card.addEventListener('dragover', (ev) => { if (draggedId && draggedId !== lane.id) { ev.preventDefault(); card.classList.add('dragover'); } });
-    card.addEventListener('dragleave', () => card.classList.remove('dragover'));
-    card.addEventListener('drop', async (ev) => {
-      ev.preventDefault();
-      card.classList.remove('dragover');
-      if (!draggedId || draggedId === lane.id) return;
-      const order = laneIds.filter((id) => id !== draggedId);
-      order.splice(order.indexOf(lane.id), 0, draggedId);
-      await sb.updateLaneOrder(order);
-      renderLanes();
-    });
-    grid.appendChild(card);
+    box.appendChild(text);
   }
+  return box;
+}
 
-  if (data.lanes.length) section.appendChild(grid);
+/**
+ * One switching list row, on one line: the grip, its number in the order really used, the
+ * color, the account, its tool and billing, then its one state with the button that fixes
+ * it, whether it is approved for lending, and the "..." menu. Everything comes from core
+ * (switchingListView); `onAction(item, anchor)` runs a button or menu item.
+ */
+function switchingRow(row, { reorderable = false, onAction = () => {} } = {}) {
+  const card = el('article', 'acct sl-row');
+  const titleId = `lane-${row.id}`.replace(/[^a-zA-Z0-9_-]/g, '-');
+  card.setAttribute('aria-labelledby', titleId);
+  card.draggable = reorderable;
+  if (reorderable) card.appendChild(dragHandle());
+  card.appendChild(el('span', 'sl-num', esc(row.number)));
+  const main = el('div', 'sl-main');
+  const top = el('div', 'sl-line1');
+  top.appendChild(el('span', 'sl-dot', colorDot(row.color, true)));
+  const name = el('span', 'sl-name', esc(row.name));
+  name.id = titleId;
+  top.appendChild(name);
+  top.appendChild(el('span', 'sl-tool', esc(row.tool)));
+  main.appendChild(top);
+  const line = el('div', 'sl-line2');
+  const state = el('span', 'state ' + row.state.tone);
+  state.appendChild(el('i'));
+  state.appendChild(document.createTextNode(row.state.text));
+  line.appendChild(state);
+  const fix = row.state.action;
+  if (fix) line.appendChild(cardButton(fix.label, () => onAction(fix, card)));
+  if (row.lending) {
+    // The lending words and their Approve button wrap as one, so a row with a fix of its
+    // own never leaves Approve alone on a line under words it belongs to.
+    const lend = el('span', 'sl-lending');
+    lend.appendChild(el('span', 'sl-lend', esc(row.lending.text)));
+    const approve = row.lending.approve;
+    if (approve) lend.appendChild(cardButton(approve.label, () => onAction({ kind: 'approve', ...approve }, card)));
+    line.appendChild(lend);
+  }
+  for (const b of line.querySelectorAll('.btn')) b.classList.add('sl-btn');
+  main.appendChild(line);
+  card.appendChild(main);
+  const holder = el('span', 'menu-holder');
+  attachMenu(holder, row.menu.map((item) => ({ label: item.label, danger: item.danger === true, onClick: () => onAction(item, holder.children[0]) })));
+  holder.children[0].setAttribute('aria-label', `More for ${row.name}`);
+  holder.children[0].addEventListener('click', () => placeMenu(holder.children[0], holder.children[1]));
+  card.appendChild(holder);
+  return card;
+}
 
-  const addGrid = el('div', 'account-grid one-column');
-  const { card: addCard } = cardShell({
-    titleId: 'lane-add',
-    title: 'Add an account to the list',
-    person: 'An account and how it is billed',
+/**
+ * What a row's buttons and menu items do. Each ends by drawing the page again from what
+ * core now says, except the approval, which opens a window and changes nothing here until
+ * the token is pasted (the settings watcher redraws then).
+ */
+async function switchingAction(item, row, anchor) {
+  if (item.kind === 'signin') {
+    try {
+      await sb.signin(row.accountId);
+    } catch (e) {
+      toast('Could not open sign-in: ' + (e.message || e));
+      return;
+    }
+    renderLanes();
+  } else if (item.kind === 'approve') {
+    if (!confirm(item.confirm)) return;
+    try {
+      const r = await sb.fix(item.action, item.args);
+      toast(r.did || 'Done.');
+    } catch (e) {
+      toast('Could not open the approval: ' + (e.message || e));
+    }
+  } else if (item.kind === 'color') {
+    openColorPicker(anchor, row.account, { t3Color: t3Colors[row.account.id], onSaved: renderLanes });
+  } else if (item.kind === 'budget') {
+    const amt = prompt('Spending limit for this row, in dollars (a number only):', row.budget ?? '');
+    if (amt === null) return;
+    const num = parseFloat(amt);
+    if (!isNaN(num) && num > 0) await sb.setLaneBudget(row.id, num);
+    else if (amt.trim() === '') await sb.setLaneBudget(row.id, null);
+    else {
+      toast('That is not a spending limit Switchboard can use. Enter a number, or leave it empty to clear it.');
+      return;
+    }
+    renderLanes();
+  } else if (item.kind === 'remove') {
+    if (!confirm(item.confirm)) return;
+    const r = await sb.removeLane(row.id);
+    if (r && r.ok === false) toast('Could not remove that row: ' + (r.error || 'unknown reason'));
+    renderLanes();
+  }
+}
+
+/** Drag one row onto another to put it in that place. The order is saved through core. */
+function switchingDrag(card, id, ids, drag) {
+  card.addEventListener('dragstart', () => { drag.id = id; card.classList.add('dragging'); });
+  card.addEventListener('dragend', () => { drag.id = null; card.classList.remove('dragging'); });
+  card.addEventListener('dragover', (ev) => { if (drag.id && drag.id !== id) { ev.preventDefault(); card.classList.add('dragover'); } });
+  card.addEventListener('dragleave', () => card.classList.remove('dragover'));
+  card.addEventListener('drop', async (ev) => {
+    ev.preventDefault();
+    card.classList.remove('dragover');
+    if (!drag.id || drag.id === id) return;
+    const order = ids.filter((x) => x !== drag.id);
+    order.splice(order.indexOf(id), 0, drag.id);
+    await sb.updateLaneOrder(order);
+    renderLanes();
   });
-  const { area } = cardArea(addCard, 'New row', 'note-area');
+}
+
+/**
+ * A button that puts accounts on the switching list through core (putAccountsOnList): every
+ * registered account from the Switching list ("Put my accounts on the list"), or one tool's
+ * from the line under its heading on Accounts ("Add both accounts"). `redraw` draws the
+ * page it sits on again.
+ */
+function putOnListButton(label, toolId, cls, redraw) {
+  const button = el('button', cls, esc(label));
+  button.type = 'button';
+  button.addEventListener('click', async () => {
+    try {
+      const r = await sb.putOnList(toolId);
+      if (r && r.ok === false) toast('Could not change the switching list: ' + (r.error || 'unknown reason'));
+      else toast('Added to the switching list.');
+    } catch (e) {
+      toast('Could not change the switching list: ' + (e.message || e));
+    }
+    redraw();
+  });
+  return button;
+}
+
+/**
+ * The form "+ Add an account to the list" opens in its place: an account, how it is billed,
+ * Add and Cancel. Which tool and maker an account implies is decided in core, so a row added
+ * here and one added with "switchboard lanes add" come out identical.
+ */
+function switchingAddForm(add, button) {
+  const box = el('div', 'sl-add acct');
   const form = el('div', 'card-form');
-
-  const select = el('select');
-  select.appendChild(new Option('Select account...', ''));
-  for (const a of laneAccounts) select.appendChild(new Option(`${a.label} (${state.toolNames?.[a.provider] ?? state.providers?.[a.provider]?.name ?? a.provider})`, a.id));
-  form.appendChild(select);
-
+  const account = el('select');
+  account.setAttribute('aria-label', 'Account');
+  const pick = el('option', null, 'Select account...');
+  pick.value = '';
+  account.appendChild(pick);
+  for (const a of add.accounts) {
+    const o = el('option', null, esc(a.label));
+    o.value = a.id;
+    account.appendChild(o);
+  }
+  form.appendChild(account);
   const billing = el('select');
-  billing.appendChild(new Option('Subscription', 'subscription'));
-  billing.appendChild(new Option('Pay per use (API key)', 'metered'));
+  billing.setAttribute('aria-label', 'Billed as');
+  for (const b of add.billing) {
+    const o = el('option', null, esc(b.label));
+    o.value = b.id;
+    billing.appendChild(o);
+  }
   form.appendChild(billing);
-
   form.appendChild(cardButton('Add', async () => {
-    const accountId = select.value;
-    if (!accountId) {
+    if (!account.value) {
       toast('Choose an account first.');
       return;
     }
-    // Which harness and vendor an account implies is decided in core, so a lane added
-    // here and one added with "switchboard lanes add" come out identical.
     try {
-      const res = await sb.addLane({ accountId, billing: billing.value });
+      const res = await sb.addLane({ accountId: account.value, billing: billing.value });
       if (!res?.ok) {
         toast('Could not add that account to the list: ' + (res?.error || 'unknown reason'));
         return;
@@ -3283,18 +3543,59 @@ async function renderLanes() {
       toast('Could not add that account to the list: ' + (e.message || e));
     }
   }, { primary: true }));
-  area.appendChild(form);
-  addGrid.appendChild(addCard);
-  section.appendChild(addGrid);
+  form.appendChild(cardButton('Cancel', () => box.replaceWith(button), { ghost: true }));
+  box.appendChild(form);
+  return box;
+}
 
-  // The window does not teach the word lane, but the command line keeps it, so the one
-  // place a row is named for the command line is here, once, in small type.
-  const cliWord = el('p', 'panelnote', 'The command line calls each row a lane (switchboard lanes).');
-  cliWord.style.fontSize = '.72rem';
-  section.appendChild(cliWord);
-
+/**
+ * The whole Switching list page from core's view (state.switchingList): the heading with
+ * its count, the first words, the rule line, what the list is used for, one row per entry,
+ * "Put my accounts on the list" while some account is not on it, the add button and, in
+ * small type at the foot, the one place the command line's word for a row is named.
+ */
+function switchingListPage(view) {
+  const panel = el('div');
+  panel.appendChild(tabSubtabs('accounts', 'lanes'));
+  const section = toolSection('lanes', 'Switching list', view.count);
+  section.querySelector('.provider-head').classList.add('sl-head');
+  if (view.intro) section.appendChild(el('p', 'sl-lead', esc(view.intro)));
+  section.appendChild(el('p', 'sl-lead', esc(view.lead)));
+  if (view.rule) section.appendChild(switchingRuleLine(view.rule));
+  section.appendChild(switchingUses(view.uses));
+  if (view.rows.length) {
+    const list = el('div', 'sl-list');
+    const ids = view.rows.map((r) => r.id);
+    const drag = { id: null };
+    for (const row of view.rows) {
+      const card = switchingRow(row, { reorderable: view.reorderable, onAction: (item, anchor) => switchingAction(item, row, anchor) });
+      if (view.reorderable) switchingDrag(card, row.id, ids, drag);
+      list.appendChild(card);
+    }
+    section.appendChild(list);
+  }
+  if (view.putMine) section.appendChild(putOnListButton(view.putMine.label, null, 'btn sl-put', renderLanes));
+  const add = el('button', 'addbtn', esc(view.add.label));
+  add.type = 'button';
+  add.addEventListener('click', () => add.replaceWith(switchingAddForm(view.add, add)));
+  section.appendChild(add);
+  section.appendChild(el('p', 'panelnote sl-foot', esc(view.foot)));
   panel.appendChild(section);
-  realPanel.replaceChildren(...panel.childNodes);
+  return panel;
+}
+
+async function renderLanes() {
+  const seq = beginRender('lanes');
+  const realPanel = $('#tab-lanes');
+  // A page that cannot be read or drawn says so in place of a blank panel.
+  try {
+    const state = await sb.state();
+    if (!isCurrentRender('lanes', seq)) return;
+    t3Colors = state.t3Colors ?? {};
+    realPanel.replaceChildren(...switchingListPage(state.switchingList).childNodes);
+  } catch (e) {
+    if (isCurrentRender('lanes', seq)) realPanel.innerHTML = `<div class="empty">Could not load the switching list: ${esc(e.message || e)}</div>`;
+  }
 }
 
 // The three answers to "Who may connect", in one wording wherever they are offered. The

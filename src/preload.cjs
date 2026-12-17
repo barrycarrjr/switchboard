@@ -94,6 +94,7 @@ contextBridge.exposeInMainWorld('sb', {
   removeLane: (laneId) => ipcRenderer.invoke('sb:removeLane', laneId),
   updateLaneOrder: (laneIds) => ipcRenderer.invoke('sb:updateLaneOrder', laneIds),
   setLaneBudget: (laneId, budget) => ipcRenderer.invoke('sb:setLaneBudget', laneId, budget),
+  putOnList: (toolId = null) => ipcRenderer.invoke('sb:putOnList', toolId),
   gatewayState: () => ipcRenderer.invoke('sb:gatewayState'),
   gatewayToggle: (enabled) => ipcRenderer.invoke('sb:gatewayToggle', enabled),
   gatewaySetScope: (scope) => ipcRenderer.invoke('sb:gatewaySetScope', scope),

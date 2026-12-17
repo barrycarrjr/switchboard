@@ -281,10 +281,10 @@ test('a signed-out card draws core\'s view: the state beside the name, Sign in, 
               button on:click "Rename"
               button on:click "Color"
               button.danger on:click "Remove"
-          button.details-btn type=button aria-label=Details for Personal aria-expanded=true on:click "Details<svg viewBox=\\"0 0 24 24\\" aria-hidden=\\"true\\"><path d=\\"M6 9l6 6 6-6\\"/></svg>"
+          button.details-btn type=button aria-label=Details for Personal aria-expanded=false on:click "Details<svg viewBox=\\"0 0 24 24\\" aria-hidden=\\"true\\"><path d=\\"M6 9l6 6 6-6\\"/></svg>"
       button.account-path type=button title=Open folder: D:\\Personal\\.claude aria-label=Open Personal folder: D:\\Personal\\.claude on:click "D:\\\\Personal\\\\.claude"
   `));
-  assert.equal(drawn.className, 'acct account-card', 'open by itself: it needs the person');
+  assert.equal(drawn.className, 'acct account-card compact', 'folded, as the mockup draws it: the head says what to do');
   assert.deepEqual(drawn.children.slice(1).map((n) => n.className), ['account-meter', 'account-area usage-area', 'account-area signin-area warn']);
   assert.equal(byClass(drawn, 'signin-actions').length, 0, 'its buttons are on the head and in the menu now');
 });

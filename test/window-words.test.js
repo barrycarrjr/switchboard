@@ -8,6 +8,8 @@ import { retiredIn, withoutLogLines } from '../test-support/retired-words.js';
 import { ALLOWED, COMMAND_LINE_ONLY } from '../test-support/window-words-allowed.js';
 import { trayModel, trayTooltip, trayFlyoutModel } from '../core/tray.js';
 import { followsLanesNote } from '../core/lanes.js';
+import { SWITCHING_LIST_FOOT } from '../core/switching-list.js';
+import { pageWithoutComments } from '../test-support/code-only.js';
 import { lendableClaudeAccounts } from '../core/t3env.js';
 import { createGatewayServer, gatewayRecordFacts, gatewayRequestKind } from '../core/gateway.js';
 import { classifyRemoteAddress, createGatewayKey, verifyGatewayKey } from '../core/gateway-keys.js';
@@ -148,16 +150,18 @@ test('notice, dialog and log text in the main process: the first two are read, t
 });
 
 test('the switching list names the command line word once, in small type at its foot', () => {
-  const html = read('src/ui/index.html');
   const line = 'The command line calls each row a lane (switchboard lanes).';
-  assert.equal(html.split(line).length - 1, 1, 'said exactly once');
+  // Worded in core with the rest of the page, said exactly once there, and the page keeps
+  // no live copy of its own (the old page stays only as commented-out code).
+  assert.equal(SWITCHING_LIST_FOOT, line);
+  assert.equal(read('core/switching-list.js').split(line).length - 1, 1, 'said exactly once');
+  assert.ok(!pageWithoutComments(read('src/ui/index.html')).includes(line), 'the page draws core\'s words');
   // Small type, and the last thing the switching list page adds, so it sits at the foot.
-  const page = lift('renderLanes');
-  const at = page.indexOf(line);
-  const rest = page.slice(at);
-  const small = /^[^\n]*\);\n\s+(\w+)\.style\.fontSize = '\.72rem';\n\s+section\.appendChild\(\1\);\n/.exec(rest);
-  assert.ok(small, 'in .72rem type');
-  assert.doesNotMatch(rest.slice(small[0].length), /section\.appendChild\(/, 'and nothing is added to the page after it');
+  const page = lift('switchingListPage');
+  const foot = "  section.appendChild(el('p', 'panelnote sl-foot', esc(view.foot)));\n";
+  assert.ok(page.includes(foot), 'drawn as the foot line');
+  assert.doesNotMatch(page.slice(page.indexOf(foot) + foot.length), /section\.appendChild\(/, 'and nothing is added to the page after it');
+  assert.ok(read('src/ui/index.html').includes('  .sl-foot{margin:14px 2px 2px;font-size:.72rem}\n'), 'in .72rem type');
 });
 
 /** A page-level helper out of index.html, by text: a function to its closing brace, or a const table. */

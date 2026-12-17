@@ -75,6 +75,7 @@ import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
 import { writeGettingStarted } from '../core/getting-started.js';
 import { readStartupEntry, repairStartupEntry, secondStartShowsWindow, startupReader, wasSetUpBefore, writeStartupEntry } from '../core/startup.js';
 import { accountCardViews, antigravityForWindow, createSignInWaits, registerFoundAccounts, signInWaitViews, startSignIn, SIGN_IN_OPENED } from '../core/account-cards.js';
+import { putOnListFromWindow, switchingListView, toolSummaries } from '../core/switching-list.js';
 import { answerListQuestionFromWindow, everydaySettingsFor, gettingStartedForAccounts, gettingStartedFromWindow, installedToolIds, judgeStart, quitFromWindow, startWithWindowsActions, startupTargetFor, stillRunningNotifier, takeInstallerMarkerFile, tellEverydayChanged, watchModeActions } from '../core/app-actions.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -400,6 +401,11 @@ async function stateSnapshot(forceAuthAccountId = null) {
     // check was made; the others were read just now.
     cards: accountCardViews({ providers, accounts, checkedAt: (a) => authCache.get(a.id)?.at ?? Date.now(), nameOffers }),
     signInWaits: signInWaitViews({ waits: signInWaits.list(), accounts, providers, settings, installed, stampOf: credentialStamp }),
+    // The line under each tool's heading on Accounts, and the whole Switching list page,
+    // worded in core from the sign-ins and readings above, the order the rows are really
+    // used in and their approvals, so the page draws and decides nothing.
+    toolSummaries: toolSummaries({ providers, accounts, mode: settings.quotaWatch, lanes: settings.lanes }),
+    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES }),
     theme: themeInfo.theme,
     effectiveTheme: themeInfo.effectiveTheme,
     version: app.getVersion(),
@@ -2904,6 +2910,10 @@ ipcMain.handle('sb:updateLaneOrder', (_e, laneIds) => {
   refresh();
   return { ok: true };
 });
+
+// "Put my accounts on the list" on the Switching list, and "Add both accounts" under a tool
+// on Accounts: core decides which accounts go on and adds each row as the add form does.
+ipcMain.handle('sb:putOnList', (_e, toolId) => putOnListFromWindow(toolId, { loadSettings, saveSettings, accounts: () => registry().accounts, laneAccounts: () => resolveAllAccounts(registry()), activeId: (id) => activeAccount(registry(), id)?.id ?? null, refresh }));
 
 ipcMain.handle('sb:setLaneBudget', (_e, laneId, budget) => {
   try {

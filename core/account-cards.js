@@ -104,7 +104,9 @@ const NO_READING = { signedIn: null, level: 'info', detail: 'Sign-in status unav
  * - signed-out: amber, "Not signed in", with "Sign in" as the card's one filled button.
  * - unknown: the sign-in could not be read; grey, "Sign-in not known", with when it was
  *   checked. Not counted as signed out, so it still offers Use for new terminals.
- * A card that needs the person (signed-out, renew) opens by itself; the rest stay folded.
+ * A card whose sign-in is about to run out opens by itself; the rest stay folded. A signed-out
+ * card stays folded too, as the mockup draws it: its head already says "Not signed in" with
+ * Sign in beside it and "Sign in to see usage." under it, and opened it only repeated that.
  */
 export function accountCardView({ tool = {}, account = {}, login = null, isDefault = false, checkedAt = null, offerName = false } = {}) {
   const l = login ?? NO_READING;
@@ -162,7 +164,8 @@ export function accountCardView({ tool = {}, account = {}, login = null, isDefau
     person,
     quiet,
     checkedAt: state === 'unknown' ? checkedAt : null,
-    open: state === 'signed-out' || state === 'renew',
+    // open: state === 'signed-out' || state === 'renew',
+    open: state === 'renew',
     offerName: Boolean(offerName),
     buttons,
     menu,

@@ -71,8 +71,8 @@ For deep-dives into architecture, guides, and full command references, see the *
   card keeps Rename in view until it is named.
 - An account can have a color, so it is easy to tell at a glance which one you are using,
   and so it can match the color T3 Code shows it in. Click the dot after an account's name
-  on the Accounts page or the Switching list (or Color in an account card's "..." menu) to
-  pick one, type a hex value, or clear it. The card gets a
+  on the Accounts page (or Color in an account card's or a switching list row's "..." menu)
+  to pick one, type a hex value, or clear it. The card gets a
   thin bar of that color along its top, and the same color appears as a dot beside the
   account in the Desktop apps menus and the tray menu. None of it moves a
   name: the bar is drawn inside the card's edge, the dot sits after the name, and in a list
@@ -89,9 +89,10 @@ For deep-dives into architecture, guides, and full command references, see the *
   with a "Sign in" button and "Sign in to see usage.", an amber "Needs a new sign-in" with
   "Sign in again" when a Claude Code login has ended or ends within the week, or a grey
   "Sign-in not known" with the time it was checked when the sign-in could not be read (that
-  one is not treated as signed out). Cards start folded; only a card that needs the person
-  opens by itself, and "Details" with its arrow at the right of a card opens or folds that one
-  card ("Show details" at the top opens them all). Every card of an installed tool has "Open
+  one is not treated as signed out). Cards start folded, a signed-out card too, since its
+  "Sign in" button and "Sign in to see usage." show while it is folded; only a card that
+  "Needs a new sign-in" opens by itself. "Details" with its arrow at the right of a card opens
+  or folds that one card ("Show details" at the top opens them all). Every card of an installed tool has "Open
   terminal" (hover text: "Only that window uses Work. Everything else stays as it is."), and
   the accounts new terminals do not use have "Use for new terminals", except while the
   switching list picks the tool's account. Rename, Color, Sign in again, Sign out and Remove
@@ -287,11 +288,48 @@ Six tabs, each with one line under the strip that says what it is for:
   the note about accounts. A computer that used Switchboard before the panel existed starts
   with it hidden. What the person chose is saved (`gettingStarted` in settings.json).
 - Once the panel is shrunk or hidden, the top of Accounts has the same "When an account runs
-  out" choice as one row, and the
-  line under each tool's heading says what it does for that tool (for example "Codex only
-  switches by itself from the switching list."). The Usage Monitor shows the setting as a
+  out" choice as one row. The Usage Monitor shows the setting as a
   link, "When an account runs out: Do nothing. Change", that opens Settings, General; the
   Usage Monitor itself still changes nothing.
+- The line under each tool's heading on Accounts says who new terminals use and why there is
+  or is not something to switch to: "New terminals use: Work. Personal is not signed in, so
+  there is nothing to switch to.", "... There is no other account to switch to.",
+  "... Switchboard picks it from the switching list, soonest weekly reset first." or, on Do
+  nothing, "... You choose which one with Use for new terminals.". Otherwise it adds what
+  "When an account runs out" does for that tool. On "Switch automatically", a tool other than
+  Claude Code that only switches by itself from the switching list says so ("New terminals
+  use: Work. Codex only switches by itself from the switching list.") with "Add both
+  accounts" ("Add all 3 accounts" for three), which puts each of them on the list as a row
+  of its own, the way "Put my accounts on the list" does. A tool none of whose accounts new
+  terminals use keeps the count of its accounts and folders. The line is worded in
+  `core/switching-list.js` (toolSummary).
+- Accounts, Switching list has one line per row, in the list's order; drag a row by its grip
+  to reorder (the heading says "3 rows · drag to reorder" once there are two or more). Each
+  row shows its number in the order rows are really used (on "Switch automatically" the
+  account whose week resets soonest goes first, so a number can differ from the row's place),
+  the account's color dot, its name, the tool and its maker, and how it is billed
+  ("Subscription", or "Pay per use (API key)" with its spending limit). Under that is one
+  state, with the button that fixes it where there is one: "New terminals use this",
+  "Ready", "Nearly at limit, resets Thu 8:00 PM", "Limit reached, back Thu 8:00 PM", "Usage
+  unknown", "Sign-in not known", "Not signed in" with Sign in, "No spending limit, so this
+  row is skipped" with "Set spending limit", or "Cannot be picked: the account is no longer
+  on Switchboard's list" with Remove. A Claude Code row also says "Approved for lending", or
+  "Not approved for lending" with Approve ("Approve again" when it had one before), the same
+  button as on Health, Checks. The row's "..." menu has Color, "Set spending limit" for a
+  pay-per-use row, and Remove, which asks first and keeps the account and its sign-in. Above
+  the rows, one line says the rule in force ("When an account runs out is set to Switch
+  automatically: the account whose week resets soonest goes first, and this list decides the
+  rest.", or "...: rows are used in this order." on the other two), with Change, which opens
+  Settings; three lines say what the list is used for: "New terminals:", "switchboard run:"
+  and "Other places:" (lending on or off). "Put my accounts on the list" shows while a
+  registered account has no subscription row and adds each such account as a row of its own;
+  "+ Add an account to the list" opens a form with the account and how it is billed. An
+  empty list starts with "You may not need this yet. ...", and its "New terminals:" line
+  carries the Change link while the setting is "Do nothing". The foot of the page says once
+  what the command line calls a row: "The command line calls each row a lane (switchboard
+  lanes)." Every word and decision on the page comes from `core/switching-list.js`
+  (switchingListView), from the same settings, sign-ins and readings the tray menu and
+  `switchboard run` use; the page only draws it.
 
 ## MCP servers
 
@@ -729,8 +767,8 @@ rather than leaving it to be discovered by a run that skips it.
 fleets authenticate with the token instead of opening the account folder's credential
 file. Run through the installed app (`switchboard.cmd`), the command has no terminal for
 its input, so it mints nothing and names the route that works: the **Approve** button
-(**Approve again** once a token has run out) on that account's line in Health, Checks, which
-opens a window that can take the paste. The window calls a lane token an approval (setup
+(**Approve again** once a token has run out) on that account's line in Health, Checks, or on
+its row on Accounts, Switching list, which opens a window that can take the paste. The window calls a lane token an approval (setup
 token). Run from a
 checkout with plain `node`, minting runs `claude setup-token` interactively in your
 terminal, inside the lane's own account folder with any inherited token stripped, so it
@@ -757,8 +795,10 @@ never appears in `lanes --json`, the tray, a config export, or anything Switchbo
 itself prints; the one place it is ever visible is the mint step above, where the
 vendor's own tool shows it to you once. What does appear is one word per lane:
 `lanes --json` carries it as `setupToken` (`live`, `dead`, `unreadable` or `none`) and
-`status --json` as the `laneTokens` map, and Health warns about a Claude lane with no
-token at all, because the lease broker can only lend a lane that holds one. Terminals on
+`status --json` as the `laneTokens` map, and Health lists a Claude lane with no token at
+all, as a warning while lending is on (the lease broker can only lend a lane that holds one)
+and as information while it is off, so putting accounts on the switching list for switching
+alone raises no alarm. `switchboard doctor` exits the same way either way. Terminals on
 this machine never notice a missing token (they use the folder sign-in); a caller inside
 WSL or on another machine gets nothing from that lane.
 `switchboard dry-run --json --with-token` adds the token to the JSON for the calling

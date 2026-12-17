@@ -810,13 +810,14 @@ test('an API key for a tool nobody uses here is none of Health\'s business', asy
   assert.equal(checks.some((x) => x.id.startsWith('ignored-key-')), false);
 });
 
-test('a Claude lane that holds no setup token at all is a warning, with the one-command fix', async () => {
+test('a Claude lane that holds no setup token at all is a warning while lending is on, with the one-command fix', async () => {
   const account = { id: 'claude-work', provider: 'claude', label: 'Work', home: tmpHome() };
   const checks = await runChecks({
     accounts: [account],
     env: envNone,
     fetchImpl: noFetch,
     settings: {
+      gateway: { enabled: true },
       lanes: [
         { id: 'lane-1', harness: 'claude', provider: 'claude', accountId: 'claude-work', billing: 'subscription' },
         { id: 'lane-2', harness: 'claude', provider: 'claude', accountId: 'claude-work', billing: 'subscription' },
@@ -855,6 +856,18 @@ test('a Claude lane that holds no setup token at all is a warning, with the one-
   assert.deepEqual(checks.find((x) => x.id === 'lane-token-lane-4').fix.args, { laneId: 'lane-4', label: 'Work' });
   // No doctor text may send a caller inside WSL to a "folder mode" it never had.
   assert.ok(!checks.some((x) => /folder mode/i.test(`${x.title} ${x.detail}`)));
+});
+
+test('a missing approval raises no alarm while lending is off: the row stays, as information, with its Approve button', async () => {
+  const account = { id: 'claude-work', provider: 'claude', label: 'Work', home: tmpHome() };
+  const lanes = [{ id: 'lane-1', harness: 'claude', provider: 'anthropic', accountId: 'claude-work', billing: 'subscription' }];
+  for (const gateway of [undefined, { enabled: false }]) {
+    const checks = await runChecks({ accounts: [account], env: envNone, fetchImpl: noFetch, settings: { lanes, ...(gateway ? { gateway } : {}) } });
+    const c = checks.find((x) => x.id === 'lane-token-missing-lane-1');
+    assert.equal(c.level, 'info', JSON.stringify(gateway));
+    assert.equal(c.title, 'Lending for Work needs approval');
+    assert.equal(c.fix.label, 'Approve');
+  }
 });
 
 test('a T3 environment whose setup failed, or whose wrapper is older than this Switchboard, is a warning with the command that fixes it', async () => {

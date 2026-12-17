@@ -257,7 +257,9 @@ test('the line under a tool heading is drawn from what core worded, escaped, and
 test('Accounts draws the top and the tool lines from those helpers, and main.js sends what they need', () => {
   const render = lift('renderAccounts');
   assert.match(render, /for \(const node of accountsPageHead\(state\)\) panel\.appendChild\(node\);/);
-  assert.match(render, /const runOutLine = runOutLineFor\(p\);\n\s+if \(runOutLine\) section\.appendChild\(runOutLine\);/);
+  // The tool's line now comes inside core's summary (toolSummary), so the separate line is
+  // drawn only for a tool with no summary.
+  assert.match(render, /const runOutLine = summary \? null : runOutLineFor\(p\);\n\s+if \(runOutLine\) section\.appendChild\(runOutLine\);/);
   assert.match(render, /if \(top\.accountsNote\) panel\.appendChild\(el\('p', 'panelnote', ACCOUNTS_NOTE\)\);/);
   const main = readCode('src', 'main.js');
   const from = main.indexOf('async function stateSnapshot(');

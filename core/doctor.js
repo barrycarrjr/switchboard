@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { readUserEnv, readMachineEnv } from './env.js';
 import { accountScopedEnv, CLAUDE_CREDENTIAL_ENV_VARS, CREDENTIAL_ENV_VARS, PROVIDERS } from './accounts.js';
 import { toEpochMs, readClaudeAccountIdentity } from './quota.js';
-import { laneTokenIdentityMatches, laneTokenState } from './lane-tokens.js';
+import { approvalFix, laneTokenIdentityMatches, laneTokenState } from './lane-tokens.js';
 import { lendableClaudeAccounts, t3EnvironmentStatus } from './t3env.js';
 import { cliLaunch } from './cli-launch.js';
 
@@ -473,12 +473,14 @@ export async function runChecks({
   // The window shows `windowDetail` instead, the same words without the command, because its
   // Approve button sits on the same line and terminal commands belong in the terminal.
   // A row that was never approved says Approve; every other row says Approve again.
-  const mintFix = (laneId, label, again = true) => ({
-    action: 'mint-lane-token',
-    args: { laneId, label },
-    label: again ? 'Approve again' : 'Approve',
-    confirm: `Approve ${label} for lending? A window opens and your browser asks you to approve. Then copy the setup token the window prints and paste it back into that window.`,
-  });
+  // The Switching list puts the same button on each row, so it lives in core/lane-tokens.js.
+  // const mintFix = (laneId, label, again = true) => ({
+  //   action: 'mint-lane-token',
+  //   args: { laneId, label },
+  //   label: again ? 'Approve again' : 'Approve',
+  //   confirm: `Approve ${label} for lending? A window opens and your browser asks you to approve. Then copy the setup token the window prints and paste it back into that window.`,
+  // });
+  const mintFix = approvalFix;
 
   // 5. A lane token the vendor stopped honouring. Nothing is down for terminals on this
   //    machine: they use the folder sign-in. The lease broker and automation are: a
@@ -527,7 +529,10 @@ export async function runChecks({
     const label = account?.label ?? lane.accountId ?? lane.id;
     checks.push({
       id: `lane-token-missing-${lane.id}`,
-      level: 'warn',
+      // Amber only while lending is on: putting accounts on the switching list for
+      // switching alone must not raise an alarm about lending, which nobody asked for.
+      // The row stays, so the approval is still offered (switchboard run uses it too).
+      level: settings?.gateway?.enabled === true ? 'warn' : 'info',
       title: `Lending for ${label} needs approval`,
       detail: `Other places can borrow a Claude Code account, and switchboard run can use it, only once it is approved; terminals on this computer are not affected. Approve it (switchboard lane-token ${lane.id}, or for every row that lacks one: switchboard lane-token --missing).`,
       windowDetail: 'Other places can borrow a Claude Code account, and switchboard run can use it, only once it is approved; terminals on this computer are not affected.',

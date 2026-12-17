@@ -70,14 +70,15 @@ test('a tool whose program is not installed offers no Open terminal anywhere', (
   assert.equal([...card.buttons, ...card.menu].some((b) => b.kind === 'terminal'), false);
 });
 
-test('a signed-out card says Not signed in beside the name, with Sign in as its one filled button, and opens by itself', () => {
+test('a signed-out card says Not signed in beside the name, with Sign in as its one filled button, and starts folded as the mockup draws it', () => {
   const card = accountCardView({ tool: CLAUDE, account: acct('claude-personal', 'claude', 'Personal'), login: signedOut() });
   assert.equal(card.state, 'signed-out');
   assert.equal(card.stateText, 'Not signed in');
   assert.equal(card.tone, 'warn');
   assert.equal(card.stateAt, 'name');
   assert.equal(card.quiet, 'Sign in to see usage.');
-  assert.equal(card.open, true);
+  // Folded: the head already holds the state, Sign in and the line under it.
+  assert.equal(card.open, false);
   assert.deepEqual(labels(card.buttons), ['Sign in']);
   assert.equal(card.buttons[0].primary, true);
   // Open terminal is not lost: it moves to the "..." menu, first.

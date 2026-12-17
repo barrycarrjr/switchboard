@@ -75,6 +75,22 @@ export function laneTokenState(settings, laneId) {
 }
 
 /**
+ * The Approve button for one switching list row: it opens the same `lane-token` command in
+ * a window (the `mint-lane-token` action in src/main.js), so nobody has to copy a row id
+ * into a terminal. Health's approval rows and the row itself on the Switching list carry
+ * this one button, so the two cannot word it or confirm it differently. A row that was
+ * never approved says Approve; every other row says Approve again.
+ */
+export function approvalFix(laneId, label, again = true) {
+  return {
+    action: 'mint-lane-token',
+    args: { laneId, label },
+    label: again ? 'Approve again' : 'Approve',
+    confirm: `Approve ${label} for lending? A window opens and your browser asks you to approve. Then copy the setup token the window prints and paste it back into that window.`,
+  };
+}
+
+/**
  * The Claude lanes that hold no live token: what `lane-token --missing` mints one after
  * another, what the doctor warns about, and what `gateway provision-client` lists at the
  * end. Other harnesses carry no setup token, so they are never in this list.

@@ -1,0 +1,308 @@
+import { PROVIDERS } from './accounts.js';
+import { RUN_OUT_CHOICES } from './everyday.js';
+import { addLane, VENDOR_NAMES } from './lane-admin.js';
+import { approvalFix, laneTokenState } from './lane-tokens.js';
+import { laneStatus, ordersBySoonestReset, soonestResetOrder, tooFullForDefault } from './lanes.js';
+import { toolName } from './providers.js';
+
+/**
+ * What the Switching list page says and offers, and the line under each tool's heading on
+ * Accounts. The page draws these and decides nothing: the order a row is really used in,
+ * its one state, whether it is approved for lending, which accounts "Put my accounts on
+ * the list" adds and every word come from here, from the same settings, sign-ins and
+ * usage readings the tray menu and `switchboard run` use (core/lanes.js), so none of them
+ * can say something another does not.
+ *
+ * The command line keeps its own words (`switchboard lanes`); a row is called a lane only
+ * once, in the line at the foot of the page.
+ */
+
+export const SWITCHING_LIST_LEAD = 'The accounts Switchboard may move work between or lend, and how each is billed.';
+export const SWITCHING_LIST_EMPTY = 'You may not need this yet. This list matters when you have two or more accounts in total, including one Claude Code and one Codex, or when you lend an account on the Other places tab.';
+export const SWITCHING_LIST_FOOT = 'The command line calls each row a lane (switchboard lanes).';
+export const PUT_ON_LIST = 'Put my accounts on the list';
+export const ADD_TO_LIST = '+ Add an account to the list';
+export const REMOVE_ROW_CONFIRM = 'Remove this row from the switching list? Its approval and spending limit are discarded. The account and its sign-in stay.';
+
+/** The two ways a row is billed, as the add form offers them and as a row names its own. */
+export const BILLING_CHOICES = [
+  { id: 'subscription', label: 'Subscription (your plan)', short: 'Subscription' },
+  { id: 'metered', label: 'Pay per use (API key, needs a spending limit)', short: 'Pay per use (API key)' },
+];
+
+/** "A", "A and B", "A, B and C". */
+function listed(names) {
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+}
+
+/** The choice "When an account runs out" is set to, in its own words. */
+function modeLabel(mode) {
+  return (RUN_OUT_CHOICES.find((c) => c.id === mode) ?? RUN_OUT_CHOICES[0]).label;
+}
+
+/**
+ * When a limit resets, short enough for one row: "Thu 8:00 PM" within the coming six days,
+ * otherwise the date and time. The formatting is an argument so a test can pin it; left
+ * alone it follows the machine, as the tray's times do.
+ */
+export function resetWhen(at, now = Date.now(), { locale, timeZone } = {}) {
+  const when = new Date(at);
+  if (at - now < 6 * 24 * 60 * 60 * 1000) return when.toLocaleString(locale, { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone });
+  return when.toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone });
+}
+
+/** The reset time of the fullest window a reading reports, or null when it states none. */
+function fullestReset(snapshot) {
+  const windows = (snapshot?.windows ?? []).filter((w) => (w.key === 'session' || w.key === 'week') && w.usedPercent != null);
+  if (!windows.length) return null;
+  return windows.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a)).resetsAt ?? null;
+}
+
+/**
+ * One row's state: a tone (ok, warn or unknown, the colours the account cards use), the
+ * words, and the button that fixes it when there is one. In the order a person needs to
+ * know them: a row that can never be picked, then a sign-in, then a missing spending limit,
+ * then a limit, then what is fine.
+ */
+function rowState(lane, { account, registered, status, quotas, isDefault, budget, now, format }) {
+  if (!account) return { tone: 'warn', text: 'Cannot be picked: the account is no longer on Switchboard\'s list', action: { kind: 'remove', label: 'Remove', confirm: REMOVE_ROW_CONFIRM } };
+  if (status.status === 'signed-out') return { tone: 'warn', text: 'Not signed in', action: registered ? { kind: 'signin', label: 'Sign in' } : null };
+  if (status.status === 'unknown') return { tone: 'unknown', text: 'Sign-in not known', action: null };
+  if (lane.billing === 'metered' && !budget) return { tone: 'warn', text: 'No spending limit, so this row is skipped', action: { kind: 'budget', label: 'Set spending limit' } };
+  if (status.status === 'exhausted' || status.status === 'cooldown') {
+    return { tone: 'warn', text: status.resetsAt ? `Limit reached, back ${resetWhen(status.resetsAt, now, format)}` : 'Limit reached', action: null };
+  }
+  if (status.status === 'quota-unknown') return { tone: 'unknown', text: 'Usage unknown', action: null };
+  if (lane.billing !== 'metered' && tooFullForDefault(quotas[lane.accountId], isDefault)) {
+    const at = fullestReset(quotas[lane.accountId]);
+    return { tone: 'warn', text: at ? `Nearly at limit, resets ${resetWhen(at, now, format)}` : 'Nearly at limit', action: null };
+  }
+  return { tone: 'ok', text: isDefault ? 'New terminals use this' : 'Ready', action: null };
+}
+
+/**
+ * Whether a Claude Code row is approved for lending, from its stored approval (setup token):
+ * one that was never given says Approve, one that was cancelled, ran out or cannot be read
+ * on this computer says Approve again. Other tools are never lent this way, so they say
+ * nothing. The Approve button opens the same window as the one on Health (approvalFix).
+ */
+function rowLending(lane, settings, label) {
+  if (lane.harness !== 'claude') return null;
+  const state = laneTokenState(settings, lane.id);
+  if (state === 'live') return { text: 'Approved for lending', approve: null };
+  return { text: 'Not approved for lending', approve: label ? approvalFix(lane.id, label, state !== 'none') : null };
+}
+
+/** What "New terminals:" says: what this list does for the account new terminals use. */
+function newTerminalsUse({ mode, lanes, registered }) {
+  if (mode === 'off') return 'When an account runs out is set to Do nothing, so this list does not change new terminals.';
+  if (!lanes.length) return 'Nothing is on this list yet, so it does not change new terminals.';
+  if (mode === 'notify') return 'When an account runs out is set to Tell me, so a Windows notification names the next ready account on this list.';
+  // On Switch automatically each tool that has rows takes its account from them
+  // (defaultFollowsLanes); only a tool Switchboard reads usage for is moved between
+  // subscription accounts, so only those are named.
+  const groups = [];
+  for (const p of Object.values(PROVIDERS)) {
+    if (!p.quota) continue;
+    const names = [...new Set(lanes.filter((l) => l?.harness === p.id && l.billing !== 'metered').map((l) => l.accountId))]
+      .map((id) => registered.find((a) => a.id === id)?.label)
+      .filter(Boolean);
+    if (names.length > 1) groups.push({ tool: p.name, names });
+  }
+  if (!groups.length) return 'Each tool has one account on this list, so there is nothing to switch to.';
+  if (groups.length === 1) return `Switchboard picks between ${listed(groups[0].names)}.`;
+  return `Switchboard picks between ${groups.map((g) => `${listed(g.names)} for ${g.tool}`).join(', and between ')}.`;
+}
+
+/** What "switchboard run:" says, from the rows in the order they are used. */
+function runUse(ordered) {
+  if (!ordered.length) return 'a job started with this command needs at least one row here.';
+  if (ordered.length === 1) return 'a job runs on the one row here.';
+  const tools = [...new Set(ordered.map((l) => l.harness))].map((id) => toolName(id));
+  if (tools.length === 1) return 'a job moves to the next ready row.';
+  if (tools.length === 2) return `a job moves to the next ready row, also from ${tools[0]} to ${tools[1]}.`;
+  return 'a job moves to the next ready row, also from one tool to another.';
+}
+
+/**
+ * The registered accounts that have no subscription row yet, in the order "Put my accounts
+ * on the list" adds them: tool by tool as Switchboard knows them, the account new terminals
+ * use first, then the rest as registered. `toolId` narrows it to one tool.
+ */
+export function accountsOffList({ accounts = [], lanes = [], activeIds = {}, toolId = null } = {}) {
+  const covered = (a) => lanes.some((l) => l?.accountId === a.id && (l.billing ?? 'subscription') !== 'metered');
+  const out = [];
+  for (const id of Object.keys(PROVIDERS)) {
+    if (toolId && id !== toolId) continue;
+    const mine = accounts.filter((a) => a.provider === id && !covered(a));
+    mine.sort((a, b) => Number(b.id === activeIds[id]) - Number(a.id === activeIds[id]));
+    out.push(...mine);
+  }
+  return out;
+}
+
+/**
+ * Everything the Switching list page shows. `settings` as loadSettings reads them,
+ * `accounts` the registered accounts, `laneAccounts` every account a row may name with its
+ * sign-in (resolveAllAccounts plus the sign-ins read for the window), `quotas` the usage
+ * readings by account id, `activeIds` the account new terminals use by tool id.
+ *
+ * Rows stay in the order of the list, because that is what dragging changes; each row's
+ * number is its place in the order really used, which on Switch automatically is soonest
+ * weekly reset first (soonestResetOrder, the order `switchboard run` takes).
+ */
+export function switchingListView({ settings = {}, accounts = [], laneAccounts = accounts, quotas = {}, activeIds = {}, toolNames = {}, vendorNames = VENDOR_NAMES, now = Date.now(), format = {} } = {}) {
+  const lanes = Array.isArray(settings.lanes) ? settings.lanes : [];
+  const mode = settings.quotaWatch ?? 'off';
+  const spendPolicies = settings.spendPolicies ?? {};
+  const loginStates = Object.fromEntries(laneAccounts.map((a) => [a.id, a.login ?? null]).filter(([, l]) => l));
+  const context = { now, quotas, loginStates, spendPolicies, cooldowns: settings.cooldowns ?? {}, cooldownSince: settings.cooldownSince ?? {} };
+  const ordered = ordersBySoonestReset(settings) ? soonestResetOrder(lanes, context) : lanes;
+  const empty = lanes.length === 0;
+  const reorderable = lanes.length > 1;
+
+  const rows = lanes.map((lane) => {
+    const account = laneAccounts.find((a) => a.id === lane.accountId) ?? null;
+    const registered = Boolean(account) && accounts.some((a) => a.id === account.id);
+    const budget = spendPolicies[lane.id]?.budget ?? null;
+    const status = laneStatus(lane, context);
+    const tool = toolNames[lane.harness] ?? toolName(lane.harness);
+    const maker = vendorNames[lane.provider] ?? null;
+    const billing = (BILLING_CHOICES.find((b) => b.id === lane.billing) ?? BILLING_CHOICES[0]).short;
+    const parts = [maker && maker !== tool ? `${tool} (${maker})` : tool, billing];
+    if (lane.billing === 'metered' && budget) parts.push(`Spending limit $${budget}`);
+    const menu = [];
+    if (registered) menu.push({ kind: 'color', label: 'Color' });
+    if (lane.billing === 'metered') menu.push({ kind: 'budget', label: 'Set spending limit' });
+    menu.push({ kind: 'remove', label: 'Remove', danger: true, confirm: REMOVE_ROW_CONFIRM });
+    return {
+      id: lane.id,
+      number: ordered.indexOf(lane) + 1,
+      name: account ? account.label : 'Account missing',
+      accountId: lane.accountId,
+      account: registered ? { id: account.id, label: account.label, color: account.color ?? null } : null,
+      color: account?.color ?? null,
+      tool: parts.join(' · '),
+      budget,
+      state: rowState(lane, { account, registered, status, quotas, isDefault: Boolean(account) && activeIds[lane.harness] === lane.accountId, budget, now, format }),
+      lending: rowLending(lane, settings, registered ? account.label : null),
+      menu,
+    };
+  });
+
+  const offList = accountsOffList({ accounts, lanes, activeIds });
+  return {
+    empty,
+    reorderable,
+    count: empty ? 'Nothing on the list yet' : `${lanes.length} row${lanes.length === 1 ? '' : 's'}${reorderable ? ' · drag to reorder' : ''}`,
+    intro: empty ? SWITCHING_LIST_EMPTY : null,
+    lead: SWITCHING_LIST_LEAD,
+    // The order rows are used in, as parts the page sets in bold or plain type. Said only
+    // when there are rows to order.
+    rule: empty ? null : {
+      parts: [
+        { text: 'When an account runs out', bold: true },
+        { text: ' is set to ', bold: false },
+        { text: modeLabel(mode), bold: true },
+        { text: mode === 'auto' ? ': the account whose week resets soonest goes first, and this list decides the rest.' : ': rows are used in this order.', bold: false },
+      ],
+      link: 'Change',
+    },
+    uses: [
+      // With no rule line there is nowhere else to change the setting from, so the first
+      // line carries the link when it names Do nothing.
+      { label: 'New terminals:', text: newTerminalsUse({ mode, lanes, registered: accounts }), link: empty && mode === 'off' ? 'Change' : null },
+      { label: 'switchboard run:', text: runUse(ordered), link: null },
+      { label: 'Other places:', text: `${settings.gateway?.enabled === true ? 'lending is on' : 'lending is off'}. Only accounts on this list can be lent.`, link: null },
+    ],
+    rows,
+    putMine: offList.length ? { label: PUT_ON_LIST } : null,
+    add: {
+      label: ADD_TO_LIST,
+      accounts: laneAccounts.map((a) => ({ id: a.id, label: `${a.label} (${toolNames[a.provider] ?? toolName(a.provider)})` })),
+      billing: BILLING_CHOICES.map(({ id, label }) => ({ id, label })),
+    },
+    foot: SWITCHING_LIST_FOOT,
+  };
+}
+
+/**
+ * Put accounts on the list as subscription rows, each added by addLane, the way the add
+ * form and `switchboard lanes add` add one, so rows added together still get ids of their
+ * own. `toolId` narrows it to one tool's accounts ("Add both accounts" under a tool on
+ * Accounts); without it every registered account goes on ("Put my accounts on the list").
+ * Returns the settings to save and how many rows were added.
+ */
+export function putAccountsOnList(settings = {}, { accounts = [], laneAccounts = accounts, activeIds = {}, toolId = null, now = Date.now() } = {}) {
+  let next = settings;
+  let added = 0;
+  for (const account of accountsOffList({ accounts, lanes: settings.lanes ?? [], activeIds, toolId })) {
+    next = addLane(next, { accountId: account.id, billing: 'subscription' }, laneAccounts, now).settings;
+    added += 1;
+  }
+  return { settings: next, added };
+}
+
+/**
+ * The body of the window's sb:putOnList handler (src/main.js), taking what it touches as
+ * arguments, as core/app-actions.js does: read the settings and accounts now, add the rows,
+ * save once and redraw the tray and the pages, because whether a tool has rows decides
+ * whether its account can be chosen by hand (defaultFollowsLanes).
+ */
+export async function putOnListFromWindow(toolId, { loadSettings, saveSettings, accounts, laneAccounts, activeId, refresh }) {
+  const tool = typeof toolId === 'string' && toolId ? toolId : null;
+  if (tool && !PROVIDERS[tool]) return { ok: false, error: `${tool} accounts cannot go on the switching list` };
+  const registered = accounts();
+  const activeIds = Object.fromEntries(Object.keys(PROVIDERS).map((id) => [id, activeId(id)]));
+  try {
+    // The settings are read after the slow part, just before the save, so a change saved
+    // meanwhile by the tray or the command line is not undone.
+    const rowAccounts = await laneAccounts();
+    const { settings, added } = putAccountsOnList(loadSettings(), { accounts: registered, laneAccounts: rowAccounts, activeIds, toolId: tool });
+    if (!added) return { ok: true, added: 0 };
+    saveSettings(settings);
+    refresh();
+    return { ok: true, added };
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  }
+}
+
+/**
+ * The line under one tool's heading on Accounts, or null when no account of the tool is the
+ * one new terminals use (the page then says how many accounts or folders it has). It says
+ * who new terminals use and why there is or is not something to switch to. `tool` is the
+ * tool as stateSnapshot sends it (name, hasQuota, followsLanes, ranksByReset,
+ * activeOnMetered, runOutLine from runOutView), `accounts` that tool's accounts with their
+ * sign-ins, `lanes` the switching list.
+ *
+ * A tool other than Claude Code that only switches by itself from the switching list gets
+ * a link that puts its accounts on the list, through putAccountsOnList.
+ */
+export function toolSummary({ tool = {}, accounts = [], mode = 'off', lanes = [] } = {}) {
+  const active = accounts.find((a) => a.id === tool.activeAccountId);
+  if (!active) return null;
+  const head = `New terminals use: ${active.label}.`;
+  const others = accounts.filter((a) => a.id !== active.id);
+  if (!others.length) return { text: `${head} There is no other account to switch to.`, link: null };
+  const out = others.filter((a) => a.login?.signedIn === false).map((a) => a.label);
+  if (out.length === others.length) {
+    return { text: `${head} ${listed(out)} ${out.length === 1 ? 'is' : 'are'} not signed in, so there is nothing to switch to.`, link: null };
+  }
+  if (tool.followsLanes && tool.hasQuota !== false) {
+    const byReset = tool.ranksByReset !== false && tool.activeOnMetered !== true;
+    return { text: `${head} Switchboard picks it from the switching list${byReset ? ', soonest weekly reset first' : ''}.`, link: null };
+  }
+  const onList = lanes.some((l) => l?.harness === tool.id);
+  const link = mode === 'auto' && tool.id !== 'claude' && tool.hasQuota !== false && !onList
+    ? { label: accounts.length === 2 ? 'Add both accounts' : `Add all ${accounts.length} accounts`, toolId: tool.id }
+    : null;
+  if (tool.runOutLine) return { text: `${head} ${tool.runOutLine}`, link };
+  if (mode === 'off') return { text: `${head} You choose which one with Use for new terminals.`, link: null };
+  return { text: head, link };
+}
+
+/** toolSummary for every tool, by tool id, from what stateSnapshot (src/main.js) has read. */
+export function toolSummaries({ providers = {}, accounts = [], mode = 'off', lanes = [] } = {}) {
+  return Object.fromEntries(Object.values(providers).map((p) => [p.id, toolSummary({ tool: p, accounts: accounts.filter((a) => a.provider === p.id), mode, lanes })]));
+}
