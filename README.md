@@ -242,8 +242,22 @@ Six tabs, each with one line under the strip that says what it is for:
   ticked once a key WSL may use exists (Switchboard puts each key it makes into WSL), for
   another computer only once that computer has borrowed with its key, and for T3 Code once
   one of its environments works. Codex and Antigravity are not lent; the other place signs
-  in to those itself. Everything the tab showed before (the lending switch and address,
-  Access keys, Connect T3 Code and Recent activity) is still there below the box.
+  in to those itself. Under the box one status line says whether Claude Code accounts can
+  be lent now, from the same state the steps read and from what lending itself would hand
+  out first: "Claude Code: not ready to lend. 0 of 1 accounts on the switching list." with
+  Set up (which goes to the first step still to do), or with "1 account needs approval" or
+  "Lending is off"; it says ready only when a row on the switching list can be used and
+  lending is on. Then three cards folded to one row each, with a grey status and Details:
+  Connect T3 Code, Access keys (the address and Copy address are inside, above the keys) and
+  Recent activity. Turn lending on and Who may connect are only in step 3. After a key is
+  made, a box says what to do with it: "The key was put into WSL for you. In WSL, start
+  Claude Code with ~/.local/bin/switchboard-lease where you would type claude.", with Put
+  this key into WSL again; a key for another computer shows the line that connects it and
+  "Waiting for the first request from that computer" until it asks. On any key, How to
+  connect shows that line with the key masked, and Copy puts the whole line, key included,
+  on the clipboard straight from the main process, so the key is never drawn in the window.
+  The line sets `SWITCHBOARD_URL` and `SWITCHBOARD_CLIENT_KEY`, which the switchboard-lease
+  command reads.
 - Health: Checks (sign-in, billing and setup problems, plus the background programs being
   watched) and Service status (each AI service's public status page). The Ollama check is
   there only when Ollama is installed (or when Switchboard cannot tell what is installed),

@@ -1,5 +1,5 @@
 import { laneTokenState, laneTokenIdentityMatches } from './lane-tokens.js';
-import { LENDING_SCOPE_WORDS, normalizeGatewaySettings } from './gateway-keys.js';
+import { LENDING_SCOPE_WORDS, listGatewayKeys, normalizeGatewaySettings } from './gateway-keys.js';
 import { toolName } from './providers.js';
 import { readClaudeAccountIdentity } from './quota.js';
 import { startWithWindowsNote } from './startup.js';
@@ -28,6 +28,56 @@ export const LENDING_STEP_COUNT = 5;
 
 /** The command a person starts Claude Code with in the other place. */
 const LEASE_COMMAND = '~/.local/bin/switchboard-lease';
+
+/** What a key for another computer says until that computer has used it. */
+export const KEY_WAITING = 'Waiting for the first request from that computer.';
+
+/** What a key that was just put into WSL says to do there. */
+export const KEY_IN_WSL = `The key was put into WSL for you. In WSL, start Claude Code with ${LEASE_COMMAND} where you would type claude.`;
+
+/**
+ * What a key that was just made says when no WSL took it: making a key puts it into every
+ * WSL distro there is, so none answered, or there is none.
+ */
+export const KEY_NOT_IN_WSL = 'No WSL took the key, so it is saved on this computer only. Put this key into WSL again once WSL is set up.';
+
+/**
+ * The line that connects another computer: the address and the access key, as the
+ * switchboard-lease command reads them. The address goes in SWITCHBOARD_URL, which the
+ * command reads as well as its older name, so the line a person sees and pastes carries no
+ * word the window no longer uses. With a key's masked hint it is the line shown on screen;
+ * with the key itself it is only ever put on the clipboard.
+ */
+export function connectLine(endpointUrl, token) {
+  return `export SWITCHBOARD_URL="${String(endpointUrl ?? '')}" SWITCHBOARD_CLIENT_KEY="${String(token ?? '')}"`;
+}
+
+/**
+ * The whole line for one access key, the key in it, for Copy: `{ ok, line, keyLabel }`, or
+ * `{ ok: false, error }` for a key that is not there or cannot be read on this computer.
+ * Only the main process calls this, and it puts the line on the clipboard itself, so the
+ * key never reaches the window.
+ */
+export function connectLineFor(settings, keyId, endpointUrl) {
+  const keys = settings?.gatewayKeys ?? {};
+  const entry = typeof keyId === 'string' && Object.hasOwn(keys, keyId) ? keys[keyId] : null;
+  if (!entry || typeof entry.token !== 'string' || !entry.token || entry.unreadable) {
+    return { ok: false, error: 'That access key cannot be read on this computer. Make a new one.' };
+  }
+  return { ok: true, line: connectLine(endpointUrl, entry.token), keyLabel: entry.label };
+}
+
+/**
+ * What How to connect shows for each access key, by key id: the line with the key's masked
+ * hint, and, for a key that lets my network in and has never been used, that Switchboard is
+ * waiting for that computer. `keys` as listGatewayKeys lists them.
+ */
+export function keyConnectViews(keys, endpointUrl) {
+  return Object.fromEntries((Array.isArray(keys) ? keys : []).filter((k) => k && typeof k.id === 'string').map((k) => [k.id, {
+    line: connectLine(endpointUrl, k.hint),
+    waiting: k.scope === 'lan' && !(Number(k.lastUsedAt) > 0) ? KEY_WAITING : null,
+  }]));
+}
 
 /**
  * Who may connect, narrowest first. A place needs at least the setting named for it in
@@ -222,20 +272,37 @@ function connectStep(place, { settings, t3Environments }) {
   const used = have.find((e) => Number(e.lastUsedAt) > 0);
   if (used) return { id: 'connect', title: '5. Connect another computer', done: true, note: `That computer has borrowed with the access key ${used.label}.`, action: null };
   if (have.length) {
-    return { id: 'connect', title: '5. Connect another computer', done: false, note: `Access key made: ${have[0].label}. Put it into that computer with How to connect under Access keys.`, action: null };
+    // Copy hands the whole line to the clipboard through the main process, so the key is
+    // never drawn on the screen (connectLine below).
+    return {
+      id: 'connect',
+      title: '5. Connect another computer',
+      done: false,
+      note: `Access key made: ${have[0].label}. Copy puts the line that connects that computer on the clipboard; paste it into a terminal there. ${KEY_WAITING}`,
+      action: { kind: 'copy-line', keyId: have[0].id, keyLabel: have[0].label, label: 'Copy' },
+    };
   }
   return { id: 'connect', title: '5. Connect another computer', done: false, note: 'Make a key for that computer, then put it there with How to connect under Access keys.', action: make };
 }
 
-/** The five steps for one place, the count, and which button is the one next step. */
-function placeView(place, input) {
-  const { settings, accounts, running, startWithWindows, t3Environments, identityOf } = input;
+/**
+ * The Claude Code accounts, the rows of theirs on the switching list, and Who may connect,
+ * as every step and the status line read them.
+ */
+function listFacts({ settings, accounts }) {
   const claude = accounts.filter((a) => a?.provider === 'claude');
   // A row whose account is no longer on Switchboard's list can never be lent, so it counts
   // for nothing here.
   const rows = (Array.isArray(settings?.lanes) ? settings.lanes : [])
     .filter((l) => l?.harness === 'claude' && claude.some((a) => a.id === l.accountId));
   const scope = normalizeGatewaySettings(settings?.gateway).scope;
+  return { claude, rows, scope };
+}
+
+/** The five steps for one place, the count, and which button is the one next step. */
+function placeView(place, input) {
+  const { settings, running, startWithWindows, t3Environments, identityOf } = input;
+  const { claude, rows, scope } = listFacts(input);
   const approve = approveStep(claude, rows, settings, identityOf);
   const steps = [
     listStep(claude, rows),
@@ -252,17 +319,112 @@ function placeView(place, input) {
   return { place, steps, done, total: LENDING_STEP_COUNT, countText: `${done} of ${LENDING_STEP_COUNT} done` };
 }
 
+/** "1 account needs approval." or "3 accounts need approval.", or nothing. */
+function needsApprovalLine(count) {
+  if (!count) return '';
+  return `${count} account${count === 1 ? ' needs' : 's need'} approval.`;
+}
+
 /**
- * Everything the setup box shows, for each place, so choosing a place needs no new reading.
- * `settings` as loadSettings reads them, `accounts` the accounts on Switchboard's list (the
- * ones lending picks from), `running` whether lending answers now, `startWithWindows` the
- * start-up entry reading (startupReader), `t3Environments` the T3 Code environments as
- * currentT3Status lists them, and `identityOf` who a Claude Code folder is signed in as now.
+ * The status line under the setup box: whether Claude Code accounts can be lent to WSL or
+ * another computer now, decided from the same list, approvals and lending state the steps
+ * tick from. It never says ready while no row is on the switching list, nothing on it can
+ * be used (approved, or pay per use), or lending is off. `route` is lending's own reading
+ * of what it would hand out first (resolveGatewayRoutes, Claude Code part): when it is
+ * there, it also decides, so an account that is signed out or at its limit is not called
+ * ready. Not ready offers Set up, which goes to the first step still to do.
  */
-export function lendingSetup({ settings = {}, accounts = [], running = false, startWithWindows = null, t3Environments = [], identityOf = (a) => (a?.home ? readClaudeAccountIdentity(a.home) : null) } = {}) {
-  const input = { settings, accounts: Array.isArray(accounts) ? accounts : [], running: running === true, startWithWindows, t3Environments, identityOf };
+function lendingStatus(input) {
+  const { settings, running, identityOf, route } = input;
+  const { claude, rows, scope } = listFacts(input);
+  const tool = toolName('claude');
+  const setUp = { kind: 'next-step', label: 'Set up' };
+  const list = { kind: 'open-tab', tab: 'lanes', label: 'Switching list' };
+  const notReady = (note, action = setUp) => ({ ready: false, title: `${tool}: not ready to lend.`, note, action });
+  if (!claude.length) return notReady(`No ${tool} account is on Switchboard yet.`);
+  if (!rows.length) return notReady(`0 of ${claude.length} accounts on the switching list.`);
+  const { approved, waiting } = approveStep(claude, rows, settings, identityOf);
+  const usable = approved.length + rows.filter((l) => l.billing === 'metered').length;
+  const needs = needsApprovalLine(waiting.length);
+  if (!usable) return notReady(needs);
+  if (!running) return notReady(['Lending is off.', needs].filter(Boolean).join(' '));
+  const first = route?.primary;
+  if (first && first.laneId != null && first.leaseable === false) {
+    const name = String(first.accountLabel || first.accountId || 'The first account');
+    const why = first.signedIn === false ? ` ${name} is signed out.` : '';
+    return notReady(`No account on the switching list can be lent right now.${why}${needs ? ` ${needs}` : ''}`, list);
+  }
+  // Ready, but with Only this computer under Who may connect, WSL and other computers are
+  // still turned away, so the line says so rather than leave "ready" to mean every place.
+  const narrow = scope === 'localhost' ? ` Who may connect lets in ${LENDING_SCOPE_WORDS.localhost.toLowerCase()}.` : '';
+  const ready = (note) => ({ ready: true, title: `${tool}: ready to lend.`, note: note + narrow, action: list });
+  if (first && first.laneId != null && first.leaseable === true) {
+    const pct = first.sessionPct != null ? ` (${first.sessionPct}% of the five-hour limit)` : '';
+    const more = Number(route.standbyCount) || 0;
+    const parts = [`${String(first.accountLabel || first.accountId)} is lent first${pct}.`];
+    if (more) parts.push(`${more} more ready on the switching list.`);
+    if (needs) parts.push(needs);
+    return ready(parts.join(' '));
+  }
+  return ready([`${usable} of ${rows.length} accounts on the switching list can be lent.`, needs].filter(Boolean).join(' '));
+}
+
+/**
+ * The one grey status beside each folded card under the setup box, from the same readings
+ * the cards themselves draw: the T3 Code environments, the access keys (as listGatewayKeys
+ * lists them) and the requests lending has recorded since Switchboard started (it keeps
+ * the last 50, in memory only).
+ */
+function lendingCards({ t3Environments, keys, events }) {
+  const envs = Array.isArray(t3Environments) ? t3Environments : [];
+  const ok = envs.filter((e) => e?.state === 'ok').map((e) => String(e.id));
+  const broken = envs.filter((e) => e?.state !== 'ok').map((e) => String(e?.id));
+  const t3 = envs.length
+    ? [ok.length ? `Ready in ${listed(ok)}.` : '', broken.length ? `${listed(broken)} ${broken.length === 1 ? 'needs' : 'need'} Set up again.` : ''].filter(Boolean).join(' ')
+    : 'No T3 Code environment set up yet.';
+  const list = Array.isArray(keys) ? keys : [];
+  const used = list.filter((k) => Number(k?.lastUsedAt) > 0).length;
+  const count = `${list.length} key${list.length === 1 ? '' : 's'}`;
+  const keysLine = !list.length ? 'No keys yet.'
+    : !used ? `${count}, not used yet.`
+      : list.length === 1 ? `${count}, used.` : `${count}, ${used} used so far.`;
+  const seen = Array.isArray(events) ? events : [];
+  const refused = seen.filter((e) => Number(e?.status) >= 400).length;
+  const refusedNote = refused ? `, ${refused} refused` : '';
+  const activity = !seen.length ? 'Nothing yet.'
+    : seen.length >= MAX_SHOWN_REQUESTS ? `The last ${MAX_SHOWN_REQUESTS} requests${refusedNote}.`
+      : `${seen.length} request${seen.length === 1 ? '' : 's'} since Switchboard started${refusedNote}.`;
+  return { t3, keys: keysLine, activity };
+}
+
+/** Lending keeps this many requests (MAX_EVENTS in core/gateway.js), and Recent activity shows them all. */
+const MAX_SHOWN_REQUESTS = 50;
+
+/**
+ * Everything the setup box shows, for each place, so choosing a place needs no new reading,
+ * with the status line and the folded cards' statuses under it. `settings` as loadSettings
+ * reads them, `accounts` the accounts on Switchboard's list (the ones lending picks from),
+ * `running` whether lending answers now, `startWithWindows` the start-up entry reading
+ * (startupReader), `t3Environments` the T3 Code environments as currentT3Status lists them,
+ * `identityOf` who a Claude Code folder is signed in as now, `route` lending's reading of
+ * what it would lend first (the Claude Code part of resolveGatewayRoutes; optional) and
+ * `events` the requests lending recorded.
+ */
+export function lendingSetup({ settings = {}, accounts = [], running = false, startWithWindows = null, t3Environments = [], identityOf = (a) => (a?.home ? readClaudeAccountIdentity(a.home) : null), route = null, events = [], now = Date.now() } = {}) {
+  // Who a folder is signed in as is read once per account, however many places and lines
+  // ask, because each reading opens a file.
+  const known = new Map();
+  const identity = (a) => {
+    const id = a?.id ?? '';
+    if (!known.has(id)) known.set(id, identityOf(a));
+    return known.get(id);
+  };
+  const input = { settings, accounts: Array.isArray(accounts) ? accounts : [], running: running === true, startWithWindows, t3Environments, identityOf: identity, route };
   return {
     places: LENDING_PLACES.map((p) => ({ ...p })),
     views: Object.fromEntries(LENDING_PLACES.map((p) => [p.id, placeView(p.id, input)])),
+    status: lendingStatus(input),
+    keyWords: { inWsl: KEY_IN_WSL, notInWsl: KEY_NOT_IN_WSL },
+    cards: lendingCards({ t3Environments, keys: listGatewayKeys(settings, now), events }),
   };
 }

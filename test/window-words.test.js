@@ -380,31 +380,33 @@ test('core reads what a request asked for from its path by the rule that routed 
   assert.deepEqual(gatewayRequestKind(undefined), { kind: 'other', passThrough: false });
 });
 
-const liftLendingRouteView = () => new Function(`${lift('lendingRouteView')}\nreturn lendingRouteView;`)();
-
-test('Other places says an account is ready to lend only when it is on the switching list and can be lent', () => {
-  const view = liftLendingRouteView();
-  // A new install: nothing on the list, so core names the account new terminals use, with no row.
-  const fresh = view('claude', { label: 'Claude Code', primary: { accountLabel: 'Main', laneId: null, signedIn: true, tokenStatus: 'no-lane' } });
-  assert.equal(fresh.title, 'Claude Code: nothing ready to lend');
-  assert.equal(fresh.sub, 'Put an account on the switching list and approve it to lend it.');
-  assert.equal(fresh.jump, 'lanes');
-  assert.equal(view('codex', { label: 'Codex', primary: { accountLabel: 'Home', laneId: null, signedIn: true, tokenStatus: 'worker-local-login' } }).sub, 'Put an account on the switching list to lend it.');
-  assert.equal(view('codex', { label: 'Codex', primary: null }).title, 'Codex: nothing ready to lend');
-  // On the list, but waiting for its approval.
-  const waits = view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', signedIn: true, leaseable: false, tokenStatus: 'needs-setup-token' }, needsSetupTokenLanes: [{}] });
-  assert.equal(waits.title, 'Claude Code: nothing ready to lend');
-  assert.equal(waits.sub, 'Work is on the switching list and waits for its approval (Health, Checks, Approve).');
-  assert.match(view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', leaseable: false, tokenStatus: 'dead' } }).sub, /needs approving again/);
-  assert.match(view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', leaseable: false, signedIn: false, tokenStatus: 'ready' } }).sub, /signed out/);
-  assert.match(view('codex', { label: 'Codex', primary: { accountLabel: 'Home', laneId: 'l2', leaseable: false, signedIn: true } }).sub, /cannot be lent right now/);
-  // Ready: only now does it say so.
-  const ready = view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', signedIn: true, leaseable: true, sessionPct: 12 }, standbyCount: 0 });
-  assert.deepEqual(ready, { title: 'Claude Code: Work (12% of the five-hour limit)', sub: 'Ready to lend', jump: 'accounts' });
-  const more = view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', leaseable: true }, standbyCount: 2, needsSetupTokenLanes: [{}] });
-  assert.equal(more.sub, 'Lent first, 2 more ready on the switching list (1 account needs approval: Health, Checks, Approve)');
-  assert.equal(more.jump, 'lanes');
-});
+// The strip lendingRouteView worded is switched off; its promise (never "ready" while nothing
+// can be lent) is kept by core now and tested in test/lending-steps.test.js, on lendingSetup's status.
+// const liftLendingRouteView = () => new Function(`${lift('lendingRouteView')}\nreturn lendingRouteView;`)();
+//
+// test('Other places says an account is ready to lend only when it is on the switching list and can be lent', () => {
+//   const view = liftLendingRouteView();
+//   // A new install: nothing on the list, so core names the account new terminals use, with no row.
+//   const fresh = view('claude', { label: 'Claude Code', primary: { accountLabel: 'Main', laneId: null, signedIn: true, tokenStatus: 'no-lane' } });
+//   assert.equal(fresh.title, 'Claude Code: nothing ready to lend');
+//   assert.equal(fresh.sub, 'Put an account on the switching list and approve it to lend it.');
+//   assert.equal(fresh.jump, 'lanes');
+//   assert.equal(view('codex', { label: 'Codex', primary: { accountLabel: 'Home', laneId: null, signedIn: true, tokenStatus: 'worker-local-login' } }).sub, 'Put an account on the switching list to lend it.');
+//   assert.equal(view('codex', { label: 'Codex', primary: null }).title, 'Codex: nothing ready to lend');
+//   // On the list, but waiting for its approval.
+//   const waits = view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', signedIn: true, leaseable: false, tokenStatus: 'needs-setup-token' }, needsSetupTokenLanes: [{}] });
+//   assert.equal(waits.title, 'Claude Code: nothing ready to lend');
+//   assert.equal(waits.sub, 'Work is on the switching list and waits for its approval (Health, Checks, Approve).');
+//   assert.match(view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', leaseable: false, tokenStatus: 'dead' } }).sub, /needs approving again/);
+//   assert.match(view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', leaseable: false, signedIn: false, tokenStatus: 'ready' } }).sub, /signed out/);
+//   assert.match(view('codex', { label: 'Codex', primary: { accountLabel: 'Home', laneId: 'l2', leaseable: false, signedIn: true } }).sub, /cannot be lent right now/);
+//   // Ready: only now does it say so.
+//   const ready = view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', signedIn: true, leaseable: true, sessionPct: 12 }, standbyCount: 0 });
+//   assert.deepEqual(ready, { title: 'Claude Code: Work (12% of the five-hour limit)', sub: 'Ready to lend', jump: 'accounts' });
+//   const more = view('claude', { label: 'Claude Code', primary: { accountLabel: 'Work', laneId: 'l1', leaseable: true }, standbyCount: 2, needsSetupTokenLanes: [{}] });
+//   assert.equal(more.sub, 'Lent first, 2 more ready on the switching list (1 account needs approval: Health, Checks, Approve)');
+//   assert.equal(more.jump, 'lanes');
+// });
 
 test('the reasons Connect T3 Code gives for an account it cannot lend use the new words', () => {
   const registry = { accounts: [

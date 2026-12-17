@@ -25,10 +25,10 @@ function page({ place = 'wsl', confirmAnswer = true, answers = {}, roots = [] } 
   });
   const opened = [];
   const p = loadPage(
-    ['LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox'],
+    ['LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'madeKeyFrom', 'copyConnectLine', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox'],
     ['lendingSetupBox', 'chooseLendingPlace'],
     {
-      lets: { lendingPlace: place, lastCreatedGatewaySecret: null, openGatewayQuickConnectKeyId: null },
+      lets: { lendingPlace: place, lastMadeAccessKey: null, openGatewayQuickConnectKeyId: null },
       roots,
       globals: {
         sb,
@@ -151,11 +151,12 @@ test('the Start with Windows switch in step 4 uses the same setting as Settings'
   assert.deepEqual(p.toasts, ['Switchboard now starts with Windows.']);
 });
 
-test('Make access key makes a WSL key and shows it once, as the Access keys card does', async () => {
+test('Make access key makes a WSL key and keeps what to say about it, never the key itself', async () => {
   const p = page({ answers: { gatewayCreateKey: { ok: true, key: { id: 'k1', label: 'WSL on this computer' }, secret: 'shown-once', provisioned: { wslDistros: ['Ubuntu'] } } } });
   await buttonNamed(stepRow(p.lendingSetupBox(coreSetup()), 'connect'), 'Make access key').click();
   assert.deepEqual(p.calls, [['gatewayCreateKey', { label: 'WSL on this computer', scope: 'localhost-wsl' }]]);
-  assert.deepEqual(p.vars().lastCreatedGatewaySecret, { id: 'k1', label: 'WSL on this computer', secret: 'shown-once' });
+  assert.deepEqual(p.vars().lastMadeAccessKey, { id: 'k1', label: 'WSL on this computer', scope: 'localhost-wsl', wslDistros: ['Ubuntu'] });
+  assert.ok(!JSON.stringify(p.vars()).includes('shown-once'), 'the key is not kept in the page');
   assert.equal(p.vars().openGatewayQuickConnectKeyId, 'k1');
   assert.deepEqual(p.toasts, ['Made a key for "WSL on this computer" and put it into WSL (Ubuntu).']);
 });

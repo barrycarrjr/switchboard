@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { lendingSetup, lendingApproval, LENDING_PLACES } from '../core/lending-steps.js';
+import { lendingSetup, lendingApproval, LENDING_PLACES, connectLine, connectLineFor, keyConnectViews, KEY_IN_WSL, KEY_WAITING } from '../core/lending-steps.js';
+import { fileURLToPath } from 'node:url';
 import { inspectLaneLeaseCredential } from '../core/gateway.js';
 import { tempDir } from '../test-support/tempdir.js';
 
@@ -186,7 +187,9 @@ test('step 5 for another computer ticks only once that computer has borrowed wit
   assert.equal(v({ wsl: key('wsl', 'localhost-wsl') }).done, false, 'a WSL key does not reach another computer');
   const made = v({ far: key('Build server', 'lan') });
   assert.equal(made.done, false);
-  assert.equal(made.action, null);
+  // Copy hands the whole line to the clipboard; until that computer asks, the step waits.
+  assert.deepEqual(made.action, { kind: 'copy-line', keyId: 'Build server', keyLabel: 'Build server', label: 'Copy' });
+  assert.ok(made.note.endsWith('Waiting for the first request from that computer.'), made.note);
   assert.equal(v({ far: key('Build server', 'lan', { lastUsedAt: 5 }) }).done, true);
 });
 
@@ -244,4 +247,89 @@ test('the approval rule agrees with what lending itself would hand out, for ever
     const ticked = stepOf(lendingSetup({ settings, accounts: [account], startWithWindows: off }).views.wsl, 'approve').done;
     assert.equal(ticked, lent, `${name}: step 2 reads the folder the way lending does`);
   }
+});
+
+// ---- The status line and the folded cards under the setup box, and the line for another computer.
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Lending's own reading of what it would lend first, shaped as resolveGatewayRoutes makes it.
+const route = (primary, extra = {}) => ({ vendor: 'claude', label: 'Claude Code', primary, standbyCount: 0, needsSetupTokenLanes: [], ...extra });
+
+test('the status line is never ready while no row is on the switching list', () => {
+  const fresh = setup().status;
+  assert.deepEqual(fresh, { ready: false, title: 'Claude Code: not ready to lend.', note: '0 of 1 accounts on the switching list.', action: { kind: 'next-step', label: 'Set up' } });
+  // Even with lending on and lending's reading naming the account new terminals use.
+  const claimed = setup({ running: true, route: route({ accountLabel: 'Main', laneId: null, signedIn: true, tokenStatus: 'no-lane' }) }).status;
+  assert.equal(claimed.ready, false);
+  assert.equal(claimed.note, '0 of 1 accounts on the switching list.');
+  assert.equal(setup({ accounts: [main, work] }).status.note, '0 of 2 accounts on the switching list.');
+  const none = setup({ accounts: [codex] }).status;
+  assert.equal(none.ready, false);
+  assert.equal(none.note, 'No Claude Code account is on Switchboard yet.');
+});
+
+test('the status line waits for an approval, then for lending, and only then says ready', () => {
+  const lanes = [row('lane-1', 'claude-main')];
+  const waits = setup({ settings: { lanes }, running: true }).status;
+  assert.deepEqual([waits.ready, waits.note, waits.action.label], [false, '1 account needs approval.', 'Set up']);
+  const two = setup({ accounts: [main, work], settings: { lanes: [...lanes, row('lane-2', 'claude-work')] }, running: true }).status;
+  assert.equal(two.note, '2 accounts need approval.');
+  const approved = { lanes, laneTokens: { 'lane-1': approval('claude-main') } };
+  const off = setup({ settings: approved }).status;
+  assert.deepEqual([off.ready, off.note], [false, 'Lending is off.']);
+  const on = setup({ settings: approved, running: true }).status;
+  assert.deepEqual(on, { ready: true, title: 'Claude Code: ready to lend.', note: '1 of 1 accounts on the switching list can be lent.', action: { kind: 'open-tab', tab: 'lanes', label: 'Switching list' } });
+  // A pay per use row needs no approval, so it can be lent as it is.
+  const paid = setup({ settings: { lanes: [row('lane-1', 'claude-main', { billing: 'metered' })] }, running: true }).status;
+  assert.equal(paid.ready, true);
+});
+
+test('when lending has read what it would lend, that reading decides too', () => {
+  const settings = { lanes: [row('lane-1', 'claude-main')], laneTokens: { 'lane-1': approval('claude-main') } };
+  const out = setup({ settings, running: true, route: route({ accountLabel: 'Main', laneId: 'lane-1', leaseable: false, signedIn: false }) }).status;
+  assert.deepEqual([out.ready, out.note, out.action.label], [false, 'No account on the switching list can be lent right now. Main is signed out.', 'Switching list']);
+  const ready = setup({ settings, running: true, route: route({ accountLabel: 'Main', laneId: 'lane-1', leaseable: true, sessionPct: 12 }, { standbyCount: 2 }) }).status;
+  assert.deepEqual([ready.ready, ready.note], [true, 'Main is lent first (12% of the five-hour limit). 2 more ready on the switching list.']);
+  // Ready, but Who may connect lets in only this computer: the line says so.
+  const narrow = setup({ settings: { ...settings, gateway: { scope: 'localhost' } }, running: true }).status;
+  assert.equal(narrow.note, '1 of 1 accounts on the switching list can be lent. Who may connect lets in only this computer.');
+});
+
+test('who a folder is signed in as is read once per account, however many places ask', () => {
+  let reads = 0;
+  lendingSetup({ accounts: [main], settings: { lanes: [row('lane-1', 'claude-main')] }, startWithWindows: off, identityOf: () => { reads += 1; return ME; } });
+  assert.equal(reads, 1);
+});
+
+test('each folded card says what its own reading holds', () => {
+  assert.deepEqual(setup().cards, { t3: 'No T3 Code environment set up yet.', keys: 'No keys yet.', activity: 'Nothing yet.' });
+  const busy = setup({
+    t3Environments: [{ id: 'wsl:Ubuntu', state: 'ok' }, { id: 'ssh:build', state: 'stale' }],
+    settings: { gatewayKeys: { a: key('a', 'localhost-wsl', { lastUsedAt: 5 }), b: key('b', 'lan') } },
+    events: [{ status: 200 }, { status: 401 }, { status: 200 }],
+  }).cards;
+  assert.deepEqual(busy, { t3: 'Ready in wsl:Ubuntu. ssh:build needs Set up again.', keys: '2 keys, 1 used so far.', activity: '3 requests since Switchboard started, 1 refused.' });
+  const one = setup({ settings: { gatewayKeys: { a: key('a', 'lan') } }, events: Array.from({ length: 50 }, () => ({ status: 200 })) }).cards;
+  assert.deepEqual([one.keys, one.activity], ['1 key, not used yet.', 'The last 50 requests.']);
+});
+
+test('the line for another computer carries the key only when Copy asks for it', () => {
+  const keys = [{ id: 'far', label: 'Build server', hint: 'sb-key-ab...yz', scope: 'lan', lastUsedAt: null }, { id: 'wsl', label: 'WSL', hint: 'sb-key-cd...wx', scope: 'localhost-wsl', lastUsedAt: null }];
+  const views = keyConnectViews(keys, 'http://192.168.1.5:8318');
+  assert.deepEqual(views.far, { line: 'export SWITCHBOARD_URL="http://192.168.1.5:8318" SWITCHBOARD_CLIENT_KEY="sb-key-ab...yz"', waiting: KEY_WAITING });
+  assert.equal(views.wsl.waiting, null, 'only a key for my network waits for another computer');
+  assert.equal(keyConnectViews([{ ...keys[0], lastUsedAt: 9 }], 'x').far.waiting, null, 'a key that was used waits for nothing');
+  const settings = { gatewayKeys: { far: key('far', 'lan', { token: 'the-real-key', label: 'Build server' }), bad: key('bad', 'lan', { unreadable: true }) } };
+  assert.deepEqual(connectLineFor(settings, 'far', 'http://h:1'), { ok: true, line: connectLine('http://h:1', 'the-real-key'), keyLabel: 'Build server' });
+  assert.equal(connectLineFor(settings, 'bad', 'http://h:1').ok, false);
+  assert.equal(connectLineFor(settings, 'gone', 'http://h:1').ok, false);
+  assert.equal(connectLineFor(settings, '__proto__', 'http://h:1').ok, false);
+  // The line names no retired word, and the switchboard-lease command really reads that name.
+  assert.doesNotMatch(connectLine('u', 't'), /BROKER/i);
+  assert.match(fs.readFileSync(path.join(ROOT, 'bin', 'switchboard-lease'), 'utf8'), /\$\{SWITCHBOARD_BROKER_URL:-\$\{SWITCHBOARD_URL:-\}\}/);
+});
+
+test('a key put into WSL says what to type there, word for word', () => {
+  assert.equal(KEY_IN_WSL, 'The key was put into WSL for you. In WSL, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.');
+  assert.deepEqual(setup().keyWords.inWsl, KEY_IN_WSL);
 });

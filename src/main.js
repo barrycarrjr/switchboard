@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, Notification, screen, nativeTheme } from 'electron';
+import { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, Notification, screen, nativeTheme, clipboard } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -72,7 +72,7 @@ import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
 import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached } from '../core/t3env-run.js';
 import { createGatewayKey, updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
-import { lendingSetup } from '../core/lending-steps.js';
+import { connectLineFor, keyConnectViews, lendingSetup } from '../core/lending-steps.js';
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
 import { writeGettingStarted } from '../core/getting-started.js';
 import { readStartupEntry, repairStartupEntry, secondStartShowsWindow, startupReader, wasSetUpBefore, writeStartupEntry } from '../core/startup.js';
@@ -2918,14 +2918,37 @@ ipcMain.handle('sb:gatewayState', async () => {
   // The setup box at the top of the tab ticks its steps from the same settings and readings
   // (core/lending-steps.js). The start-up entry is read at most twice a minute, the rule the
   // Accounts page keeps, because the tab is drawn again every five seconds while it shows.
+  // The status line under the box and the folded cards' statuses come from the same call,
+  // with lending's own reading of what it would lend first, so "ready" is never said while
+  // lending would refuse.
   const setup = lendingSetup({
     settings: loadSettings(),
     accounts: registry().accounts,
     running: status.running === true,
     startWithWindows: (await startup.fresh({ maxAgeMs: STARTUP_PAGE_MAX_AGE_MS })) ?? STARTUP_UNREAD,
     t3Environments: currentT3Status(),
+    route: status.routes?.claude ?? null,
+    events: status.events ?? [],
   });
-  return { ...status, scopeWords: LENDING_SCOPE_WORDS, events: (status.events ?? []).map((ev) => ({ ...ev, ...gatewayRecordFacts(ev) })), setup };
+  // How to connect shows each key's line with its masked hint only; Copy fetches the real
+  // line through sb:gatewayCopyConnectLine.
+  const connect = keyConnectViews(status.keys, status.endpointUrl);
+  return { ...status, scopeWords: LENDING_SCOPE_WORDS, events: (status.events ?? []).map((ev) => ({ ...ev, ...gatewayRecordFacts(ev) })), setup, connect };
+});
+
+// Copy on How to connect: the line that connects another computer, with the access key
+// itself, goes straight onto the clipboard from here. The key is never sent to the window,
+// so it is never drawn there and cannot be read back out of the page.
+ipcMain.handle('sb:gatewayCopyConnectLine', async (_e, keyId) => {
+  try {
+    const { endpointUrl } = await gatewayServer.status();
+    const found = connectLineFor(loadSettings(), keyId, endpointUrl);
+    if (!found.ok) return found;
+    clipboard.writeText(found.line);
+    return { ok: true, keyLabel: found.keyLabel };
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  }
 });
 
 ipcMain.handle('sb:gatewayToggle', async (_e, enabled) => {

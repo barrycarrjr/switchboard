@@ -103,6 +103,7 @@ contextBridge.exposeInMainWorld('sb', {
   gatewayUpdateKey: (opts) => ipcRenderer.invoke('sb:gatewayUpdateKey', opts ?? {}),
   gatewayRevokeKey: (keyId) => ipcRenderer.invoke('sb:gatewayRevokeKey', keyId),
   gatewayInstallClient: (keyId) => ipcRenderer.invoke('sb:gatewayInstallClient', keyId ?? null),
+  gatewayCopyConnectLine: (keyId) => ipcRenderer.invoke('sb:gatewayCopyConnectLine', keyId),
   t3EnvState: () => ipcRenderer.invoke('sb:t3EnvState'),
   t3EnvSetup: (opts) => ipcRenderer.invoke('sb:t3EnvSetup', opts ?? {}),
   t3EnvForget: (targetId) => ipcRenderer.invoke('sb:t3EnvForget', targetId),
