@@ -364,8 +364,8 @@ test('the tray menu is given the start-up entry as last read, and the reading is
   assert.match(main, /setInterval\(\(\) => \{ startup\.fresh\(\{ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS \}\); \}, 5 \* 60 \* 1000\);/, 'and so does the five-minute pass');
   assert.match(main, /win\.on\('focus', \(\) => \{ startup\.fresh\(/, 'the window brought forward reads it again');
   assert.match(main, /win\.on\('show', \(\) => \{ startup\.fresh\(/, 'and so does the window shown');
-  assert.match(main, /startWithWindows: \(panelMayShow\(settings\.gettingStarted\) \? await startup\.fresh\(\{ maxAgeMs: STARTUP_PAGE_MAX_AGE_MS \}\) : startup\.last\(\)\) \?\? STARTUP_UNREAD,/, 'Accounts reads it for a panel that can show');
-  assert.match(main, /const st = \(await startup\.fresh\(\{ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS \}\)\) \?\? STARTUP_UNREAD;/, 'Settings, General reads it when it opens');
+  assert.match(main, /gettingStarted: await gettingStartedForAccounts\(\{ settings, installed, accounts, reader: startup, maxAgeMs: STARTUP_PAGE_MAX_AGE_MS, unread: STARTUP_UNREAD \}\),/, 'Accounts reads it for a panel that can show (core/app-actions.js decides when)');
+  assert.match(main, /startWithWindows: \(\) => startup\.fresh\(\{ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS \}\), unread: STARTUP_UNREAD \}\)\);/, 'Settings, General reads it when it opens');
   assert.doesNotMatch(main, /getLoginItemSettings|setLoginItemSettings/, 'Electron\'s own login item is never read or written beside core');
 });
 

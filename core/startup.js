@@ -1,4 +1,7 @@
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 /**
  * How Switchboard starts: the "Start with Windows" entry, whether a start opens the
@@ -109,8 +112,7 @@ export function splitCommandLine(text) {
  * version would read as a person starting it and open the window at every sign-in. The
  * answer keeps the program and arguments the entry already had, with the marker added.
  * It is used to tell whether an entry needs the marker; the repair itself writes the entry
- * from the program the app knows (repairStartupEntry), because the entry as read may have
- * lost letters on its way out of reg.exe.
+ * from the program the app knows (repairStartupEntry), never from the entry as read.
  */
 export function repairedStartupEntry(entry) {
   if (typeof entry !== 'string' || !entry.trim()) return null;
@@ -249,8 +251,12 @@ const UNKNOWN = Object.freeze({ supported: true, on: null, entry: null, disabled
  * listing without our value is a real "off" and a failed listing is unknown.
  *
  * `entry` is the text as reg.exe printed it. reg.exe prints in the console's code page, so
- * a letter outside plain ASCII in a folder name may come back changed: the entry is for
- * reading and comparing (see `readsAs`), never for writing back.
+ * a letter outside plain ASCII in a folder name may come back changed, and in a double-byte
+ * code page (Japanese, Chinese) part of one letter can even come back as a backslash. That
+ * is good enough for what every screen needs, which is on, off or unknown and whether the
+ * marker is there (plain ASCII always comes through), but never for telling whose entry
+ * it is or for writing back: the repair reads the entry exactly first
+ * (readStartupEntryExact).
  */
 export async function readStartupEntry({ platform = process.platform, reg = runReg } = {}) {
   if (platform !== 'win32') return { supported: false, on: false, entry: null, disabledByWindows: false, needsRepair: false };
@@ -303,29 +309,93 @@ export async function writeStartupEntry(on, { exePath, appArgs = [], platform = 
   return now;
 }
 
+// The registry root as `reg export` writes it in a section header.
+const exportKeyName = (key) => key.replace(/^HKCU\\/i, 'HKEY_CURRENT_USER\\');
+
+// One quoted string in a .reg file, where a backslash is written \\ and a quote \".
+const REG_STRING = '"((?:[^"\\\\]|\\\\.)*)"';
+const unescapeRegString = (s) => s.replace(/\\(.)/g, '$1');
+
 /**
- * Whether `read`, a path as reg.exe printed it, can be `known`, the path as the app knows
- * it. Letters in plain ASCII come through any code page unchanged, so they must match
- * (case aside, as Windows paths do). A run of other letters in `known` may come back as
- * a replacement mark, a near letter ("e" for "é") or several marks, so it matches any run
- * of letters that are not a folder separator.
+ * The data of value `name` in the section for `key` of a file `reg export` wrote, as
+ * text. `undefined` when the file has no section for the key (so it says nothing), null
+ * when the section has no such value, or when the value is not plain text (an expandable
+ * string or a number is written as hex, and no entry Switchboard or Electron wrote is one).
+ * Only the key's own section is read: an export also holds every key under it.
  */
-export function readsAs(read, known) {
-  if (typeof read !== 'string' || typeof known !== 'string' || !known) return false;
-  const pattern = known.split(/([^\x20-\x7e]+)/).map((part, i) => (i % 2 ? '[^\\\\/"]*' : escapeRe(part))).join('');
-  return new RegExp(`^${pattern}$`, 'i').test(read);
+export function exportedValue(text, { key = RUN_KEY, name = LOGIN_ITEM_NAME } = {}) {
+  const lines = String(text ?? '').split(/\r?\n/);
+  const header = `[${exportKeyName(key)}]`.toLowerCase();
+  const start = lines.findIndex((l) => l.trim().toLowerCase() === header);
+  if (start < 0) return undefined;
+  const valueLine = new RegExp(`^${REG_STRING}=(.*)$`);
+  const plain = new RegExp(`^${REG_STRING}\\s*$`);
+  for (const line of lines.slice(start + 1)) {
+    if (line.startsWith('[')) break;
+    const m = valueLine.exec(line);
+    // Value names are compared as Windows compares them, letter case aside.
+    if (!m || unescapeRegString(m[1]).toLowerCase() !== name.toLowerCase()) continue;
+    const data = plain.exec(m[2]);
+    return data ? unescapeRegString(data[1]) : null;
+  }
+  return null;
 }
 
 /**
- * Whether an entry starts this program: its program and its arguments (the marker aside)
- * are the ones `target` would write. Compared with `readsAs`, so a folder name with a
- * letter outside ASCII still matches after reg.exe printed it in its own code page.
+ * The text of a file `reg export` wrote, or null when it is not the UTF-16 file reg.exe
+ * writes (which starts with the byte order mark FF FE). Only that file holds every letter
+ * exactly, whatever language Windows is set to.
+ */
+export function regExportText(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 2 || buffer[0] !== 0xff || buffer[1] !== 0xfe) return null;
+  const text = buffer.subarray(2).toString('utf16le');
+  return text.startsWith('Windows Registry Editor Version 5.00') ? text : null;
+}
+
+/**
+ * The start-up entry exactly as Windows holds it, letter for letter in any language:
+ * `{ ok: true, entry }` (entry null when there is none), or `{ ok: false }` when it could
+ * not be read that way, which the caller treats as unknown.
+ *
+ * reg.exe can only print in the console's code page (see readStartupEntry), but
+ * `reg export` writes the whole Run key to a UTF-16 file. The file goes in a folder of
+ * its own in the system temp folder and is removed straight after, whatever happens,
+ * because it lists every program this person starts with Windows. It costs a file and a
+ * reg.exe run, so only the repair at start asks for it, and only for an entry that is
+ * there and has no marker yet.
+ */
+export async function readStartupEntryExact({ reg = runReg, tempFolder = os.tmpdir() } = {}) {
+  let folder = null;
+  try {
+    folder = fs.mkdtempSync(path.join(tempFolder, 'switchboard-startup-read-'));
+    const file = path.join(folder, 'run.reg');
+    const run = await reg(['export', RUN_KEY, file, '/y']);
+    if (run.code !== 0) return { ok: false };
+    const text = regExportText(fs.readFileSync(file));
+    const entry = text === null ? undefined : exportedValue(text);
+    return entry === undefined ? { ok: false } : { ok: true, entry };
+  } catch {
+    return { ok: false };
+  } finally {
+    if (folder) {
+      try { fs.rmSync(folder, { recursive: true, force: true }); } catch { /* the temp folder sweep is the next chance */ }
+    }
+  }
+}
+
+/**
+ * Whether an entry, read exactly, starts this program: its program and its arguments (the
+ * marker aside) are the ones `target` would write. Compared letter for letter, with only
+ * letter case set aside, as Windows sets it aside in a path, and the quotes around each
+ * word. There is no near match of any kind: an entry for another program, another
+ * folder or another copy is never taken for this one.
  */
 export function entryStartsTarget(entry, { exePath, appArgs = [] } = {}) {
   if (typeof entry !== 'string' || !exePath) return false;
   const words = splitCommandLine(entry.trim()).filter((w) => w !== HIDDEN_FLAG);
   if (!words.length || words.length !== 1 + appArgs.length) return false;
-  return readsAs(words[0], exePath) && appArgs.every((arg, i) => readsAs(words[i + 1], String(arg)));
+  const same = (a, b) => a.toLowerCase() === String(b).toLowerCase();
+  return same(words[0], exePath) && appArgs.every((arg, i) => same(words[i + 1], arg));
 }
 
 /**
@@ -333,18 +403,26 @@ export function entryStartsTarget(entry, { exePath, appArgs = [] } = {}) {
  * this run is (`{ exePath, appArgs }`, as for writeStartupEntry).
  *
  * The entry is rewritten from `target`, through the same writer as the switch, and only
- * when the old entry starts this very program. An entry that points somewhere else (an
- * older install, or the installed app seen from a checkout) is left as it is: rewriting it
- * would move where it points, and it cannot have started this run. Nothing is written on
- * an unknown read.
+ * when the old entry starts this very program. Whose entry it is is decided on the entry
+ * read exactly (readStartupEntryExact), never on what reg.exe printed, because a letter
+ * outside plain ASCII in a folder name can print as something else. That exact read runs
+ * only when an entry is there without the marker, so once per start at most and never on
+ * the readings the screens ask for. An entry that points somewhere else (an older
+ * install, or the installed app seen from a checkout) is left as it is: rewriting it would
+ * move where it points, and it cannot have started this run. Nothing is written on an
+ * unknown read, the exact one included.
  *
  * Returns `oldEntryPresent`, which `windowAtStart` needs: true when an old entry for this
  * program was found and Windows would start it, so this start may have been made by it.
  * An entry Windows has switched off is still repaired, but cannot have made this start.
  */
-export async function repairStartupEntry({ target = {}, platform = process.platform, reg = runReg } = {}) {
+export async function repairStartupEntry({ target = {}, platform = process.platform, reg = runReg, tempFolder } = {}) {
   const state = await readStartupEntry({ platform, reg });
-  if (state.on === null || !state.entry || !state.needsRepair || !entryStartsTarget(state.entry, target)) {
+  if (state.on === null || !state.entry || !state.needsRepair) {
+    return { oldEntryPresent: false, repaired: false, state };
+  }
+  const exact = await readStartupEntryExact({ reg, tempFolder });
+  if (!exact.ok || repairedStartupEntry(exact.entry) === null || !entryStartsTarget(exact.entry, target)) {
     return { oldEntryPresent: false, repaired: false, state };
   }
   const oldEntryPresent = state.on === true;

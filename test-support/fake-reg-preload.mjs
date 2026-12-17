@@ -38,6 +38,8 @@ function store(state) {
 childProcess.spawn = function spawn(command, args, ...rest) {
   if (!/^reg(\.exe)?$/i.test(path.basename(String(command)))) return realSpawn.call(this, command, args, ...rest);
   const state = load();
+  // `spawnThrows`: starting reg.exe throws at once, as spawn does for a refused start.
+  if (state.options.spawnThrows) throw Object.assign(new Error('spawn reg.exe EPERM'), { code: 'EPERM' });
   const values = new Map(Object.entries(state.values));
   const answer = regAnswer(values, args, state.options);
   store({ ...state, values: Object.fromEntries(values), calls: [...state.calls, args] });

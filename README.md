@@ -546,11 +546,15 @@ How it starts after that:
   by Windows at sign-in ("Start with Windows", which writes the entry with a `--hidden`
   marker) and the start the installer makes after an update or a re-install stay quiet by
   the clock. An entry written by an older version has no marker; Switchboard adds it at its
-  next start, writing the entry again from its own program path (never from the text read
-  back from Windows, which can lose letters outside plain ASCII in a folder name), and that
-  start stays quiet in case Windows made it. An entry that points at another copy of the
-  program is left alone. If Windows refuses the repair, each start that finds the old entry
-  stays quiet the same way; double-click the icon to open the window.
+  next start, and that start stays quiet in case Windows made it. To decide that the entry
+  is its own, it reads the entry exactly once (`reg export` of the Run key to a file in the
+  system temp folder, removed straight after), because the quick reading can change letters
+  outside plain ASCII in a folder name, and compares it letter for letter with its own
+  program path, letter case and quotes aside. It then writes the entry again from that
+  path. An entry that points at any other program, folder or copy is left alone. When the
+  exact reading fails, nothing is written and that start counts as a person's. If Windows
+  refuses the repair, each start that finds the old entry stays quiet the same way;
+  double-click the icon to open the window.
 - The first time the window is closed, one Windows notice says "Switchboard is still
   running" and how to get back: click the S icon by the clock for the Usage Monitor,
   double-click it for the window. Closing only hides the window; "Quit Switchboard" on

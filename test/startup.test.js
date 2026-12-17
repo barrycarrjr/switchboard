@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import {
   HIDDEN_FLAG,
   INSTALLER_MARKER,
@@ -10,11 +11,14 @@ import {
   STILL_RUNNING_NOTICE,
   approvedSaysOff,
   entryStartsTarget,
+  exportedValue,
   readStartupEntry,
-  readsAs,
+  readStartupEntryExact,
+  regExportText,
   regValue,
   repairStartupEntry,
   repairedStartupEntry,
+  runReg,
   secondStartShowsWindow,
   showsStillRunningNotice,
   splitCommandLine,
@@ -26,6 +30,7 @@ import {
   writeStartupEntry,
 } from '../core/startup.js';
 import { APPROVED_ID as approvedId, RUN_ID as runId, fakeReg } from '../test-support/fake-registry.js';
+import { tempDir } from '../test-support/tempdir.js';
 
 const EXE = 'C:\\Program Files\\Switchboard\\Switchboard.exe';
 const TARGET = { exePath: EXE, appArgs: [] };
@@ -34,6 +39,7 @@ test('the start-up entry starts the program with the marker that says Windows st
   assert.equal(startupCommand(EXE), `"${EXE}" ${HIDDEN_FLAG}`);
   assert.equal(startupCommand('C:\\dev\\electron.exe', ['C:\\my checkout']), `"C:\\dev\\electron.exe" "C:\\my checkout" ${HIDDEN_FLAG}`, 'a checkout keeps its app folder before the marker');
   assert.deepEqual(splitCommandLine(startupCommand('C:\\dev\\electron.exe', ['C:\\my checkout'])), ['C:\\dev\\electron.exe', 'C:\\my checkout', HIDDEN_FLAG]);
+  assert.deepEqual(splitCommandLine('"say \\"hi\\" now" next'), ['say "hi" now', 'next'], 'a quote written with a backslash before it stays in its word');
 });
 
 test('an entry written before the marker existed gets the marker and keeps where it points', () => {
@@ -169,6 +175,14 @@ test('turning it on writes the entry with the marker and clears a switched-off r
   const off = await writeStartupEntry(false, { platform: 'win32', reg: fake.reg });
   assert.equal(off.on, false);
   assert.equal(fake.run(), undefined);
+  const switchedOff = fakeReg({ [runId]: `"${EXE}" ${HIDDEN_FLAG}`, [approvedId]: '030000000000000000000000' });
+  await writeStartupEntry(false, { platform: 'win32', reg: switchedOff.reg });
+  assert.equal(switchedOff.approved(), undefined, 'off leaves no record behind that would switch a later entry off');
+  // Windows answering a change it did not make: the write is judged by reading back.
+  const ignores = async (args) => (args[0] === 'query' ? fakeReg().reg(args) : { code: 0, stdout: '' });
+  await assert.rejects(writeStartupEntry(true, { exePath: EXE, platform: 'win32', reg: ignores }), /did not keep the start-up entry/);
+  const keeps = async (args) => (args[0] === 'query' ? fakeReg({ [runId]: `"${EXE}"` }).reg(args) : { code: 0, stdout: '' });
+  await assert.rejects(writeStartupEntry(false, { platform: 'win32', reg: keeps }), /still has the start-up entry/);
   await assert.rejects(writeStartupEntry(true, { exePath: null, platform: 'win32', reg: fake.reg }), /installed Switchboard/);
   await assert.rejects(writeStartupEntry(true, { exePath: EXE, platform: 'linux', reg: fake.reg }), /only available on Windows/);
   await assert.rejects(writeStartupEntry(true, { exePath: EXE, platform: 'win32', reg: fakeReg({}, { failing: true }).reg }), /did not accept/);
@@ -176,66 +190,171 @@ test('turning it on writes the entry with the marker and clears a switched-off r
 
 test('the repair at start adds the marker to an old entry and says it found one', async () => {
   const fake = fakeReg({ [runId]: `"${EXE}"` });
-  const r = await repairStartupEntry({ target: TARGET, platform: 'win32', reg: fake.reg });
+  const r = await repairStartupEntry({ target: TARGET, platform: 'win32', reg: fake.reg, tempFolder: tempDir('sb-startup-') });
   assert.equal(r.oldEntryPresent, true);
   assert.equal(r.repaired, true);
   assert.equal(r.state.needsRepair, false, 'the state handed on is the one read after the repair');
   assert.equal(fake.run(), `"${EXE}" ${HIDDEN_FLAG}`);
-  const again = await repairStartupEntry({ target: TARGET, platform: 'win32', reg: fake.reg });
+  const again = await repairStartupEntry({ target: TARGET, platform: 'win32', reg: fake.reg, tempFolder: tempDir('sb-startup-') });
   assert.equal(again.oldEntryPresent, false, 'the next start finds nothing to repair');
   assert.equal(fake.calls.filter((c) => c[0] === 'add').length, 1);
-  const none = await repairStartupEntry({ target: TARGET, platform: 'win32', reg: fakeReg().reg });
+  const none = await repairStartupEntry({ target: TARGET, platform: 'win32', reg: fakeReg().reg, tempFolder: tempDir('sb-startup-') });
   assert.deepEqual([none.oldEntryPresent, none.repaired], [false, false], 'no entry, nothing written: Start with Windows stays off');
 });
 
-// A Windows user folder named with a letter outside plain ASCII, and a space. reg.exe
-// prints it in the console's code page, so Node reads the letters back changed.
+// Windows user folders named with letters outside plain ASCII. reg.exe prints them in the
+// console's code page, so Node reads them back changed: an accented letter as a mark or a
+// near letter, and on Japanese or Traditional Chinese Windows a letter such as ソ or 許 as
+// a mark and an extra backslash.
 const HOME_EXE = 'X:\\Profiles\\Jos\u00e9 M\u00fcller\\AppData\\Local\\Programs\\Switchboard\\Switchboard.exe';
+const DOUBLE_BYTE_EXE = 'X:\\Profiles\\\u8a31\u5fd7\u660e Jos\u00e9\\AppData\\Local\\Programs\\Switchboard\\Switchboard.exe';
+const adds = (fake) => fake.calls.filter((c) => c[0] === 'add').map((c) => c[c.indexOf('/d') + 1]);
+const exports = (fake) => fake.calls.filter((c) => c[0] === 'export');
 
-test('the repair writes the program the app knows, so a folder name outside ASCII comes through unchanged', async () => {
-  for (const printing of [{ lossy: true }, { bestFit: true }]) {
-    const fake = fakeReg({ [runId]: `"${HOME_EXE}"` }, printing);
-    const r = await repairStartupEntry({ target: { exePath: HOME_EXE, appArgs: [] }, platform: 'win32', reg: fake.reg });
-    assert.equal(r.repaired, true, JSON.stringify(printing));
-    assert.equal(r.oldEntryPresent, true);
-    const writes = fake.calls.filter((c) => c[0] === 'add').map((c) => c[c.indexOf('/d') + 1]);
-    assert.deepEqual(writes, [`"${HOME_EXE}" ${HIDDEN_FLAG}`], 'the accented letters are written as they are, never as reg.exe printed them');
-    assert.ok(!writes[0].includes('\ufffd'));
+test('an own old entry under a folder named outside ASCII is recognised from the exact text, however reg.exe printed it, and written from the app\'s own path', async () => {
+  const printings = [{ lossy: true }, { bestFit: true }, { doubleByte: true }];
+  for (const [exe, list] of [[HOME_EXE, printings], [DOUBLE_BYTE_EXE, printings]]) {
+    for (const printing of list) {
+      const folder = tempDir('sb-startup-');
+      const fake = fakeReg({ [runId]: `"${exe}"` }, printing);
+      const r = await repairStartupEntry({ target: { exePath: exe, appArgs: [] }, platform: 'win32', reg: fake.reg, tempFolder: folder });
+      const what = `${exe} ${JSON.stringify(printing)}`;
+      assert.equal(r.repaired, true, what);
+      assert.equal(r.oldEntryPresent, true, `${what}: this start may have been made by it, so it stays quiet`);
+      assert.deepEqual(adds(fake), [`"${exe}" ${HIDDEN_FLAG}`], `${what}: the letters are written as they are, never as reg.exe printed them`);
+      assert.equal(exports(fake).length, 1, 'the entry was read exactly once');
+      assert.deepEqual(fs.readdirSync(folder), [], 'and the file that read it is gone');
+    }
+  }
+  // The printing this guards against: ソ and 許 print with a backslash that is not in the path.
+  const printed = await readStartupEntry({ platform: 'win32', reg: fakeReg({ [runId]: `"${DOUBLE_BYTE_EXE}"` }, { doubleByte: true }).reg });
+  assert.equal(printed.entry.split('\\').length, `"${DOUBLE_BYTE_EXE}"`.split('\\').length + 1, '許 prints with a backslash that is not in the path');
+  assert.equal(printed.on, true, 'which still reads as on, as every screen needs');
+});
+
+test('an old entry for a copy in another folder, or another program, is left as it is, even when reg.exe prints both the same', async () => {
+  // Under the double-byte printing these two folders print identically, so only the exact
+  // read can tell them apart.
+  const mine = 'X:\\Profiles\\\u8a31\\AppData\\Local\\Programs\\Switchboard\\Switchboard.exe';
+  const other = 'X:\\Profiles\\\u529f\\AppData\\Local\\Programs\\Switchboard\\Switchboard.exe';
+  const fake = fakeReg({ [runId]: `"${other}"` }, { doubleByte: true });
+  const printedMine = (await readStartupEntry({ platform: 'win32', reg: fakeReg({ [runId]: `"${mine}"` }, { doubleByte: true }).reg })).entry;
+  assert.equal((await readStartupEntry({ platform: 'win32', reg: fake.reg })).entry, printedMine);
+  const r = await repairStartupEntry({ target: { exePath: mine, appArgs: [] }, platform: 'win32', reg: fake.reg, tempFolder: tempDir('sb-startup-') });
+  assert.deepEqual([r.oldEntryPresent, r.repaired], [false, false]);
+  assert.deepEqual(adds(fake), [], 'another copy\'s entry is never written');
+  for (const entry of ['"D:\\Old place\\Switchboard.exe"', `"${EXE}" --other`, `"${EXE.replace('Switchboard.exe', 'Other.exe')}"`, `"${HOME_EXE.replace('Jos\u00e9', 'Jose')}"`, `"${HOME_EXE.replace('Jos\u00e9', 'Josh')}"`]) {
+    const elsewhere = fakeReg({ [runId]: entry }, { lossy: true });
+    const e = await repairStartupEntry({ target: { exePath: entry.includes('Profiles') ? HOME_EXE : EXE, appArgs: [] }, platform: 'win32', reg: elsewhere.reg, tempFolder: tempDir('sb-startup-') });
+    assert.deepEqual([e.oldEntryPresent, e.repaired, adds(elsewhere)], [false, false, []], entry);
+  }
+  // A checkout run by Electron is not the installed app, so it never repairs the app's entry.
+  const checkout = await repairStartupEntry({ target: { exePath: 'C:\\dev\\electron.exe', appArgs: ['C:\\my checkout'] }, platform: 'win32', reg: fakeReg({ [runId]: `"${EXE}"` }).reg, tempFolder: tempDir('sb-startup-') });
+  assert.equal(checkout.repaired, false);
+  // Case is set aside, as Windows sets it aside in a path.
+  const upper = fakeReg({ [runId]: `"${EXE.toUpperCase()}"` });
+  assert.equal((await repairStartupEntry({ target: TARGET, platform: 'win32', reg: upper.reg, tempFolder: tempDir('sb-startup-') })).repaired, true);
+});
+
+test('when the exact read fails, the answer is unknown and nothing is written', async () => {
+  for (const options of [{ exportRefused: true, doubleByte: true }, { exportWrongFile: true }, { exportFailsLate: true }, { exportNoFile: true }, { exportRefused: true, addRefused: true }]) {
+    const folder = tempDir('sb-startup-');
+    const fake = fakeReg({ [runId]: `"${DOUBLE_BYTE_EXE}"` }, options);
+    const r = await repairStartupEntry({ target: { exePath: DOUBLE_BYTE_EXE, appArgs: [] }, platform: 'win32', reg: fake.reg, tempFolder: folder });
+    assert.deepEqual([r.oldEntryPresent, r.repaired, adds(fake)], [false, false, []], JSON.stringify(options));
+    assert.deepEqual(fs.readdirSync(folder), [], 'the file is removed on a failed read too');
+  }
+  const unknown = fakeReg({ [runId]: `"${EXE}"` }, { refused: true });
+  const u = await repairStartupEntry({ target: TARGET, platform: 'win32', reg: unknown.reg, tempFolder: tempDir('sb-startup-') });
+  assert.deepEqual([u.oldEntryPresent, u.repaired, u.state.on], [false, false, null]);
+  assert.equal(unknown.calls.filter((c) => c[0] === 'add').length, 0, 'nothing is written on a read that failed');
+  assert.deepEqual(exports(unknown), [], 'an unknown listing is not followed by an exact read');
+  for (const options of [{ exportNoFile: true }, { exportFailsLate: true }, { exportRefused: true }]) {
+    assert.deepEqual(await readStartupEntryExact({ reg: fakeReg({ [runId]: `"${EXE}"` }, options).reg, tempFolder: tempDir('sb-startup-') }), { ok: false }, `${JSON.stringify(options)}: unknown, never a throw`);
+  }
+  assert.deepEqual(await readStartupEntryExact({ reg: fakeReg({ [runId]: `"${EXE}"` }).reg, tempFolder: tempDir('sb-startup-') }), { ok: true, entry: `"${EXE}"` });
+  assert.deepEqual(await readStartupEntryExact({ reg: fakeReg().reg, tempFolder: tempDir('sb-startup-') }), { ok: true, entry: null }, 'no entry is an answer too');
+});
+
+test('the exact read goes in the system temp folder unless told otherwise', async () => {
+  const folder = tempDir('sb-startup-');
+  const saved = { TEMP: process.env.TEMP, TMP: process.env.TMP, TMPDIR: process.env.TMPDIR };
+  process.env.TEMP = folder;
+  process.env.TMP = folder;
+  process.env.TMPDIR = folder;
+  try {
+    const fake = fakeReg({ [runId]: `"${EXE}"` });
+    assert.equal((await repairStartupEntry({ target: TARGET, platform: 'win32', reg: fake.reg })).repaired, true);
+    assert.ok(exports(fake)[0][2].startsWith(folder), 'the file was written there');
+    assert.deepEqual(fs.readdirSync(folder), [], 'and nothing is left behind');
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   }
 });
 
-test('an old entry for some other program is left as it is, and an unknown read writes nothing', async () => {
-  const elsewhere = fakeReg({ [runId]: '"D:\\Old place\\Switchboard.exe"' });
-  const r = await repairStartupEntry({ target: TARGET, platform: 'win32', reg: elsewhere.reg });
-  assert.deepEqual([r.oldEntryPresent, r.repaired], [false, false], 'it cannot have started this run, and rewriting it would move where it points');
-  assert.equal(elsewhere.calls.filter((c) => c[0] === 'add').length, 0);
-  // A checkout run by Electron is not the installed app, so it never repairs the app's entry.
-  const checkout = await repairStartupEntry({ target: { exePath: 'C:\\dev\\electron.exe', appArgs: ['C:\\my checkout'] }, platform: 'win32', reg: fakeReg({ [runId]: `"${EXE}"` }).reg });
-  assert.equal(checkout.repaired, false);
-  const unknown = fakeReg({ [runId]: `"${EXE}"` }, { refused: true });
-  const u = await repairStartupEntry({ target: TARGET, platform: 'win32', reg: unknown.reg });
-  assert.deepEqual([u.oldEntryPresent, u.repaired, u.state.on], [false, false, null]);
-  assert.equal(unknown.calls.filter((c) => c[0] === 'add').length, 0, 'nothing is written on a read that failed');
+test('a repair Windows refuses leaves the old entry, and the start still stays quiet in case Windows made it', async () => {
+  const fake = fakeReg({ [runId]: `"${EXE}"` }, { addRefused: true });
+  const r = await repairStartupEntry({ target: TARGET, platform: 'win32', reg: fake.reg, tempFolder: tempDir('sb-startup-') });
+  assert.deepEqual([r.oldEntryPresent, r.repaired, fake.run()], [true, false, `"${EXE}"`]);
+});
+
+test('the exact read runs only for an entry without the marker, never on the readings the screens ask for', async () => {
+  const old = fakeReg({ [runId]: `"${EXE}"` });
+  const reader = startupReader({ read: () => readStartupEntry({ platform: 'win32', reg: old.reg }) });
+  for (let i = 0; i < 3; i += 1) await reader.fresh();
+  await readStartupEntry({ platform: 'win32', reg: old.reg });
+  assert.equal(reader.last().needsRepair, true);
+  assert.deepEqual(exports(old), [], 'an entry without the marker is read the quick way by every screen');
+  const marked = fakeReg({ [runId]: `"${EXE}" ${HIDDEN_FLAG}` });
+  await repairStartupEntry({ target: TARGET, platform: 'win32', reg: marked.reg, tempFolder: tempDir('sb-startup-') });
+  await writeStartupEntry(true, { exePath: EXE, platform: 'win32', reg: marked.reg });
+  await repairStartupEntry({ target: TARGET, platform: 'win32', reg: fakeReg().reg, tempFolder: tempDir('sb-startup-') });
+  assert.deepEqual(exports(marked), [], 'an entry with the marker, a change, or no entry needs no exact read');
+  // A marker the printing hid (a lost letter just before a quote) is found in the exact text.
+  const hidden = 'X:\\dev\\\u30bd';
+  const looksOld = fakeReg({ [runId]: startupCommand('X:\\dev\\electron.exe', [hidden]) }, { doubleByte: true });
+  const h = await repairStartupEntry({ target: { exePath: 'X:\\dev\\electron.exe', appArgs: [hidden] }, platform: 'win32', reg: looksOld.reg, tempFolder: tempDir('sb-startup-') });
+  assert.deepEqual([h.repaired, adds(looksOld)], [false, []]);
+});
+
+test('the exact read takes this program\'s value from the export file, quotes and backslashes undone', () => {
+  const file = (body) => `Windows Registry Editor Version 5.00\r\n\r\n${body}`;
+  const run = '[HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run]';
+  const text = file(`${run}\r\n"Other"="\\"C:\\\\x.exe\\""\r\n"${LOGIN_ITEM_NAME}"="\\"X:\\\\\u8a31 Jos\u00e9\\\\S.exe\\" --hidden"\r\n\r\n[${run.slice(1, -1)}\\Sub]\r\n"${LOGIN_ITEM_NAME}"="elsewhere"\r\n`);
+  assert.equal(exportedValue(text), `"X:\\\u8a31 Jos\u00e9\\S.exe" --hidden`);
+  assert.equal(exportedValue(file(`${run}\r\n"Other"="x"\r\n\r\n[${run.slice(1, -1)}\\Sub]\r\n"${LOGIN_ITEM_NAME}"="elsewhere"\r\n`)), null, 'a value in a key below is not this key\'s');
+  assert.equal(exportedValue(file(`${run}\r\n"${LOGIN_ITEM_NAME.toUpperCase()}"="x"\r\n`)), 'x', 'value names ignore case');
+  assert.equal(exportedValue(file(`${run}\r\n"${LOGIN_ITEM_NAME}"=hex(2):43,00,3a,00\r\n`)), null, 'a value that is not plain text is not an entry Switchboard wrote');
+  assert.equal(exportedValue(file('[HKEY_CURRENT_USER\\Other]\r\n')), undefined, 'a file without the key says nothing');
+  const bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
+  assert.equal(regExportText(bytes), text);
+  assert.equal(regExportText(Buffer.from(text, 'utf8')), null, 'only the UTF-16 file reg.exe writes is exact');
+  assert.equal(regExportText(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('something else', 'utf16le')])), null);
+  assert.equal(regExportText(Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(text, 'utf16le')])), null, 'the byte order mark must be the one reg.exe writes');
+  assert.equal(regExportText(text), null, 'text that never was a file says nothing');
 });
 
 test('an old entry Windows has switched off is repaired, but cannot have made this start', async () => {
   const fake = fakeReg({ [runId]: `"${EXE}"`, [approvedId]: '030000000000000000000000' });
-  const r = await repairStartupEntry({ target: TARGET, platform: 'win32', reg: fake.reg });
+  const r = await repairStartupEntry({ target: TARGET, platform: 'win32', reg: fake.reg, tempFolder: tempDir('sb-startup-') });
   assert.equal(r.repaired, true);
   assert.equal(r.oldEntryPresent, false, 'Windows does not start an entry it has switched off, so this start was a person');
   assert.equal(fake.approved(), '030000000000000000000000', 'and it stays switched off');
 });
 
-test('a path as reg.exe printed it is matched against the path the app knows, letters outside ASCII aside', () => {
-  assert.equal(readsAs('X:\\Profiles\\Jos\ufffd M\ufffdller\\S.exe', 'X:\\Profiles\\Jos\u00e9 M\u00fcller\\S.exe'), true);
-  assert.equal(readsAs('X:\\Profiles\\Jose Muller\\S.exe', 'X:\\Profiles\\Jos\u00e9 M\u00fcller\\S.exe'), true);
-  assert.equal(readsAs('c:\\program files\\switchboard\\switchboard.exe', EXE), true, 'Windows paths ignore case');
-  assert.equal(readsAs('X:\\Profiles\\Jos\ufffd\\Other\\S.exe', 'X:\\Profiles\\Jos\u00e9 M\u00fcller\\S.exe'), false);
-  assert.equal(readsAs('X:\\Profiles\\Jo\\x\\S.exe', 'X:\\Profiles\\Jo\u00e9\\S.exe'), false, 'a lost letter never stands for a folder separator');
+test('an entry read exactly starts this program only when every word is the same, letter case and quotes aside', () => {
   assert.equal(entryStartsTarget(`"${EXE}"`, TARGET), true);
+  assert.equal(entryStartsTarget(EXE.toLowerCase(), TARGET), false, 'unquoted, a path with a space is two words');
+  assert.equal(entryStartsTarget(`"${EXE.toLowerCase()}" ${HIDDEN_FLAG}`, TARGET), true, 'Windows paths ignore case');
+  assert.equal(entryStartsTarget(`"${HOME_EXE.replace('é', 'e')}"`, { exePath: HOME_EXE }), false, 'a near letter is another folder');
+  assert.equal(entryStartsTarget(`"${HOME_EXE.replace('é', '�')}"`, { exePath: HOME_EXE }), false, 'and so is a mark');
   assert.equal(entryStartsTarget(`"${EXE}" --other`, TARGET), false, 'other arguments are another program\'s start');
   assert.equal(entryStartsTarget(`"C:\\dev\\electron.exe" "C:\\my checkout"`, { exePath: 'C:\\dev\\electron.exe', appArgs: ['C:\\my checkout'] }), true);
   assert.equal(entryStartsTarget(`"${EXE}"`, {}), false);
+  assert.equal(entryStartsTarget(null, TARGET), false, 'no entry starts nothing');
 });
 
 test('the start-up entry is read again when asked, at most once in the age given, and a change is told', async () => {
@@ -283,28 +402,29 @@ test('the first start is judged from the records as they were before this start 
   assert.ok(judged < START.indexOf('addAccount(reg, f)'));
 });
 
-test('the start repairs an old entry from this program\'s own path and opens the window only when windowAtStart says so', () => {
-  assert.match(START, /const repair = await repairStartupEntry\(\{ target: startupTarget\(\) \}\)/);
-  assert.match(START, /oldEntryPresent: repair\.oldEntryPresent,/, 'what the repair found reaches the decision');
-  assert.match(START, /starter: startedBy\(process\.argv, \{ installerMarkerAgeMs: takeInstallerMarker\(\) \}\),/);
+test('a start opens the window only when core says so, and no save before the tray can throw out of the start', () => {
+  // What the start decides is in core/app-actions.js (judgeStart), run and pinned by
+  // test/app-actions.test.js; these are the two lines around it.
   assert.match(START, /createWindow\(\);\n\s+if \(atStart\.open\) showWindow\(\);/, 'the first start, or a person\'s, shows the window');
   assert.match(MAIN, /app\.on\('second-instance', \(_e, argv\) => \{ if \(secondStartShowsWindow\(argv\)\) showWindow\(\); \}\);/);
+  assert.equal(START.slice(0, START.indexOf('tray = new Tray(')).match(/\bsaveSettings\(/g), null, 'the marks go through saveSettingsOrSay, so a settings file that cannot be written cannot stop the tray');
 });
 
-test('the start saves its marks before the tray exists, and a save that fails cannot stop the tray', () => {
-  const saved = START.indexOf("if (marks) saveSettingsOrSay({ ...latest, ...marks }, 'the first-start marks');");
-  assert.ok(saved > 0, 'the marks from startMarks are saved through saveSettingsOrSay');
-  assert.match(START, /const marks = startMarks\(latest, \{ \.\.\.atStart, panel: panelAtStart\(/);
-  assert.ok(saved < START.indexOf('tray = new Tray('), 'which is why a failure there is caught');
-  assert.equal(START.slice(0, START.indexOf('tray = new Tray(')).match(/\bsaveSettings\(/g), null, 'no save before the tray can throw out of the start');
-});
-
-test('the first close of the window shows the still running notice, once, and a failed save cannot break the close', () => {
-  const close = MAIN.slice(MAIN.indexOf("win.on('close', (e) => {"), MAIN.indexOf("win.on('closed'"));
-  assert.match(close, /win\.hide\(\);\n\s+stillRunningNotice\(\);/, 'the close handler calls the notice');
-  const notice = MAIN.slice(MAIN.indexOf('function stillRunningNotice() {'), MAIN.indexOf('const DEFAULT_FLYOUT_WIDTH'));
-  assert.match(notice, /showsStillRunningNotice\(\{ noticeShown: settings\.stillRunningNoticeShown, quitting, shownThisRun: stillRunningShownThisRun \}\)/);
-  assert.match(notice, /saveSettingsOrSay\(\{ \.\.\.settings, stillRunningNoticeShown: true \}/);
-  assert.doesNotMatch(notice, /\bsaveSettings\(/, 'a bare save would throw out of the close listener');
-  assert.match(notice, /new Notification\(\{ title: STILL_RUNNING_NOTICE\.title, body: STILL_RUNNING_NOTICE\.body \}\)\.show\(\);/);
+// Last in this file: it puts the pretend registry in place of reg.exe for this whole
+// process, so runReg itself can be run without ever reaching this computer's registry.
+test('reg.exe that cannot be started answers with no exit code, and never throws', async () => {
+  const file = path.join(tempDir('sb-startup-'), 'registry.json');
+  const registry = (options, values = {}) => fs.writeFileSync(file, JSON.stringify({ values, options, calls: [] }));
+  registry({ failing: true });
+  process.env.SB_TEST_FAKE_REGISTRY = file;
+  await import('../test-support/fake-reg-preload.mjs');
+  const { spawn } = await import('node:child_process');
+  assert.match(String(spawn), /regAnswer/, 'reg.exe is the pretend one before anything is run');
+  assert.deepEqual(await runReg(['query', RUN_KEY]), { code: null, stdout: '' }, 'reg.exe went missing');
+  registry({ spawnThrows: true });
+  assert.deepEqual(await runReg(['query', RUN_KEY]), { code: null, stdout: '' }, 'starting it was refused');
+  registry({}, { [runId]: `"${EXE}"` });
+  const listed = await runReg(['query', RUN_KEY]);
+  assert.equal(listed.code, 0);
+  assert.equal(regValue(listed.stdout), `"${EXE}"`, 'and what it prints is collected');
 });

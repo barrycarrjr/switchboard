@@ -72,8 +72,9 @@ import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, res
 import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached } from '../core/t3env-run.js';
 import { createGatewayKey, updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
-import { applyListAnswer, gettingStartedView, panelAtStart, panelMayShow, startMarks, writeGettingStarted } from '../core/getting-started.js';
-import { INSTALLER_MARKER, STILL_RUNNING_NOTICE, readStartupEntry, repairStartupEntry, secondStartShowsWindow, showsStillRunningNotice, startWithWindowsNote, startedBy, startupReader, wasSetUpBefore, windowAtStart, writeStartupEntry } from '../core/startup.js';
+import { writeGettingStarted } from '../core/getting-started.js';
+import { readStartupEntry, repairStartupEntry, secondStartShowsWindow, startupReader, wasSetUpBefore, writeStartupEntry } from '../core/startup.js';
+import { answerListQuestionFromWindow, everydaySettingsFor, gettingStartedForAccounts, gettingStartedFromWindow, installedToolIds, judgeStart, quitFromWindow, startWithWindowsActions, startupTargetFor, stillRunningNotifier, takeInstallerMarkerFile, tellEverydayChanged, watchModeActions } from '../core/app-actions.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let win = null;
@@ -386,15 +387,7 @@ async function stateSnapshot(forceAuthAccountId = null) {
     // the sign-ins read above, the settings and the start-up entry. The entry is read
     // again for a panel that can show, at most once in STARTUP_PAGE_MAX_AGE_MS, because
     // the command line or Windows' own Startup apps page may have changed it.
-    gettingStarted: gettingStartedView({
-      saved: settings.gettingStarted,
-      installed,
-      accounts,
-      mode: settings.quotaWatch,
-      lanes: settings.lanes,
-      thresholds: settings.thresholds,
-      startWithWindows: (panelMayShow(settings.gettingStarted) ? await startup.fresh({ maxAgeMs: STARTUP_PAGE_MAX_AGE_MS }) : startup.last()) ?? STARTUP_UNREAD,
-    }),
+    gettingStarted: await gettingStartedForAccounts({ settings, installed, accounts, reader: startup, maxAgeMs: STARTUP_PAGE_MAX_AGE_MS, unread: STARTUP_UNREAD }),
     theme: themeInfo.theme,
     effectiveTheme: themeInfo.effectiveTheme,
     version: app.getVersion(),
@@ -488,36 +481,19 @@ function createWindow() {
   win.on('show', () => { startup.fresh({ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS }); });
   win.on('focus', () => { startup.fresh({ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS }); });
   // Close hides to the tray; Quit is in the tray menu and on Settings, General. The first
-  // close ever says where Switchboard went (see stillRunningNotice).
+  // close ever says where Switchboard went (see stillRunningNotifier).
   win.on('close', (e) => {
     if (!quitting) {
       e.preventDefault();
       win.hide();
-      stillRunningNotice();
+      stillRunning.onClose({ quitting });
     }
   });
   win.on('closed', () => { win = null; });
 }
 
-// Set once the notice has been shown in this run, for a settings file that cannot be
-// written: the saved mark never sticks then, and the notice must still not come back.
-let stillRunningShownThisRun = false;
-
-/**
- * The one notice shown the first time the window is closed, so a new person learns that
- * Switchboard is still running by the clock and how to get back. Once ever: the mark is
- * saved before the notice is shown, so a notice that fails to appear is not retried at
- * every close. A save that fails costs only the mark (saveSettingsOrSay), never the close.
- */
-function stillRunningNotice() {
-  const settings = loadSettings();
-  if (!showsStillRunningNotice({ noticeShown: settings.stillRunningNoticeShown, quitting, shownThisRun: stillRunningShownThisRun })) return;
-  stillRunningShownThisRun = true;
-  saveSettingsOrSay({ ...settings, stillRunningNoticeShown: true }, 'that the still running notice was shown');
-  try {
-    new Notification({ title: STILL_RUNNING_NOTICE.title, body: STILL_RUNNING_NOTICE.body }).show();
-  } catch { /* a desktop that cannot show notices loses the hint, not the app */ }
-}
+// The one notice shown the first time the window is closed (core/app-actions.js).
+const stillRunning = stillRunningNotifier({ load: loadSettings, save: saveSettingsOrSay, show: (notice) => new Notification(notice).show() });
 
 const DEFAULT_FLYOUT_WIDTH = 480;
 const DEFAULT_FLYOUT_HEIGHT = 650;
@@ -856,7 +832,7 @@ function buildTrayMenu(inputs = trayInputs()) {
         return {
           label: row.label,
           submenu: [
-            ...row.modes.map((m) => ({ label: m.label, type: 'radio', checked: m.checked, click: () => setWatchModeFromTray(m.id) })),
+            ...row.modes.map((m) => ({ label: m.label, type: 'radio', checked: m.checked, click: () => watchMode.fromTray(m.id) })),
             { type: 'separator' },
             { label: row.more.label, click: () => open(row.more.action) },
           ],
@@ -866,7 +842,7 @@ function buildTrayMenu(inputs = trayInputs()) {
           label: row.label,
           type: 'checkbox',
           checked: row.checked,
-          click: (item) => setStartWithWindows(item.checked).catch((e) => dialog.showErrorBox('Start with Windows', String(e.message || e))),
+          click: (item) => startWithWindows.fromTray(item.checked),
         };
       default:
         return {
@@ -963,31 +939,9 @@ function refresh() {
   if (!factsInFlight && accountSignature() !== factsSignature) refreshTrayFacts();
 }
 
-/**
- * "When an account runs out", from the tray menu, the window or a change on disk. The
- * setting is written by core (writeWatchMode), which the command line uses too; this only
- * tells every screen that shows it.
- */
-function setWatchMode(mode) {
-  writeWatchMode(mode);
-  lastSeenWatchMode = mode;
-  everydayChanged();
-  if (mode !== 'off') runQuotaWatch();
-}
-
-/**
- * The tray menu's three choices. A tray click must never take the app down, so a save
- * that fails is shown, and the menu is put back to what the file says (Electron has
- * already moved the tick).
- */
-function setWatchModeFromTray(mode) {
-  try {
-    setWatchMode(mode);
-  } catch (e) {
-    refresh();
-    dialog.showErrorBox('When an account runs out', String(e.message || e));
-  }
-}
+// "When an account runs out", from the tray menu, the window or a change on disk
+// (core/app-actions.js, watchModeActions).
+const watchMode = watchModeActions({ write: writeWatchMode, read: readWatchMode, changed: () => everydayChanged(), runWatch: () => runQuotaWatch(), refresh: () => refresh(), showError: (title, text) => dialog.showErrorBox(title, text) });
 
 /**
  * Whether Switchboard starts with Windows, as Windows last answered (core/startup.js,
@@ -1008,61 +962,16 @@ const STARTUP_UNREAD = { supported: process.platform === 'win32', on: null, disa
 
 /** The program the start-up entry starts: the app, or Electron with this checkout. */
 function startupTarget() {
-  return { exePath: process.execPath, appArgs: app.isPackaged ? [] : [app.getAppPath()] };
+  return startupTargetFor({ packaged: app.isPackaged, exePath: process.execPath, appPath: () => app.getAppPath() });
 }
 
-/** "Start with Windows", from the tray menu or the window, written by core (writeStartupEntry). */
-async function setStartWithWindows(on) {
-  try {
-    startup.set(await writeStartupEntry(Boolean(on), startupTarget()));
-  } catch (e) {
-    startup.set(await readStartupEntry().catch(() => null));
-    throw e;
-  } finally {
-    everydayChanged();
-  }
-  return startup.last();
-}
+// "Start with Windows", from the tray menu or the window, written by core
+// (core/app-actions.js, startWithWindowsActions).
+const startWithWindows = startWithWindowsActions({ write: writeStartupEntry, read: () => readStartupEntry(), reader: startup, target: startupTarget, changed: () => everydayChanged(), showError: (title, text) => dialog.showErrorBox(title, text) });
 
-/**
- * One of the two everyday settings changed: the tray menu, the Usage Monitor's link, the
- * Accounts row and the Settings card all show it, so all of them are redrawn at once.
- */
+/** One of the two everyday settings changed: every screen that shows them is redrawn (core/app-actions.js). */
 function everydayChanged() {
-  refresh();
-  if (win && !win.isDestroyed()) win.webContents.send('sb:everydayChanged');
-}
-
-// The watch mode the app last saw, so a change written by the command line
-// (`switchboard settings watch`) is noticed when settings.json changes, and the app's own
-// saves are not announced twice.
-let lastSeenWatchMode = null;
-function noticeWatchModeChange() {
-  const mode = readWatchMode();
-  if (lastSeenWatchMode === null || mode === lastSeenWatchMode) {
-    lastSeenWatchMode = mode;
-    return;
-  }
-  lastSeenWatchMode = mode;
-  everydayChanged();
-  if (mode !== 'off') runQuotaWatch();
-}
-
-/**
- * How old the installer's marker file is, or null when there is none, removing it so it
- * speaks for this one start only (core/startup.js, INSTALLER_MARKER). Only the installed
- * app has an install folder for the installer to write into.
- */
-function takeInstallerMarker() {
-  if (!app.isPackaged) return null;
-  const file = path.join(path.dirname(process.execPath), INSTALLER_MARKER);
-  try {
-    const age = Date.now() - fs.statSync(file).mtimeMs;
-    fs.rmSync(file, { force: true });
-    return age;
-  } catch {
-    return null;
-  }
+  tellEverydayChanged({ refresh, send: (channel) => { if (win && !win.isDestroyed()) win.webContents.send(channel); } });
 }
 
 let pinNotified = false;
@@ -1323,22 +1232,11 @@ app.whenReady().then(async () => {
   // An entry written before the start-up marker existed gets it now, written from this
   // program's own path, and the start that finds one stays quiet: Windows may have made it
   // (windowAtStart).
-  const repair = await repairStartupEntry({ target: startupTarget() }).catch(() => ({ oldEntryPresent: false, state: null }));
-  startup.set(repair.state);
-  const atStart = windowAtStart({
-    starter: startedBy(process.argv, { installerMarkerAgeMs: takeInstallerMarker() }),
-    firstStartDone: startSettings.firstStartDone,
-    setUpBefore,
-    oldEntryPresent: repair.oldEntryPresent,
-    noticeShown: startSettings.stillRunningNoticeShown,
-  });
   // A computer set up before the Getting started panel existed starts with it hidden. The
   // marks are saved before the tray exists, so a settings file that cannot be written must
   // cost only the marks (saveSettingsOrSay), never the tray.
-  const latest = loadSettings();
-  const marks = startMarks(latest, { ...atStart, panel: panelAtStart({ firstStartDone: startSettings.firstStartDone, setUpBefore }) });
-  if (marks) saveSettingsOrSay({ ...latest, ...marks }, 'the first-start marks');
-  lastSeenWatchMode = readWatchMode();
+  const atStart = await judgeStart({ startSettings, setUpBefore, repair: () => repairStartupEntry({ target: startupTarget() }), reader: startup, argv: process.argv, takeInstallerMarker: () => takeInstallerMarkerFile({ packaged: app.isPackaged, exePath: process.execPath }), load: loadSettings, save: saveSettingsOrSay });
+  watchMode.start();
 
   const trayIcon = nativeImage.createFromPath(path.join(here, '..', 'assets', 'tray.png'));
   tray = new Tray(trayIcon);
@@ -1405,7 +1303,7 @@ app.whenReady().then(async () => {
     // Claude it finds there in the wrapper's place, on this machine's own sign-in.
     refreshStaleT3Environments().catch(() => {});
   }
-  settingsWatcher = createSettingsWatcher({ file: settingsFile(), onChange: () => { applyGatewaySettings(); noticeWatchModeChange(); } });
+  settingsWatcher = createSettingsWatcher({ file: settingsFile(), onChange: () => { applyGatewaySettings(); watchMode.noticeFileChange(); } });
 
   // Rules from one source: build every tool's instruction file now, again the moment a
   // source file is saved, and on a slow timer in case a folder cannot be watched. Files
@@ -1629,57 +1527,26 @@ ipcMain.handle('sb:setTrayFlyoutSettings', (_e, { trayHoverFlyout, flyoutPinned 
  * the tray menu, worded by core, and the two warning levels. Windows is asked afresh, so
  * the card never shows an older answer than the tray menu.
  */
-ipcMain.handle('sb:everydaySettings', async () => {
-  const settings = loadSettings();
-  const installed = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
-  const st = (await startup.fresh({ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS })) ?? STARTUP_UNREAD;
-  return {
-    runOut: runOutView({ mode: settings.quotaWatch, accounts: registry().accounts, lanes: settings.lanes, installed }),
-    startWithWindows: { supported: Boolean(st.supported), on: st.on, disabledByWindows: Boolean(st.disabledByWindows), note: startWithWindowsNote(st) },
-    thresholds: settings.thresholds,
-  };
-});
+ipcMain.handle('sb:everydaySettings', () => everydaySettingsFor({ load: loadSettings, installedTools: () => installedToolIds(detectInstalled), accounts: () => registry().accounts, startWithWindows: () => startup.fresh({ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS }), unread: STARTUP_UNREAD }));
 
-ipcMain.handle('sb:setWatchMode', (_e, mode) => {
-  setWatchMode(mode);
-  return { ok: true, mode: readWatchMode() };
-});
+ipcMain.handle('sb:setWatchMode', (_e, mode) => watchMode.fromWindow(mode));
 
-ipcMain.handle('sb:setStartWithWindows', async (_e, on) => {
-  const st = await setStartWithWindows(Boolean(on));
-  return { ok: true, on: st.on };
-});
+ipcMain.handle('sb:setStartWithWindows', (_e, on) => startWithWindows.fromWindow(on));
 
 // The Getting started panel: Hide, Got it, the ? button and Settings, About save what the
 // person did through core. Only the Accounts page shows the panel, and it redraws itself
 // after the answer, so nothing else is told.
-ipcMain.handle('sb:setGettingStarted', (_e, change) => {
-  const saved = writeGettingStarted({ panel: change?.panel ?? null });
-  return { ok: true, panel: saved.panel };
-});
+ipcMain.handle('sb:setGettingStarted', (_e, change) => gettingStartedFromWindow(change, { write: writeGettingStarted }));
 
 // The panel's one question when "Switch automatically" is chosen: put a tool's accounts on
 // the switching list. The answer is decided in core (applyListAnswer), which asks the
 // question again from the records as they are now, so the page never decides what goes
 // on the list, and adds each row the way the Switching list page does. The rows and the
 // answer are saved together, so the question is asked once.
-ipcMain.handle('sb:answerListQuestion', async (_e, toolId, yes) => {
-  const installed = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
-  // Only Yes adds rows, so only Yes needs every account a row may name.
-  const laneAccounts = yes === true ? await resolveAllAccounts(registry()) : [];
-  const answer = applyListAnswer({ settings: loadSettings(), accounts: registry().accounts, laneAccounts, installed, toolId, yes: yes === true });
-  if (!answer.ok) return { ok: false, error: answer.error };
-  saveSettings(answer.settings);
-  refresh();
-  return { ok: true, added: answer.added };
-});
+ipcMain.handle('sb:answerListQuestion', (_e, toolId, yes) => answerListQuestionFromWindow(toolId, yes, { installedTools: () => installedToolIds(detectInstalled), loadSettings, saveSettings, accounts: () => registry().accounts, laneAccounts: () => resolveAllAccounts(registry()), refresh }));
 
 // "Quit Switchboard" on Settings, General: the same as Quit in the tray menu.
-ipcMain.handle('sb:quit', () => {
-  quitting = true;
-  app.quit();
-  return { ok: true };
-});
+ipcMain.handle('sb:quit', () => quitFromWindow({ markQuitting: () => { quitting = true; }, quit: () => app.quit() }));
 
 ipcMain.handle('sb:flyoutAction', async (_e, action) => {
   if (action === 'toggle-pin') {

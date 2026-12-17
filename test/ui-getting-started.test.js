@@ -259,7 +259,7 @@ test('Accounts draws the top and the tool lines from those helpers, and main.js 
   const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
   const from = main.indexOf('async function stateSnapshot(');
   const snapshot = main.slice(from, main.indexOf('\n}\n', from));
-  assert.match(snapshot, /gettingStarted: gettingStartedView\(\{/, 'the panel comes from core with the state');
+  assert.match(snapshot, /gettingStarted: await gettingStartedForAccounts\(\{/, 'the panel comes from core with the state');
   assert.match(snapshot, /runOutChoices: runOut\.choices\.map\(/, 'and the row\'s choices');
   assert.match(snapshot, /runOutLine: runOut\.toolLines\[p\.id\] \?\? null,/, 'and each tool\'s line');
 });
@@ -273,10 +273,11 @@ test('every bridge method the first minutes use is in the preload, has a handler
     assert.match(HTML, new RegExp(`sb\\.${name}\\(`), `${name} is called by the page`);
   }
   assert.match(preload, /onEverydayChanged: \(cb\) => ipcRenderer\.on\('sb:everydayChanged'/);
-  assert.match(main, /win\.webContents\.send\('sb:everydayChanged'\)/, 'the main process says when either setting changed');
+  assert.match(main, /tellEverydayChanged\(\{ refresh, send: \(channel\) => \{ if \(win && !win\.isDestroyed\(\)\) win\.webContents\.send\(channel\); \} \}\);/, 'the main process says when either setting changed (core/app-actions.js sends sb:everydayChanged)');
   assert.match(HTML, /if \(sb\.onEverydayChanged\) sb\.onEverydayChanged\(\(\) => refreshEverydayCard\(\)\);/, 'and Settings, General redraws its card');
+  // Yes and No are decided in core and saved together (answerListQuestionFromWindow, run by
+  // test/app-actions.test.js); the handler adds no row of its own.
   const answer = main.slice(main.indexOf("ipcMain.handle('sb:answerListQuestion'"), main.indexOf("ipcMain.handle('sb:quit'"));
-  assert.match(answer, /applyListAnswer\(\{/, 'Yes and No are decided in core');
-  assert.match(answer, /saveSettings\(answer\.settings\);/, 'and the rows and the answer are saved together');
+  assert.match(answer, /answerListQuestionFromWindow\(toolId, yes, \{/);
   assert.doesNotMatch(answer, /addLane\(/, 'the handler adds no row of its own');
 });
