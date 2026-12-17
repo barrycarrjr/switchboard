@@ -28,6 +28,7 @@ import {
   normalizeGatewaySettings,
   normalizeRemoteAddress,
   recordGatewayKeyUse,
+  recordWslKeyPut,
   verifyGatewayKey,
 } from './gateway-keys.js';
 
@@ -1913,6 +1914,13 @@ async function installWrapperInDistro(distro, leaseScript, { replaceSymlink = fa
  * not-provided when no wrapper file was given). `wslDistros` and `wslBinaryPath` stay as
  * the Gateway tab reads them. `replaceSymlink` replaces a symlinked wrapper with a copy;
  * by default it is kept and reported with its target.
+ *
+ * On Windows it then saves, with the rest of the settings, which stored key it put into WSL
+ * and which distros took it (recordWslKeyPut: the key's id, never the key). The window and
+ * `switchboard gateway provision-client` both put keys in place only through here, so that
+ * record is the one answer to which key WSL holds, and step 5 for WSL is ticked from it. A
+ * settings file that cannot be written costs only the record (`wslRecorded` false), never
+ * the key that was already put in place.
  */
 export async function provisionLocalAndWslClient({
   token,
@@ -1921,6 +1929,9 @@ export async function provisionLocalAndWslClient({
   platform = process.platform,
   spawnImpl = spawn,
   replaceSymlink = false,
+  getSettings = loadSettings,
+  setSettings = saveSettings,
+  now = Date.now,
 } = {}) {
   const cleanToken = String(token ?? '').trim();
   if (!cleanToken.startsWith('sb-key-')) {
@@ -1958,12 +1969,22 @@ export async function provisionLocalAndWslClient({
   }
 
   const provisioned = distros.filter((d) => d.key === 'written');
+  let wslRecorded = false;
+  if (platform === 'win32') {
+    try {
+      setSettings(recordWslKeyPut(getSettings(), cleanToken, provisioned.map((d) => d.name), now()));
+      wslRecorded = true;
+    } catch {
+      wslRecorded = false;
+    }
+  }
   return {
     ok: true,
     localKeyPath,
     wslDistros: provisioned.map((d) => d.name),
     wslBinaryPath: provisioned.find((d) => d.path)?.path || '~/.local/bin/switchboard-lease',
     distros,
+    wslRecorded,
   };
 }
 

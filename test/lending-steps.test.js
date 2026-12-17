@@ -2,10 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { lendingSetup, lendingApproval, LENDING_PLACES, connectLine, connectLineFor, keyConnectViews, KEY_IN_WSL, KEY_NOT_IN_WSL, KEY_WAITING, KEY_WHERE_UNKNOWN, KEY_FOR_ANOTHER, KEY_ALSO_IN_WSL, KEY_THIS_COMPUTER, KEY_THIS_COMPUTER_IN_WSL, WSL_WAITING, WSL_NOT_CHECKED, WSL_NONE, T3_NOT_READ } from '../core/lending-steps.js';
+import { lendingSetup, lendingApproval, LENDING_PLACES, connectLine, connectLineFor, keyConnectViews, KEY_IN_WSL, KEY_NOT_IN_WSL, KEY_WAITING, KEY_WHERE_UNKNOWN, KEY_FOR_ANOTHER, KEY_ALSO_IN_WSL, KEY_THIS_COMPUTER, KEY_THIS_COMPUTER_IN_WSL, WSL_KEY_UNKNOWN, WSL_FIRST, WSL_NOT_CHECKED, WSL_NONE, T3_NOT_READ } from '../core/lending-steps.js';
 import { fileURLToPath } from 'node:url';
-import { inspectLaneLeaseCredential } from '../core/gateway.js';
-import { classifyRemoteAddress, createGatewayKey, recordGatewayKeyUse } from '../core/gateway-keys.js';
+import { inspectLaneLeaseCredential, makeAccessKeyForWindow, provisionLocalAndWslClient } from '../core/gateway.js';
+import { chooseProvisionKey, classifyRemoteAddress, createGatewayKey, readWslKeyPut, recordGatewayKeyUse, recordWslKeyPut, revokeGatewayKey } from '../core/gateway-keys.js';
+import { loadSettings, saveSettings } from '../core/settings.js';
+import { forgetWslDistros, lendingReadings } from '../core/t3env-run.js';
+import { withoutComments } from '../test-support/code-only.js';
 import { tempDir } from '../test-support/tempdir.js';
 
 /**
@@ -172,45 +175,72 @@ test('step 4 follows the start-up reading, unknown included', () => {
 // Each key carries its own value here, as stored keys do.
 const wslKey = (id, scope = 'localhost-wsl', extra = {}) => key(id, scope, { token: `stored-${id}`, ...extra });
 
-test('step 5 for WSL ticks only once WSL has borrowed with a key that is still there and lets WSL in', () => {
-  const v = (gatewayKeys, input = {}) => stepOf(setup({ settings: { gatewayKeys }, wslDistros: ['Ubuntu'], ...input }).views.wsl, 'connect');
-  const fromWsl = { lastUsedAt: 9, lastUsedFrom: { wsl: 9 } };
-  const used = v({ wsl: wslKey('WSL Ubuntu', 'localhost-wsl', fromWsl) });
-  assert.equal(used.done, true);
-  assert.equal(used.note, 'WSL has borrowed with the access key WSL Ubuntu. In WSL, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.');
-  assert.equal(used.action, null);
-  // A key for another computer that WSL borrowed with counts too: WSL may use it.
-  assert.equal(v({ far: wslKey('Far', 'lan', fromWsl) }).done, true);
-  // A stored key with no valid Who may connect is checked by lending as This computer and WSL, so it counts.
-  assert.equal(v({ odd: wslKey('Odd', 'nonsense', fromWsl) }).done, true);
-  // A use from this computer is not WSL.
-  assert.equal(v({ wsl: wslKey('WSL Ubuntu', 'localhost-wsl', { lastUsedAt: 9, lastUsedFrom: { localhost: 9 } }) }).done, false);
-  // A cancelled key is gone from the settings, so its old borrows count for nothing.
-  assert.equal(v({}).done, false);
-  // A key whose Who may connect now shuts WSL out, one this computer cannot read, and T3
-  // Code's own key do not count, whatever they were used for before.
-  assert.equal(v({ here: wslKey('Here', 'localhost', fromWsl) }).done, false);
-  assert.equal(v({ x: wslKey('x', 'localhost-wsl', { ...fromWsl, unreadable: true }) }).done, false);
-  assert.equal(v({ t3: wslKey('T3', 'localhost-wsl', { ...fromWsl, purpose: 't3-environment' }) }).done, false);
-});
+// The record provisionLocalAndWslClient keeps of the last key it put into WSL.
+const put = (keyId, distros = ['Ubuntu']) => ({ keyId, distros, at: 5 });
 
-test('until WSL has asked, step 5 for WSL waits for its first request, whatever keys were made', () => {
-  const v = (gatewayKeys, input = {}) => stepOf(setup({ settings: { gatewayKeys }, wslDistros: ['Ubuntu'], ...input }).views.wsl, 'connect');
+test('step 5 for WSL ticks only while the key Switchboard last put into WSL is still there, lets WSL in and a distro took it', () => {
+  const v = (gatewayKeys, wslKeyPut, input = {}) => stepOf(setup({ settings: { gatewayKeys, wslKeyPut }, wslDistros: ['Ubuntu'], ...input }).views.wsl, 'connect');
   const make = { kind: 'make-key', label: 'Make access key', keyLabel: 'WSL on this computer', keyScope: 'localhost-wsl' };
-  const waiting = `${WSL_WAITING} Make access key puts a key into WSL for you; then in WSL, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.`;
-  assert.equal(WSL_WAITING, 'Waiting for the first request from WSL.');
-  for (const keys of [{}, { wsl: wslKey('WSL') }, { here: wslKey('Here only', 'localhost') }, { far: wslKey('Far', 'lan') }]) {
-    const step = v(keys);
-    assert.equal(step.done, false, JSON.stringify(Object.keys(keys)));
-    assert.equal(step.note, waiting);
+  const how = 'Make access key puts a new key into WSL for you; then in WSL, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.';
+  const ok = v({ wsl: wslKey('wsl', 'localhost-wsl', { label: 'WSL Ubuntu' }) }, put('wsl', ['Ubuntu', 'Debian']));
+  assert.equal(ok.done, true);
+  assert.equal(ok.note, 'Switchboard put the access key WSL Ubuntu into WSL (Ubuntu and Debian). In WSL, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.');
+  assert.equal(ok.action, null);
+  // A key for another computer lets WSL in too, and a stored key with no valid Who may connect is checked as This computer and WSL.
+  assert.equal(v({ far: wslKey('far', 'lan') }, put('far')).done, true);
+  assert.equal(v({ odd: wslKey('odd', 'nonsense') }, put('odd')).done, true);
+  // Where requests came from is not read: no use at all still ticks, and a use from WSL on another key does not.
+  assert.equal(v({ wsl: wslKey('wsl', 'localhost-wsl', { lastUsedAt: 9, lastUsedFrom: { localhost: 9 } }) }, put('wsl')).done, true);
+  const other = v({ old: wslKey('old', 'localhost-wsl', { lastUsedAt: 9, lastUsedFrom: { wsl: 9 } }), here: wslKey('here', 'localhost') }, put('here'));
+  assert.equal(other.done, false, 'an older key WSL borrowed with says nothing once another key was put there');
+  // Each way the recorded key stops working says what happened, with Make access key.
+  const cases = [
+    [{}, put('gone'), 'The access key Switchboard last put into WSL has been cancelled, so WSL is refused with it.'],
+    [{}, put(null), 'The access key Switchboard last put into WSL has been cancelled, so WSL is refused with it.'],
+    [{ x: wslKey('x', 'localhost-wsl', { unreadable: true }) }, put('x'), 'The access key Switchboard last put into WSL, x, cannot be read on this computer.'],
+    [{ here: wslKey('here', 'localhost', { label: 'Tool here' }) }, put('here'), 'The access key Switchboard last put into WSL, Tool here, lets in only this computer, so WSL is refused with it.'],
+    [{ wsl: wslKey('wsl') }, put('wsl', []), 'No WSL distro took the access key Switchboard last put in, wsl.'],
+  ];
+  for (const [keys, rec, why] of cases) {
+    const step = v(keys, rec);
+    assert.equal(step.done, false, why);
+    assert.equal(step.note, `${why} ${how}`);
     assert.deepEqual(step.action, make);
   }
-  // Nothing about this computer's own key file is read or asked for any more.
-  assert.equal(v({ wsl: wslKey('WSL') }, { clientKey: 'stored-WSL' }).done, false);
+  assert.doesNotMatch(JSON.stringify(cases.map(([k, r]) => v(k, r).note)), /Waiting for the first request/);
+});
+
+test('with no record of a key put into WSL, step 5 says Switchboard cannot tell which key WSL holds, and offers to put one there', () => {
+  const v = (gatewayKeys, input = {}) => stepOf(setup({ settings: { gatewayKeys }, wslDistros: ['Ubuntu'], ...input }).views.wsl, 'connect');
+  // Someone upgrading whose WSL already borrows: their keys are there, the record is not.
+  const old = v({
+    far: wslKey('far', 'lan', { label: 'Build server', createdAt: 3 }),
+    a: wslKey('a', 'localhost-wsl', { label: 'WSL old', createdAt: 1, lastUsedAt: 9, lastUsedFrom: { wsl: 9 } }),
+    b: wslKey('b', 'localhost-wsl', { label: 'WSL new', createdAt: 2 }),
+    t3: wslKey('t3', 'localhost-wsl', { createdAt: 4, purpose: 't3-environment' }),
+  });
+  assert.equal(old.done, false, 'a borrow from WSL does not tick it any more');
+  assert.equal(WSL_KEY_UNKNOWN, 'Switchboard cannot tell which access key WSL holds.');
+  assert.equal(old.note, `${WSL_KEY_UNKNOWN} Put a key into WSL puts the access key WSL new there for you; then in WSL, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.`);
+  assert.deepEqual(old.action, { kind: 'put-key', keyId: 'b', keyLabel: 'WSL new', label: 'Put a key into WSL' });
+  // With only a key for another computer, that one is offered; with none WSL could use, the first line is the plain one.
+  assert.equal(v({ far: wslKey('far', 'lan') }).action.keyId, 'far');
+  for (const keys of [{}, { here: wslKey('here', 'localhost') }, { t3: wslKey('t3', 'localhost-wsl', { purpose: 't3-environment' }) }]) {
+    const step = v(keys);
+    assert.equal(step.done, false);
+    assert.equal(step.note, WSL_FIRST);
+    assert.equal(WSL_FIRST, 'Make a key and Switchboard puts it into WSL for you. Then start Claude Code there with ~/.local/bin/switchboard-lease');
+    assert.equal(step.action.label, 'Make access key');
+  }
+  // The filled button is the one step 5 offers when it is the next step.
+  const ready = { lanes: [row('lane-1', 'claude-main')], laneTokens: { 'lane-1': approval('claude-main') }, gateway: { enabled: true, scope: 'localhost-wsl' }, gatewayKeys: { b: wslKey('b') } };
+  const view = setup({ running: true, startWithWindows: on, settings: ready, wslDistros: ['Ubuntu'] }).views.wsl;
+  assert.equal(view.next, 'connect');
+  assert.equal(stepOf(view, 'connect').action.primary, true);
 });
 
 test('step 5 for WSL says no WSL only when wsl.exe said so, and that it could not check when the list was not read', () => {
-  const v = (wslDistros) => stepOf(setup({ settings: {}, wslDistros }).views.wsl, 'connect');
+  const v = (wslDistros, settings = {}) => stepOf(setup({ settings, wslDistros }).views.wsl, 'connect');
   const none = v([]);
   assert.equal(none.done, false);
   assert.equal(none.note, WSL_NONE);
@@ -218,13 +248,107 @@ test('step 5 for WSL says no WSL only when wsl.exe said so, and that it could no
   assert.equal(none.action.kind, 'make-key');
   const unread = v(null);
   assert.equal(unread.done, false);
-  assert.ok(unread.note.startsWith(`${WSL_NOT_CHECKED} ${WSL_WAITING}`), unread.note);
+  assert.equal(unread.note, `${WSL_NOT_CHECKED} ${WSL_FIRST}`);
   assert.doesNotMatch(unread.note, /No WSL was found/);
-  // A borrow from WSL decides however the list reads.
-  const borrowed = { gatewayKeys: { wsl: wslKey('WSL', 'localhost-wsl', { lastUsedAt: 9, lastUsedFrom: { wsl: 9 } }) } };
-  for (const wslDistros of [null, [], ['Ubuntu']]) {
-    assert.equal(stepOf(setup({ settings: borrowed, wslDistros }).views.wsl, 'connect').done, true);
-  }
+  // A record of a key WSL took decides while the list could not be read; wsl.exe saying there is no WSL does not tick it.
+  const took = { gatewayKeys: { wsl: wslKey('wsl') }, wslKeyPut: put('wsl') };
+  assert.equal(v(null, took).done, true);
+  assert.equal(v(['Ubuntu'], took).done, true);
+  assert.equal(v([], took).done, false);
+});
+
+test('a settings file from before the record loads with none, and a record that is not shaped as written counts as none', () => {
+  assert.equal(readWslKeyPut({}), null);
+  assert.equal(readWslKeyPut({ wslKeyPut: 'x' }), null);
+  assert.equal(readWslKeyPut({ wslKeyPut: { keyId: 'a' } }), null);
+  assert.deepEqual(readWslKeyPut({ wslKeyPut: { keyId: 7, distros: ['Ubuntu', 3, ''], at: 'x' } }), { keyId: null, distros: ['Ubuntu'], at: 0 });
+  const file = path.join(tempDir('sb-lending-steps-'), 'settings.json');
+  fs.writeFileSync(file, JSON.stringify({ gatewayKeys: {} }));
+  assert.equal(readWslKeyPut(loadSettings(file)), null, 'an older file still loads');
+  saveSettings(recordWslKeyPut(loadSettings(file), 'sb-key-x', ['Ubuntu'], 12), file);
+  assert.deepEqual(readWslKeyPut(loadSettings(file)), { keyId: null, distros: ['Ubuntu'], at: 12 }, 'kept with the rest of the settings');
+  assert.ok(!fs.readFileSync(file, 'utf8').includes('sb-key-x'), 'the key itself is never kept in the record');
+});
+
+/**
+ * A fake wsl.exe with one distro, Ubuntu, that keeps the key it is given (or refuses the key
+ * file when `refuse` is set), for running the real provisioning.
+ */
+function fakeWsl({ refuse = false } = {}) {
+  const held = { key: null };
+  const spawnImpl = (_file, args) => {
+    const input = [];
+    const handlers = {};
+    const outs = [];
+    return {
+      stdin: {
+        write: (c) => input.push(Buffer.from(c)),
+        end: () => setImmediate(() => {
+          const script = String(args[args.length - 1]);
+          if (args.includes('--list')) {
+            for (const fn of outs) fn(Buffer.from('Ubuntu\r\n', 'utf16le'));
+            return handlers.close?.(0);
+          }
+          if (script.includes('client-key') && !script.includes('switchboard-lease')) {
+            if (refuse) return handlers.close?.(1);
+            held.key = Buffer.concat(input).toString('utf8').trim();
+          }
+          return handlers.close?.(0);
+        }),
+      },
+      stdout: { on: (ev, fn) => { if (ev === 'data') outs.push(fn); } },
+      stderr: { on: () => {} },
+      on: (ev, fn) => { handlers[ev] = fn; },
+      kill: () => {},
+    };
+  };
+  return { spawnImpl, held };
+}
+
+test('a key made or put after WSL works replaces the record, so step 5 follows what WSL now holds, from the window and the command line alike', async () => {
+  const home = tempDir('sb-lending-steps-');
+  let store = {};
+  const wsl = fakeWsl();
+  const provision = (opts, extra = {}) => provisionLocalAndWslClient({ ...opts, homeDir: home, platform: 'win32', spawnImpl: wsl.spawnImpl, getSettings: () => store, setSettings: (s) => { store = s; }, now: () => 7, ...extra });
+  const step = () => stepOf(setup({ settings: store, wslDistros: ['Ubuntu'] }).views.wsl, 'connect');
+  const make = (label, scope) => makeAccessKeyForWindow(store, { label, scope }, { save: (s) => { store = s; }, provision });
+  // The window's Make access key for WSL: WSL took it, and step 5 is ticked.
+  const first = await make('WSL on this computer', 'localhost-wsl');
+  assert.deepEqual(store.wslKeyPut, { keyId: first.key.id, distros: ['Ubuntu'], at: 7 });
+  assert.equal(step().done, true);
+  // (a) A key made with Only this computer goes into WSL too, in its place: step 5 is no longer ticked.
+  const here = await make('Tool here', 'localhost');
+  assert.equal(wsl.held.key, store.gatewayKeys[here.key.id].token, 'WSL now holds the key for this computer only');
+  assert.equal(step().done, false);
+  assert.match(step().note, /^The access key Switchboard last put into WSL, Tool here, lets in only this computer/);
+  // Put this key into WSL again on the WSL key (what sb:gatewayInstallClient does) ticks it again.
+  await provision({ token: store.gatewayKeys[first.key.id].token });
+  assert.equal(step().done, true);
+  // (b) A key for another computer, put into WSL when it was made, then cancelled: WSL holds a cancelled key.
+  const far = await make('Build server', 'lan');
+  assert.equal(step().done, true, 'WSL may use a key for another computer');
+  store = revokeGatewayKey(store, far.key.id);
+  assert.equal(step().done, false);
+  assert.match(step().note, /has been cancelled, so WSL is refused with it/);
+  // switchboard gateway provision-client picks a key and puts it in place the same way.
+  const chosen = chooseProvisionKey(store, { scope: 'localhost-wsl' });
+  store = chosen.settings;
+  await provision({ token: chosen.secret });
+  assert.equal(step().done, true);
+  // (c) A put no distro took replaces the record too.
+  await provision({ token: chosen.secret }, { spawnImpl: fakeWsl({ refuse: true }).spawnImpl });
+  assert.deepEqual(store.wslKeyPut.distros, []);
+  assert.equal(step().done, false);
+  assert.match(step().note, /^No WSL distro took the access key Switchboard last put in/);
+  // A settings file that cannot be written costs only the record, never the key put in place.
+  const failed = await provision({ token: chosen.secret }, { setSettings: () => { throw new Error('locked'); } });
+  assert.equal(failed.ok, true);
+  assert.equal(failed.wslRecorded, false);
+  assert.deepEqual(failed.wslDistros, ['Ubuntu']);
+  // Off Windows nothing is recorded.
+  const before = store;
+  await provision({ token: chosen.secret }, { platform: 'linux' });
+  assert.equal(store, before);
 });
 
 test('step 5 for another computer ticks only once a request with its key came from my network', () => {
@@ -334,6 +458,28 @@ test('a T3 Code reading that failed is said as not read, never as no environment
   assert.equal(setup({ t3Environments: [] }).cards.t3, 'No T3 Code environment set up yet.');
 });
 
+test('the readings behind the setup box hand a failure on as null, never as none, and the main process takes them from there', async () => {
+  const wsl = (read) => ({ platform: 'win32', read, now: 1, maxAgeMs: 0 });
+  forgetWslDistros();
+  const failed = await lendingReadings({ readT3: () => { throw new Error('unreadable'); }, wsl: wsl(async () => null) });
+  assert.deepEqual(failed, { t3Environments: null, wslDistros: null }, 'a wsl.exe that could not be asked is not "no WSL"');
+  forgetWslDistros();
+  assert.equal((await lendingReadings({ readT3: () => [], wsl: wsl(async () => { throw new Error('no'); }) })).wslDistros, null);
+  forgetWslDistros();
+  assert.deepEqual(await lendingReadings({ readT3: () => [{ id: 'local', state: 'ok' }], wsl: wsl(async () => []) }), { t3Environments: [{ id: 'local', state: 'ok' }], wslDistros: [] });
+  forgetWslDistros();
+  // What the steps then say for each failure.
+  const out = setup(failed);
+  assert.equal(stepOf(out.views.t3, 'connect').note, T3_NOT_READ);
+  assert.ok(stepOf(out.views.wsl, 'connect').note.startsWith(WSL_NOT_CHECKED));
+  // sb:gatewayState takes both readings from lendingReadings and reads neither itself.
+  const mainJs = withoutComments(fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'));
+  const handler = mainJs.slice(mainJs.indexOf("ipcMain.handle('sb:gatewayState'"), mainJs.indexOf("ipcMain.handle('sb:gatewayCopyConnectLine'"));
+  assert.ok(handler.includes('const { t3Environments, wslDistros } = await lendingReadings();'), 'the handler uses core\'s readings');
+  for (const own of ['currentT3Status(', 'wslDistrosCached(', 'wslDistrosRead(', 'listWslDistros(']) assert.ok(!handler.includes(own), `the handler does not read ${own} itself`);
+  assert.ok(handler.includes('t3Environments,') && handler.includes('wslDistros,'), 'and hands both to lendingSetup');
+});
+
 test('with T3 Code already set up and lending off, Turn lending on is the filled next step and step 3 points at no Set up', () => {
   const ready = { lanes: [row('lane-1', 'claude-main')], laneTokens: { 'lane-1': approval('claude-main') } };
   const v = setup({ startWithWindows: on, settings: ready, t3Environments: [{ id: 'wsl:Ubuntu', state: 'ok' }] }).views.t3;
@@ -354,7 +500,7 @@ test('everything done counts five of five and leaves no filled button', () => {
   const v = setup({
     running: true,
     startWithWindows: on,
-    settings: { lanes: [row('lane-1', 'claude-main')], laneTokens: { 'lane-1': approval('claude-main') }, gateway: { enabled: true, scope: 'localhost-wsl' }, gatewayKeys: { wsl: key('WSL', 'localhost-wsl', { lastUsedAt: 9, lastUsedFrom: { wsl: 9 } }) } },
+    settings: { lanes: [row('lane-1', 'claude-main')], laneTokens: { 'lane-1': approval('claude-main') }, gateway: { enabled: true, scope: 'localhost-wsl' }, gatewayKeys: { wsl: key('WSL', 'localhost-wsl') }, wslKeyPut: { keyId: 'wsl', distros: ['Ubuntu'], at: 1 } },
     wslDistros: ['Ubuntu'],
   }).views.wsl;
   assert.equal(v.countText, '5 of 5 done');

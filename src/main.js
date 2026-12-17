@@ -70,7 +70,7 @@ import { createSkillsWatcher, setSkillState, syncSkills } from '../core/skills-s
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
-import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, wslDistrosRead } from '../core/t3env-run.js';
+import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, lendingReadings } from '../core/t3env-run.js';
 import { updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { connectLineFor, keyConnectViews, lendingSetup } from '../core/lending-steps.js';
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
@@ -2922,15 +2922,15 @@ ipcMain.handle('sb:gatewayState', async () => {
   // with lending's own reading of what it would lend first, so "ready" is never said while
   // lending would refuse.
   // Step 5 for WSL also needs the WSL distros (the same kept listing Connect T3 Code reads,
-  // so no new wsl.exe call), as a list or as null when wsl.exe could not be asked, so a
-  // listing that failed is said as not checked rather than as no WSL. A T3 Code reading that
-  // throws is handed on as null, which the steps say could not be read, rather than blank the
-  // whole tab or read as no environment.
+  // so no new wsl.exe call). That reading and the T3 Code one are taken through core's
+  // lendingReadings, which hands either one that failed on as null, so the steps say it could
+  // not be read rather than no WSL or no environment, and a test holds that.
   const settings = loadSettings();
-  let t3Environments = [];
-  try { t3Environments = currentT3Status(); } catch { t3Environments = null; }
-  let wslDistros = null;
-  try { wslDistros = await wslDistrosRead(); } catch { wslDistros = null; }
+  // let t3Environments = [];
+  // try { t3Environments = currentT3Status(); } catch { t3Environments = null; }
+  // let wslDistros = null;
+  // try { wslDistros = await wslDistrosRead(); } catch { wslDistros = null; }
+  const { t3Environments, wslDistros } = await lendingReadings();
   const setup = lendingSetup({
     settings,
     accounts: registry().accounts,

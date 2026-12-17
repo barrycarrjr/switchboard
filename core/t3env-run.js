@@ -94,6 +94,21 @@ export function forgetWslDistros() {
   distroCache = { at: 0, list: null, read: false };
 }
 
+/**
+ * The two readings the Other places setup box needs that can fail: the T3 Code environments
+ * (currentT3Status) and the WSL distros (wslDistrosRead, kept a minute). Either one that
+ * failed is handed on as null, which the steps say could not be read, never as an empty list,
+ * which they would say as none set up or no WSL. Decided here rather than in the main process
+ * so a test holds it. `readT3` and `wsl` (wslDistrosRead's options) are for tests.
+ */
+export async function lendingReadings({ readT3 = () => currentT3Status(), wsl = {} } = {}) {
+  let t3Environments = null;
+  try { t3Environments = readT3(); } catch { t3Environments = null; }
+  let wslDistros = null;
+  try { wslDistros = await wslDistrosRead(wsl); } catch { wslDistros = null; }
+  return { t3Environments, wslDistros };
+}
+
 /** Turn targets as typed (or `--all`) into parsed targets, with the WSL distros on this machine. */
 export async function resolveTargets(specs, { all = false, settings = loadSettings(), wslDistros = null } = {}) {
   const distros = wslDistros ?? await wslDistrosCached();

@@ -205,10 +205,10 @@ const PAGE_NAMES = [
   'gatewayScopeLabel', 'formatGatewayTimeAgo', 'GATEWAY_REFUSALS', 'GATEWAY_ASKED', 'GATEWAY_REPORTS', 'ownWords', 'gatewayEventView', 'passThroughResult',
   't3EnvStateText', 't3SetupSummary', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox',
   'DETAILS_ARROW', 'lendingFoldCard', 'lendingStatusRow', 'goToNextLendingStep', 'copyConnectLine', 'putKeyIntoWsl', 'madeKeyFrom', 'newAccessKeyBox',
-  'keyConnectDrawer', 'copyAddress', 'renderGateway',
+  'keyConnectDrawer', 'copyAddress', 'gatewayRedrawWaits', 'focusedLendingPlace', 'refocusLendingPlace', 'renderGateway',
 ];
 
-function wholePage(states, { answers = {} } = {}) {
+function wholePage(states, { answers = {}, globals = {} } = {}) {
   const calls = [];
   const toasts = [];
   const clipboard = [];
@@ -217,7 +217,7 @@ function wholePage(states, { answers = {} } = {}) {
     get: (_t, name) => async (...args) => {
       calls.push([name, ...args]);
       if (name === 'gatewayState') return states[Math.min(reads++, states.length - 1)];
-      if (name === 't3EnvState') return { ok: true, environments: [], distros: ['Ubuntu'], local: true };
+      if (name === 't3EnvState') return answers.t3EnvState ?? { ok: true, environments: [], distros: ['Ubuntu'], local: true };
       return answers[name] ?? { ok: true };
     },
   });
@@ -243,9 +243,10 @@ function wholePage(states, { answers = {} } = {}) {
       toast: (t) => toasts.push(t),
       openTab: () => {},
       confirm: () => true,
+      ...globals,
     },
   });
-  return { ...p, tab, calls, toasts, clipboard };
+  return { ...p, document, tab, calls, toasts, clipboard };
 }
 
 const pageState = (keys = [], input = {}) => {
@@ -296,6 +297,42 @@ test('the page opens with the setup box, then the status line, then Connect T3 C
   assert.equal(everything.filter((n) => n.className === 'gw-url').length, 1, 'the address is drawn once');
   // Only the one next step is filled.
   assert.deepEqual(everything.filter((n) => n.tag === 'button' && n.className.split(' ').includes('primary')).map((b) => b.innerHTML), ['Add Main']);
+});
+
+test('the five second redraw goes on while the keyboard is on the chosen place, and puts the keyboard back there', async () => {
+  let tick = null;
+  const p = wholePage([pageState()], { globals: { setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => {} } });
+  p.tab.classList.add('on');
+  await p.renderGateway();
+  assert.equal(typeof tick, 'function', 'the tab started its redraw');
+  const choiceOf = (id) => all(p.tab).find((n) => n.dataset?.lendPlace === id);
+  const before = choiceOf('wsl');
+  p.document.activeElement = before;
+  const reads = p.calls.filter((c) => c[0] === 'gatewayState').length;
+  await tick();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(p.calls.filter((c) => c[0] === 'gatewayState').length, reads + 1, 'the tab was read and drawn again');
+  const after = choiceOf('wsl');
+  assert.notEqual(after, before, 'the place choice was drawn new');
+  assert.equal(after.focused, true, 'and the keyboard is back on the chosen place');
+  assert.deepEqual(all(p.tab).filter((n) => n.focused).map((n) => n.dataset?.lendPlace), ['wsl']);
+  // A box being typed in still holds the redraw back.
+  const input = all(p.tab).find((n) => n.tag === 'input');
+  p.document.activeElement = input;
+  await tick();
+  assert.equal(p.calls.filter((c) => c[0] === 'gatewayState').length, reads + 1);
+});
+
+test('the Connect T3 Code card says none only when the list was read, and that it could not read it otherwise', async () => {
+  const t3Card = (p) => p.tab.children[0].children.find((c) => c.querySelector('h3')?.id === 'gw-t3');
+  const read = wholePage([pageState()]);
+  await read.renderGateway();
+  assert.ok(textOf(t3Card(read)).includes('None yet. Pick a WSL distro'));
+  const failed = wholePage([pageState()], { answers: { t3EnvState: { ok: false, error: 'timed out' } } });
+  await failed.renderGateway();
+  const text = textOf(t3Card(failed));
+  assert.ok(text.includes('Could not read the environment list: timed out'));
+  assert.ok(!text.includes('None yet.'), 'a failed reading is not said as none');
 });
 
 test('the Access keys card\'s Make access key puts nothing on the clipboard and keeps no key in the page', async () => {

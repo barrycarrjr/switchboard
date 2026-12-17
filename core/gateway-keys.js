@@ -401,6 +401,35 @@ export function recordGatewayKeyUse(settings, keyId, { accountId = null, laneId 
 }
 
 /**
+ * Remember the last time Switchboard put a key into WSL: which stored key it was (by id, never
+ * the key itself; null when the key put there is not one of the stored keys) and which WSL
+ * distros took it. Switchboard cannot look inside WSL, so this record is the only thing that
+ * says which key WSL holds; every later put replaces it, so a key WSL is refused with, or a
+ * put no distro took, replaces the record of an earlier key that worked.
+ */
+export function recordWslKeyPut(settings, token, distros, now = Date.now()) {
+  const clean = String(token ?? '').trim();
+  const found = Object.entries(settings?.gatewayKeys ?? {})
+    .find(([, e]) => e && typeof e.token === 'string' && !e.unreadable && e.token === clean);
+  const names = (Array.isArray(distros) ? distros : []).filter((d) => typeof d === 'string' && d);
+  return { ...settings, wslKeyPut: { keyId: found ? found[0] : null, distros: names, at: now } };
+}
+
+/**
+ * The record recordWslKeyPut keeps, or null when there is none: a settings file from before
+ * Switchboard kept it, or one whose record is not shaped as it writes it.
+ */
+export function readWslKeyPut(settings) {
+  const rec = settings?.wslKeyPut;
+  if (!rec || typeof rec !== 'object' || !Array.isArray(rec.distros)) return null;
+  return {
+    keyId: typeof rec.keyId === 'string' ? rec.keyId : null,
+    distros: rec.distros.filter((d) => typeof d === 'string' && d),
+    at: Number(rec.at) || 0,
+  };
+}
+
+/**
  * The label `gateway provision-client` gives the key it creates when the machine has none.
  */
 export const DEFAULT_PROVISION_LABEL = 'This computer and WSL';

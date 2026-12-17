@@ -1,5 +1,5 @@
 import { laneTokenState, laneTokenIdentityMatches } from './lane-tokens.js';
-import { DEFAULT_GATEWAY_SCOPE, GATEWAY_SCOPES, LENDING_SCOPE_WORDS, listGatewayKeys, normalizeGatewaySettings } from './gateway-keys.js';
+import { DEFAULT_GATEWAY_SCOPE, GATEWAY_SCOPES, LENDING_SCOPE_WORDS, listGatewayKeys, normalizeGatewaySettings, readWslKeyPut } from './gateway-keys.js';
 import { gatewayRequestKind } from './gateway.js';
 import { toolName } from './providers.js';
 import { readClaudeAccountIdentity } from './quota.js';
@@ -63,10 +63,14 @@ export const KEY_THIS_COMPUTER = `This key lets in only this computer: WSL and o
 export const KEY_THIS_COMPUTER_IN_WSL = 'It was also put into WSL on this computer, in place of any key there, so WSL is refused until it has a key that lets it in.';
 
 /**
- * Step 5 for WSL until WSL has asked: Switchboard cannot see inside WSL, so the only proof that
- * WSL is connected is a request from it.
+ * Step 5 for WSL when Switchboard has no record of putting a key into WSL (a settings file from
+ * before it kept one) while a key WSL could be using exists: it cannot see inside WSL, so it
+ * says it cannot tell rather than guess.
  */
-export const WSL_WAITING = 'Waiting for the first request from WSL.';
+export const WSL_KEY_UNKNOWN = 'Switchboard cannot tell which access key WSL holds.';
+
+/** Step 5 for WSL before any key WSL could use exists: the mockup's line. */
+export const WSL_FIRST = `Make a key and Switchboard puts it into WSL for you. Then start Claude Code there with ${LEASE_COMMAND}`;
 
 /** Step 5 for WSL when the list of WSL distros could not be read (wsl.exe timed out or failed). */
 export const WSL_NOT_CHECKED = 'Switchboard could not check whether WSL is on this computer just now.';
@@ -354,18 +358,53 @@ function byUseFrom(place) {
 }
 
 /**
- * Step 5: connect the place, ticked only from what belongs to that place.
- *
- * WSL: done only once WSL has borrowed: a request from a WSL address is recorded on a key
- * that is still there (a cancelled key is gone from the settings), can be read, and whose Who
- * may connect lets WSL in. Switchboard cannot see which key WSL holds, so until then the step
- * waits for that first request. `wslDistros` (as the main process lists them) only changes
- * the words: an empty list is wsl.exe saying there is no WSL, and null is a listing that could
- * not be read, which is said as not checked, never as no WSL.
- *
- * Another computer: done only once a request with its key came from my network, because the
- * same key is also put into this computer and WSL, so a use from either says nothing about
- * that computer. T3 Code: done once one of its environments is set up and working.
+ * Step 5 for WSL, from the record of the last key Switchboard put into WSL (readWslKeyPut,
+ * which provisionLocalAndWslClient keeps for the window and the command line alike). Done
+ * only while that key is still there (not cancelled), can be read, has a Who may connect
+ * that lets WSL in, and at least one distro took it. Every later put replaces the record, so
+ * a key WSL is refused with, or a put no distro took, un-ticks it. With no record the step is
+ * not ticked: Switchboard cannot see which key WSL holds. Where requests come from is not
+ * read here, so how WSL reaches Switchboard (its own address, or this computer's with WSL 1
+ * or mirrored networking) cannot change the answer.
+ */
+function wslConnectStep({ settings, wslDistros }) {
+  const title = '5. Connect WSL';
+  const start = `In WSL, start Claude Code with ${LEASE_COMMAND} where you would type claude.`;
+  const make = { kind: 'make-key', label: 'Make access key', ...KEY_FOR.wsl };
+  const thenStart = `then ${start.charAt(0).toLowerCase()}${start.slice(1)}`;
+  const makeNote = `Make access key puts a new key into WSL for you; ${thenStart}`;
+  const notChecked = Array.isArray(wslDistros) ? [] : [WSL_NOT_CHECKED];
+  const waiting = (why, action = make, how = makeNote) => ({ id: 'connect', title, done: false, note: [...notChecked, why, how].filter(Boolean).join(' '), action });
+  if (Array.isArray(wslDistros) && !wslDistros.length) return { id: 'connect', title, done: false, note: WSL_NONE, action: make };
+  const rec = readWslKeyPut(settings);
+  if (!rec) {
+    // No record: a key WSL could be using may be there from before, so the step cannot tell,
+    // and offers to put the newest key made for WSL there (or else the newest that lets WSL
+    // in). With no such key nothing could be connected yet, and the first line is the plain one.
+    const fits = placeKeys(settings, ['localhost-wsl', 'lan']);
+    const candidate = fits.filter((e) => keyScopeOf(e) === 'localhost-wsl').pop() ?? fits.pop();
+    if (!candidate) return waiting('', make, WSL_FIRST);
+    const put = { kind: 'put-key', keyId: candidate.id, keyLabel: candidate.label, label: 'Put a key into WSL' };
+    return waiting(WSL_KEY_UNKNOWN, put, `Put a key into WSL puts the access key ${candidate.label} there for you; ${thenStart}`);
+  }
+  const stored = settings?.gatewayKeys ?? {};
+  const entry = rec.keyId && Object.hasOwn(stored, rec.keyId) ? stored[rec.keyId] : null;
+  const label = entry ? String(entry.label ?? rec.keyId) : '';
+  if (!entry) return waiting('The access key Switchboard last put into WSL has been cancelled, so WSL is refused with it.');
+  if (!readableKey(entry)) return waiting(`The access key Switchboard last put into WSL, ${label}, cannot be read on this computer.`);
+  if (!['localhost-wsl', 'lan'].includes(keyScopeOf(entry))) {
+    return waiting(`The access key Switchboard last put into WSL, ${label}, lets in only this computer, so WSL is refused with it.`);
+  }
+  if (!rec.distros.length) return waiting(`No WSL distro took the access key Switchboard last put in, ${label}.`);
+  return { id: 'connect', title, done: true, note: `Switchboard put the access key ${label} into WSL (${listed(rec.distros)}). ${start}`, action: null };
+}
+
+/**
+ * Step 5: connect the place, ticked only from what belongs to that place. WSL: from the record
+ * of the key Switchboard last put there (wslConnectStep). Another computer: done only once a
+ * request with its key came from my network, because the same key is also put into this
+ * computer and WSL, so a use from either says nothing about that computer. T3 Code: done once
+ * one of its environments is set up and working.
  */
 function connectStep(place, { settings, t3Environments, wslDistros }) {
   if (place === 't3') {
@@ -381,22 +420,9 @@ function connectStep(place, { settings, t3Environments, wslDistros }) {
     if (!envs.length) lines.push('Set up gives T3 Code its own access key and turns lending on. Pick WSL or another computer there.');
     return { id: 'connect', title: '5. Connect T3 Code', done: ok.length > 0, note: lines.join(' '), action: ok.length ? null : { kind: 't3-setup', label: 'Set up' } };
   }
+  if (place === 'wsl') return wslConnectStep({ settings, wslDistros });
   const key = KEY_FOR[place];
   const make = { kind: 'make-key', label: 'Make access key', keyLabel: key.keyLabel, keyScope: key.keyScope };
-  if (place === 'wsl') {
-    const title = '5. Connect WSL';
-    const start = `In WSL, start Claude Code with ${LEASE_COMMAND} where you would type claude.`;
-    const borrowed = placeKeys(settings, ['localhost-wsl', 'lan']).filter((e) => usedFrom(e, 'wsl') > 0).sort(byUseFrom('wsl'));
-    if (borrowed.length) {
-      return { id: 'connect', title, done: true, note: `WSL has borrowed with the access key ${borrowed[0].label}. ${start}`, action: null };
-    }
-    if (Array.isArray(wslDistros) && !wslDistros.length) {
-      return { id: 'connect', title, done: false, note: WSL_NONE, action: make };
-    }
-    const makeNote = `Make access key puts a key into WSL for you; then ${start.charAt(0).toLowerCase()}${start.slice(1)}`;
-    const lines = [Array.isArray(wslDistros) ? '' : WSL_NOT_CHECKED, WSL_WAITING, makeNote].filter(Boolean);
-    return { id: 'connect', title, done: false, note: lines.join(' '), action: make };
-  }
   const title = '5. Connect another computer';
   const have = placeKeys(settings, ['lan']);
   const used = have.filter((e) => usedFrom(e, 'lan') > 0).sort(byUseFrom('lan'))[0];

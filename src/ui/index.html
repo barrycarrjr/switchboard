@@ -3687,6 +3687,17 @@ async function runLendingAction(action, button) {
     await copyConnectLine(action.keyId);
     return;
   }
+  // Put a key into WSL: the same as Put this key into WSL again under Access keys, on the key
+  // core named, and the steps are drawn again from the record it leaves.
+  if (action.kind === 'put-key') {
+    if (button) button.disabled = true;
+    try {
+      await putKeyIntoWsl(action.keyId);
+    } finally {
+      renderGateway();
+    }
+    return;
+  }
   // Lending is on but Who may connect shuts the place out: ask, and change nothing on a no.
   if (action.kind === 'widen' && !confirm(action.ask)) return;
   if (button) button.disabled = true;
@@ -3921,8 +3932,8 @@ function lendingStatusRow(status) {
 
 /**
  * Set up on the status line: bring the next step into view, with its control focused. Core
- * names it (for T3 Code that is its own Set up, not Turn lending on); with none named, the
- * first step still to do.
+ * names it (for T3 Code that is its own Set up while it is offered, and Turn lending on once
+ * T3 Code is set up); with none named, the first step still to do.
  */
 function goToNextLendingStep() {
   const box = $('.lend-setup');
@@ -4516,7 +4527,8 @@ async function renderGateway() {
     }
     table.appendChild(tbody);
     t3Area.appendChild(table);
-  } else {
+  } else if (t3State?.ok) {
+    // Only a list that was read can say none; a failed reading says so under Set up instead.
     t3Area.appendChild(el('div', 'muted', 'None yet. Pick a WSL distro or type a computer reachable with ssh (a key sign-in, no password), then Set up.'));
   }
   const { area: t3NewArea } = cardArea(t3Card, 'Set up an environment', 'note-area');
@@ -4604,7 +4616,10 @@ async function renderGateway() {
   // In the order the plan draws them: Connect T3 Code, Access keys, Recent activity.
   grid.append(t3Card, keysCard, feedCard);
   panel.appendChild(grid);
+  // The redraw replaces the place choice, so a keyboard resting on it is put back afterwards.
+  const placeFocus = focusedLendingPlace(document.activeElement);
   realPanel.replaceChildren(...panel.childNodes);
+  refocusLendingPlace(realPanel, placeFocus);
 
   if (!gatewayTimer && $('#tab-gateway').classList.contains('on')) {
     gatewayTimer = setInterval(() => {
@@ -4624,13 +4639,33 @@ async function renderGateway() {
 
 /**
  * Whether the five second redraw of Other places waits this time: while the keyboard is in a
- * box or a list on the tab, or on the place choice in the setup box, because a redraw would
- * take the focus away from under the person (choosing a place keeps the focus on the choice
- * on purpose, so the arrow keys go on working).
+ * box or a list on the tab, because a redraw would take away what is being typed or picked.
+ * The place choice in the setup box never holds it back, or the steps would stop following
+ * what WSL, the command line and the tray change; the redraw puts the focus back instead
+ * (focusedLendingPlace and refocusLendingPlace).
  */
 function gatewayRedrawWaits(activeEl) {
   if (!activeEl?.closest?.('#tab-gateway')) return false;
-  return Boolean(activeEl.matches('input') || activeEl.matches('select') || activeEl.closest('.lend-pick'));
+  // return Boolean(activeEl.matches('input') || activeEl.matches('select') || activeEl.closest('.lend-pick'));
+  return Boolean(activeEl.matches('input') || activeEl.matches('select'));
+}
+
+/**
+ * The place whose choice has the keyboard before a redraw of Other places, or null: only the
+ * chosen place (lendingPlace), because that is the one choice the redraw draws as chosen
+ * again, so putting the focus back on it is certain to land where it was.
+ */
+function focusedLendingPlace(activeEl) {
+  if (!activeEl?.closest?.('#tab-gateway') || !activeEl.closest('.lend-pick')) return null;
+  const id = activeEl.dataset?.lendPlace;
+  return id && id === lendingPlace ? id : null;
+}
+
+/** After a redraw, the keyboard back on the chosen place, when exactly one choice is it. */
+function refocusLendingPlace(root, id) {
+  if (!id || id !== lendingPlace) return;
+  const found = [...root.querySelectorAll('.lend-pick .choice')].filter((b) => b.dataset.lendPlace === id);
+  if (found.length === 1) found[0].focus();
 }
 
 const APP_COLORS = { 'claude-desktop': '#c96f4a', t3code: '#7c3aed', chatgpt: '#10a37f', antigravity: '#2e6ff2', lmstudio: '#6d28d9' };

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { lendingSetup } from '../core/lending-steps.js';
 import { loadPage, makeNode, all, textOf, buttonsOf, buttonNamed } from '../test-support/fake-page.js';
 
@@ -26,7 +27,7 @@ function page({ place = 'wsl', confirmAnswer = true, answers = {}, roots = [], l
   const opened = [];
   const asked = [];
   const p = loadPage(
-    ['DETAILS_ARROW', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'madeKeyFrom', 'copyConnectLine', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox', 'lendingFoldCard', 'lendingStatusRow', 'goToNextLendingStep'],
+    ['DETAILS_ARROW', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'madeKeyFrom', 'copyConnectLine', 'putKeyIntoWsl', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox', 'lendingFoldCard', 'lendingStatusRow', 'goToNextLendingStep'],
     ['lendingSetupBox', 'chooseLendingPlace', 'lendingFoldCard', 'lendingStatusRow'],
     {
       lets: { lendingPlace: place, lastLendingSetup: last, lastMadeAccessKey: null, openGatewayQuickConnectKeyId: null },
@@ -172,6 +173,17 @@ test('Make access key makes a WSL key and keeps what to say about it, never the 
   assert.deepEqual(p.toasts, ['Made a key for "WSL on this computer" and put it into WSL (Ubuntu).']);
 });
 
+test('with no record of a key put into WSL, Put a key into WSL puts the key core named into WSL and draws the steps again', async () => {
+  const p = page({ answers: { gatewayInstallClient: { ok: true, keyLabel: 'WSL new', wslDistros: ['Ubuntu'] } } });
+  const setup = coreSetup({ settings: { gatewayKeys: { b: { id: 'b', label: 'WSL new', token: 'stored', scope: 'localhost-wsl', createdAt: 2 } } }, wslDistros: ['Ubuntu'] });
+  const row = stepRow(p.lendingSetupBox(setup), 'connect');
+  assert.ok(textOf(row).includes('Switchboard cannot tell which access key WSL holds.'));
+  await buttonNamed(row, 'Put a key into WSL').click();
+  assert.deepEqual(p.calls, [['gatewayInstallClient', 'b']]);
+  assert.deepEqual(p.toasts, ['Put the key ("WSL new") and the switchboard-lease command into Windows and WSL (Ubuntu).']);
+  assert.equal(p.redraws(), 1);
+});
+
 test('T3 Code\'s Set up goes to the Connect T3 Code card, opening it when it is folded', async () => {
   const p = page({ place: 't3' });
   // The card as the page builds it: folded, with Details, and the Set up form inside.
@@ -259,11 +271,12 @@ test('with no Claude Code account, step 1 opens Accounts', async () => {
   assert.deepEqual(p.opened, ['accounts']);
 });
 
-test('the tab\'s five second redraw waits while the keyboard is on the place choice, as it does in a box', () => {
-  const { gatewayRedrawWaits, lendingSetupBox } = loadPage(['DETAILS_ARROW', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox', 'gatewayRedrawWaits'], ['gatewayRedrawWaits', 'lendingSetupBox'], {
-    lets: { lendingPlace: 'wsl', lastLendingSetup: null, lastMadeAccessKey: null, openGatewayQuickConnectKeyId: null },
+test('the five second redraw never waits for the place choice, and puts the keyboard back on the chosen place', () => {
+  const pageWith = (place) => loadPage(['DETAILS_ARROW', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox', 'gatewayRedrawWaits', 'focusedLendingPlace', 'refocusLendingPlace'], ['gatewayRedrawWaits', 'lendingSetupBox', 'focusedLendingPlace', 'refocusLendingPlace'], {
+    lets: { lendingPlace: place, lastLendingSetup: null, lastMadeAccessKey: null, openGatewayQuickConnectKeyId: null },
     globals: { sb: {}, toast: () => {}, renderGateway: () => {}, openTab: () => {}, confirm: () => true },
   });
+  const { gatewayRedrawWaits, lendingSetupBox, focusedLendingPlace, refocusLendingPlace } = pageWith('t3');
   const tab = makeNode('section');
   tab.id = 'tab-gateway';
   const box = lendingSetupBox(coreSetup());
@@ -271,9 +284,34 @@ test('the tab\'s five second redraw waits while the keyboard is on the place cho
   const input = makeNode('input');
   tab.appendChild(input);
   const choice = buttonsOf(box).find((b) => b.dataset.lendPlace === 't3');
-  assert.equal(gatewayRedrawWaits(choice), true, 'the place choice keeps the focus');
-  assert.equal(gatewayRedrawWaits(input), true, 'as a box does');
+  assert.equal(gatewayRedrawWaits(choice), false, 'the steps keep following real state while the keyboard rests on the choice');
+  assert.equal(gatewayRedrawWaits(input), true, 'a box being typed in still holds it back');
   assert.equal(gatewayRedrawWaits(buttonNamed(stepRow(box, 'list'), 'Add Main')), false, 'a step\'s button does not hold the tab back');
   assert.equal(gatewayRedrawWaits(makeNode('input')), false, 'a box on another tab does not either');
   assert.equal(gatewayRedrawWaits(null), false);
+  // Before the redraw: the keyboard is on the chosen place. After it: back on that place in the new box.
+  assert.equal(focusedLendingPlace(choice), 't3');
+  const redrawn = makeNode('section');
+  redrawn.id = 'tab-gateway';
+  redrawn.appendChild(lendingSetupBox(coreSetup()));
+  refocusLendingPlace(redrawn, focusedLendingPlace(choice));
+  const focused = buttonsOf(redrawn).filter((b) => b.focused);
+  assert.deepEqual(focused.map((b) => b.dataset.lendPlace), ['t3'], 'only the chosen place has the focus again');
+  // Only when the match is certain: a place that is not the chosen one, a button elsewhere, nothing focused.
+  assert.equal(focusedLendingPlace(buttonsOf(box).find((b) => b.dataset.lendPlace === 'wsl')), null);
+  assert.equal(focusedLendingPlace(buttonNamed(stepRow(box, 'list'), 'Add Main')), null);
+  assert.equal(focusedLendingPlace(null), null);
+  const untouched = makeNode('section');
+  untouched.appendChild(lendingSetupBox(coreSetup()));
+  refocusLendingPlace(untouched, null);
+  refocusLendingPlace(untouched, 'wsl');
+  assert.deepEqual(buttonsOf(untouched).filter((b) => b.focused), [], 'no focus is put anywhere it was not');
+  // renderGateway notes the focus before it replaces the tab and puts it back after.
+  const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
+  const render = html.slice(html.indexOf('async function renderGateway() {'), html.indexOf('\nfunction gatewayRedrawWaits('));
+  const noted = render.indexOf('const placeFocus = focusedLendingPlace(document.activeElement);');
+  const replaced = render.indexOf('realPanel.replaceChildren(...panel.childNodes);');
+  const back = render.indexOf('refocusLendingPlace(realPanel, placeFocus);');
+  assert.ok(noted > 0 && noted < replaced && replaced < back, 'noted, replaced, put back, in that order');
+  assert.ok(render.includes('if (gatewayRedrawWaits(document.activeElement)) return;'), 'the timer waits only by gatewayRedrawWaits');
 });
