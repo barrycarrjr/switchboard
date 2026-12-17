@@ -10,6 +10,15 @@
 //   starts with a capital letter). A lowercase single word such as 'lanes' or 'click', a
 //   selector such as '.lane-row', a path and a camelCase key are taken to be code.
 //
+// With `drawnOnly` the reader keeps only what the page draws where a person looks: text
+// between tags, and strings that are not hover text or a hint. A string is left out when it
+// is the value of a title, aria-label, placeholder or alt (in markup, as an object key, by
+// assignment or by setAttribute), and when it is a named text (const NAME = '...') that the
+// script never uses outside such a place. This is how a test tells "shown in plain sight"
+// from "only in hover text" and from "written down but never drawn". It does not follow a
+// value through a function call or a condition, so a hover text chosen by `a ? 'x' : 'y'`
+// still counts as drawn.
+//
 // It is a heuristic by design. It is tuned so that a retired word in a sentence is found
 // and a retired word in an identifier is not; a test that uses it should fail loudly on a
 // miss in either direction rather than trust it blindly.
@@ -48,7 +57,7 @@ function decodeEntities(s) {
  * Readable pieces of a run of markup: [{ text, offset }], offset being where the piece
  * starts in `html`. Comments, <script> and <style> bodies are skipped.
  */
-function markupText(html) {
+function markupText(html, { attrs = true } = {}) {
   const out = [];
   const cleaned = html
     .replace(/<!--[\s\S]*?-->/g, (m) => ' '.repeat(m.length))
@@ -62,7 +71,7 @@ function markupText(html) {
   };
   while ((m = tag.exec(cleaned))) {
     pushText(cleaned.slice(last, m.index), last);
-    for (const name of VISIBLE_ATTRS) {
+    for (const name of attrs ? VISIBLE_ATTRS : []) {
       const attr = new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, 'i').exec(m[0]);
       if (attr) pushText(attr[2] ?? attr[3], m.index + attr.index);
     }
@@ -187,11 +196,38 @@ function styleClasses(src) {
   return names;
 }
 
+// The end of the code just before a string that makes the string hover text or a hint.
+const HOVER_SINK = /(?:\.(?:title|ariaLabel|placeholder|alt)\s*=|(?:\b(?:title|ariaLabel|placeholder|alt)|['"]aria-label['"])\s*:|setAttribute\(\s*['"](?:title|aria-label|placeholder|alt)['"]\s*,)\s*$/;
+const NAMED_TEXT = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*$/;
+
+/**
+ * Whether the string that starts at `offset` in `code` is drawn on the page, as far as the
+ * code around it can say: it is not the value of a hover or hint attribute, and, when it is
+ * a named text, the name is used at least once somewhere that is not one.
+ */
+function isDrawn(code, offset) {
+  const before = code.slice(Math.max(0, offset - 200), offset);
+  if (HOVER_SINK.test(before)) return false;
+  const named = NAMED_TEXT.exec(before);
+  if (!named) return true;
+  const declaredAt = offset - (before.length - named.index);
+  const name = named[1].replace(/\$/g, '\\$&');
+  const use = new RegExp(`(?<![\\w$.])${name}(?![\\w$])`, 'g');
+  let m;
+  while ((m = use.exec(code))) {
+    if (m.index >= declaredAt && m.index < offset) continue; // the declaration itself
+    if (!HOVER_SINK.test(code.slice(Math.max(0, m.index - 200), m.index))) return true;
+  }
+  return false;
+}
+
 /**
  * Readable text of a whole file: [{ text, line }]. An .html file is read as markup with
- * its <script> blocks read as scripts; any other file is read as a script.
+ * its <script> blocks read as scripts; any other file is read as a script. `drawnOnly`
+ * leaves out hover text, hints and named text the script never draws (see the top of this
+ * file).
  */
-export function visibleText(src, { html = true } = {}) {
+export function visibleText(src, { html = true, drawnOnly = false } = {}) {
   const out = [];
   const lineAt = lineCounter(src);
   const classes = html ? styleClasses(src) : new Set();
@@ -201,16 +237,19 @@ export function visibleText(src, { html = true } = {}) {
   };
   const fromString = (value, base) => {
     if (looksLikeMarkup(value)) {
-      for (const p of markupText(value)) out.push({ text: p.text, line: lineAt(base) });
+      for (const p of markupText(value, { attrs: !drawnOnly })) out.push({ text: p.text, line: lineAt(base) });
     } else if (readsLikeWords(value) && !isClassList(value)) {
       out.push({ text: value.replace(/\s+/g, ' ').trim(), line: lineAt(base) });
     }
   };
   const scriptAt = (code, base) => {
-    for (const s of scriptStrings(code)) fromString(s.value, base + s.offset);
+    for (const s of scriptStrings(code)) {
+      if (drawnOnly && !isDrawn(code, s.offset)) continue;
+      fromString(s.value, base + s.offset);
+    }
   };
   if (!html) { scriptAt(src, 0); return out; }
-  for (const p of markupText(src)) out.push({ text: p.text, line: lineAt(p.offset) });
+  for (const p of markupText(src, { attrs: !drawnOnly })) out.push({ text: p.text, line: lineAt(p.offset) });
   const script = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
   let m;
   while ((m = script.exec(src))) scriptAt(m[1], m.index + m[0].indexOf('>') + 1);

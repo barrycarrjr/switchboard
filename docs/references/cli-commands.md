@@ -152,8 +152,9 @@ switchboard t3 forget <local|wsl:<distro>|ssh:<host>>
   `settings.json.before-switchboard-<time>`, a settings file that cannot be read is never
   overwritten, and if T3 saved the file while the setup ran it is planned again.
 - The proof sends one short message per account through its wrapper on the target (Haiku),
-  from the home folder, and reports which answered. An account out of allowance at that
-  moment is reported as such and does not make the environment fail. `--no-proof` skips it.
+  from the home folder, and reports which answered. An account that could
+  not be lent at that moment (at its limit, not approved, or not on the lanes list) is
+  reported as not proven and does not make the environment fail. `--no-proof` skips it.
 - A symlinked `switchboard-lease` (a developer's link into a checkout) is left alone and
   named; `--replace-symlink` installs a copy instead.
 - Codex and Antigravity get the same entries the main machine has: one Codex entry per Codex

@@ -5,7 +5,7 @@ Usage Monitor, the tray menu and the notices. This page lists each name, the one
 window shows in plain sight where the word first appears, and the name the command line uses
 where that differs. A one line that starts "Not shown yet" belongs to a part of the window
 that is still to be rebuilt; it says which. `test/window-words.test.js` checks every other
-one line against the window's text. The command
+one line against the text the window draws; hover text does not count. The command
 line keeps its own words (`switchboard lanes`, `gateway`, `lane-token`), and so do settings
 keys and internal names.
 
@@ -66,6 +66,14 @@ It does not check:
 - A name a tool sends with its reading and that core passes on (an Antigravity bucket
   Switchboard does not recognise, an unfamiliar Claude Code limit). Core rewrites the short
   forms 5h and wk in them, but not other words.
+- A tool id that reaches a sentence some other way than inside `${...}`: joined in with `+`,
+  or passed through a helper first. Inside `${...}` an id is seen even behind a fallback
+  (`${x.provider || 'AI'}`), and a name that is looked up there (`toolName(...)`, `.name`) is
+  let through.
+- Whether a one line is drawn where its word first appears. It proves that the line is drawn
+  somewhere on the page: text between tags, or a string that is not hover text, not a hint
+  in a box and not a named text that nothing draws. A hover text chosen by a condition
+  (`a ? 'x' : 'y'`) or handed to a helper still counts as drawn.
 - Whether a word is used in the right sense. It only proves that a retired word is absent.
 
 ## Tabs and pages

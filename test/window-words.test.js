@@ -579,6 +579,7 @@ test('alerts name the tool and the limit in words, while the payload keeps the i
  */
 const ID_SPOTS = [
   ['src/main.js', 'unknown tool: ${provider}', 'an id no tool has: there is no name to give'],
+  ["src/main.js", "${account?.provider ?? ''}:${path.resolve", 'a lookup key'],
   ['src/ui/index.html', '${q.vendor} usage', "the maker's name the reading carries (Anthropic), not an id"],
   ['src/ui/index.html', 'candidate-${c.provider}', 'an element id'],
   ['core/accounts.js', 'unknown provider: ${provider}', 'an id no tool has, reached only from the command line'],
@@ -594,11 +595,31 @@ const ID_SPOTS = [
   ['core/t3env.js', '${x.provider}:${x.account}', 'a lookup key'],
 ];
 
+/**
+ * Whether a line writes a tool id into text: a `${...}` that holds the word provider, harness
+ * or vendor and does not look the name up inside the same braces. `${x.provider || 'AI'}`
+ * counts, which the first form of this check missed; `${toolName(x.provider)}` and
+ * `${provider.name}` do not.
+ */
+function showsToolId(line) {
+  const NAME_LOOKUP = /toolName\(|toolNames\?*\.?\[|PROVIDERS\[|\.(name|note)\b/;
+  return [...line.matchAll(/\$\{([^}]*)\}/g)].some(([, inner]) => /\b(provider|harness|vendor)\b/.test(inner) && !NAME_LOOKUP.test(inner));
+}
+
+test('the tool id check sees an id behind a fallback, and lets a looked-up name through', () => {
+  for (const line of ['`Switched new ${event.provider} terminals`', "`no ${event.provider || 'AI'} account has room`", "`${x.vendor ?? ''} usage`", '`${harness} is not installed`']) {
+    assert.ok(showsToolId(line), line);
+  }
+  for (const line of ['`Switched new ${toolName(event.provider)} terminals`', "`no ${event.provider ? toolName(event.provider) : 'AI'} account`", '`${provider.name}:`', '`${PROVIDERS[provider].name} accounts`', '`${state.toolNames?.[a.provider] ?? a.provider}`', '`${account.label} is signed in`']) {
+    assert.ok(!showsToolId(line), line);
+  }
+});
+
 test('a tool is named in text a person reads, never shown by its id', () => {
   const found = [];
   for (const rel of SCANNED) {
     read(rel).split('\n').forEach((line, i) => {
-      if (!/\$\{[A-Za-z_.?]*\b(provider|harness|vendor)\}/.test(line) || /console\.(log|info|warn|error|debug)\(/.test(line)) return;
+      if (!showsToolId(line) || /console\.(log|info|warn|error|debug)\(/.test(line)) return;
       if (ID_SPOTS.some(([file, snippet]) => file === rel && line.includes(snippet))) return;
       found.push(`${rel}:${i + 1}: ${line.trim().slice(0, 140)}`);
     });
@@ -632,11 +653,28 @@ test('the names the page shows for tools, makers and Who may connect come from c
   assert.ok(read('src/ui/usage-monitor.html').includes(`?? '${off}'`), 'the Usage Monitor falls back to the same words');
 });
 
+test('drawn text leaves out hover text, hints and a named text that nothing draws', () => {
+  const drawn = (script) => visibleText(`<p title="Hover words in markup">Words between tags</p><script>${script}</script>`, { html: true, drawnOnly: true }).map((t) => t.text);
+  assert.deepEqual(drawn(''), ['Words between tags'], 'a title attribute is hover text');
+  assert.deepEqual(drawn("const NOTE = 'A named text that is drawn';\nel('p', 'panelnote', NOTE);"), ['Words between tags', 'A named text that is drawn']);
+  assert.deepEqual(drawn("const NOTE = 'A named text nothing uses';"), ['Words between tags'], 'written down but never drawn');
+  assert.deepEqual(drawn("const NOTE = 'A named text used as a hover';\ncard.title = NOTE;\nel('b', { title: NOTE });"), ['Words between tags'], 'used only as hover text');
+  assert.deepEqual(
+    drawn("card.title = 'Assigned as a hover';\nel('i', { title: 'A hover by key', 'aria-label': 'A label for a screen reader', placeholder: 'A hint in a box' }, 'A child that is drawn');\nbox.setAttribute('title', 'A hover by attribute');"),
+    ['Words between tags', 'A child that is drawn'],
+  );
+  assert.deepEqual(drawn("const o = { subtitle: 'A subtitle is drawn text' };"), ['Words between tags', 'A subtitle is drawn text'], 'a key that only ends in title is not a hover');
+  // Without the option all of it is readable text, which is what the word check wants.
+  assert.equal(visibleText('<p title="Hover words in markup">Words between tags</p>').length, 2);
+});
+
 test('every one line in the words reference is in plain sight in the window, or says why not yet', () => {
   // The reference promises the line the window shows under each name; this keeps that true.
+  // Only drawn text counts: a one line is never only hover text, and a line kept as a named
+  // text that nothing draws is not shown either.
   const doc = read('docs/references/window-words.md');
   const shown = ['src/ui/index.html', 'src/ui/usage-monitor.html']
-    .flatMap((rel) => visibleText(read(rel), { html: true }).map((t) => t.text.toLowerCase()))
+    .flatMap((rel) => visibleText(read(rel), { html: true, drawnOnly: true }).map((t) => t.text.toLowerCase()))
     .join('\n');
   const rows = doc.split('\n').filter((l) => /^\| /.test(l) && !/^\| (Thing|---)/.test(l)).map((l) => l.split(' | '));
   assert.ok(rows.length >= 40, `read the tables (${rows.length} rows)`);

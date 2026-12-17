@@ -2210,7 +2210,7 @@ async function main() {
         for (const r of reports) {
           out('');
           out(`${r.target}: ${r.ok ? 'ready' : 'NOT ready'}${r.error ? ` (${r.error})` : ''}`);
-          for (const p of r.proof ?? []) out(`  ${p.ok ? 'ok    ' : p.cooling ? 'COOLING' : 'FAILED'} ${p.label}${p.ok ? '' : p.cooling ? ' (out of allowance right now; not a setup fault)' : `: exit ${p.code ?? '?'} ${p.detail.split(/\r?\n/).filter(Boolean).pop() ?? ''}`}`);
+          for (const p of r.proof ?? []) out(`  ${p.ok ? 'ok    ' : p.cooling ? 'COOLING' : 'FAILED'} ${p.label}${p.ok ? '' : p.cooling ? ' (not proven: Switchboard had no account ready to lend right now)' : `: exit ${p.code ?? '?'} ${p.detail.split(/\r?\n/).filter(Boolean).pop() ?? ''}`}`);
           for (const s of r.skipped ?? []) out(`  not added: ${s.label} (${s.reason})`);
           for (const l of r.leftovers ?? []) out(`  left alone: ${l.displayName} (${l.note})`);
           for (const s of (r.signIns ?? []).filter((x) => x.state !== 'signed-in')) out(`  still to sign in: ${s.what}: ${s.how}`);

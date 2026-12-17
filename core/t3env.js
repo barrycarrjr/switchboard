@@ -760,8 +760,10 @@ export function proveScript(wrapperFiles = [], { timeoutSeconds = 150, model = '
 
 /**
  * prove output into [{ file, ok, cooling, code, detail }]. A run is ok when it exited 0 and said
- * ok. Exit 75 is the wrapper finding no lane free (the account is cooling down or out for the
- * week): the setup is not at fault, so it is reported as cooling rather than as a failure.
+ * ok. Exit 75 is the wrapper being told that nothing can be lent right now. That is an account at
+ * its limit, but also one with no approval, one that is not on the list, and a Switchboard that
+ * does not answer, so the proof could not run. It is reported as cooling rather than as a failure,
+ * and the words shown for it must not claim that the setup is fine.
  */
 export function parseProve(text, wrapperFiles = []) {
   const raw = parseMarkedOutput(text);
