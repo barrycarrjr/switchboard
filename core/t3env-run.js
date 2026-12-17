@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSettings, saveSettings } from './settings.js';
+import { distributePi } from './ollama.js';
 import { loadRegistry } from './accounts.js';
 import { t3SettingsFile } from './t3colors.js';
 import { detectGatewayHostIp, gatewayEnabledSettings, LENDING_SCOPE_WORDS } from './gateway-keys.js';
@@ -92,7 +93,28 @@ export async function resolveTargets(specs, { all = false, settings = loadSettin
  * starts and its steps when it ends. One target failing, even by an unexpected error, never
  * stops the others.
  */
-export async function runT3Setup(targets, { replaceSymlink = false, prove = true, refreshOnly = false, onProgress = () => {}, run = runScript, hostIp = null, setupLocal = setupLocalT3Environment } = {}) {
+export async function runT3Setup(targets, { ollamaOnly = false, replaceSymlink = false, prove = true, refreshOnly = false, onProgress = () => {}, run = runScript, hostIp = null, setupLocal = setupLocalT3Environment } = {}) {
+  const origin = loadSettings().ollamaEndpoint;
+  async function addPi(target, report) {
+    try {
+      if (!origin) throw new Error('Configure Ollama first with t3 ollama <url>.');
+      report.ollama = await distributePi(target, origin, run);
+      report.steps.push('Pi verified both Qwen models.');
+    } catch (e) {
+      report.ok = false;
+      report.error = 'Ollama: ' + e.message;
+    }
+  }
+  if (ollamaOnly) {
+    const reports = [];
+    for (const target of targets) {
+      onProgress('Setting up Pi on ' + target.id);
+      const report = { target: target.id, ok: true, steps: [] };
+      await addPi(target, report);
+      reports.push(report);
+    }
+    return reports;
+  }
   const leaseScript = readLeaseScript();
   const leaseSha = sha256(leaseScript);
   // This machine's own T3 runs the Node.js lease client; it is read only when it is needed.
@@ -154,6 +176,7 @@ export async function runT3Setup(targets, { replaceSymlink = false, prove = true
         report = { ...blank, error: `setup stopped on an unexpected error: ${String(e?.message || e)}` };
       }
     }
+    if (origin && !refreshOnly && report.ok) await addPi(target, report);
     for (const line of report.steps) onProgress(`  ${line}`);
     if (report.error) onProgress(`  Setup stopped: ${report.error}`);
     saveSettings(rememberT3Environment(loadSettings(), target, report, { leaseSha: target.kind === 'local' ? sha256(localClient) : leaseSha }));

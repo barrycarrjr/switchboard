@@ -94,11 +94,25 @@ Points T3 Code environments (a WSL distro, or another machine reached with ssh) 
 Claude accounts the lease broker lends, so T3 there needs no Claude sign-in of its own.
 
 ```
-switchboard t3 setup [local|wsl:<distro>|ssh:<host> ...] [--all] [--replace-symlink] [--no-proof] [--json]
+switchboard t3 ollama [url] [--json]
+switchboard t3 setup [local|wsl:<distro>|ssh:<host> ...] [--all] [--ollama-only] [--replace-symlink] [--no-proof] [--json]
 switchboard t3 status [--saved] [--json]
 switchboard t3 sign-in <local|wsl:<distro>|ssh:<host>>
 switchboard t3 forget <local|wsl:<distro>|ssh:<host>>
 ```
+
+Configure the [remote Ollama server](../../README.md#remote-ollama-through-pi) once.
+With no URL, `t3 ollama` checks the saved address. Setup checks both profiles on
+each target and reuses the managed provider. The server's warm state comes from
+`/api/ps`. A cold model can still run. No model is downloaded or kept warm by setup.
+
+After local setup, `switchboard run --lane qwen-7b -- "Explain this project"`
+runs Pi in the current directory. Choose `qwen-14b` for the larger model.
+Pi can use coding tools with your account's permissions. Use T3 approval mode
+when you want to review commands. Both lanes stay outside automatic account selection.
+`switchboard run --fallback-lane qwen-7b -- "Explain this project"` tries the
+normal account pool first and uses Pi only when no account can start the run.
+It never replays a partially completed run on Pi. Use a plain prompt with these flags.
 
 - A bare name is a WSL distro when one by that name exists, otherwise an ssh host (an alias
   from `~/.ssh/config` works). With no target, every WSL distro is set up. `--all` sets up
