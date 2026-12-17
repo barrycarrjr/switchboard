@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tempDir } from '../test-support/tempdir.js';
 import { loadSettings, saveSettings } from '../core/settings.js';
 import {
@@ -202,10 +202,12 @@ test('a rules sync names the sources that sit outside the shared folder', () => 
 });
 
 // The command line is run for real, with its home folder and data folder pointed at
-// the fake machine, so nothing it does can reach this computer's own.
+// the fake machine, so nothing it does can reach this computer's own. The settings
+// listing also reads Start with Windows, so its reg.exe is the pretend registry, empty.
 function cli(m, ...args) {
-  const env = { ...process.env, APPDATA: m.appdata, USERPROFILE: m.home, HOME: m.home };
-  const r = spawnSync(process.execPath, [path.join(root, 'bin', 'cli.js'), ...args], { env, encoding: 'utf8' });
+  const env = { ...process.env, APPDATA: m.appdata, USERPROFILE: m.home, HOME: m.home, SB_TEST_FAKE_REGISTRY: '' };
+  const preload = pathToFileURL(path.join(root, 'test-support', 'fake-reg-preload.mjs')).href;
+  const r = spawnSync(process.execPath, ['--import', preload, path.join(root, 'bin', 'cli.js'), ...args], { env, encoding: 'utf8' });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 

@@ -1,4 +1,5 @@
 import { PROVIDERS } from './accounts.js';
+import { RUN_OUT_CHOICES } from './everyday.js';
 import { accountUseOrder, defaultFollowsLanes, ranksByReset, tooFullForDefault } from './lanes.js';
 import { pct, readable, spentEvidence } from './lanes-util.js';
 
@@ -223,12 +224,12 @@ export function antigravityTooltipLines(snapshot, { compact = false, singleLine 
   return items;
 }
 
-/** The three things the watch can do when an account runs out, in plain words. */
-export const WATCH_MODES = [
-  ['off', 'Do nothing'],
-  ['notify', 'Tell me'],
-  ['auto', 'Switch automatically'],
-];
+/**
+ * The three things the watch can do when an account runs out, in plain words. Taken from
+ * core/everyday.js, where the window's Settings card and Accounts row get them too, so the
+ * tray menu, the Usage Monitor and the window name each choice the same way.
+ */
+export const WATCH_MODES = RUN_OUT_CHOICES.map(({ id, label }) => [id, label]);
 
 /**
  * Everything wrong that the tray can say, in the order it should be read.
@@ -284,6 +285,7 @@ export function trayModel({
   overrideBlocking = false,
   strandedProviders = [],
   update = null,
+  // true, false, or null when the start-up entry could not be read (core/startup.js).
   startWithWindows = false,
   now = Date.now(),
   locale = undefined,
@@ -381,7 +383,9 @@ export function trayModel({
   rows.push({ kind: 'command', label: 'Run health checks', action: 'open:health' });
   rows.push({ kind: 'command', label: 'About Switchboard', action: 'open:about' });
   rows.push({ kind: 'separator' });
-  rows.push({ kind: 'checkbox', label: 'Start with Windows', checked: startWithWindows, action: 'startup' });
+  // A tick cannot say "unknown", so a reading that failed says so in the label rather
+  // than showing an empty box that reads as off. Clicking it still turns it on.
+  rows.push({ kind: 'checkbox', label: startWithWindows === null ? 'Start with Windows (could not read it)' : 'Start with Windows', checked: startWithWindows === true, action: 'startup' });
   rows.push({ kind: 'command', label: 'Quit', action: 'quit' });
   return rows;
 }

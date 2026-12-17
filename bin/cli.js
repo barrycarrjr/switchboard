@@ -42,6 +42,8 @@ import { sharedFolderState, withBackupFolders, withSharedFolder } from '../core/
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, forgetT3, runT3SignIn, liveT3Status } from '../core/t3env-run.js';
 import { createGatewayKey, updateGatewayKey, revokeGatewayKey, listGatewayKeys, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, GATEWAY_SCOPE_LABELS, chooseProvisionKey, gatewayEnabledSettings } from '../core/gateway-keys.js';
+import { RUN_OUT_CHOICES, readWatchMode, writeWatchMode } from '../core/everyday.js';
+import { readStartupEntry, writeStartupEntry } from '../core/startup.js';
 import readline from 'node:readline/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,11 +51,6 @@ import { fileURLToPath } from 'node:url';
 const [cmd, ...args] = process.argv.slice(2);
 const out = (s) => process.stdout.write(s + '\n');
 const here = path.dirname(fileURLToPath(import.meta.url));
-// The value name Electron registers the tray under in the user's Run key: the app id from
-// package.json (`build.appId`), which is also the AppUserModelId. test/gateway.test.js
-// holds the two equal.
-const LOGIN_ITEM_NAME = 'io.switchboard.app';
-const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 const providerList = Object.keys(PROVIDERS).join('|');
 
 function fmtWindow(w) {
@@ -162,24 +159,21 @@ function describeDistroProvision(d) {
 }
 
 /**
- * Whether the tray is registered to start with Windows, read from the Run key Electron
- * writes. null when the question has no answer here (not Windows, or reg.exe failed).
+ * The program "Start with Windows" starts, when this command is the installed app's own
+ * (build/switchboard.cmd runs cli.js inside Switchboard.exe). A checkout run with node has
+ * no program to register, so it is null there. The entry itself is written by core
+ * (writeStartupEntry), the same function the tray menu and the window use.
  */
-async function loginItemPresent() {
-  if (process.platform !== 'win32') return null;
-  return new Promise((resolve) => {
-    const child = spawn('reg.exe', ['query', RUN_KEY, '/v', LOGIN_ITEM_NAME], { windowsHide: true, stdio: 'ignore' });
-    child.on('error', () => resolve(null));
-    child.on('close', (code) => resolve(code === 0));
-  });
+function installedExe() {
+  return process.platform === 'win32' && /switchboard\.exe$/i.test(process.execPath) ? process.execPath : null;
 }
 
-async function addLoginItem(exePath) {
-  return new Promise((resolve) => {
-    const child = spawn('reg.exe', ['add', RUN_KEY, '/v', LOGIN_ITEM_NAME, '/t', 'REG_SZ', '/d', `"${exePath}"`, '/f'], { windowsHide: true, stdio: 'ignore' });
-    child.on('error', () => resolve(false));
-    child.on('close', (code) => resolve(code === 0));
-  });
+/** Start with Windows in words, from readStartupEntry, saying so when it cannot be read. */
+function startWithWindowsWords(st) {
+  if (!st.supported) return 'not available on this system';
+  if (st.on === null) return 'unknown (Switchboard could not read the start-up entry)';
+  if (st.disabledByWindows) return 'off (switched off in Windows, under Startup apps)';
+  return st.on ? 'on' : 'off';
 }
 
 /**
@@ -1972,8 +1966,27 @@ async function main() {
         if (args.includes('--clear')) settings = withBackupFolders(settings, []);
         else if (values.length) settings = withBackupFolders(settings, values);
         if (args.includes('--clear') || values.length) saveSettings(settings);
+      } else if (sub === 'watch') {
+        // "When an account runs out", the setting the window shows on Settings, General and
+        // the tray menu keeps as a shortcut. Read and written by core, as they do it.
+        if (values.length > 1) throw new Error('usage: switchboard settings watch [off|notify|auto]');
+        if (values.length) writeWatchMode(values[0]);
+        const mode = readWatchMode();
+        if (json) { out(JSON.stringify({ watch: mode }, null, 2)); return; }
+        out(`When an account runs out: ${RUN_OUT_CHOICES.find((c) => c.id === mode)?.label ?? mode}. One setting for all tools.${values.length ? '' : ' Change it with: switchboard settings watch off|notify|auto'}`);
+        return;
+      } else if (sub === 'start-with-windows') {
+        if (values.length > 1 || (values.length && !['on', 'off'].includes(values[0]))) throw new Error('usage: switchboard settings start-with-windows [on|off]');
+        if (values.length) {
+          if (values[0] === 'on' && !installedExe()) throw new Error('Only the installed Switchboard can start with Windows; run this from it, or turn it on in Settings, General.');
+          await writeStartupEntry(values[0] === 'on', { exePath: installedExe() });
+        }
+        const st = await readStartupEntry();
+        if (json) { out(JSON.stringify({ startWithWindows: st.on, supported: st.supported, disabledByWindows: st.disabledByWindows }, null, 2)); return; }
+        out(`Start with Windows: ${startWithWindowsWords(st)}`);
+        return;
       } else if (sub !== 'show') {
-        throw new Error(`unknown settings subcommand: ${sub}. Use shared-folder|backup-folders`);
+        throw new Error(`unknown settings subcommand: ${sub}. Use shared-folder|backup-folders|watch|start-with-windows`);
       }
       const state = sharedFolderState(settings);
       if (json) { out(JSON.stringify(state, null, 2)); return; }
@@ -1990,6 +2003,10 @@ async function main() {
         const absent = state.backupFolders.filter((n) => !state.subfolders.some((f) => f.name.toLowerCase() === n.toLowerCase()));
         if (absent.length) out(`  Not in the folder now, so not backed up: ${absent.join(', ')}`);
       }
+      // The two everyday settings from Settings, General, in text only: the --json answer
+      // above keeps the shape scripts already read.
+      out(`When an account runs out: ${RUN_OUT_CHOICES.find((c) => c.id === settings.quotaWatch)?.label ?? settings.quotaWatch} (switchboard settings watch off|notify|auto)`);
+      out(`Start with Windows: ${startWithWindowsWords(await readStartupEntry())} (switchboard settings start-with-windows on|off)`);
       return;
     }
     case 'automations': {
@@ -2088,11 +2105,11 @@ async function main() {
         // The broker lives in the tray, so a tray that does not start with Windows leaves
         // every caller without lanes after a restart. Asked, never assumed. Only the
         // packaged app has an exe to register; a checkout run with node has not.
-        if (process.platform === 'win32' && /switchboard\.exe$/i.test(process.execPath) && (await loginItemPresent()) === false) {
+        if (installedExe() && (await readStartupEntry()).on === false) {
           say('Switchboard does not start with Windows yet, and the broker runs inside the tray, so every caller loses its lanes after a restart.');
           if (await askYes('Start Switchboard with Windows?', { yes, quiet: asJson })) {
-            const added = await addLoginItem(process.execPath);
-            say(added ? 'Switchboard now starts with Windows.' : 'Could not write the Run entry; turn on "Start with Windows" in the tray menu.');
+            const added = await writeStartupEntry(true, { exePath: installedExe() }).then(() => true, () => false);
+            say(added ? 'Switchboard now starts with Windows.' : 'Could not write the Run entry; turn on "Start with Windows" in Settings, General.');
             report.notes.push(added ? 'start-with-windows: enabled' : 'start-with-windows: failed');
           } else {
             report.notes.push('start-with-windows: declined');
@@ -2348,6 +2365,8 @@ async function main() {
       out('  rules [status|sources <file> [file ...]|sources --clear|sync] [--dry-run] [--json]   build every tool\'s global rules file from one list of files');
       out('  rules history <file> | rules restore <file> <version>   the saved copies of a rule file, and putting one back (then syncing)');
       out('  settings [shared-folder [<folder>|--clear]|backup-folders [name ...|--clear]] [--json]   the shared AI folder (default ~/.ai) and which of its folders a backup carries');
+      out('  settings watch [off|notify|auto]           When an account runs out: Do nothing, Tell me or Switch automatically (one setting for all tools)');
+      out('  settings start-with-windows [on|off]       whether Switchboard starts when you sign in to Windows');
       out('  automations [list|add|remove|toggle]   manage low-level provider-agnostic scheduled routines');
       out('  dry-run [--provider <p>] [--account <id>] [--harnesses <a,b>] [--spec <file>] [--json] [--with-token]   explain which lane would be selected');
       out('  run [--provider <p>] [--account <id>] [--harnesses <a,b>] [--no-fallback] [--yes] [--quiet] [--spec <file>] <args...>   launch in the selected lane');

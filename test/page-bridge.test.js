@@ -68,8 +68,48 @@ test('every bridge method a page uses is in src/preload.cjs and reaches a channe
       if (kind === 'invoke') {
         assert.ok(main.includes(`ipcMain.handle('${channel}'`), `sb.${name} calls '${channel}', which src/main.js does not handle`);
       } else {
-        assert.ok(main.includes(`.send('${channel}'`), `sb.${name} listens for '${channel}', which src/main.js never sends`);
+        assert.ok(sendsToWindow(main, channel), `sb.${name} listens for '${channel}', which src/main.js never sends`);
       }
     }
   }
+});
+
+/**
+ * Whether src/main.js sends `channel` to a page. It may say the channel itself
+ * (`.send('<channel>'`), or leave the words to a core function it imports: some of what
+ * main.js does lives in core so a test can run it, and such a function is handed a `send`
+ * and says the channel there (core/app-actions.js tells the window that an everyday setting
+ * changed that way). That counts only when main.js calls the function with a `send` that
+ * passes the channel it is given on to `webContents.send`, so a function that is imported
+ * but never called, or called with a `send` that goes nowhere, still fails.
+ */
+function sendsToWindow(main, channel, readCore = (file) => withoutComments(read(`core/${file}`))) {
+  if (main.includes(`.send('${channel}'`)) return true;
+  for (const m of main.matchAll(/import\s*\{([^}]*)\}\s*from\s*'\.\.\/core\/([\w-]+\.js)'/g)) {
+    const code = readCore(m[2]);
+    const at = code.indexOf(`send('${channel}')`);
+    if (at < 0) continue;
+    const owners = [...code.slice(0, at).matchAll(/export (?:async )?function ([\w$]+)\s*\(/g)];
+    if (!owners.length) continue;
+    const owner = owners[owners.length - 1][1];
+    const local = m[1].split(',').map((s) => s.trim().split(/\s+as\s+/)).find((parts) => parts[0] === owner);
+    if (!local) continue;
+    const name = local[local.length - 1];
+    const call = new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}\\(\\{[^\\n]*\\bsend:\\s*\\(([\\w$]+)\\)\\s*=>[^\\n]*webContents\\.send\\(\\1\\)`);
+    if (call.test(main)) return true;
+  }
+  return false;
+}
+
+test('a channel a core function sends counts only when src/main.js passes that send on to the window', () => {
+  const core = { 'tell.js': "export function other() {}\nexport function tell({ refresh, send }) {\n  refresh();\n  send('sb:x');\n}\n" };
+  const readCore = (file) => core[file] ?? '';
+  const imports = "import { tell } from '../core/tell.js';\n";
+  assert.equal(sendsToWindow("win.webContents.send('sb:x');", 'sb:x', readCore), true, 'said by main.js itself');
+  assert.equal(sendsToWindow(`${imports}tell({ refresh, send: (channel) => { if (win) win.webContents.send(channel); } });`, 'sb:x', readCore), true, 'passed on to the window');
+  assert.equal(sendsToWindow(`${imports}tell({ refresh, send: (channel) => {} });`, 'sb:x', readCore), false, 'a send that goes nowhere');
+  assert.equal(sendsToWindow(imports, 'sb:x', readCore), false, 'imported but never called');
+  assert.equal(sendsToWindow(`${imports}tell({ refresh, send: (channel) => win.webContents.send(channel) });`, 'sb:y', readCore), false, 'a channel the function never says');
+  assert.equal(sendsToWindow("import { tell as tellIt } from '../core/tell.js';\ntellIt({ send: (c) => win.webContents.send(c) });", 'sb:x', readCore), true, 'imported under another name');
+  assert.equal(sendsToWindow("import { other } from '../core/tell.js';\nother({ send: (c) => win.webContents.send(c) });", 'sb:x', readCore), false, 'the wrong function of that file');
 });

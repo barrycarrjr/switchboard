@@ -273,6 +273,23 @@ test('setLaneBudget refuses an id that names no lane', () => {
 
 test('nextLaneId keeps the shape the app has always written', () => {
   assert.equal(nextLaneId(1787257314471), 'lane-1787257314471');
+  assert.equal(nextLaneId(1787257314471, [{ id: 'lane-1' }]), 'lane-1787257314471', 'a free time is used as it is');
+  assert.equal(nextLaneId(5, [{ id: 'lane-5' }, { id: 'lane-6' }]), 'lane-7', 'a taken time moves on to the next free millisecond');
+});
+
+test('rows added in the same millisecond each get an id of their own, so removing or moving one keeps the others', () => {
+  const two = [...accounts, { id: 'codex-work', provider: 'codex', label: 'Work', home: 'X:\\p\\.codex-work' }];
+  let settings = settingsWith([buildLane(accounts[0], 'subscription', 'lane-1000')]);
+  for (const accountId of ['codex-main', 'codex-work', 'qwen-main']) settings = addLane(settings, { accountId }, two, 1000).settings;
+  const ids = settings.lanes.map((l) => l.id);
+  assert.equal(new Set(ids).size, ids.length, `every id is different: ${ids.join(', ')}`);
+  assert.ok(ids.every((id) => /^lane-\d+$/.test(id)), 'and every one keeps the stored shape');
+  const moved = reorderLanes(settings, [ids[2], ids[0], ids[1], ids[3]]);
+  assert.equal(moved.lanes.length, 4, 'a reorder keeps every row');
+  const removed = removeLane(settings, ids[1]);
+  assert.deepEqual(removed.lanes.map((l) => l.accountId), ['claude-work', 'codex-work', 'qwen-main'], 'Remove takes away only the one row');
+  const held = holdLane(settings, ids[1], 99);
+  assert.deepEqual(Object.keys(held.cooldowns), [ids[1]], 'a hold is filed under the one row');
 });
 
 test('vendorForHarness names vendors for single-sign-in and installed CLI tools', () => {

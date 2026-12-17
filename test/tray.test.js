@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAntigravityUsage } from '../core/quota.js';
+import { withoutComments } from '../test-support/code-only.js';
 import { colorDotBitmap, trayModel, trayTooltip, trayFlyoutModel, accountNote, accountUsage, noteSaysOut, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
 
 /**
@@ -342,6 +343,31 @@ test('opening Switchboard lands somewhere predictable', () => {
 test('Start with Windows reports the real setting', () => {
   assert.equal(model({ startWithWindows: true }).find((r) => r.kind === 'checkbox').checked, true);
   assert.equal(model({ startWithWindows: false }).find((r) => r.kind === 'checkbox').checked, false);
+  assert.equal(model({ startWithWindows: false }).find((r) => r.kind === 'checkbox').label, 'Start with Windows');
+});
+
+test('Start with Windows that could not be read says so, rather than showing an empty box that reads as off', () => {
+  const row = model({ startWithWindows: null }).find((r) => r.kind === 'checkbox');
+  assert.equal(row.checked, false);
+  assert.equal(row.label, 'Start with Windows (could not read it)');
+});
+
+// The tray menu is built synchronously from the last reading of the start-up entry, so
+// these are what keep that reading current when the entry is changed outside the app
+// (the command line, Windows' own Startup apps page). Pinned at source because main.js
+// needs Electron to run.
+test('the tray menu is given the start-up entry as last read, and the reading is renewed before the menu is looked at', () => {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
+  assert.match(main, /startWithWindows: startup\.last\(\)\?\.on \?\? null,/, 'the tick follows the reading, unknown included');
+  assert.match(main, /const startup = startupReader\(\{ onChange: \(\) => everydayChanged\(\) \}\);/, 'a changed reading redraws the tray and the window');
+  assert.match(main, /tray\.on\('mouse-enter', \(\) => \{ startup\.fresh\(/, 'the pointer reaching the icon reads it again');
+  assert.match(main, /setInterval\(\(\) => \{ startup\.fresh\(\{ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS \}\); \}, 5 \* 60 \* 1000\);/, 'and so does the five-minute pass');
+  assert.match(main, /win\.on\('focus', \(\) => \{ startup\.fresh\(/, 'the window brought forward reads it again');
+  assert.match(main, /win\.on\('show', \(\) => \{ startup\.fresh\(/, 'and so does the window shown');
+  assert.match(main, /gettingStarted: await gettingStartedForAccounts\(\{ settings, installed, accounts, reader: startup, maxAgeMs: STARTUP_PAGE_MAX_AGE_MS, unread: STARTUP_UNREAD \}\),/, 'Accounts reads it for a panel that can show (core/app-actions.js decides when)');
+  assert.match(main, /startWithWindows: \(\) => startup\.fresh\(\{ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS \}\), unread: STARTUP_UNREAD \}\)\);/, 'Settings, General reads it when it opens');
+  assert.doesNotMatch(main, /getLoginItemSettings|setLoginItemSettings/, 'Electron\'s own login item is never read or written beside core');
 });
 
 test('no two separators ever sit together, and none opens or closes the menu', () => {

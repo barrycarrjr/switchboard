@@ -1364,7 +1364,9 @@ const SLICE_STYLE_RUNS = [
     '.prov.tool-card .tool-actions .btn{min-height:32px;padding:4px 9px}',
     '.prov.tool-card .tool-status{grid-column:2 / span 2;grid-row:2;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.77rem;line-height:1.45}',
     '.prov.tool-card .tool-status-text{flex:1 1 auto;min-width:0}',
-    '.prov.tool-card .tool-status .tick{color:var(--ok);font-weight:700;margin-right:5px}',
+    // Inline on purpose: the page's own `.tick` (a tick box with its label) is a flex row,
+    // which would put this tick mark on a line of its own above the status words.
+    '.prov.tool-card .tool-status .tick{display:inline;color:var(--ok);font-weight:700;margin-right:5px}',
     '.prov.tool-card .tool-status .good{color:var(--ok);font-weight:600}',
     '.prov.tool-card .tool-status .warn{color:var(--warn)}',
     '.prov.tool-card .tool-status .btn{flex:0 0 auto}',

@@ -274,7 +274,7 @@ test('Open terminal names the account new terminals use only when that is the ac
 
 // ---- "Add account" lands on a form, also for a tool with no account yet ----
 
-const ADD_ACCOUNT = ['toolSection', 'shelfNote', 'shelfSection', 'addAccountTarget', 'openAddAccount'];
+const ADD_ACCOUNT = ['toolSection', 'shelfNote', 'foldRow', 'shelfSection', 'addAccountTarget', 'openAddAccount'];
 
 function accountsPage(build) {
   const tab = makeNode('div');

@@ -45,6 +45,18 @@ const DEFAULTS = {
   trayHoverFlyout: false,     // Open Tray Quota Flyout on 600ms dwell hover in addition to left-click
   flyoutBounds: null,         // { x, y, width, height } remembered when the user moves or resizes the Usage Monitor
   flyoutPinned: false,        // Keep the Usage Monitor pinned open across focus changes and restarts
+  // Set once Switchboard has made its first start on this computer, which opens the window
+  // by itself (core/startup.js, windowAtStart). A computer that already held accounts when
+  // this mark was added counts as past it.
+  firstStartDone: false,
+  // Set once the "Switchboard is still running" notice has been shown, on the first close
+  // of the window. Once ever.
+  stillRunningNoticeShown: false,
+  // The Getting started panel on Accounts (core/getting-started.js): panel is auto, hidden
+  // (Hide or Got it) or open (brought back with the ? button); listAnswered names the tools
+  // whose "put both accounts on the switching list?" question was answered, so it is asked
+  // once.
+  gettingStarted: { panel: 'auto', listAnswered: [] },
   // The folder of rules and skills shared by every AI tool (core/shared-folder.js). Stored
   // with a leading ~ so it never names one user's profile; '' switches it off.
   sharedAiFolder: DEFAULT_SHARED_AI_FOLDER,
@@ -167,6 +179,13 @@ export function loadSettings(file = settingsFile()) {
       merged.thresholds = Object.keys(clean).length ? clean : { session: 80, week: 85 };
     }
     merged.trayHoverFlyout = Boolean(merged.trayHoverFlyout);
+    merged.firstStartDone = merged.firstStartDone === true;
+    merged.stillRunningNoticeShown = merged.stillRunningNoticeShown === true;
+    // Only the shape is repaired here; core/getting-started.js (cleanGettingStarted) reads
+    // the values, because it knows which are allowed.
+    if (typeof merged.gettingStarted !== 'object' || merged.gettingStarted === null || Array.isArray(merged.gettingStarted)) {
+      merged.gettingStarted = { panel: 'auto', listAnswered: [] };
+    }
     if (typeof merged.sharedAiFolder !== 'string' || /\0/.test(merged.sharedAiFolder)) merged.sharedAiFolder = DEFAULT_SHARED_AI_FOLDER;
     merged.sharedAiBackupFolders = backupFolderSetting(merged);
     const b = merged.windowBounds;
@@ -181,6 +200,7 @@ export function loadSettings(file = settingsFile()) {
       gatewayKeys: {},
       laneTokens: {},
       thresholds: { ...DEFAULTS.thresholds },
+      gettingStarted: { panel: 'auto', listAnswered: [] },
       sharedAiBackupFolders: [...DEFAULT_BACKUP_FOLDERS],
     };
   }
@@ -188,4 +208,30 @@ export function loadSettings(file = settingsFile()) {
 
 export function saveSettings(settings, file = settingsFile()) {
   writeJsonAtomic(file, protectSettings(settings));
+}
+
+// What saveSettingsOrSay has already reported, so a file that stays unwritable is said
+// once per run rather than at every close of the window.
+const saveTroubleSaid = new Set();
+
+/**
+ * saveSettings for a save that only remembers a small mark (the first start, the notice
+ * on the first close), made where nothing could show an error: the app's start before
+ * the tray exists, or the window's close. A settings file that cannot be written (held
+ * by a sync tool or a virus scanner, or made read-only) must cost only the mark, never
+ * the tray or the close, so the failure is caught. It is written once per `what` to the
+ * main process's log, where the app's other background trouble goes, and false is
+ * returned so the caller can keep the mark for this run instead.
+ */
+export function saveSettingsOrSay(settings, what, { file = settingsFile(), log = console.error } = {}) {
+  try {
+    saveSettings(settings, file);
+    return true;
+  } catch (e) {
+    if (!saveTroubleSaid.has(what)) {
+      saveTroubleSaid.add(what);
+      log(`Switchboard could not save ${what} to its settings file: ${e?.message || e}`);
+    }
+    return false;
+  }
 }
