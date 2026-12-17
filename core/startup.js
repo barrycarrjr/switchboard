@@ -107,8 +107,10 @@ export function splitCommandLine(text) {
  * Every entry written before the marker existed (by Electron's login item, or by
  * `switchboard gateway provision-client`) starts Switchboard with no marker, which a new
  * version would read as a person starting it and open the window at every sign-in. The
- * entry keeps the program and arguments it already had, so a repair never moves where it
- * points; only the marker is added.
+ * answer keeps the program and arguments the entry already had, with the marker added.
+ * It is used to tell whether an entry needs the marker; the repair itself writes the entry
+ * from the program the app knows (repairStartupEntry), because the entry as read may have
+ * lost letters on its way out of reg.exe.
  */
 export function repairedStartupEntry(entry) {
   if (typeof entry !== 'string' || !entry.trim()) return null;
@@ -152,10 +154,12 @@ export function wasSetUpBefore({ accountCount = 0, windowBounds = null } = {}) {
  *   everyone who already uses it.
  * - After that, a start by a person opens it, and a start by Windows or by the installer
  *   stays quiet.
- * - `oldEntryPresent` is a start-up entry written before the marker existed, found at this
- *   start (and repaired by it). Windows starts such an entry with no marker, exactly as a
- *   person does, so this one start cannot be told apart and stays quiet. Otherwise an
- *   existing user would get the window at their next sign-in because of the update.
+ * - `oldEntryPresent` is a start-up entry for this program written before the marker
+ *   existed, found at this start (and repaired by it). Windows starts such an entry with no
+ *   marker, exactly as a person does, so the start that finds it cannot be told apart and
+ *   stays quiet. Otherwise an existing user would get the window at their next sign-in
+ *   because of the update. If Windows refuses the repair, every start that finds the old
+ *   entry stays quiet the same way; a second double-click still shows the window.
  *
  * Returns `{ open, firstStart, markFirstStart, markNoticeShown }`: the two marks to save
  * as done (when they are not already), so the decision and what it remembers stay together.
@@ -185,10 +189,12 @@ export function secondStartShowsWindow(argv = []) {
 
 /**
  * Whether closing the window now shows the "still running" notice: only the first time,
- * ever, and never when the close is part of quitting.
+ * ever, and never when the close is part of quitting. `shownThisRun` covers a settings
+ * file that cannot be written: the saved mark then never sticks, and without it the
+ * notice would come back at every close.
  */
-export function showsStillRunningNotice({ noticeShown = false, quitting = false } = {}) {
-  return !noticeShown && !quitting;
+export function showsStillRunningNotice({ noticeShown = false, quitting = false, shownThisRun = false } = {}) {
+  return !noticeShown && !quitting && !shownThisRun;
 }
 
 /** Run reg.exe and collect what it printed. Never rejects: a failure to start is code null. */
@@ -226,23 +232,49 @@ export function approvedSaysOff(hex) {
   return Number.isFinite(first) && (first & 1) === 1;
 }
 
+/** The answer when the start-up entry could not be read: unknown, never off. */
+const UNKNOWN = Object.freeze({ supported: true, on: null, entry: null, disabledByWindows: false, needsRepair: false });
+
 /**
  * Whether Switchboard starts with Windows, read from the Run key and Windows' own record
  * of entries a person switched off.
  *
  * `{ supported, on, entry, disabledByWindows, needsRepair }`. `on` is null when the answer
- * could not be read (reg.exe did not run), which the window shows as unknown rather than
- * as off. `supported` is false away from Windows.
+ * could not be read, which every screen shows as unknown rather than as off. `supported`
+ * is false away from Windows.
+ *
+ * The whole Run key is listed rather than the one value asked for, because reg.exe exits
+ * 1 both for "no such value" and for "the read was refused" (a policy, a permission), and
+ * only the first means off. Listing the key fails only when the key cannot be read, so a
+ * listing without our value is a real "off" and a failed listing is unknown.
+ *
+ * `entry` is the text as reg.exe printed it. reg.exe prints in the console's code page, so
+ * a letter outside plain ASCII in a folder name may come back changed: the entry is for
+ * reading and comparing (see `readsAs`), never for writing back.
  */
 export async function readStartupEntry({ platform = process.platform, reg = runReg } = {}) {
   if (platform !== 'win32') return { supported: false, on: false, entry: null, disabledByWindows: false, needsRepair: false };
-  const run = await reg(['query', RUN_KEY, '/v', LOGIN_ITEM_NAME]);
-  if (run.code === null) return { supported: true, on: null, entry: null, disabledByWindows: false, needsRepair: false };
-  const entry = run.code === 0 ? regValue(run.stdout) : null;
+  const run = await reg(['query', RUN_KEY]);
+  if (run.code !== 0) return { ...UNKNOWN };
+  const entry = regValue(run.stdout);
   if (!entry) return { supported: true, on: false, entry: null, disabledByWindows: false, needsRepair: false };
+  // A failed read here is taken as "not switched off". reg.exe has just read the Run key,
+  // so it can read this part of the registry; what usually fails is that Windows has not
+  // made the StartupApproved key yet, which it does the first time an entry is switched off.
   const approved = await reg(['query', APPROVED_KEY, '/v', LOGIN_ITEM_NAME]);
   const disabledByWindows = approved.code === 0 && approvedSaysOff(regValue(approved.stdout));
   return { supported: true, on: !disabledByWindows, entry, disabledByWindows, needsRepair: repairedStartupEntry(entry) !== null };
+}
+
+/**
+ * Write the Run value that starts `exePath` (with `appArgs`, then the marker). The one
+ * place the value is written: turning the switch on and repairing an old entry both come
+ * here, so both write the program the app knows exactly, from its own path, and neither
+ * ever writes back text read from reg.exe.
+ */
+async function putStartupEntry({ exePath, appArgs = [] }, reg) {
+  const wrote = await reg(['add', RUN_KEY, '/v', LOGIN_ITEM_NAME, '/t', 'REG_SZ', '/d', startupCommand(exePath, appArgs), '/f']);
+  if (wrote.code !== 0) throw new Error('Windows did not accept the start-up entry.');
 }
 
 /**
@@ -257,8 +289,7 @@ export async function writeStartupEntry(on, { exePath, appArgs = [], platform = 
   if (platform !== 'win32') throw new Error('Start with Windows is only available on Windows.');
   if (on) {
     if (!exePath) throw new Error('Only the installed Switchboard can start with Windows.');
-    const wrote = await reg(['add', RUN_KEY, '/v', LOGIN_ITEM_NAME, '/t', 'REG_SZ', '/d', startupCommand(exePath, appArgs), '/f']);
-    if (wrote.code !== 0) throw new Error('Windows did not accept the start-up entry.');
+    await putStartupEntry({ exePath, appArgs }, reg);
     await reg(['delete', APPROVED_KEY, '/v', LOGIN_ITEM_NAME, '/f']);
   } else {
     // A value that is already gone is the state asked for, so a failed delete is judged
@@ -267,19 +298,102 @@ export async function writeStartupEntry(on, { exePath, appArgs = [], platform = 
     await reg(['delete', APPROVED_KEY, '/v', LOGIN_ITEM_NAME, '/f']);
   }
   const now = await readStartupEntry({ platform, reg });
+  if (now.on === null) throw new Error('Switchboard could not read the start-up entry back to check the change.');
   if (now.on !== Boolean(on)) throw new Error(on ? 'Windows did not keep the start-up entry.' : 'Windows still has the start-up entry.');
   return now;
 }
 
 /**
- * Add the marker to an entry written before it existed, at start. Returns whether an old
- * entry was found, which `windowAtStart` needs: the start that finds one may have been
- * made by it.
+ * Whether `read`, a path as reg.exe printed it, can be `known`, the path as the app knows
+ * it. Letters in plain ASCII come through any code page unchanged, so they must match
+ * (case aside, as Windows paths do). A run of other letters in `known` may come back as
+ * a replacement mark, a near letter ("e" for "é") or several marks, so it matches any run
+ * of letters that are not a folder separator.
  */
-export async function repairStartupEntry({ platform = process.platform, reg = runReg } = {}) {
+export function readsAs(read, known) {
+  if (typeof read !== 'string' || typeof known !== 'string' || !known) return false;
+  const pattern = known.split(/([^\x20-\x7e]+)/).map((part, i) => (i % 2 ? '[^\\\\/"]*' : escapeRe(part))).join('');
+  return new RegExp(`^${pattern}$`, 'i').test(read);
+}
+
+/**
+ * Whether an entry starts this program: its program and its arguments (the marker aside)
+ * are the ones `target` would write. Compared with `readsAs`, so a folder name with a
+ * letter outside ASCII still matches after reg.exe printed it in its own code page.
+ */
+export function entryStartsTarget(entry, { exePath, appArgs = [] } = {}) {
+  if (typeof entry !== 'string' || !exePath) return false;
+  const words = splitCommandLine(entry.trim()).filter((w) => w !== HIDDEN_FLAG);
+  if (!words.length || words.length !== 1 + appArgs.length) return false;
+  return readsAs(words[0], exePath) && appArgs.every((arg, i) => readsAs(words[i + 1], String(arg)));
+}
+
+/**
+ * Add the marker to an entry written before it existed, at start. `target` is the program
+ * this run is (`{ exePath, appArgs }`, as for writeStartupEntry).
+ *
+ * The entry is rewritten from `target`, through the same writer as the switch, and only
+ * when the old entry starts this very program. An entry that points somewhere else (an
+ * older install, or the installed app seen from a checkout) is left as it is: rewriting it
+ * would move where it points, and it cannot have started this run. Nothing is written on
+ * an unknown read.
+ *
+ * Returns `oldEntryPresent`, which `windowAtStart` needs: true when an old entry for this
+ * program was found and Windows would start it, so this start may have been made by it.
+ * An entry Windows has switched off is still repaired, but cannot have made this start.
+ */
+export async function repairStartupEntry({ target = {}, platform = process.platform, reg = runReg } = {}) {
   const state = await readStartupEntry({ platform, reg });
-  if (!state.entry || !state.needsRepair) return { oldEntryPresent: false, repaired: false, state };
-  const fixed = repairedStartupEntry(state.entry);
-  const wrote = await reg(['add', RUN_KEY, '/v', LOGIN_ITEM_NAME, '/t', 'REG_SZ', '/d', fixed, '/f']);
-  return { oldEntryPresent: true, repaired: wrote.code === 0, state: { ...state, entry: wrote.code === 0 ? fixed : state.entry, needsRepair: wrote.code !== 0 } };
+  if (state.on === null || !state.entry || !state.needsRepair || !entryStartsTarget(state.entry, target)) {
+    return { oldEntryPresent: false, repaired: false, state };
+  }
+  const oldEntryPresent = state.on === true;
+  try {
+    await putStartupEntry(target, reg);
+  } catch {
+    return { oldEntryPresent, repaired: false, state };
+  }
+  const now = await readStartupEntry({ platform, reg });
+  return { oldEntryPresent, repaired: true, state: now.on === null ? state : now };
+}
+
+/**
+ * The start-up entry as the running app last read it, read again when a screen that shows
+ * it is about to be looked at. The entry can change outside the app (the command line,
+ * Windows' own Startup apps page), and nothing tells the app, so the tray menu, the
+ * Getting started panel and Settings, General each ask for a fresh reading at the moment
+ * they matter rather than trusting a copy.
+ *
+ * `fresh({ maxAgeMs })` reads again unless the last reading is younger than `maxAgeMs`,
+ * shares a reading already under way, and calls `onChange(state)` when what a screen shows
+ * (on, off, unknown, switched off by Windows) has changed. A failed reading counts as
+ * unknown. `set(state)` records a reading the app made itself (at start, or after its own
+ * change) without calling `onChange`, because the app tells its screens itself then.
+ */
+export function startupReader({ read = () => readStartupEntry(), onChange = () => {}, now = () => Date.now() } = {}) {
+  let state = null;
+  let readAt = -Infinity;
+  let inFlight = null;
+  const shown = (s) => (s ? `${s.supported}|${s.on}|${s.disabledByWindows}` : 'none');
+  const record = (next, tell) => {
+    const before = shown(state);
+    state = next;
+    readAt = now();
+    if (tell && shown(next) !== before) onChange(next);
+    return next;
+  };
+  return {
+    last: () => state,
+    set: (next) => record(next ?? { ...UNKNOWN }, false),
+    fresh({ maxAgeMs = 0 } = {}) {
+      if (inFlight) return inFlight;
+      if (state && now() - readAt < maxAgeMs) return Promise.resolve(state);
+      inFlight = Promise.resolve()
+        .then(read)
+        .catch(() => ({ ...UNKNOWN }))
+        .then((next) => record(next ?? { ...UNKNOWN }, true))
+        .finally(() => { inFlight = null; });
+      return inFlight;
+    },
+  };
 }

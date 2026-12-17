@@ -1,5 +1,6 @@
 import { PROVIDERS } from './accounts.js';
 import { runOutView } from './everyday.js';
+import { addLane } from './lane-admin.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { startWithWindowsNote } from './startup.js';
 
@@ -36,6 +37,15 @@ export function cleanGettingStarted(value) {
     panel: PANEL_STATES.includes(v.panel) ? v.panel : 'auto',
     listAnswered: Array.isArray(v.listAnswered) ? [...new Set(v.listAnswered.filter((id) => typeof id === 'string' && PROVIDERS[id]))] : [],
   };
+}
+
+/**
+ * Whether the panel can show at all (it was not hidden). Only then does drawing Accounts
+ * need a fresh reading of the start-up entry for step 4 and the count; a hidden panel
+ * shows neither, so it costs no reading.
+ */
+export function panelMayShow(saved) {
+  return cleanGettingStarted(saved).panel !== 'hidden';
 }
 
 /** The saved panel state. */
@@ -168,6 +178,56 @@ export function listQuestion({ mode = 'off', accounts = [], lanes = [], installe
 }
 
 /**
+ * The answer to that question, as settings to save: with Yes, a switching list row for
+ * each account the question names, asked again here from the records as they are now, so
+ * the page never decides what goes on the list; either answer is kept under
+ * `gettingStarted.listAnswered`, so the question is asked once. Each row is added by
+ * addLane, the same way the Switching list page adds one, so several rows added at once
+ * still get ids of their own.
+ *
+ * `accounts` are the registered accounts (for the question), `laneAccounts` the accounts
+ * a row may name (resolveAllAccounts), `installed` a Set of tool ids. Returns
+ * `{ ok: true, settings, added }`, or `{ ok: false, error }` when the question no longer
+ * applies, with nothing to save.
+ */
+export function applyListAnswer({ settings = {}, accounts = [], laneAccounts = accounts, installed = null, toolId, yes = false, now = Date.now() } = {}) {
+  const asked = listQuestion({
+    mode: settings.quotaWatch,
+    accounts,
+    lanes: settings.lanes ?? [],
+    installed,
+    answered: cleanGettingStarted(settings.gettingStarted).listAnswered,
+  });
+  if (!asked || asked.toolId !== toolId) return { ok: false, error: 'That question no longer applies.' };
+  let next = settings;
+  let added = 0;
+  if (yes === true) {
+    for (const accountId of asked.accountIds) {
+      next = addLane(next, { accountId, billing: 'subscription' }, laneAccounts, now).settings;
+      added += 1;
+    }
+  }
+  const gs = cleanGettingStarted(next.gettingStarted);
+  next = { ...next, gettingStarted: { ...gs, listAnswered: [...new Set([...gs.listAnswered, toolId])] } };
+  return { ok: true, settings: next, added };
+}
+
+/**
+ * The marks to save at a start, as one change to the settings, or null when there is
+ * nothing to save: the first start and the notice (from windowAtStart) and the panel's
+ * state for a computer set up before it existed (panelAtStart). `saved` is the settings
+ * as read just before, so the panel keeps what else it holds.
+ */
+export function startMarks(saved = {}, { markFirstStart = false, markNoticeShown = false, panel = null } = {}) {
+  if (!markFirstStart && !markNoticeShown && !panel) return null;
+  return {
+    ...(markFirstStart ? { firstStartDone: true } : {}),
+    ...(markNoticeShown ? { stillRunningNoticeShown: true } : {}),
+    ...(panel ? { gettingStarted: { ...cleanGettingStarted(saved.gettingStarted), panel } } : {}),
+  };
+}
+
+/**
  * Step 3, "Choose what happens when an account runs out": the same three choices and the
  * same setting as Settings, General; ticked on "Tell me" or "Switch automatically".
  */
@@ -212,8 +272,8 @@ function startStep(st) {
  * (`login.signedIn`, `email`, `plan`), the run-out setting, the switching list, the two
  * warning levels and the start-up entry as last read.
  *
- * `show` is 'full', 'line' (steps 1, 3 and 4 are ticked and the panel was never brought
- * back) or 'hidden'. Step 2 is optional and never counted.
+ * `show` is 'full', 'line' (steps 1, 3 and 4 are ticked, step 3 has no question waiting
+ * and the panel was never brought back) or 'hidden'. Step 2 is optional and never counted.
  */
 export function gettingStartedView({
   saved = {},
@@ -244,6 +304,9 @@ export function gettingStartedView({
   const counted = steps.filter((s) => !s.optional && s.counts !== false);
   const done = counted.filter((s) => s.done).length;
   const allDone = done === counted.length;
-  const show = pref.panel === 'hidden' ? 'hidden' : pref.panel === 'open' ? 'full' : allDone ? 'line' : 'full';
+  // A question still waiting for its answer keeps the panel in full, whatever is ticked:
+  // the one-line form has no steps, so shrinking would drop the question unasked.
+  const asking = steps.some((s) => s.question);
+  const show = pref.panel === 'hidden' ? 'hidden' : pref.panel === 'open' ? 'full' : allDone && !asking ? 'line' : 'full';
   return { show, done, total: counted.length, countText: `${done} of ${counted.length} done`, allDone, steps };
 }

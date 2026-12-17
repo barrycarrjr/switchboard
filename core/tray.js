@@ -285,6 +285,7 @@ export function trayModel({
   overrideBlocking = false,
   strandedProviders = [],
   update = null,
+  // true, false, or null when the start-up entry could not be read (core/startup.js).
   startWithWindows = false,
   now = Date.now(),
   locale = undefined,
@@ -382,7 +383,9 @@ export function trayModel({
   rows.push({ kind: 'command', label: 'Run health checks', action: 'open:health' });
   rows.push({ kind: 'command', label: 'About Switchboard', action: 'open:about' });
   rows.push({ kind: 'separator' });
-  rows.push({ kind: 'checkbox', label: 'Start with Windows', checked: startWithWindows, action: 'startup' });
+  // A tick cannot say "unknown", so a reading that failed says so in the label rather
+  // than showing an empty box that reads as off. Clicking it still turns it on.
+  rows.push({ kind: 'checkbox', label: startWithWindows === null ? 'Start with Windows (could not read it)' : 'Start with Windows', checked: startWithWindows === true, action: 'startup' });
   rows.push({ kind: 'command', label: 'Quit', action: 'quit' });
   return rows;
 }

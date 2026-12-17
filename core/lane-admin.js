@@ -107,8 +107,18 @@ export function buildLane(account, billing, id) {
   };
 }
 
-export function nextLaneId(now = Date.now()) {
-  return `lane-${now}`;
+/**
+ * The id for a new row: `lane-<the time in ms>`, the shape every version has written.
+ * Two rows added in the same millisecond (a loop that puts several accounts on the list at
+ * once) would share that id, and then removing, reordering or holding one would act on
+ * both. So a time already taken by a row in `lanes` is moved on by one millisecond until
+ * it is free: the id keeps its shape and a single add is unchanged.
+ */
+export function nextLaneId(now = Date.now(), lanes = []) {
+  const taken = new Set((Array.isArray(lanes) ? lanes : []).map((l) => l?.id));
+  let t = Number(now);
+  while (taken.has(`lane-${t}`)) t += 1;
+  return `lane-${t}`;
 }
 
 /**
@@ -123,7 +133,7 @@ export function addLane(settings, { accountId, billing = 'subscription' } = {}, 
 
   const cleanId = accountId.trim();
   const account = accounts.find((a) => a.id === cleanId);
-  const lane = buildLane(account, billing, nextLaneId(now));
+  const lane = buildLane(account, billing, nextLaneId(now, current));
   return {
     settings: { ...settings, lanes: [...current, lane] },
     lane,

@@ -218,7 +218,15 @@ Six tabs, each with one line under the strip that says what it is for:
   (Light, Dark or Match Windows) and "Quit Switchboard". Both settings used to be only in
   the tray menu, which keeps them as shortcuts; the window, the tray menu and the command
   line (`switchboard settings watch`, `switchboard settings start-with-windows`) read and
-  write them the same way, and a change made in one shows in the others at once.
+  write them the same way. A change made in the window or the tray menu shows in both at
+  once. "When an account runs out" changed from the command line shows as soon as the
+  settings file changes. "Start with Windows" lives in Windows itself, so a change made from
+  the command line or in Windows' own Startup apps page is read again: when the pointer
+  reaches the tray icon, when the window is shown or brought forward, when Settings, General
+  opens, about once a minute while Accounts shows the Getting started panel, and every five
+  minutes. When it cannot be read at all, the window, the tray menu ("Start
+  with Windows (could not read it)") and the command line say so rather than showing it as
+  off.
 - Accounts opens with the Getting started panel: one paragraph on what Switchboard does,
   then four steps that tick themselves from what Switchboard can read. "1. Your sign-ins"
   ticks when every account found is signed in ("Found and signed in: Claude Code (email,
@@ -229,7 +237,9 @@ Six tabs, each with one line under the strip that says what it is for:
   automatically" with two Codex accounts it asks once whether to put both on the switching
   list. "4. Keep Switchboard running" is the "Start with Windows" switch. The top row counts
   steps 1, 3 and 4 ("1 of 3 done") and always has "Hide". Once those three are ticked the
-  panel shrinks to one line, "You are set up. ...", with "Got it". The round "?" beside the
+  panel shrinks to one line, "You are set up. ...", with "Got it", unless the switching list
+  question is still waiting for its answer: then it stays in full until Yes or No (Yes puts
+  each account on the list as a row of its own). The round "?" beside the
   version in the title bar, and "Show Getting started again" on Settings, About, bring it
   back. While it shows in full it replaces the line under the tab strip, the row below and
   the note about accounts. A computer that used Switchboard before the panel existed starts
@@ -536,7 +546,11 @@ How it starts after that:
   by Windows at sign-in ("Start with Windows", which writes the entry with a `--hidden`
   marker) and the start the installer makes after an update or a re-install stay quiet by
   the clock. An entry written by an older version has no marker; Switchboard adds it at its
-  next start, and that one start stays quiet in case Windows made it.
+  next start, writing the entry again from its own program path (never from the text read
+  back from Windows, which can lose letters outside plain ASCII in a folder name), and that
+  start stays quiet in case Windows made it. An entry that points at another copy of the
+  program is left alone. If Windows refuses the repair, each start that finds the old entry
+  stays quiet the same way; double-click the icon to open the window.
 - The first time the window is closed, one Windows notice says "Switchboard is still
   running" and how to get back: click the S icon by the clock for the Usage Monitor,
   double-click it for the window. Closing only hides the window; "Quit Switchboard" on

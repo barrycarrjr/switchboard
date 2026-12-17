@@ -2427,6 +2427,25 @@ function accountsPageTop(show) {
   return { runOutRow: !full, accountsNote: !full };
 }
 
+/**
+ * What goes at the top of Accounts under the sub-page buttons, from the state core sent:
+ * the Getting started panel (when it shows) and the "When an account runs out" row (when
+ * accountsPageTop says so), in that order.
+ */
+function accountsPageHead(state) {
+  const gs = state?.gettingStarted ?? null;
+  const nodes = [];
+  const gsBox = gettingStartedPanel(gs);
+  if (gsBox) nodes.push(gsBox);
+  if (accountsPageTop(gs?.show).runOutRow) nodes.push(runOutRow(state?.runOutChoices));
+  return nodes;
+}
+
+/** The line under a tool's heading on Accounts: what "When an account runs out" does for it, worded in core (runOutView). */
+function runOutLineFor(p) {
+  return p?.runOutLine ? el('p', 'runout-line', esc(p.runOutLine)) : null;
+}
+
 const ACCOUNTS_NOTE = 'Each account is one sign-in, kept in its own folder. Switchboard remembers only its name, folder and color. New terminals and newly opened apps use the account marked NEW TERMINALS. Anything already open keeps the account it started on.';
 
 async function renderAccounts() {
@@ -2442,9 +2461,7 @@ async function renderAccounts() {
   panel.appendChild(subrow);
   const gs = state.gettingStarted ?? null;
   const top = accountsPageTop(gs?.show);
-  const gsBox = gettingStartedPanel(gs);
-  if (gsBox) panel.appendChild(gsBox);
-  if (top.runOutRow) panel.appendChild(runOutRow(state.runOutChoices));
+  for (const node of accountsPageHead(state)) panel.appendChild(node);
 
   let isCompact = localStorage.getItem('sb-compact-cards') !== 'false';
   const toolbar = el('div', 'accounts-toolbar');
@@ -2479,7 +2496,8 @@ async function renderAccounts() {
     const t3Link = copyT3ColorsLink(mine);
     if (t3Link) section.querySelector('.provider-summary').append(' \u00b7 ', t3Link);
     // What "When an account runs out" does for this tool, worded in core (runOutView).
-    if (p.runOutLine) section.appendChild(el('p', 'runout-line', esc(p.runOutLine)));
+    const runOutLine = runOutLineFor(p);
+    if (runOutLine) section.appendChild(runOutLine);
 
     if (mine.length) {
       const accountGrid = el('div', 'account-grid');

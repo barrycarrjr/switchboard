@@ -74,7 +74,8 @@ function load({ below = [] } = {}) {
     answerListQuestion: async (toolId, yes) => { calls.push(['answerListQuestion', toolId, yes]); return { ok: true, added: yes ? 2 : 0 }; },
   };
   const names = ['el', 'esc', 'themeChoiceStep', 'chooseWatchMode', 'cardButton', 'runOutChoiceGroup', 'GETTING_STARTED_LEAD', 'GETTING_STARTED_LATER', 'GETTING_STARTED_DONE',
-    'setGettingStartedPanel', 'showGettingStarted', 'addFromGettingStarted', 'stepMark', 'gettingStartedStep', 'gettingStartedPanel', 'purposeShown', 'accountsPageTop'];
+    'setGettingStartedPanel', 'showGettingStarted', 'addFromGettingStarted', 'stepMark', 'gettingStartedStep', 'gettingStartedPanel', 'purposeShown', 'accountsPageTop',
+    'runOutRow', 'accountsPageHead', 'runOutLineFor'];
   const src = `${names.map((n) => lift(n)).join('\n')}\nreturn { ${names.join(', ')} };`;
   const document = { createElement, querySelectorAll: () => below };
   const page = {
@@ -226,4 +227,56 @@ test('names and addresses from the records are escaped before they reach the pag
   const html = walk(box).map((n) => n._html).join('\n');
   assert.ok(!html.includes('<img'), 'no tag from a label is drawn');
   assert.ok(html.includes('&lt;img src=x&gt; (Codex)'));
+});
+
+test('the top of Accounts holds the panel, and the run-out row only once the panel is not in full', () => {
+  const { accountsPageHead } = load();
+  const choices = [{ id: 'off', label: 'Do nothing', on: true }, { id: 'notify', label: 'Tell me', on: false }, { id: 'auto', label: 'Switch automatically', on: false }];
+  const kinds = (state) => accountsPageHead(state).map((n) => n.className);
+  assert.deepEqual(kinds({ gettingStarted: gettingStartedView(NEW_PERSON), runOutChoices: choices }), ['gs'], 'in full: step 3 is the setting, so no row beside it');
+  const done = gettingStartedView({ ...NEW_PERSON, mode: 'notify', startWithWindows: { supported: true, on: true } });
+  assert.deepEqual(kinds({ gettingStarted: done, runOutChoices: choices }), ['gs gs-line', 'runout-row'], 'one line, then the row');
+  const row = accountsPageHead({ gettingStarted: gettingStartedView({ ...NEW_PERSON, saved: { panel: 'hidden' } }), runOutChoices: choices });
+  assert.deepEqual(row.map((n) => n.className), ['runout-row'], 'hidden: the row alone');
+  assert.ok(row[0].textContent.startsWith('When an account runs outDo nothingTell meSwitch automatically'), 'with the three choices core named');
+});
+
+test('the line under a tool heading is drawn from what core worded, escaped, and only when there is one', () => {
+  const { runOutLineFor } = load();
+  const line = runOutLineFor({ runOutLine: 'Codex <b>only</b> switches by itself from the switching list.' });
+  assert.equal(line.className, 'runout-line');
+  assert.equal(line.innerHTML, 'Codex &lt;b&gt;only&lt;/b&gt; switches by itself from the switching list.');
+  assert.equal(runOutLineFor({ runOutLine: null }), null);
+});
+
+// renderAccounts needs the whole app to run, and main.js needs Electron, so the wiring
+// that puts the pieces above on screen is read at source, as test/ui-cards.test.js does.
+test('Accounts draws the top and the tool lines from those helpers, and main.js sends what they need', () => {
+  const render = lift('renderAccounts');
+  assert.match(render, /for \(const node of accountsPageHead\(state\)\) panel\.appendChild\(node\);/);
+  assert.match(render, /const runOutLine = runOutLineFor\(p\);\n\s+if \(runOutLine\) section\.appendChild\(runOutLine\);/);
+  assert.match(render, /if \(top\.accountsNote\) panel\.appendChild\(el\('p', 'panelnote', ACCOUNTS_NOTE\)\);/);
+  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  const from = main.indexOf('async function stateSnapshot(');
+  const snapshot = main.slice(from, main.indexOf('\n}\n', from));
+  assert.match(snapshot, /gettingStarted: gettingStartedView\(\{/, 'the panel comes from core with the state');
+  assert.match(snapshot, /runOutChoices: runOut\.choices\.map\(/, 'and the row\'s choices');
+  assert.match(snapshot, /runOutLine: runOut\.toolLines\[p\.id\] \?\? null,/, 'and each tool\'s line');
+});
+
+test('every bridge method the first minutes use is in the preload, has a handler, and is called by the page', () => {
+  const preload = fs.readFileSync(path.join(root, 'src', 'preload.cjs'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  for (const name of ['everydaySettings', 'setWatchMode', 'setStartWithWindows', 'quit', 'setGettingStarted', 'answerListQuestion']) {
+    assert.match(preload, new RegExp(`${name}: .*ipcRenderer\\.invoke\\('sb:${name}'`), `${name} is in the bridge`);
+    assert.match(main, new RegExp(`ipcMain\\.handle\\('sb:${name}'`), `${name} has a handler`);
+    assert.match(HTML, new RegExp(`sb\\.${name}\\(`), `${name} is called by the page`);
+  }
+  assert.match(preload, /onEverydayChanged: \(cb\) => ipcRenderer\.on\('sb:everydayChanged'/);
+  assert.match(main, /win\.webContents\.send\('sb:everydayChanged'\)/, 'the main process says when either setting changed');
+  assert.match(HTML, /if \(sb\.onEverydayChanged\) sb\.onEverydayChanged\(\(\) => refreshEverydayCard\(\)\);/, 'and Settings, General redraws its card');
+  const answer = main.slice(main.indexOf("ipcMain.handle('sb:answerListQuestion'"), main.indexOf("ipcMain.handle('sb:quit'"));
+  assert.match(answer, /applyListAnswer\(\{/, 'Yes and No are decided in core');
+  assert.match(answer, /saveSettings\(answer\.settings\);/, 'and the rows and the answer are saved together');
+  assert.doesNotMatch(answer, /addLane\(/, 'the handler adds no row of its own');
 });

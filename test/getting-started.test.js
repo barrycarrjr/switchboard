@@ -9,8 +9,9 @@ import { tempDir } from '../test-support/tempdir.js';
 const appData = tempDir('sb-getting-started-');
 process.env.APPDATA = appData;
 
-const { gettingStartedView, listQuestion, panelAtStart, readGettingStarted, writeGettingStarted, cleanGettingStarted } = await import('../core/getting-started.js');
-const { loadSettings, saveSettings } = await import('../core/settings.js');
+const { applyListAnswer, gettingStartedView, listQuestion, panelAtStart, panelMayShow, readGettingStarted, startMarks, writeGettingStarted, cleanGettingStarted } = await import('../core/getting-started.js');
+const settingsModule = await import('../core/settings.js');
+const { loadSettings, saveSettings } = settingsModule;
 const { windowAtStart } = await import('../core/startup.js');
 
 // A sample address built from parts, so no literal address sits in the source.
@@ -146,6 +147,59 @@ test('the panel shrinks to one line when steps 1, 3 and 4 are ticked, and stays 
   assert.equal(gettingStartedView({ ...done, mode: 'off' }).show, 'full', 'one step unticked keeps it in full');
 });
 
+test('Switch automatically keeps the panel open with the switching list question until it is answered, whatever is ticked', () => {
+  const asking = { ...NEW_PERSON, mode: 'auto', startWithWindows: START_ON, accounts: [NEW_PERSON.accounts[0], acct('x1', 'codex'), acct('x2', 'codex')] };
+  const view = gettingStartedView(asking);
+  assert.equal(view.countText, '3 of 3 done', 'every counted step is ticked');
+  assert.equal(view.show, 'full', 'yet the panel stays in full, because the one-line form has no room for the question');
+  assert.ok(step(view, 'runout').question, 'and the question is there to answer');
+  assert.equal(gettingStartedView({ ...asking, saved: { listAnswered: ['codex'] } }).show, 'line', 'once answered, it shrinks as usual');
+  assert.equal(gettingStartedView({ ...asking, saved: { panel: 'hidden' } }).show, 'hidden', 'a panel the person hid stays hidden');
+});
+
+test('Yes puts every account the question names on the switching list with an id each, and either answer is kept', () => {
+  const accounts = [NEW_PERSON.accounts[0], acct('x1', 'codex'), acct('x2', 'codex')];
+  const settings = { ...loadSettings(path.join(tempDir('sb-getting-started-'), 'settings.json')), quotaWatch: 'auto', lanes: [] };
+  const yes = applyListAnswer({ settings, accounts, installed: BOTH, toolId: 'codex', yes: true, now: 1000 });
+  assert.equal(yes.ok, true);
+  assert.equal(yes.added, 2);
+  assert.deepEqual(yes.settings.lanes.map((l) => [l.accountId, l.billing]), [['x1', 'subscription'], ['x2', 'subscription']]);
+  const ids = yes.settings.lanes.map((l) => l.id);
+  assert.notEqual(ids[0], ids[1], 'two rows added in the same millisecond still have ids of their own');
+  assert.deepEqual(yes.settings.gettingStarted.listAnswered, ['codex'], 'the answer is kept, so the question is asked once');
+  assert.equal(listQuestion({ mode: 'auto', accounts, lanes: yes.settings.lanes, installed: BOTH, answered: [] }), null, 'nothing left to ask');
+  const no = applyListAnswer({ settings, accounts, installed: BOTH, toolId: 'codex', yes: false });
+  assert.deepEqual([no.ok, no.added, no.settings.lanes.length], [true, 0, 0]);
+  assert.deepEqual(no.settings.gettingStarted.listAnswered, ['codex']);
+  assert.deepEqual(applyListAnswer({ settings: yes.settings, accounts, installed: BOTH, toolId: 'codex', yes: true }), { ok: false, error: 'That question no longer applies.' }, 'answered once, a second Yes adds nothing');
+  assert.equal(applyListAnswer({ settings, accounts, installed: BOTH, toolId: 'claude', yes: true }).ok, false, 'only the tool the question names');
+  assert.equal(settings.lanes.length, 0, 'the settings handed in are not changed');
+});
+
+test('the marks a start saves come as one change, and nothing when there is nothing to mark', () => {
+  assert.equal(startMarks({}, {}), null);
+  assert.deepEqual(startMarks({}, { markFirstStart: true }), { firstStartDone: true });
+  assert.deepEqual(startMarks({ gettingStarted: { panel: 'auto', listAnswered: ['codex'] } }, { markFirstStart: true, markNoticeShown: true, panel: 'hidden' }), {
+    firstStartDone: true,
+    stillRunningNoticeShown: true,
+    gettingStarted: { panel: 'hidden', listAnswered: ['codex'] },
+  }, 'the panel keeps the answers it already holds');
+  // What a real start decides, end to end: an existing computer on its first start of this version.
+  const at = windowAtStart({ starter: 'windows', firstStartDone: false, setUpBefore: true });
+  assert.deepEqual(startMarks({}, { ...at, panel: panelAtStart({ firstStartDone: false, setUpBefore: true }) }), {
+    firstStartDone: true,
+    stillRunningNoticeShown: true,
+    gettingStarted: { panel: 'hidden', listAnswered: [] },
+  });
+});
+
+test('only a panel that can show needs a fresh reading of the start-up entry', () => {
+  assert.equal(panelMayShow({ panel: 'auto' }), true);
+  assert.equal(panelMayShow({ panel: 'open' }), true);
+  assert.equal(panelMayShow(undefined), true, 'never touched');
+  assert.equal(panelMayShow({ panel: 'hidden' }), false);
+});
+
 test('a computer set up before this version starts with the panel hidden, a new one with it showing', () => {
   assert.equal(panelAtStart({ firstStartDone: false, setUpBefore: false }), null, 'a new install keeps the panel');
   assert.equal(panelAtStart({ firstStartDone: false, setUpBefore: true }), 'hidden', 'an existing computer, first start of this version');
@@ -183,4 +237,21 @@ test('a damaged saved value reads as never touched', () => {
   fs.writeFileSync(file, JSON.stringify({ gettingStarted: 'yes' }));
   assert.deepEqual(loadSettings(file).gettingStarted, { panel: 'auto', listAnswered: [] });
   assert.deepEqual(cleanGettingStarted({ panel: 'gone', listAnswered: ['codex', 'codex', 7, 'nothing'] }), { panel: 'auto', listAnswered: ['codex'] });
+});
+
+test('a settings file that cannot be written costs only the mark: nothing is thrown, and it is said once', () => {
+  const { saveSettingsOrSay } = settingsModule;
+  // A file whose folder is really a file cannot be written on any system.
+  const blocker = path.join(tempDir('sb-getting-started-'), 'not-a-folder');
+  fs.writeFileSync(blocker, '');
+  const file = path.join(blocker, 'settings.json');
+  const said = [];
+  const log = (m) => said.push(m);
+  assert.equal(saveSettingsOrSay({ firstStartDone: true }, 'the first-start marks', { file, log }), false);
+  assert.equal(saveSettingsOrSay({ firstStartDone: true }, 'the first-start marks', { file, log }), false);
+  assert.equal(said.length, 1, 'said once, not at every start or close');
+  assert.match(said[0], /^Switchboard could not save the first-start marks to its settings file: /);
+  const ok = path.join(tempDir('sb-getting-started-'), 'settings.json');
+  assert.equal(saveSettingsOrSay({ ...loadSettings(ok), firstStartDone: true }, 'the first-start marks', { file: ok, log }), true);
+  assert.equal(loadSettings(ok).firstStartDone, true);
 });

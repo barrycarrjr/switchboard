@@ -209,3 +209,29 @@ export function loadSettings(file = settingsFile()) {
 export function saveSettings(settings, file = settingsFile()) {
   writeJsonAtomic(file, protectSettings(settings));
 }
+
+// What saveSettingsOrSay has already reported, so a file that stays unwritable is said
+// once per run rather than at every close of the window.
+const saveTroubleSaid = new Set();
+
+/**
+ * saveSettings for a save that only remembers a small mark (the first start, the notice
+ * on the first close), made where nothing could show an error: the app's start before
+ * the tray exists, or the window's close. A settings file that cannot be written (held
+ * by a sync tool or a virus scanner, or made read-only) must cost only the mark, never
+ * the tray or the close, so the failure is caught. It is written once per `what` to the
+ * main process's log, where the app's other background trouble goes, and false is
+ * returned so the caller can keep the mark for this run instead.
+ */
+export function saveSettingsOrSay(settings, what, { file = settingsFile(), log = console.error } = {}) {
+  try {
+    saveSettings(settings, file);
+    return true;
+  } catch (e) {
+    if (!saveTroubleSaid.has(what)) {
+      saveTroubleSaid.add(what);
+      log(`Switchboard could not save ${what} to its settings file: ${e?.message || e}`);
+    }
+    return false;
+  }
+}

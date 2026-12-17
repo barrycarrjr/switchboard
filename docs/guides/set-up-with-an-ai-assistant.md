@@ -151,8 +151,8 @@ If a command says Switchboard is not running, ask me to start it from the Start 
 The Switchboard window may be open on the Accounts tab with a "Getting started" panel at the
 top. It shows the same things this setup checks (sign-ins, a second account, "When an
 account runs out", "Start with Windows") and ticks each one by itself as it is done, so it
-is a fair way for me to see progress. It needs nothing from you; I can press "Hide" when we
-are finished.
+is a fair way for me to see progress. "Start with Windows" changed from a command ticks
+there within about a minute while the panel shows, or as soon as I click into the window. It needs nothing from you; I can press "Hide" when we are finished.
 
 1. Run `switchboard accounts` and show me the list. Switchboard has already registered the
    sign-in folders it found. Each one is named "Default", or after the end of its folder

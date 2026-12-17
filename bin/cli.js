@@ -171,7 +171,7 @@ function installedExe() {
 /** Start with Windows in words, from readStartupEntry, saying so when it cannot be read. */
 function startWithWindowsWords(st) {
   if (!st.supported) return 'not available on this system';
-  if (st.on === null) return 'unknown (reg.exe could not be run)';
+  if (st.on === null) return 'unknown (Switchboard could not read the start-up entry)';
   if (st.disabledByWindows) return 'off (switched off in Windows, under Startup apps)';
   return st.on ? 'on' : 'off';
 }
