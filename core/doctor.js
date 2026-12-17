@@ -430,13 +430,19 @@ export async function runChecks({
     const login = Object.prototype.hasOwnProperty.call(loginStates, a.id)
       ? loginStates[a.id]
       : accountLoginState(a, now);
-    const state = login.signedIn === true ? 'signed in' : login.signedIn === false ? 'is not signed in' : 'sign-in is unknown';
+    const state = login.signedIn === true ? 'is signed in' : login.signedIn === false ? 'is not signed in' : ': sign-in is unknown';
     const hint = login.signedIn === false ? ` Sign in with: ${def.loginHint}` : '';
+    // The window puts the button that fixes a sign-in on the same line, so its words carry no
+    // command; the command stays in what `switchboard doctor` prints (`detail`). A sign-in
+    // that has ended or ends soon still reads as signed in, and asks to be signed in again.
+    const needsSignIn = login.signedIn === false || (login.signedIn === true && login.level === 'warn');
     checks.push({
       id: `cred-${a.id}`,
       level: login.level,
-      title: `${def.name} "${a.label}" ${state}`,
+      title: `${def.name} ${a.label} ${state}`.replace(' :', ':'),
       detail: `${login.detail}.${hint}`.replace('..', '.'),
+      windowDetail: `${login.detail}.`.replace('..', '.'),
+      fix: needsSignIn ? { action: 'signin', args: { id: a.id }, label: login.signedIn === false ? 'Sign in' : 'Sign in again' } : undefined,
     });
   }
 
@@ -464,6 +470,8 @@ export async function runChecks({
   // command in a window (src/main.js), so nobody has to copy a lane id into a terminal.
   // These lines are shown by the window and printed by `switchboard doctor`, so they use
   // the window's words (an approval, the switching list) and name the command in brackets.
+  // The window shows `windowDetail` instead, the same words without the command, because its
+  // Approve button sits on the same line and terminal commands belong in the terminal.
   // A row that was never approved says Approve; every other row says Approve again.
   const mintFix = (laneId, label, again = true) => ({
     action: 'mint-lane-token',
@@ -486,6 +494,7 @@ export async function runChecks({
       level: 'warn',
       title: `The approval (setup token) for ${label} was cancelled or has expired`,
       detail: `Terminals on this computer still use the account's own sign-in, but it can no longer be lent, so WSL, T3 Code or another computer cannot use it, and switchboard run gets no setup token from it. Approve it again (switchboard lane-token ${laneId}).`,
+      windowDetail: "Terminals on this computer still use the account's own sign-in, but it can no longer be lent, so WSL, T3 Code or another computer cannot use it, and switchboard run gets no setup token from it.",
       fix: mintFix(laneId, label),
     });
   }
@@ -502,6 +511,7 @@ export async function runChecks({
       level: 'warn',
       title: `The approval (setup token) for ${label} cannot be read on this computer`,
       detail: `It was saved under a different user name, computer name or home folder, so this account cannot be lent and switchboard run gets no setup token from it; terminals on this computer still use its own sign-in. Approve it again (switchboard lane-token ${laneId}).`,
+      windowDetail: 'It was saved under a different user name, computer name or home folder, so this account cannot be lent and switchboard run gets no setup token from it; terminals on this computer still use its own sign-in.',
       fix: mintFix(laneId, label),
     });
   }
@@ -518,8 +528,9 @@ export async function runChecks({
     checks.push({
       id: `lane-token-missing-${lane.id}`,
       level: 'warn',
-      title: `${label} has no approval (setup token) yet`,
+      title: `Lending for ${label} needs approval`,
       detail: `Other places can borrow a Claude Code account, and switchboard run can use it, only once it is approved; terminals on this computer are not affected. Approve it (switchboard lane-token ${lane.id}, or for every row that lacks one: switchboard lane-token --missing).`,
+      windowDetail: 'Other places can borrow a Claude Code account, and switchboard run can use it, only once it is approved; terminals on this computer are not affected.',
       fix: mintFix(lane.id, label, false),
     });
   }
@@ -541,6 +552,7 @@ export async function runChecks({
       level: 'warn',
       title: `The approval (setup token) for ${account.label} no longer matches the folder sign-in`,
       detail: `The account's folder is signed in as a different account than the one that was approved (or its sign-in cannot be read, or the approval does not say who gave it), so it is not lent and switchboard run does not use the setup token, rather than billing the wrong account; terminals on this computer still use the folder sign-in. Sign the folder back in, or approve it again (switchboard lane-token ${laneId}).`,
+      windowDetail: "The account's folder is signed in as a different account than the one that was approved (or its sign-in cannot be read, or the approval does not say who gave it), so it is not lent and switchboard run does not use the setup token, rather than billing the wrong account; terminals on this computer still use the folder sign-in. Sign the folder back in, or approve it again.",
       fix: mintFix(laneId, account.label),
     });
   }
@@ -576,6 +588,7 @@ export async function runChecks({
         ? `T3 Code environment ${env.id} cannot borrow accounts from Switchboard`
         : `T3 Code environment ${env.id} is out of date`,
       detail: `${env.detail}. Run: switchboard t3 setup ${env.id} (or the Set up again button on Other places).`,
+      windowDetail: `${env.detail}. Use Set up again on Other places.`,
     });
   }
 

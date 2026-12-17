@@ -55,7 +55,7 @@ function makeDom() {
 
 function load(names, exports) {
   const { document } = makeDom();
-  const src = [lift('el'), lift('esc'), lift('safeColor'), lift('colorDot'), lift('accountDot'), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
+  const src = [lift('el'), lift('esc'), lift('safeColor'), lift('colorDot'), lift('accountDot'), lift('cardStartsFolded'), lift('setCardFolded'), lift('detailsCardShell'), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
   return new Function('document', src)(document);
 }
 
@@ -167,11 +167,12 @@ test('a folder not on the list yet is offered as the same card, with Add on it',
     ['candidateCard'],
   );
   const card = candidateCard({ provider: 'claude', label: 'work', home: 'D:\\profiles\\work\\.claude' });
-  assert.equal(card.className, 'acct account-card');
+  assert.equal(card.className, 'acct account-card compact', 'folded, like every card on Accounts that needs nothing');
   const [head, usage] = card.children;
-  assert.deepEqual(head.children[1].children.map((b) => b.innerHTML), ['Add']);
+  const [row, folder] = head.children;
+  assert.deepEqual(row.children[1].children.map((b) => b.innerHTML.replace(/<svg.*$/, '')), ['Add', 'Details']);
   assert.deepEqual(
-    head.children[0].children.map((c) => c.className),
+    [row.children[0].className, folder.className],
     ['account-title', 'account-path'],
     'a folder nobody has registered has no person to name yet',
   );
@@ -551,18 +552,18 @@ test('the section summary says what it can, without claiming anything about inst
 
 test('adding an account asks for a name, makes the account, and opens its sign-in', async () => {
   const calls = [];
-  const src = [lift('el'), lift('esc'), lift('cardButton'), lift('addAccountForm'), 'return { addAccountForm };'].join('\n');
+  const src = [lift('el'), lift('esc'), lift('cardButton'), lift('ADD_ACCOUNT_NOTE'), lift('addAccountForm'), 'return { addAccountForm };'].join('\n');
   const { document } = makeDom();
   const createElement = document.createElement;
   document.createElement = (tag) => Object.assign(createElement(tag), { focus: () => {} });
   const sb = {
     createAccount: async (provider, label) => { calls.push(['create', provider, label]); return { ok: true, account: { id: 'claude-new', label } }; },
-    signin: async (id) => { calls.push(['signin', id]); return { ok: true }; },
+    signin: async (id, opts) => { calls.push(['signin', id, opts]); return { ok: true }; },
     addAccount: async () => { calls.push(['pick']); return { ok: false }; },
   };
   const toasts = [];
   const { addAccountForm } = new Function('document', 'sb', 'toast', 'pollUntil', 'renderAccounts', 'addToolAccount', src)(
-    document, sb, (m) => toasts.push(m), () => calls.push(['poll']), () => {}, () => sb.addAccount(),
+    document, sb, (m) => toasts.push(m), () => calls.push(['poll']), () => calls.push(['draw']), () => sb.addAccount(),
   );
   const slot = { replaced: null };
   const button = { replaceWith: (form) => { slot.replaced = form; } };
@@ -579,10 +580,13 @@ test('adding an account asks for a name, makes the account, and opens its sign-i
   input.value = 'Work';
   create.click();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(calls, [['create', 'claude', 'Work'], ['signin', 'claude-new'], ['poll']]);
-  assert.match(toasts.at(-1), /Finish signing in/);
+  assert.deepEqual(calls, [['create', 'claude', 'Work'], ['signin', 'claude-new', { added: true }], ['draw']], 'the waiting card core holds takes over: no toast, no watch of its own');
+  assert.deepEqual(toasts, []);
 
-  const existing = form.children.at(-1);
+  const note = form.children.at(-1);
+  assert.equal(note.className, 'add-account-note');
+  assert.equal(note.innerHTML, 'Switchboard makes a new folder for this account and opens a terminal where you sign in with your browser. Your other accounts are not touched.');
+  const existing = form.children.at(-2);
   assert.match(existing.innerHTML, /already has a login/);
   existing.click();
   assert.equal(slot.replaced, button, 'picking a folder instead puts the add button back');

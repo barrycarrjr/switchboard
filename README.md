@@ -50,11 +50,31 @@ For deep-dives into architecture, guides, and full command references, see the *
   that already holds a login can still be picked by hand from the same form.
   `switchboard add <tool> <label>` makes the folder the same way from a terminal when the
   folder is left out, and prints the sign-in command to run in it.
+  Under the name box the window says what happens next: "Switchboard makes a new folder for
+  this account and opens a terminal where you sign in with your browser. Your other accounts
+  are not touched." Once the terminal opens, a card stays above the add button until the
+  sign-in lands, however often the page is drawn: "Waiting for you to sign in to Work in the
+  terminal that just opened.", with "Open the terminal again" and "Stop waiting" (the account
+  stays listed, as not signed in). After five minutes it reads "Not signed in to Work yet.".
+  When the sign-in lands it says "Work is signed in." and offers "Use Work for new terminals
+  now" and "Keep using Main" (just "Got it" where no switch is offered). After a second Claude
+  Code or Codex account it also asks "What should happen when one runs out?" with the same
+  three choices as Settings, and after a second Codex account it offers to put both on the
+  switching list, as Getting started does. For Claude Code it warns when the new sign-in has
+  the same email as an account already listed, since the two may be one subscription. A
+  second sign-in of an account that was already signed in counts as landed once its
+  credential file changes.
+- On a new install, a sign-in Switchboard finds on the computer is offered a name in an open
+  name box on its card: for Claude Code the part of its email before the @ when it can be
+  read, otherwise "Main", never "Default". The short name used in commands stays as it always
+  was (`claude-default`), and an account on a computer set up before is never renamed. Its
+  card keeps Rename in view until it is named.
 - An account can have a color, so it is easy to tell at a glance which one you are using,
   and so it can match the color T3 Code shows it in. Click the dot after an account's name
-  on the Accounts page or the Switching list to pick one, type a hex value, or clear it. The card gets a
+  on the Accounts page or the Switching list (or Color in an account card's "..." menu) to
+  pick one, type a hex value, or clear it. The card gets a
   thin bar of that color along its top, and the same color appears as a dot beside the
-  account on the terminal buttons, the Desktop apps menus and the tray menu. None of it moves a
+  account in the Desktop apps menus and the tray menu. None of it moves a
   name: the bar is drawn inside the card's edge, the dot sits after the name, and in a list
   where only some accounts have a color the others keep an empty space the same size.
   Where T3 Code has a color for an account folder Switchboard also knows, the tool's
@@ -64,6 +84,22 @@ For deep-dives into architecture, guides, and full command references, see the *
   `switchboard color <id> <hex|none>` sets or clears one (type `2563eb` without the `#`,
   which a shell would read as the start of a comment) and `switchboard color --from-t3`
   copies T3's.
+- Each account card shows its sign-in state even while it is folded: a green dot and
+  "Signed in" at the end of the email line, an amber dot and "Not signed in" beside the name
+  with a "Sign in" button and "Sign in to see usage.", an amber "Needs a new sign-in" with
+  "Sign in again" when a Claude Code login has ended or ends within the week, or a grey
+  "Sign-in not known" with the time it was checked when the sign-in could not be read (that
+  one is not treated as signed out). Cards start folded; only a card that needs the person
+  opens by itself, and "Details" with its arrow at the right of a card opens or folds that one
+  card ("Show details" at the top opens them all). Every card of an installed tool has "Open
+  terminal" (hover text: "Only that window uses Work. Everything else stays as it is."), and
+  the accounts new terminals do not use have "Use for new terminals", except while the
+  switching list picks the tool's account. Rename, Color, Sign in again, Sign out and Remove
+  are in the card's "..." menu (Open terminal moves there too on a signed-out card, where
+  Sign in takes its place). What a card says and offers is decided in
+  `core/account-cards.js`; the page only draws it. Antigravity has a card on Accounts only
+  when its app or its command-line tool is installed or it is signed in; otherwise it is a
+  row under "+ Add another tool" that keeps its "Install CLI" button.
 - Signing in and signing out both stay the vendor's own job. The card's Sign in again
   button opens a terminal already pointed at that account's folder, which is also how you
   move a folder to a different subscription or replace a login the vendor has stopped
@@ -90,7 +126,7 @@ For deep-dives into architecture, guides, and full command references, see the *
 - A desktop app follows the same switch where the app can. Claude Desktop keeps each
   account in its own data folder, so the Desktop apps page names the account its Launch button
   will open (the one that is the machine default right now) and puts the others behind
-  the arrow, exactly as the terminal buttons do. Switchboard finds the standard folder
+  the arrow. Switchboard finds the standard folder
   and any `~/.claude-desktop*` folder the app has run in, names each one after the
   registered account it is signed in as, and lets you add a folder kept anywhere else.
   Signing in stays the app's own job, and an app that keeps one login per machine
@@ -197,15 +233,21 @@ Six tabs, each with one line under the strip that says what it is for:
 - Accounts: your AI subscriptions, with the sub-pages Accounts and Switching list (the
   accounts Switchboard may move work between or lend; the command line calls each row a
   lane, `switchboard lanes`).
-- Tools: Command-line tools (install and update) and Desktop apps (Open terminal, which
-  starts a tool on one account, and the app launchers).
+- Tools: Command-line tools (install and update) and Desktop apps (the app launchers).
+  Open terminal, which starts a tool on one account in a new terminal, is on each account
+  card on Accounts and in the tray menu; the Terminals strip that used to sit on Desktop apps
+  is gone.
 - Add-ons: Rules (shared rules, the shared AI folder and its rule files, each tool's rules
   file, custom agents), Skills & plugins, MCP servers, Browse (ready-made skills, plugins
   and MCP servers, picked with a Type list) and Scheduled.
 - Other places: lending the Claude Code accounts signed in here to WSL, T3 Code or another
   computer (`switchboard gateway`, `switchboard t3`).
 - Health: Checks (sign-in, billing and setup problems, plus the background programs being
-  watched) and Service status (each AI service's public status page). The tab shows a small
+  watched) and Service status (each AI service's public status page). The button that fixes
+  a problem is on the same line: "Claude Code Work is not signed in" with "Sign in" (it opens
+  the sign-in terminal and the waiting card on Accounts), "Lending for Work needs approval"
+  with "Approve" ("Approve again" when it had one before). Terminal commands appear only in
+  what `switchboard doctor` prints in a terminal. The tab shows a small
   amber dot while a check is a warning or a failure; the tray's "Run health checks" and the
   notices that point at problems open Checks.
 - Settings: General, Alerts (Send to Slack and Run a command, folded behind one row),

@@ -420,7 +420,9 @@ test('the first start is judged from the records as they were before this start 
   const judged = START.indexOf('const setUpBefore = wasSetUpBefore({ accountCount: registry().accounts.length, windowBounds: startSettings.windowBounds });');
   assert.ok(judged > 0, 'main.js asks wasSetUpBefore at start');
   assert.ok(judged < START.indexOf('detectDefaults('), 'before the sign-ins found on this computer are registered');
-  assert.ok(judged < START.indexOf('addAccount(reg, f)'));
+  const registered = START.indexOf('registerFoundAccounts(reg, found, { newInstall: !setUpBefore })');
+  assert.ok(registered > 0, 'the found sign-ins are registered through core, told whether this is a new install');
+  assert.ok(judged < registered);
 });
 
 test('a start opens the window only when core says so, and no save before the tray can throw out of the start', () => {

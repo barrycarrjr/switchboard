@@ -99,7 +99,7 @@ It does not check:
 | A program on this computer | tool (Command-line tools, Your AI tools, On in 1 of 11 tools, Turn on for, Claude Code (Anthropic)) | A tool is an AI coding program on this computer, such as Claude Code or Codex. | provider, harness, client |
 | A maker's online service | AI service (Service status, usage limit) | Whether each maker's online service is up right now, from its public status page. | provider |
 | Installing and opening tools | Tools (tab), with Command-line tools and Desktop apps | Install, update and open the AI coding tools on this computer. | `switchboard providers` |
-| A terminal on one account | Open terminal | Opens that tool on that account in a new terminal. Only that window uses it. | |
+| A terminal on one account | Open terminal (on each account card, and Open a terminal in the tray menu) | Opens that tool on that account in a new terminal. Only that window uses it. | |
 | A bot or script | Background programs (on Health, Checks) | A bot or script with no window. Switchboard shows whether it is running. | |
 | Rules, skills and MCP servers | Add-ons | Rules, skills and MCP servers. Set them up once here and switch them on for the tools you choose. | `switchboard customizations` |
 | Instructions each tool reads | Shared rules | The instructions each AI tool reads when it starts (CLAUDE.md, AGENTS.md), built from one set of files you choose. | `switchboard rules` |
@@ -120,15 +120,15 @@ It does not check:
 | What happens when an account runs out | When an account runs out: Do nothing, Tell me, Switch automatically (Settings, General; step 3 of Getting started; a row at the top of Accounts once Getting started is shrunk or hidden; a shortcut in the tray menu; a link in the Usage Monitor) | One setting for all tools. | `switchboard watch`, `switchboard settings watch` |
 | Starting at sign-in | Start with Windows (Settings, General; step 4 of Getting started; a shortcut in the tray menu) | Keeps usage, alerts, switching and lending working after a restart. | `switchboard settings start-with-windows` |
 | The account new terminals get | NEW TERMINALS (label), New terminals use: Work (line), Use for new terminals (button) | New terminals and newly opened apps use the account marked NEW TERMINALS. Anything already open keeps the account it started on. | the default, `switchboard use` |
-| A sign-in Switchboard finds | Main is planned for new installs; accounts already called Default keep that name | Not shown yet: built with the name box for a new install. The line will be: Your own sign-in that Switchboard found on this computer. | |
+| A sign-in Switchboard finds | Main, offered in an open name box on a new install (for Claude Code, the part of the email before the @ when it can be read); accounts already called Default keep that name | Not shown: the name box opens on the card by itself, so the card says it. The line would be: Your own sign-in that Switchboard found on this computer. | |
 | One sign-in | account | One sign-in, kept in its own folder. Switchboard remembers only its name, folder and color. | registration, profile |
 | The two usage windows | new terminals; five-hour limit; week (on a meter: Five-hour, Week (all models), Gemini (five-hour), Claude & GPT (week)) | Not shown: this row records a change of words rather than a thing to explain. Each of the three names is used where it applies, and the word session is used for neither. | 5h, wk (the tray's short hover text keeps these too, because Windows gives it about 127 characters) |
-| How much is used | usage limit, LIMIT REACHED, NEARLY AT LIMIT | Not shown yet: built with the account cards. The line will be: How much of the plan's limit is used, and when it resets. | quota |
+| How much is used | usage limit, LIMIT REACHED, NEARLY AT LIMIT | Not shown: each card's meters say it with their own numbers and reset times. The line would be: How much of the plan's limit is used, and when it resets. | quota |
 | Billing by use | Pay per use (API key), Spending limit, Set spending limit | Billed for what you use, not by a monthly plan. Switchboard skips the row until a spending limit above zero is set. | metered, budget |
 | The panel one tray click opens | Usage Monitor | The small panel that one click on the tray icon opens. It shows usage and changes nothing. | |
-| Taking something off a list | Remove (and Cancel key for an access key) | Not shown yet: built with the account cards' menu. Each confirm box already says what goes (below). The line will be: Takes it off Switchboard's list. Where something else goes with it, a confirm box says what. | unregister, forget |
-| Signing in once more | Sign in again | Not shown yet: built with the account cards' menu. The line will be: Opens the tool's own sign-in for this account. | |
-| More on a card | Show details, Hide details, Details | Not shown yet: built with the account cards. The line will be: Opens a card to show its sign-in and extra usage. | |
+| Taking something off a list | Remove (and Cancel key for an access key) | Not shown: Remove sits in each card's "..." menu, and each confirm box says what goes (below). The line would be: Takes it off Switchboard's list. Where something else goes with it, a confirm box says what. | unregister, forget |
+| Signing in once more | Sign in again (Sign in when it is not signed in) | Not shown: it is a button on a card that needs it and in the "..." menu otherwise. The line would be: Opens the tool's own sign-in for this account. | |
+| More on a card | Show details, Hide details (for every card at once), Details (on each card) | Not shown: the Details button opens the card in place, which says it. The line would be: Opens a card to show its sign-in and extra usage. | |
 
 ## What each Remove takes away
 

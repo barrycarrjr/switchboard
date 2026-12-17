@@ -29,6 +29,7 @@ export const PREFIXES = [
   'sb-rules-',
   'sb-renew-',
   'sb-skills-',
+  'sb-acct-email-',
   'sb-agy-',
   'sb-anyorder-',
   'sb-app-actions-',

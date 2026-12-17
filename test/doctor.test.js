@@ -89,6 +89,35 @@ test('a missing credential file reads as not signed in, with the login hint', as
   assert.match(c.detail, /claude auth login --claudeai/);
 });
 
+test('Health names a signed-out account plainly and puts Sign in on the same line, with the command only in the terminal words', async () => {
+  const account = { id: 'claude-work', provider: 'claude', label: 'Work', home: tmpHome() };
+  const checks = await runChecks({ accounts: [account], env: envNone, fetchImpl: noFetch });
+  const c = checks.find((x) => x.id === 'cred-claude-work');
+  assert.equal(c.title, 'Claude Code Work is not signed in');
+  assert.deepEqual(c.fix, { action: 'signin', args: { id: 'claude-work' }, label: 'Sign in' });
+  assert.equal(c.windowDetail, 'Not signed in.');
+  assert.doesNotMatch(c.windowDetail, /claude auth/);
+  // `switchboard doctor` prints `detail`, which keeps the command for a terminal.
+  assert.match(c.detail, /Sign in with: claude auth login --claudeai/);
+});
+
+test('a sign-in that has ended or ends soon gets Sign in again on its Health line; a good one gets no button', async () => {
+  const states = {
+    'claude-soon': { signedIn: true, level: 'warn', detail: 'Login expires in 2 days, on 1/1/2027. Sign in again before then.' },
+    'claude-fine': { signedIn: true, level: 'ok', detail: 'Signed in' },
+    'claude-what': { signedIn: null, level: 'info', detail: 'Sign-in status unavailable' },
+  };
+  const accounts = Object.keys(states).map((id) => ({ id, provider: 'claude', label: id.slice(7), home: tmpHome() }));
+  const checks = await runChecks({ accounts, loginStates: states, env: envNone, fetchImpl: noFetch });
+  const soon = checks.find((x) => x.id === 'cred-claude-soon');
+  assert.equal(soon.title, 'Claude Code soon is signed in');
+  assert.deepEqual(soon.fix, { action: 'signin', args: { id: 'claude-soon' }, label: 'Sign in again' });
+  assert.equal(checks.find((x) => x.id === 'cred-claude-fine').fix, undefined);
+  const what = checks.find((x) => x.id === 'cred-claude-what');
+  assert.equal(what.title, 'Claude Code what: sign-in is unknown');
+  assert.equal(what.fix, undefined);
+});
+
 test('a codex custom base_url is flagged; the vendor default is not', async () => {
   const custom = tmpHome();
   fs.writeFileSync(path.join(custom, 'config.toml'), 'base_url = "http://127.0.0.1:9999/v1"\n');
@@ -748,6 +777,8 @@ test('a lane token this machine cannot decrypt warns once, and is not also repor
   assert.equal(c.title, 'The approval (setup token) for Work cannot be read on this computer');
   assert.equal(c.fix.label, 'Approve again');
   assert.match(c.detail, /switchboard lane-token lane-1/);
+  // The window shows the same reason without the command, because the fix is a button there.
+  assert.equal(c.windowDetail, 'It was saved under a different user name, computer name or home folder, so this account cannot be lent and switchboard run gets no setup token from it; terminals on this computer still use its own sign-in.');
   assert.deepEqual(c.fix.args, { laneId: 'lane-1', label: 'Work' });
   assert.equal(checks.find((x) => x.id === 'lane-token-identity-lane-1'), undefined);
 });
@@ -800,7 +831,9 @@ test('a Claude lane that holds no setup token at all is a warning, with the one-
   });
   const c = checks.find((x) => x.id === 'lane-token-missing-lane-1');
   assert.equal(c.level, 'warn');
-  assert.equal(c.title, 'Work has no approval (setup token) yet');
+  assert.equal(c.title, 'Lending for Work needs approval');
+  // The window's words leave the command out: the Approve button is on the same line.
+  for (const x of checks.filter((y) => y.id.startsWith('lane-token'))) assert.doesNotMatch(x.windowDetail, /switchboard lane-token/, x.id);
   assert.match(c.detail, /switchboard lane-token lane-1/);
   assert.match(c.detail, /switchboard lane-token --missing/);
   assert.equal(checks.find((x) => x.id === 'lane-token-missing-lane-2'), undefined, 'a live token is not a finding');
@@ -837,6 +870,9 @@ test('a T3 environment whose setup failed, or whose wrapper is older than this S
   const t3 = checks.filter((c) => c.id.startsWith('t3-env-'));
   assert.deepEqual(t3.map((c) => c.id).sort(), ['t3-env-ssh:w', 't3-env-wsl:U']);
   assert.match(t3.find((c) => c.id === 't3-env-ssh:w').detail, /cannot reach the broker.*switchboard t3 setup ssh:w/);
+  // The window gives the button to press instead of the command.
+  assert.match(t3.find((c) => c.id === 't3-env-ssh:w').windowDetail, /cannot reach the broker.*\. Use Set up again on Other places\.$/);
+  assert.doesNotMatch(t3.find((c) => c.id === 't3-env-ssh:w').windowDetail, /switchboard t3/);
   assert.match(t3.find((c) => c.id === 't3-env-wsl:U').title, /out of date/);
 });
 

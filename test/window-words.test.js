@@ -578,6 +578,7 @@ test('alerts name the tool and the limit in words, while the payload keeps the i
  * a page that prints "claude" where "Claude Code" belongs is caught.
  */
 const ID_SPOTS = [
+  ['core/account-cards.js', '${account.provider}-default', 'the short name used in commands, compared, never shown'],
   ['src/main.js', 'unknown tool: ${provider}', 'an id no tool has: there is no name to give'],
   ["src/main.js", "${account?.provider ?? ''}:${path.resolve", 'a lookup key'],
   ['src/ui/index.html', '${q.vendor} usage', "the maker's name the reading carries (Anthropic), not an id"],
