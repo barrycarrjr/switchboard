@@ -279,7 +279,7 @@ const ADD_ACCOUNT = ['toolSection', 'shelfNote', 'foldRow', 'shelfSection', 'add
 function accountsPage(build) {
   const tab = makeNode('div');
   tab.id = 'tab-accounts';
-  const calls = { forms: [], toasts: [], tabs: [], renders: 0 };
+  const calls = { forms: [], toasts: [], notes: [], tabs: [], renders: 0 };
   const globals = {
     openTab: (name) => calls.tabs.push(name),
     renderAccounts: async () => { calls.renders += 1; build(tab, page); },
@@ -287,6 +287,7 @@ function accountsPage(build) {
     addToolAccount: () => { throw new Error('the folder picker is not the add form'); },
     cardButton: (label, onClick) => { const b = makeNode('button'); b.className = 'btn'; b.innerHTML = label; b.addEventListener('click', onClick); return b; },
     toast: (m) => calls.toasts.push(m),
+    actionNote: (m) => calls.notes.push(m),
     // What the Accounts page remembers the person has open (index.html, accountsOpen): the
     // fold's own button records there whether it is open.
     accountsOpen: { shelf: null, forms: new Map() },
@@ -333,8 +334,10 @@ test('Add account on a tool with its own section presses that section\'s "+ Add"
 test('Add account on a tool the Accounts tab does not list says so instead of doing nothing', async () => {
   const { page, calls } = accountsPage((root) => { root.replaceChildren(); });
   await page.openAddAccount({ id: 'qwen', name: 'Qwen Code' });
-  assert.equal(calls.toasts.length, 1);
-  assert.match(calls.toasts[0], /Qwen Code is not on the Accounts tab yet/);
+  // It asks the person to come back later, so it stays under the tabs until dismissed.
+  assert.equal(calls.toasts.length, 0);
+  assert.equal(calls.notes.length, 1);
+  assert.match(calls.notes[0], /Qwen Code is not on the Accounts tab yet/);
 });
 
 // ---- Service status, run on a small fake page ----

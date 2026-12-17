@@ -205,7 +205,9 @@ test('the Usage Monitor shows the setting as a link to Settings, General, and st
   assert.doesNotMatch(MONITOR, /setWatchMode|setStartWithWindows/, 'the panel never writes either setting');
   assert.doesNotMatch(MONITOR, /flyout-mode|watchBadge/, 'the rounded label that did nothing is gone');
   // No test can draw the stylesheet, so its rules for the link are pinned whole: a link
-  // coloured and underlined as one, in two lines that never wrap, with a focus ring.
+  // coloured and underlined as one, in two lines, with a focus ring. A line wraps only when
+  // the setting's name does not fit beside the window buttons, rather than pushing them past
+  // the edge.
   const css = MONITOR.slice(MONITOR.indexOf('  .mode-link {'), MONITOR.indexOf('  .win-controls {'));
   assert.equal(css, [
     '  .mode-link {',
@@ -217,7 +219,8 @@ test('the Usage Monitor shows the setting as a link to Settings, General, and st
     '    border: none;',
     '    padding: 0;',
     '    text-align: left;',
-    '    white-space: nowrap;',
+    '    white-space: normal;',
+    '    min-width: 0;',
     '    align-self: center;',
     '    margin-right: 6px;',
     '    cursor: pointer;',

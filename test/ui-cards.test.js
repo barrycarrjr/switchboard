@@ -59,7 +59,7 @@ const accountsOpen = { shelf: null, forms: new Map() };
 
 function load(names, exports) {
   const { document } = makeDom();
-  const src = [lift('el'), lift('esc'), lift('safeColor'), lift('colorDot'), lift('accountDot'), lift('cardStartsFolded'), lift('setCardFolded'), lift('detailsCardShell'), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
+  const src = [lift('el'), lift('esc'), lift('safeColor'), lift('colorDot'), lift('accountDot'), lift('cardStartsFolded'), lift('setCardFolded'), lift('detailsCardShell'), lift('STATUS_TONES'), lift('statusTone'), lift('statusMark'), lift('ACCOUNT_BADGE_TONES'), lift('accountBadgeMark'), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
   return new Function('document', 'accountsOpen', src)(document, accountsOpen);
 }
 

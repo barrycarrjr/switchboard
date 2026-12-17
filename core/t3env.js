@@ -1313,6 +1313,20 @@ function ageText(ms, now) {
 const RESTART_T3_NOTE_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * What the window shows beside an environment's name on Other places: its state as one of the
+ * four states the window uses everywhere (green Ready, amber Out of date, red Not working,
+ * grey Unknown), and, while T3 Code there still needs a sign-in of its own, an amber count
+ * of them. A ready environment with a sign-in left still reads Ready, because what it was
+ * set up for works; the sign-in is a separate thing for the person to do there.
+ */
+export function environmentStateView(line) {
+  const state = { ok: { tone: 'ok', text: 'Ready' }, stale: { tone: 'warn', text: 'Out of date' }, failed: { tone: 'bad', text: 'Not working' } }[line?.state]
+    ?? { tone: 'off', text: 'Unknown' };
+  const left = Array.isArray(line?.signInsMissing) ? line.signInsMissing.length : 0;
+  return { ...state, signInsLeft: left ? { tone: 'warn', text: `${left} sign-in${left === 1 ? '' : 's'} left` } : null };
+}
+
+/**
  * One line of state per remembered environment, for `t3 status`, the Gateway tab and Health.
  * It is judged from what Switchboard knows here, without reaching out to the machine:
  * - failed: the last setup or proof failed, the key it was given has since been revoked, the

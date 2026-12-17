@@ -139,6 +139,35 @@ It does not check:
 | Signing in once more | Sign in again (Sign in when it is not signed in); the card that waits for the sign-in says "Waiting for you to sign in to Work in the terminal that just opened.", and after five minutes "Not signed in to Work yet." when the account reads as signed out, "Switchboard has not seen a sign-in to Work yet." when its sign-in cannot be read, or "Switchboard has not seen a new sign-in to Work yet." after Sign in again on an account that was signed in (that one wins, whatever its sign-in reads now) | Not shown: it is a button on a card that needs it and in the "..." menu otherwise. The line would be: Opens the tool's own sign-in for this account. | |
 | More on a card | Show details, Hide details (for every card at once), Details (on each card) | Not shown: the Details button opens the card in place, which says it. The line would be: Opens a card to show its sign-in and extra usage. | |
 
+## States, boxes and messages
+
+The same four states are used on every page and in the Usage Monitor, always as a colour
+with words, never a colour alone:
+
+- Green, OK: "Signed in", "Ready", "Installed, up to date", "Operational".
+- Amber, needs you: "Not signed in", "NEARLY AT LIMIT", "Out of date", "1 sign-in left".
+- Red, not working: "LIMIT REACHED", "Not working", a refused request.
+- Grey, off or not known: "Sign-in not known", a server switched off, a service with no
+  live check.
+
+Blue is only for buttons, the lit tab and the NEW TERMINALS label. An account's own colour
+is a small square wherever it is shown, so it is never read as one of the round state dots.
+A T3 Code environment that is set up but still needs a sign-in of its own there reads
+"Ready" with an amber "1 sign-in left" (or "2 sign-ins left").
+
+A box on a row with other boxes has a short label above it and only a short example inside:
+Who is it for? and Who may connect (Make access key), Where and Another computer (ssh host
+or alias) (Set up an environment), Account and Billed as (adding a row to the switching
+list), Name, Address or command and Extra arguments (optional) (an MCP server of your own),
+Short name and What it does (a new skill), Name, Prompt to run and How often (a scheduled
+prompt), Name and Text in its command line (a background program), Repository (where
+updates come from).
+
+A message that carries something to act on stays under the tab strip with Dismiss (and
+Copy, when it holds a command): the sign-in command after an account is added, a key or an
+address that could not be put on the clipboard, and a next step only you can take. A quick
+confirmation still shows briefly at the bottom of the window.
+
 ## What each Remove takes away
 
 Each confirm box says what really goes, and what stays:

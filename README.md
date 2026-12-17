@@ -74,12 +74,14 @@ For deep-dives into architecture, guides, and full command references, see the *
   was (`claude-default`), and an account on a computer set up before is never renamed. Its
   card keeps Rename in view until it is named.
 - An account can have a color, so it is easy to tell at a glance which one you are using,
-  and so it can match the color T3 Code shows it in. Click the dot after an account's name
+  and so it can match the color T3 Code shows it in. Click the small square after an account's name
   on the Accounts page (or Color in an account card's or a switching list row's "..." menu)
   to pick one, type a hex value, or clear it. The card gets a
-  thin bar of that color along its top, and the same color appears as a dot beside the
-  account in the Desktop apps menus and the tray menu. None of it moves a
-  name: the bar is drawn inside the card's edge, the dot sits after the name, and in a list
+  thin bar of that color along its top, and the same color appears as a small square beside
+  the account in the Desktop apps menus, the switching list, the Usage Monitor and the tray
+  menu. An account's color is always a square, so it is never read as one of the round state
+  dots. None of it moves a
+  name: the bar is drawn inside the card's edge, the square sits after the name, and in a list
   where only some accounts have a color the others keep an empty space the same size.
   Where T3 Code has a color for an account folder Switchboard also knows, the tool's
   heading offers "Copy colors from T3 Code", and the chooser offers T3's color for that one
@@ -372,6 +374,27 @@ Six tabs, each with one line under the strip that says what it is for:
   minutes. When it cannot be read at all, the window, the tray menu ("Start
   with Windows (could not read it)") and the command line say so rather than showing it as
   off.
+- Every page is drawn for the window's own size, 544 px inside a 560 px window: nothing
+  scrolls sideways, no button leaves the window and no sentence is cut. A row of buttons
+  wraps onto a second line rather than running past the edge of its card. A table (the
+  access keys, the T3 Code environments and Recent activity on Other places) turns into
+  stacked rows below about 700 px of room: the name and its state on the first line, each
+  detail under the short label from its column head, then the buttons. Every text box on a
+  row with other boxes has a short label above it ("Who is it for?", "Address or command",
+  "Prompt to run") and only a short example inside it.
+- One set of four states, the same in the window and the Usage Monitor, always a colour
+  with words: green for OK, amber for something that needs you, red for something that is
+  not working, grey for off or not known. Blue is only for buttons and the lit tab. So
+  "NEARLY AT LIMIT" beside an account's name is amber in both places and "LIMIT REACHED" is
+  red, and a T3 Code environment that is set up but still needs a sign-in of its own there
+  reads "Ready" with an amber "1 sign-in left". A maker's or a type's label (a Browse card's
+  source, the place on a Recent activity row) is drawn plain, because a colour on the page
+  means a state.
+- A message that carries something to act on stays under the tab strip until Dismiss,
+  instead of fading from the bottom of the window after a few seconds: the sign-in command
+  after an account is added (on its own line, with Copy), a key or an address that could not
+  be put on the clipboard, and a next step only you can take ("Check the terminal output",
+  "Take it out from inside Codex"). Quick confirmations still show briefly at the bottom.
 - Accounts opens with the Getting started panel: one paragraph on what Switchboard does,
   then four steps that tick themselves from what Switchboard can read. "1. Your sign-ins"
   ticks when every account found is signed in ("Found and signed in: Claude Code (email,
@@ -412,7 +435,7 @@ Six tabs, each with one line under the strip that says what it is for:
   to reorder (the heading says "3 rows · drag to reorder" once there are two or more). Each
   row shows its number in the order rows are really used (on "Switch automatically" the
   account whose week resets soonest goes first, so a number can differ from the row's place),
-  the account's color dot, its name, the tool and its maker, and how it is billed
+  the account's color square, its name, the tool and its maker, and how it is billed
   ("Subscription", or "Pay per use (API key)" with its spending limit). Under that is one
   state, with the button that fixes it where there is one: "New terminals use this",
   "Ready", "Nearly at limit, resets Thu 8:00 PM", "Limit reached, back Thu 8:00 PM", "Usage

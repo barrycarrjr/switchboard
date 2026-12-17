@@ -22,7 +22,7 @@ const RAW = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
 const HTML = pageWithoutComments(RAW);
 const lift = lifter(HTML);
 
-const HELPERS = ['el', 'esc', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
+const HELPERS = ['el', 'esc', 'STATUS_TONES', 'statusTone', 'statusMark', 'ACCOUNT_BADGE_TONES', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
   'switchingRuleLine', 'switchingSettingLink', 'switchingUses', 'switchingRow', 'switchingAction', 'switchingDrag', 'putOnListButton',
   'switchingAddForm', 'switchingListPage', 'switchingWatch', 'switchingBusy', 'editingIn', 'keepFocus', 'shouldPollUsage', 'USAGE_POLL_MS'];
 
@@ -56,6 +56,8 @@ function load({ sb: sbOver = {}, page: pageOver = {}, real = [] } = {}) {
   const timers = [];
   const page = {
     toast: (m) => toasts.push(m),
+    // A message with something to act on (actionNote) is read beside the toasts.
+    actionNote: (m, o) => toasts.push(o?.command ? `${m} ${o.command}` : m),
     renderLanes: record('renderLanes'),
     refreshLanesIfChanged: record('refreshLanesIfChanged'),
     switchingHoldOver: record('switchingHoldOver'),
@@ -354,20 +356,25 @@ test('the add form offers core\'s accounts and billing choices, with Add and Can
   assert.equal(outline(form), lines(`
     div.sl-add.acct
       div.card-form
-        select aria-label=Account
-          option "Select account..."
-          option value=claude-work "Work (Claude Code)"
-          option value=codex-main "Main (Codex)"
-        select aria-label=Billed as
-          option value=subscription "Subscription (your plan)"
-          option value=metered "Pay per use (API key, needs a spending limit)"
+        label.field
+          span.field-label "Account"
+          select
+            option "Select account..."
+            option value=claude-work "Work (Claude Code)"
+            option value=codex-main "Main (Codex)"
+        label.field
+          span.field-label "Billed as"
+          select
+            option value=subscription "Subscription (your plan)"
+            option value=metered "Pay per use (API key, needs a spending limit)"
         button.btn.primary type=button on:click "Add"
         button.btn.ghost type=button on:click "Cancel"
   `));
-  assert.equal(form.children[0].children[0].children[0].value, '', 'the first choice names no account');
+  // Each list has its short label above it (fieldBox).
+  const [account, billing] = form.children[0].children.slice(0, 2).map((field) => field.children[1]);
+  assert.equal(account.children[0].value, '', 'the first choice names no account');
   await button(form, 'Add').click();
   assert.deepEqual(page.toasts, ['Choose an account first.']);
-  const [account, billing] = form.children[0].children;
   account.value = 'codex-main';
   billing.value = 'metered';
   await button(form, 'Add').click();
@@ -382,7 +389,7 @@ test('an add that core refuses or that fails says why and leaves the form', asyn
   for (const [answer, said] of [[async () => ({ ok: false, error: 'already on the switching list' }), 'already on the switching list'], [async () => null, 'unknown reason'], [async () => { throw new Error('busy'); }, 'busy']]) {
     const page = load({ sb: { addLane: answer } });
     const form = page.switchingAddForm(EMPTY.add, page.document.createElement('button'));
-    form.children[0].children[0].value = 'claude-work';
+    form.children[0].children[0].children[1].value = 'claude-work';
     await button(form, 'Add').click();
     assert.deepEqual(page.toasts, [`Could not add that account to the list: ${said}`]);
     assert.deepEqual(page.names(), []);

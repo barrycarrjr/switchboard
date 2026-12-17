@@ -681,6 +681,16 @@ test('the tray swatch is a round dot of exactly that color on a clear background
   assert.equal(colorDotBitmap(null), null);
 });
 
+test('the tray menu draws an account\'s color as a small square, as the window and the Usage Monitor do, never as a round state dot', () => {
+  const dot = colorDotBitmap('#2563eb');
+  const alpha = (x, y) => dot.buffer[(y * 16 + x) * 4 + 3];
+  // Near the corner of the square a round dot of the same size would be see-through.
+  assert.equal(alpha(3, 3), 255);
+  assert.equal(alpha(12, 12), 255);
+  assert.equal(alpha(3, 12), 255);
+  assert.equal(alpha(1, 8), 0, 'with a clear edge around it');
+});
+
 test('an account with no color still takes a dot-sized space once a neighbour has one', () => {
   const blank = colorDotBitmap(null, 16, { keepSpace: true });
   assert.equal(blank.width, 16);
@@ -827,12 +837,13 @@ test('main window and Usage Monitor share Light / Dark / System theme and green/
   assert.match(usageMonitorHtml, /function applyFlyoutTheme\(info\)/);
   assert.match(usageMonitorHtml, /function bindAccountHover\(el, text\)/);
   assert.match(usageMonitorHtml, /function attachRowResizer\(group, getGroups\)/);
-  assert.match(usageMonitorHtml, /--bar-good: #107c41;/);
-  assert.match(usageMonitorHtml, /--bar-warn: #d99a00;/);
-  assert.match(usageMonitorHtml, /--bar-hot: #d13438;/);
-  assert.match(usageMonitorHtml, /\.meter-left\.good \{ color: var\(--bar-good\); \}/);
-  assert.match(usageMonitorHtml, /\.meter-left\.warn \{ color: var\(--bar-warn\); \}/);
-  assert.match(usageMonitorHtml, /\.meter-left\.hot \{ color: var\(--bar-hot\); \}/);
+  // The bars and the words beside them take the shared state colours (test/ui-status.test.js
+  // keeps the window's and the Usage Monitor's copies equal): green, amber and red fills.
+  assert.match(usageMonitorHtml, /--ok-fill: #107c41;/);
+  assert.match(usageMonitorHtml, /--warn-fill: #d99a00;/);
+  assert.match(usageMonitorHtml, /--bad-fill: #d13438;/);
+  assert.match(usageMonitorHtml, /\.meter-left\.good,\s*\.meter-left\.warn,\s*\.meter-left\.hot \{ color: var\(--tone\); \}/);
+  assert.match(usageMonitorHtml, /\.bar\.warn > i,\s*\.bar\.hot > i \{ background: var\(--tone-fill\); \}/);
   assert.match(usageMonitorHtml, /\.meter-name \{\s*color: var\(--ink\);/);
   assert.match(usageMonitorHtml, /grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 320px\), 1fr\)\)/);
   const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');

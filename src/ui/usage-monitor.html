@@ -14,16 +14,21 @@
     --line: #e2e5e9;
     --ink: #1b1b1b;
     --sub: #616a75;
+    /* The four states, the same as the window's (test/ui-status.test.js keeps the two copies
+       equal): green OK, amber Needs you, red Not working, grey Off. */
     --ok: #107c41;
     --ok-bg: #e2f3e9;
+    --ok-fill: #107c41;
     --warn: #9a6700;
     --warn-bg: #fff1cc;
-    --err: #b42318;
-    --err-bg: #fde8e6;
+    --warn-fill: #d99a00;
+    --bad: #b42318;
+    --bad-bg: #fde8e6;
+    --bad-fill: #d13438;
+    --off: #616a75;
+    --off-bg: #eceef1;
+    --off-fill: #8a939e;
     --bar-track: #e5e7eb;
-    --bar-good: #107c41;
-    --bar-warn: #d99a00;
-    --bar-hot: #d13438;
     --btn-bg: #ffffff;
     --btn-border: #c9ced6;
   }
@@ -40,14 +45,17 @@
       --sub: #9ca3af;
       --ok: #22c55e;
       --ok-bg: rgba(34, 197, 94, 0.16);
+      --ok-fill: #22c55e;
       --warn: #f59e0b;
       --warn-bg: rgba(245, 158, 11, 0.16);
-      --err: #ef4444;
-      --err-bg: rgba(239, 68, 68, 0.18);
+      --warn-fill: #f59e0b;
+      --bad: #ef4444;
+      --bad-bg: rgba(239, 68, 68, 0.18);
+      --bad-fill: #ef4444;
+      --off: #9ca3af;
+      --off-bg: rgba(156, 163, 175, 0.14);
+      --off-fill: #6b7280;
       --bar-track: #323843;
-      --bar-good: #22c55e;
-      --bar-warn: #f59e0b;
-      --bar-hot: #ef4444;
       --btn-bg: #282c34;
       --btn-border: #3e4451;
     }
@@ -64,18 +72,27 @@
     --sub: #9ca3af;
     --ok: #22c55e;
     --ok-bg: rgba(34, 197, 94, 0.16);
+    --ok-fill: #22c55e;
     --warn: #f59e0b;
     --warn-bg: rgba(245, 158, 11, 0.16);
-    --err: #ef4444;
-    --err-bg: rgba(239, 68, 68, 0.18);
+    --warn-fill: #f59e0b;
+    --bad: #ef4444;
+    --bad-bg: rgba(239, 68, 68, 0.18);
+    --bad-fill: #ef4444;
+    --off: #9ca3af;
+    --off-bg: rgba(156, 163, 175, 0.14);
+    --off-fill: #6b7280;
     --bar-track: #323843;
-    --bar-good: #22c55e;
-    --bar-warn: #f59e0b;
-    --bar-hot: #ef4444;
     --btn-bg: #282c34;
     --btn-border: #3e4451;
   }
   * { box-sizing: border-box; }
+  /* Which state a tone class names, as in the window: core's badge tones (current, warn,
+     err) and the meter tones (good, warn, hot) each land on one of the four states. */
+  .ok, .good { --tone: var(--ok); --tone-bg: var(--ok-bg); --tone-fill: var(--ok-fill); }
+  .warn { --tone: var(--warn); --tone-bg: var(--warn-bg); --tone-fill: var(--warn-fill); }
+  .bad, .err, .hot, .failed { --tone: var(--bad); --tone-bg: var(--bad-bg); --tone-fill: var(--bad-fill); }
+  .off, .info, .unknown { --tone: var(--off); --tone-bg: var(--off-bg); --tone-fill: var(--off-fill); }
   html, body {
     margin: 0;
     padding: 0;
@@ -124,12 +141,15 @@
     min-width: 0;
     padding: 8px 0;
   }
+  /* The window buttons never shrink, but the link beside them may wrap its words, so a
+     long setting name cannot push the close button past the edge. */
   .head-right {
     display: flex;
     align-items: stretch;
     gap: 2px;
     -webkit-app-region: no-drag;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
     align-self: stretch;
   }
   /* "When an account runs out" is a link that opens Settings, General, where it is changed.
@@ -145,7 +165,8 @@
     border: none;
     padding: 0;
     text-align: left;
-    white-space: nowrap;
+    white-space: normal;
+    min-width: 0;
     align-self: center;
     margin-right: 6px;
     cursor: pointer;
@@ -168,6 +189,7 @@
     display: flex;
     align-items: stretch;
     -webkit-app-region: no-drag;
+    flex-shrink: 0;
   }
   .win-btn {
     -webkit-app-region: no-drag;
@@ -254,6 +276,7 @@
   }
   .prov-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     gap: 10px;
@@ -359,13 +382,14 @@
   .dot {
     width: calc(12px * var(--row-scale, 1));
     height: calc(12px * var(--row-scale, 1));
-    border-radius: 50%;
+    border-radius: 2px;
     flex-shrink: 0;
     background: var(--sub);
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
   }
   .acct-badges {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
@@ -381,13 +405,10 @@
     background: var(--accent-soft);
     color: var(--accent);
   }
-  .badge.warn {
-    background: var(--warn-bg);
-    color: var(--warn);
-  }
+  .badge.warn,
   .badge.err {
-    background: var(--err-bg);
-    color: var(--err);
+    background: var(--tone-bg);
+    color: var(--tone);
   }
   .badge.note {
     background: var(--subtle);
@@ -415,6 +436,7 @@
   }
   .meter-top {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
@@ -423,14 +445,14 @@
   }
   .meter-left {
     font-weight: 600;
-    color: var(--accent);
+    color: var(--ink);
     display: inline-flex;
     align-items: baseline;
     gap: 4px;
   }
-  .meter-left.good { color: var(--bar-good); }
-  .meter-left.warn { color: var(--bar-warn); }
-  .meter-left.hot { color: var(--bar-hot); }
+  .meter-left.good,
+  .meter-left.warn,
+  .meter-left.hot { color: var(--tone); }
   .meter-name {
     color: var(--ink);
     font-weight: 600;
@@ -453,11 +475,11 @@
     display: block;
     height: 100%;
     border-radius: calc(3px * var(--bar-scale, 1));
-    background: var(--bar-good);
+    background: var(--ok-fill);
     transition: width 0.25s ease;
   }
-  .bar.warn > i { background: var(--bar-warn); }
-  .bar.hot > i { background: var(--bar-hot); }
+  .bar.warn > i,
+  .bar.hot > i { background: var(--tone-fill); }
   .prov-resizer {
     height: 10px;
     margin: 1px 0 -3px;
@@ -489,6 +511,7 @@
   }
   .flyout-foot {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     padding: 10px 14px;
@@ -503,6 +526,7 @@
   }
   .foot-btns {
     display: flex;
+    flex-wrap: wrap;
     gap: 7px;
   }
   .btn {

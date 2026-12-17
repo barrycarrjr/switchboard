@@ -71,6 +71,7 @@ import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, shar
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
 import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, lendingReadings } from '../core/t3env-run.js';
+import { environmentStateView } from '../core/t3env.js';
 import { updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { connectLineFor, keyConnectViews, lendingSetup } from '../core/lending-steps.js';
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
@@ -3162,7 +3163,10 @@ ipcMain.handle('sb:gatewayRevokeKey', async (_e, keyId) => {
 // core/t3env-run.js; one setup runs at a time, shared with the start-up refresh.
 ipcMain.handle('sb:t3EnvState', async () => {
   try {
-    return { ok: true, environments: currentT3Status(), distros: await wslDistrosCached(), local: process.platform === 'win32' };
+    // Each line carries core's words for its state (environmentStateView), so the window
+    // draws them and decides nothing.
+    const environments = currentT3Status().map((e) => ({ ...e, view: environmentStateView(e) }));
+    return { ok: true, environments, distros: await wslDistrosCached(), local: process.platform === 'win32' };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
   }

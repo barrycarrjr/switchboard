@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lendingSetup, keyConnectViews, KEY_FOR_ANOTHER, KEY_ALSO_IN_WSL, KEY_THIS_COMPUTER, KEY_THIS_COMPUTER_IN_WSL, KEY_WAITING } from '../core/lending-steps.js';
 import { LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
+import { environmentStateView } from '../core/t3env.js';
 import { loadPage, makeNode, all, textOf, buttonsOf, buttonNamed } from '../test-support/fake-page.js';
 
 /**
@@ -45,6 +46,8 @@ function page({ answers = {}, stored = {} } = {}) {
         localStorage,
         navigator: { clipboard: { writeText: async () => {} } },
         toast: (t) => toasts.push(t),
+        // A message with something to act on (actionNote) is read beside the toasts.
+        actionNote: (t, o) => toasts.push(o?.command ? `${t} ${o.command}` : t),
         renderGateway: () => { redraws += 1; },
         openTab: (t) => opened.push(t),
         confirm: () => true,
@@ -202,6 +205,7 @@ test('a key for this computer only is said to be refused in WSL, and nothing tel
 
 const PAGE_NAMES = [
   'renderSeqs', 'beginRender', 'isCurrentRender', 'safeColor', 'colorDot', 'cardButton', 'cardArea', 'stepMark', 'themeChoiceStep',
+  'STATUS_TONES', 'statusTone', 'statusMark', 'fitTable', 'fitRow', 'fieldBox', 't3EnvStateMarks',
   'gatewayScopeLabel', 'formatGatewayTimeAgo', 'GATEWAY_REFUSALS', 'GATEWAY_ASKED', 'GATEWAY_REPORTS', 'ownWords', 'gatewayEventView', 'passThroughResult',
   't3EnvStateText', 't3SetupSummary', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox',
   'DETAILS_ARROW', 'lendingFoldCard', 'lendingStatusRow', 'goToNextLendingStep', 'copyConnectLine', 'putKeyIntoWsl', 'madeKeyFrom', 'newAccessKeyBox',
@@ -241,6 +245,7 @@ function wholePage(states, { answers = {}, globals = {} } = {}) {
       localStorage: { getItem: () => null, setItem: () => {} },
       navigator: { clipboard: { writeText: async (t) => { clipboard.push(t); } } },
       toast: (t) => toasts.push(t),
+      actionNote: (t, o) => toasts.push(o?.command ? `${t} ${o.command}` : t),
       openTab: () => {},
       confirm: () => true,
       ...globals,
@@ -415,6 +420,32 @@ test('the Connect T3 Code card says none only when the list was read, and that i
   assert.ok(!text.includes('None yet.'), 'a failed reading is not said as none');
 });
 
+test('a T3 Code environment row leads with its name and core\'s state, Ready with an amber "1 sign-in left", then its detail under its label, then its buttons', async () => {
+  const line = { id: 'wsl:Ubuntu', kind: 'wsl', name: 'Ubuntu', state: 'ok', detail: '2 accounts; still to sign in: Codex (checked 1 h ago)', signInsMissing: ['Codex'], signInsTodo: [] };
+  const p = wholePage([pageState()], { answers: { t3EnvState: { ok: true, environments: [{ ...line, view: environmentStateView(line) }], distros: ['Ubuntu'], local: true } } });
+  await p.renderGateway();
+  const t3Card = p.tab.children[0].children.find((c) => c.querySelector('h3')?.id === 'gw-t3');
+  const row = all(t3Card).find((n) => n.tag === 'tr' && n.parent?.tag === 'tbody');
+  assert.deepEqual(row.children.map((td) => td.className), ['cell-lead', 'cell-state', '', 'cell-actions']);
+  assert.equal(row.children[0].innerHTML, 'wsl:Ubuntu');
+  const marks = row.children[1].children;
+  assert.deepEqual(marks.map((m) => m.className), ['state ok', 'state warn']);
+  assert.deepEqual(marks.map((m) => m.children[1].textContent), ['Ready', '1 sign-in left']);
+  assert.equal(row.children[2].getAttribute('data-label'), 'Detail', 'the detail shows its label above it when the rows stack');
+  assert.deepEqual(buttonsOf(row.children[3]).map((b) => b.innerHTML), ['Set up again', 'Remove']);
+});
+
+test('an access key row leads with who it is for, then Who may connect and Last lent under their labels, then its two buttons', async () => {
+  const key = { id: 'k1', label: 'Laptop', hint: 'sb-key-ab...cd', scope: 'localhost-wsl', lastUsedAt: null, requestsToday: 0 };
+  const p = wholePage([pageState([key])]);
+  await p.renderGateway();
+  const keysCard = p.tab.children[0].children.find((c) => c.querySelector('h3')?.id === 'gw-keys');
+  const row = all(keysCard).find((n) => n.tag === 'tr' && n.parent?.tag === 'tbody');
+  assert.deepEqual(row.children.map((td) => td.className), ['cell-lead', '', '', 'gw-key-actions cell-actions']);
+  assert.deepEqual(row.children.map((td) => td.getAttribute('data-label')), [null, 'Who may connect', 'Last lent', null]);
+  assert.deepEqual(buttonsOf(row.children[3]).map((b) => b.innerHTML), ['How to connect \u25be', 'Cancel key']);
+});
+
 test('the Access keys card\'s Make access key puts nothing on the clipboard and keeps no key in the page', async () => {
   const made = { id: 'k9', label: 'Laptop', hint: 'sb-key-zz...zz', scope: 'localhost-wsl', lastUsedAt: null };
   const p = wholePage([pageState(), pageState([made])], {
@@ -422,7 +453,10 @@ test('the Access keys card\'s Make access key puts nothing on the clipboard and 
   });
   await p.renderGateway();
   const keysCard = p.tab.children[0].children.find((c) => c.querySelector('h3')?.id === 'gw-keys');
-  const input = all(keysCard).find((n) => n.tag === 'input' && n.placeholder.startsWith('Who is it for?'));
+  // The question is the box's label now, with only a short example inside the box.
+  const field = all(keysCard).find((n) => n.tag === 'label' && n.className === 'field' && n.children[0]?.innerHTML === 'Who is it for?');
+  const input = field.children.find((n) => n.tag === 'input');
+  assert.equal(input.placeholder, 'For example WSL Ubuntu');
   input.value = 'Laptop';
   await buttonNamed(keysCard, '+ Make access key').click();
   assert.deepEqual(p.calls.filter((c) => c[0] === 'gatewayCreateKey'), [['gatewayCreateKey', { label: 'Laptop', scope: 'localhost-wsl' }]]);

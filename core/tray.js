@@ -550,11 +550,13 @@ export function trayTooltip(options = {}, limit = TOOLTIP_LIMIT) {
 }
 
 /**
- * The small round swatch drawn beside an account in the tray menu, as raw BGRA pixels.
+ * The small square swatch drawn beside an account in the tray menu, as raw BGRA pixels.
+ * It is square, as the account's mark is everywhere in the window and the Usage Monitor, so
+ * an account's own color is never read as a round state dot.
  *
  * A native menu cannot color its text, but it can show an icon. The pixels are drawn here
  * rather than shipped as image files because the color is whatever the person picked, and
- * the edge is softened over one pixel so the dot does not look jagged at 100% scaling.
+ * the edge is softened over one pixel so the square does not look jagged at 100% scaling.
  *
  * An item with an icon has its label pushed right to make room, and an item without one
  * does not, so in a list where only some accounts have a color the plain ones sat a dot's
@@ -571,11 +573,15 @@ export function colorDotBitmap(hex, size = 16, { keepSpace = false } = {}) {
   const b = n & 255;
   const buffer = Buffer.alloc(size * size * 4);
   const centre = (size - 1) / 2;
-  const radius = size * 0.32;
+  // const radius = size * 0.32;
+  // Half the side of the square, the size the round dot used to be across.
+  const half = size * 0.32;
+  const edge = (d) => Math.max(0, Math.min(1, half + 0.5 - d));
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const distance = Math.hypot(x - centre, y - centre);
-      const coverage = Math.max(0, Math.min(1, radius + 0.5 - distance));
+      // const distance = Math.hypot(x - centre, y - centre);
+      // const coverage = Math.max(0, Math.min(1, radius + 0.5 - distance));
+      const coverage = edge(Math.abs(x - centre)) * edge(Math.abs(y - centre));
       if (!coverage) continue;
       const at = (y * size + x) * 4;
       // Electron expects premultiplied alpha, so each channel is scaled by the coverage.
