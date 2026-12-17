@@ -175,14 +175,14 @@ test('step 4 follows the start-up reading, unknown included', () => {
 // Each key carries its own value here, as stored keys do.
 const wslKey = (id, scope = 'localhost-wsl', extra = {}) => key(id, scope, { token: `stored-${id}`, ...extra });
 
-// The record provisionLocalAndWslClient keeps of the last key it put into WSL.
+// The record saveWslKeyPut keeps of the last key Switchboard put into WSL.
 const put = (keyId, distros = ['Ubuntu']) => ({ keyId, distros, at: 5 });
 
 test('step 5 for WSL ticks only while the key Switchboard last put into WSL is still there, lets WSL in and a distro took it', () => {
   const v = (gatewayKeys, wslKeyPut, input = {}) => stepOf(setup({ settings: { gatewayKeys, wslKeyPut }, wslDistros: ['Ubuntu'], ...input }).views.wsl, 'connect');
   const make = { kind: 'make-key', label: 'Make access key', keyLabel: 'WSL on this computer', keyScope: 'localhost-wsl' };
   const how = 'Make access key puts a new key into WSL for you; then in WSL, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.';
-  const ok = v({ wsl: wslKey('wsl', 'localhost-wsl', { label: 'WSL Ubuntu' }) }, put('wsl', ['Ubuntu', 'Debian']));
+  const ok = v({ wsl: wslKey('wsl', 'localhost-wsl', { label: 'WSL Ubuntu' }) }, put('wsl', ['Ubuntu', 'Debian']), { wslDistros: ['Ubuntu', 'Debian'] });
   assert.equal(ok.done, true);
   assert.equal(ok.note, 'Switchboard put the access key WSL Ubuntu into WSL (Ubuntu and Debian). In WSL, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.');
   assert.equal(ok.action, null);
@@ -198,7 +198,7 @@ test('step 5 for WSL ticks only while the key Switchboard last put into WSL is s
     [{}, put('gone'), 'The access key Switchboard last put into WSL has been cancelled, so WSL is refused with it.'],
     [{}, put(null), 'The access key Switchboard last put into WSL has been cancelled, so WSL is refused with it.'],
     [{ x: wslKey('x', 'localhost-wsl', { unreadable: true }) }, put('x'), 'The access key Switchboard last put into WSL, x, cannot be read on this computer.'],
-    [{ here: wslKey('here', 'localhost', { label: 'Tool here' }) }, put('here'), 'The access key Switchboard last put into WSL, Tool here, lets in only this computer, so WSL is refused with it.'],
+    [{ here: wslKey('here', 'localhost', { label: 'Tool here' }) }, put('here'), 'The access key Switchboard last put into WSL, Tool here, was made with Only this computer: it is meant for this computer only, so WSL may be refused with it.'],
     [{ wsl: wslKey('wsl') }, put('wsl', []), 'No WSL distro took the access key Switchboard last put in, wsl.'],
   ];
   for (const [keys, rec, why] of cases) {
@@ -208,6 +208,30 @@ test('step 5 for WSL ticks only while the key Switchboard last put into WSL is s
     assert.deepEqual(step.action, make);
   }
   assert.doesNotMatch(JSON.stringify(cases.map(([k, r]) => v(k, r).note)), /Waiting for the first request/);
+  // A key for Only this computer: what the key is for, and WSL only maybe refused (WSL 1 and
+  // mirrored networking reach Switchboard from this computer's own address).
+  assert.doesNotMatch(v({ here: wslKey('here', 'localhost', { label: 'Tool here' }) }, put('here')).note, /WSL is refused/);
+});
+
+test('step 5 for WSL counts only the distros that took the key and are still on this computer, and claims neither way when the list was not read', () => {
+  const v = (wslDistros, distros = ['Ubuntu', 'Debian']) => stepOf(setup({ settings: { gatewayKeys: { wsl: wslKey('wsl', 'localhost-wsl', { label: 'WSL key' }) }, wslKeyPut: put('wsl', distros) }, wslDistros }).views.wsl, 'connect');
+  const start = 'In WSL, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.';
+  // One of the two was removed since: only the one still there is named.
+  const one = v(['Debian', 'Ubuntu-24.04']);
+  assert.equal(one.done, true);
+  assert.equal(one.note, `Switchboard put the access key WSL key into WSL (Debian). ${start}`);
+  // WSL's names are not case-sensitive, so a listing in other letters is the same distro.
+  assert.equal(v(['ubuntu']).note, `Switchboard put the access key WSL key into WSL (Ubuntu). ${start}`);
+  // None that took it is there now: not ticked, it says so, and Make access key puts a key into the ones there.
+  const gone = v(['Ubuntu-24.04'], ['Ubuntu']);
+  assert.equal(gone.done, false);
+  assert.equal(gone.note, 'No WSL distro that took the access key Switchboard last put in, WSL key (Ubuntu), is on this computer now. Make access key puts a new key into WSL for you; then in WSL, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.');
+  assert.equal(gone.action.kind, 'make-key');
+  // The list could not be read: the record stands as it is, and the line says the list was not checked rather than that the distros are there or gone.
+  const unread = v(null);
+  assert.equal(unread.done, true);
+  assert.equal(unread.note, `${WSL_NOT_CHECKED} Switchboard put the access key WSL key into WSL (Ubuntu and Debian). ${start}`);
+  assert.doesNotMatch(unread.note, /is on this computer now/);
 });
 
 test('with no record of a key put into WSL, step 5 says Switchboard cannot tell which key WSL holds, and offers to put one there', () => {
@@ -320,7 +344,7 @@ test('a key made or put after WSL works replaces the record, so step 5 follows w
   const here = await make('Tool here', 'localhost');
   assert.equal(wsl.held.key, store.gatewayKeys[here.key.id].token, 'WSL now holds the key for this computer only');
   assert.equal(step().done, false);
-  assert.match(step().note, /^The access key Switchboard last put into WSL, Tool here, lets in only this computer/);
+  assert.match(step().note, /^The access key Switchboard last put into WSL, Tool here, was made with Only this computer/);
   // Put this key into WSL again on the WSL key (what sb:gatewayInstallClient does) ticks it again.
   await provision({ token: store.gatewayKeys[first.key.id].token });
   assert.equal(step().done, true);
@@ -651,15 +675,18 @@ test('a key put into WSL says what to type there, word for word', () => {
   assert.equal(views.w.refused, null);
 });
 
-test('a key for this computer only is said to be refused in WSL and never to work there, and a key for another computer leads with that computer', () => {
+test('a key for this computer only is said to be refused by other computers and maybe by WSL, never to work there, and a key for another computer leads with that computer', () => {
   const views = keyConnectViews([{ id: 'here', scope: 'localhost', hint: 'h' }, { id: 'far', scope: 'lan', hint: 'h' }, { id: 'odd', scope: 'nonsense', hint: 'h' }], 'x');
-  assert.equal(KEY_THIS_COMPUTER, 'This key lets in only this computer: WSL and other computers are refused with it. For WSL, make a key with This computer and WSL.');
-  assert.equal(KEY_THIS_COMPUTER_IN_WSL, 'It was also put into WSL on this computer, in place of any key there, so WSL is refused until it has a key that lets it in.');
+  assert.equal(KEY_THIS_COMPUTER, 'This key is meant for this computer only: other computers are refused with it, and WSL may be refused with it too. A key made with This computer and WSL works in WSL.');
+  assert.equal(KEY_THIS_COMPUTER_IN_WSL, 'It was also put into WSL on this computer, in place of any key there, so WSL may be refused until it has a key that lets it in.');
   // It went into WSL as every key does, so the box says what that did there.
   assert.deepEqual(views.here.made, { tookWsl: [KEY_THIS_COMPUTER, KEY_THIS_COMPUTER_IN_WSL], noWsl: [KEY_THIS_COMPUTER] });
   assert.equal(views.here.refused, KEY_THIS_COMPUTER, 'How to connect begins with the same line');
   for (const line of [...views.here.made.tookWsl, ...views.here.made.noWsl]) {
     assert.doesNotMatch(line, /switchboard-lease|start Claude Code/, 'nothing tells the person to use it in WSL');
+    // With WSL 1 or mirrored networking WSL comes from this computer's own address, which such a
+    // key lets in, so no line says as a fact that WSL is refused with it.
+    assert.doesNotMatch(line, /WSL (is|are) refused|WSL and other computers are refused/, line);
   }
   assert.deepEqual(views.far.made, { tookWsl: [KEY_FOR_ANOTHER, KEY_ALSO_IN_WSL], noWsl: [KEY_FOR_ANOTHER] });
   assert.equal(views.far.refused, null);

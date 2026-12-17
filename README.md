@@ -245,10 +245,13 @@ Six tabs, each with one line under the strip that says what it is for:
   connect" (or "Let WSL connect"), which asks the same question and changes nothing on a no.
   Step 5 is ticked only from what belongs to that place. For WSL: from Switchboard's record of
   the last key it put into WSL (which key, by its id and never the key itself, and which WSL distros took it; the
-  window and `switchboard gateway provision-client` both keep it, and each new put replaces
-  it). It is ticked while that key is still there (not cancelled), its Who may connect lets
-  WSL in and at least one distro took it, and says why not otherwise: the key was cancelled,
-  it lets in only this computer, or no distro took it, with Make access key. With no record
+  window, `switchboard gateway provision-client` and T3 Code's own setup of a WSL distro all
+  keep it when they write WSL's key file, and each new put replaces it). It is ticked while
+  that key is still there (not cancelled), its Who may connect is meant for WSL and at least
+  one distro that took it is still listed by WSL, and says why not otherwise: the key was
+  cancelled, it was made with Only this computer (so WSL may be refused with it), no distro
+  took it, or none that took it is on this computer now, with Make access key. When the WSL
+  list could not be read, the record stands and the step says the list was not checked. With no record
   (a settings file from before this version) it says "Switchboard cannot tell which access
   key WSL holds." with "Put a key into WSL", which puts the newest key made for WSL (or else
   one for another computer) there, as Put this key into WSL again does; with no key WSL could use yet, it says "Make a key and
@@ -281,8 +284,10 @@ Six tabs, each with one line under the strip that says what it is for:
   from my network, and says when it was also put into WSL. Every key made here is put in
   place exactly as `switchboard gateway provision-client` puts one, into this computer and
   every WSL distro, whatever its Who may connect. So a key made with Only this computer
-  also replaces the key in WSL; the box then says that WSL and other computers are refused
-  with it and to make a key with "This computer and WSL" for WSL, and step 5 for WSL is no
+  also replaces the key in WSL; the box then says that the key is meant for this computer
+  only, that other computers are refused with it and WSL may be too (WSL 1 and mirrored
+  networking reach Switchboard from this computer's own address, which such a key lets in),
+  and that a key made with "This computer and WSL" works in WSL, and step 5 for WSL is no
   longer ticked (How to connect on such a key starts with the same line; Put this key into
   WSL again is still offered there, and puts that key back into WSL). On any key, How to
   connect shows that line with the key masked, and Copy puts the whole line, key included,
@@ -900,10 +905,12 @@ The tray watches `settings.json`, so `gateway enable`, `disable`, `scope`, `port
 `provision-client` take effect within a second while it runs; and at every start the tray
 refreshes the wrapper in each distro when the file differs from this version's, leaving
 symlinks alone. A key made on the Other places tab is put in place the same way, through the
-same code, whatever its scope, `lan` and `localhost` included; WSL is refused with a
-`localhost` key, and the window says so when one is made. Each of these puts also saves, in
-`settings.json`, which stored key went into WSL (its id, never the key) and which distros
-took it, replacing the one before; step 5 for WSL on the Other places tab reads that record.
+same code, whatever its scope, `lan` and `localhost` included; WSL may be refused with a
+`localhost` key (in WSL's usual setup it is; WSL 1 and mirrored networking come from this
+computer's own address), and the window says so when one is made. Each of these puts, and
+`t3 setup` when it writes a WSL distro's key file, also saves in `settings.json` which stored
+key went into WSL (its id, never the key) and which distros took it, replacing the one
+before; step 5 for WSL on the Other places tab reads that record.
 
 `switchboard t3 setup [local|wsl:<distro>|ssh:<host> ...]` (or the Connect T3 Code card on
 the Other places tab) points T3 Code on a WSL distro or another machine at the Claude accounts

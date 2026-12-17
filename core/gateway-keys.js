@@ -404,8 +404,9 @@ export function recordGatewayKeyUse(settings, keyId, { accountId = null, laneId 
  * Remember the last time Switchboard put a key into WSL: which stored key it was (by id, never
  * the key itself; null when the key put there is not one of the stored keys) and which WSL
  * distros took it. Switchboard cannot look inside WSL, so this record is the only thing that
- * says which key WSL holds; every later put replaces it, so a key WSL is refused with, or a
- * put no distro took, replaces the record of an earlier key that worked.
+ * says which key Switchboard last put there; every later put replaces it, so a key WSL may be
+ * refused with, or a put no distro took, replaces the record of an earlier key that worked.
+ * Nothing Switchboard does not run (a key someone copies in by hand) can change it.
  */
 export function recordWslKeyPut(settings, token, distros, now = Date.now()) {
   const clean = String(token ?? '').trim();
@@ -413,6 +414,24 @@ export function recordWslKeyPut(settings, token, distros, now = Date.now()) {
     .find(([, e]) => e && typeof e.token === 'string' && !e.unreadable && e.token === clean);
   const names = (Array.isArray(distros) ? distros : []).filter((d) => typeof d === 'string' && d);
   return { ...settings, wslKeyPut: { keyId: found ? found[0] : null, distros: names, at: now } };
+}
+
+/**
+ * Save the record of a key just written into WSL's key file, with the rest of the settings.
+ * Every place in Switchboard that writes that file calls this once the write is confirmed
+ * (provisionLocalAndWslClient for the window and provision-client, and T3 Code's own setup of
+ * a WSL distro), so the record says which key went in whoever wrote it. `getSettings` and
+ * `setSettings` read and save the settings (loadSettings and saveSettings, or fakes in tests).
+ * A settings file that cannot be written costs only the record, never the key already in
+ * place: the answer is false then, true once it was saved.
+ */
+export function saveWslKeyPut({ token, distros, getSettings, setSettings, now = Date.now() }) {
+  try {
+    setSettings(recordWslKeyPut(getSettings(), token, distros, now));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

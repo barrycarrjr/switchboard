@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { laneTokenState, laneTokenIdentityMatches } from './lane-tokens.js';
 import { readClaudeAccountIdentity } from './quota.js';
 import { normalizeColor } from './accounts.js';
-import { createGatewayKey, normalizeGatewaySettings, publicGatewayKey } from './gateway-keys.js';
+import { createGatewayKey, normalizeGatewaySettings, publicGatewayKey, saveWslKeyPut } from './gateway-keys.js';
 
 /**
  * Pointing a T3 Code environment at Switchboard's Claude accounts.
@@ -964,6 +964,12 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
     const out = parseMarkedOutput(res2.stdout, ['wrapper', 'wrapperbackup']);
     if (out.key) {
       step('Wrote the access key.');
+      // In a WSL distro this is the key file switchboard-lease reads, the same one
+      // provisionLocalAndWslClient writes, so the same record is saved: step 5 for WSL on Other
+      // places then follows the key T3 Code's setup put there.
+      if (target.kind === 'wsl') {
+        saveWslKeyPut({ token: keySecret, distros: [target.name], getSettings: deps.loadSettings, setSettings: deps.saveSettings, now });
+      }
       keySecret = null; // written; a second attempt must not write it again
     }
     if (out.conflict === '1') {

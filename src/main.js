@@ -3017,8 +3017,8 @@ ipcMain.handle('sb:gatewayCreateKey', async (_e, { label, scope } = {}) => {
     // Every scope, `lan` included: a LAN gateway's own WSL distros and local callers use the
     // same key file and wrapper, and leaving them out made a `lan` key a hand install. Core's
     // makeAccessKeyForWindow puts the key in place exactly as `gateway provision-client` does,
-    // so the window and the command line agree; the box after it says when WSL is refused
-    // with the key. The key itself stays in this process (makeAccessKeyForWindow answers
+    // so the window and the command line agree; the box after it says when WSL may be
+    // refused with the key. The key itself stays in this process (makeAccessKeyForWindow answers
     // without it): Copy on How to connect fetches the line through sb:gatewayCopyConnectLine
     // when a person asks.
     const { key, provisioned } = await makeAccessKeyForWindow(loadSettings(), { label, scope }, {

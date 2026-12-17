@@ -28,7 +28,7 @@ import {
   normalizeGatewaySettings,
   normalizeRemoteAddress,
   recordGatewayKeyUse,
-  recordWslKeyPut,
+  saveWslKeyPut,
   verifyGatewayKey,
 } from './gateway-keys.js';
 
@@ -1916,11 +1916,12 @@ async function installWrapperInDistro(distro, leaseScript, { replaceSymlink = fa
  * by default it is kept and reported with its target.
  *
  * On Windows it then saves, with the rest of the settings, which stored key it put into WSL
- * and which distros took it (recordWslKeyPut: the key's id, never the key). The window and
- * `switchboard gateway provision-client` both put keys in place only through here, so that
- * record is the one answer to which key WSL holds, and step 5 for WSL is ticked from it. A
- * settings file that cannot be written costs only the record (`wslRecorded` false), never
- * the key that was already put in place.
+ * and which distros took it (saveWslKeyPut: the key's id, never the key). The window and
+ * `switchboard gateway provision-client` put keys into WSL through here; T3 Code's own setup
+ * of a WSL distro writes the same key file itself and saves the same record through the same
+ * helper, so the record names the last key Switchboard put into WSL whoever put it, and step
+ * 5 for WSL is ticked from it. A settings file that cannot be written costs only the record
+ * (`wslRecorded` false), never the key that was already put in place.
  */
 export async function provisionLocalAndWslClient({
   token,
@@ -1969,15 +1970,9 @@ export async function provisionLocalAndWslClient({
   }
 
   const provisioned = distros.filter((d) => d.key === 'written');
-  let wslRecorded = false;
-  if (platform === 'win32') {
-    try {
-      setSettings(recordWslKeyPut(getSettings(), cleanToken, provisioned.map((d) => d.name), now()));
-      wslRecorded = true;
-    } catch {
-      wslRecorded = false;
-    }
-  }
+  const wslRecorded = platform === 'win32'
+    ? saveWslKeyPut({ token: cleanToken, distros: provisioned.map((d) => d.name), getSettings, setSettings, now: now() })
+    : false;
   return {
     ok: true,
     localKeyPath,
@@ -1992,7 +1987,7 @@ export async function provisionLocalAndWslClient({
  * Make an access key for the window: save it, then put it in place exactly as
  * `switchboard gateway provision-client` does, through provisionLocalAndWslClient, into this
  * computer's key file and every WSL distro, whatever its Who may connect. The window says
- * afterwards when WSL is refused with the key; it does not decide where the key goes, so the
+ * afterwards when WSL may be refused with the key; it does not decide where the key goes, so the
  * window and the command line cannot disagree. `save(settings)` stores the new settings
  * before anything is put in place, so a borrow right after it is accepted; `provision` is
  * provisionLocalAndWslClient (a fake in tests). The answer names the key and where it went

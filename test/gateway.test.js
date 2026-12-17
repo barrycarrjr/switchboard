@@ -11,6 +11,12 @@ import { forgetWslDistros, wslDistrosRead, wslDistrosCached } from '../core/t3en
 import { writeSharedQuota } from '../core/quota-cache.js';
 import { loadSettings, saveSettings } from '../core/settings.js';
 
+// provisionLocalAndWslClient saves its record of the key put into WSL through dataDir(), and
+// the shared usage cache is written there too, so the whole suite gets its own app data
+// folder: a bare `node --test test/gateway.test.js` must never reach the real settings file.
+// The tests below that set APPDATA themselves put this folder back afterwards.
+process.env.APPDATA = tempDir('sb-gw-');
+
 const SETUP_PREFIX = ['sk', 'ant', 'oat01'].join('-') + '-';
 
 function makeFixture() {

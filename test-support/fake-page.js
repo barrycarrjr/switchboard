@@ -167,7 +167,8 @@ export function makeNode(tag) {
     querySelector: (sel) => all(node).slice(1).find((n) => matches(n, sel)) ?? null,
     querySelectorAll: (sel) => all(node).slice(1).filter((n) => matches(n, sel)),
     scrollIntoView: () => { node.scrolled = true; },
-    focus: () => { node.focused = true; },
+    // The options are kept, so a test can tell a focus that scrolls the page from one that does not.
+    focus: (options) => { node.focused = true; node.focusOptions = options ?? null; },
     setSelectionRange: () => {},
     // Runs the handlers in turn and waits for each, so a test can await what a press does.
     click: async () => {

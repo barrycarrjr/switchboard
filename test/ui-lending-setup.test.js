@@ -271,7 +271,7 @@ test('with no Claude Code account, step 1 opens Accounts', async () => {
   assert.deepEqual(p.opened, ['accounts']);
 });
 
-test('the five second redraw never waits for the place choice, and puts the keyboard back on the chosen place', () => {
+test('the five second redraw never waits for the place choice, and puts the keyboard back on the chosen place without scrolling', () => {
   const pageWith = (place) => loadPage(['DETAILS_ARROW', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox', 'gatewayRedrawWaits', 'focusedLendingPlace', 'refocusLendingPlace'], ['gatewayRedrawWaits', 'lendingSetupBox', 'focusedLendingPlace', 'refocusLendingPlace'], {
     lets: { lendingPlace: place, lastLendingSetup: null, lastMadeAccessKey: null, openGatewayQuickConnectKeyId: null },
     globals: { sb: {}, toast: () => {}, renderGateway: () => {}, openTab: () => {}, confirm: () => true },
@@ -297,6 +297,8 @@ test('the five second redraw never waits for the place choice, and puts the keyb
   refocusLendingPlace(redrawn, focusedLendingPlace(choice));
   const focused = buttonsOf(redrawn).filter((b) => b.focused);
   assert.deepEqual(focused.map((b) => b.dataset.lendPlace), ['t3'], 'only the chosen place has the focus again');
+  // The person did not ask for the redraw and may have scrolled away, so the tab must not jump back.
+  assert.deepEqual(focused[0].focusOptions, { preventScroll: true });
   // Only when the match is certain: a place that is not the chosen one, a button elsewhere, nothing focused.
   assert.equal(focusedLendingPlace(buttonsOf(box).find((b) => b.dataset.lendPlace === 'wsl')), null);
   assert.equal(focusedLendingPlace(buttonNamed(stepRow(box, 'list'), 'Add Main')), null);
@@ -314,4 +316,57 @@ test('the five second redraw never waits for the place choice, and puts the keyb
   const back = render.indexOf('refocusLendingPlace(realPanel, placeFocus);');
   assert.ok(noted > 0 && noted < replaced && replaced < back, 'noted, replaced, put back, in that order');
   assert.ok(render.includes('if (gatewayRedrawWaits(document.activeElement)) return;'), 'the timer waits only by gatewayRedrawWaits');
+});
+
+test('step 3\'s Who may connect never holds the redraw, keeps a pick still being saved, and gets the keyboard back without scrolling', () => {
+  const p = loadPage(['DETAILS_ARROW', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox', 'gatewayRedrawWaits', 'focusedLendingWho', 'refocusLendingWho'], ['gatewayRedrawWaits', 'lendingSetupBox', 'focusedLendingWho', 'refocusLendingWho'], {
+    lets: { lendingPlace: 'wsl', lastLendingSetup: null, lastMadeAccessKey: null, openGatewayQuickConnectKeyId: null },
+    globals: { sb: {}, toast: () => {}, renderGateway: () => {}, openTab: () => {}, confirm: () => true },
+  });
+  const tabWith = (setup) => {
+    const tab = makeNode('section');
+    tab.id = 'tab-gateway';
+    tab.appendChild(p.lendingSetupBox(setup));
+    return tab;
+  };
+  const whoIn = (tab) => all(tab).filter((n) => n.tag === 'select' && n.className === 'lend-who');
+  const tab = tabWith(coreSetup());
+  const [who] = whoIn(tab);
+  assert.equal(who.value, 'localhost-wsl');
+  assert.equal(p.gatewayRedrawWaits(who), false, 'the steps keep following real state while the keyboard rests on it');
+  // Another list on the tab, as in a form being filled, still holds it.
+  const other = makeNode('select');
+  tab.appendChild(other);
+  assert.equal(p.gatewayRedrawWaits(other), true);
+  // Nothing picked since it was drawn: the new drawing's value, and the keyboard back on it, without scrolling.
+  assert.deepEqual(p.focusedLendingWho(who), { value: 'localhost-wsl', drawn: 'localhost-wsl' });
+  const again = tabWith(coreSetup());
+  p.refocusLendingWho(again, p.focusedLendingWho(who));
+  const [back] = whoIn(again);
+  assert.equal(back.focused, true);
+  assert.deepEqual(back.focusOptions, { preventScroll: true });
+  assert.equal(back.value, 'localhost-wsl');
+  // A pick still being saved is shown again rather than flicking back to the old value.
+  who.value = 'lan';
+  const saving = tabWith(coreSetup());
+  p.refocusLendingWho(saving, p.focusedLendingWho(who));
+  assert.equal(whoIn(saving)[0].value, 'lan');
+  // But a change made meanwhile elsewhere (the tray, the command line) is never hidden by it.
+  const elsewhere = tabWith(coreSetup({ settings: { gateway: { enabled: false, scope: 'localhost' } } }));
+  p.refocusLendingWho(elsewhere, p.focusedLendingWho(who));
+  assert.equal(whoIn(elsewhere)[0].value, 'localhost');
+  assert.equal(whoIn(elsewhere)[0].focused, true);
+  // Only when the match is certain: nothing noted, or no such list drawn.
+  assert.equal(p.focusedLendingWho(other), null);
+  assert.equal(p.focusedLendingWho(null), null);
+  const untouched = tabWith(coreSetup());
+  p.refocusLendingWho(untouched, null);
+  assert.deepEqual(all(untouched).filter((n) => n.focused), []);
+  // renderGateway notes it before it replaces the tab and puts it back after.
+  const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
+  const render = html.slice(html.indexOf('async function renderGateway() {'), html.indexOf('\nfunction gatewayRedrawWaits('));
+  const noted = render.indexOf('const whoFocus = focusedLendingWho(document.activeElement);');
+  const replaced = render.indexOf('realPanel.replaceChildren(...panel.childNodes);');
+  const putBack = render.indexOf('refocusLendingWho(realPanel, whoFocus);');
+  assert.ok(noted > 0 && noted < replaced && replaced < putBack, 'noted, replaced, put back, in that order');
 });

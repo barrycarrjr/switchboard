@@ -205,7 +205,7 @@ const PAGE_NAMES = [
   'gatewayScopeLabel', 'formatGatewayTimeAgo', 'GATEWAY_REFUSALS', 'GATEWAY_ASKED', 'GATEWAY_REPORTS', 'ownWords', 'gatewayEventView', 'passThroughResult',
   't3EnvStateText', 't3SetupSummary', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox',
   'DETAILS_ARROW', 'lendingFoldCard', 'lendingStatusRow', 'goToNextLendingStep', 'copyConnectLine', 'putKeyIntoWsl', 'madeKeyFrom', 'newAccessKeyBox',
-  'keyConnectDrawer', 'copyAddress', 'gatewayRedrawWaits', 'focusedLendingPlace', 'refocusLendingPlace', 'renderGateway',
+  'keyConnectDrawer', 'copyAddress', 'gatewayRedrawWaits', 'focusedLendingPlace', 'refocusLendingPlace', 'focusedLendingWho', 'refocusLendingWho', 'renderGateway',
 ];
 
 function wholePage(states, { answers = {}, globals = {} } = {}) {
@@ -315,12 +315,49 @@ test('the five second redraw goes on while the keyboard is on the chosen place, 
   const after = choiceOf('wsl');
   assert.notEqual(after, before, 'the place choice was drawn new');
   assert.equal(after.focused, true, 'and the keyboard is back on the chosen place');
+  assert.deepEqual(after.focusOptions, { preventScroll: true }, 'without scrolling the tab back up to it');
   assert.deepEqual(all(p.tab).filter((n) => n.focused).map((n) => n.dataset?.lendPlace), ['wsl']);
   // A box being typed in still holds the redraw back.
   const input = all(p.tab).find((n) => n.tag === 'input');
   p.document.activeElement = input;
   await tick();
   assert.equal(p.calls.filter((c) => c[0] === 'gatewayState').length, reads + 1);
+});
+
+test('the five second redraw goes on while the keyboard is on step 3\'s Who may connect, and puts the keyboard back there without scrolling', async () => {
+  let tick = null;
+  // Lending turned on and Who may connect widened from the tray after the second reading.
+  const later = pageState([], { running: true, settings: { gateway: { enabled: true, scope: 'lan' } } });
+  const p = wholePage([pageState(), pageState(), pageState(), later], { globals: { setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => {} } });
+  p.tab.classList.add('on');
+  await p.renderGateway();
+  const who = () => all(p.tab).filter((n) => n.className === 'lend-who');
+  const readings = () => p.calls.filter((c) => c[0] === 'gatewayState').length;
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const first = who()[0];
+  assert.equal(first.value, 'localhost-wsl');
+  p.document.activeElement = first;
+  const reads = readings();
+  await tick();
+  await settle();
+  assert.equal(readings(), reads + 1, 'the tab was read and drawn again');
+  const second = who()[0];
+  assert.notEqual(second, first, 'drawn new');
+  assert.equal(second.focused, true);
+  assert.deepEqual(second.focusOptions, { preventScroll: true });
+  // A pick still being saved when the timer runs is shown again, not flicked back.
+  second.value = 'localhost';
+  p.document.activeElement = second;
+  await tick();
+  await settle();
+  assert.equal(who()[0].value, 'localhost');
+  // A change made in the tray meanwhile shows, keyboard still on the list.
+  p.document.activeElement = who()[0];
+  await tick();
+  await settle();
+  assert.equal(readings(), reads + 3);
+  assert.equal(who()[0].value, 'lan', 'what the tray set is shown');
+  assert.equal(who()[0].focused, true);
 });
 
 test('the Connect T3 Code card says none only when the list was read, and that it could not read it otherwise', async () => {

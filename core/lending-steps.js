@@ -49,18 +49,21 @@ export const KEY_FOR_ANOTHER = 'Copy puts the line that connects that computer o
 export const KEY_ALSO_IN_WSL = 'It was also put into WSL on this computer, in place of any key there, so WSL can use it too.';
 
 /**
- * A key made with Only this computer: WSL and other computers are refused with it, so the box
- * after it and How to connect say so, and say which key WSL needs, rather than tell anyone to
- * use it there.
+ * A key made with Only this computer: other computers are refused with it, so the box after it
+ * and How to connect say so, and say which key works in WSL, rather than tell anyone to use it
+ * there. WSL is said only to be possibly refused: in WSL's usual setup it reaches Switchboard
+ * from an address of its own and is refused, but with WSL 1 or mirrored networking it comes
+ * from this computer's own address, which such a key lets in, and Switchboard cannot tell
+ * those requests from this computer's.
  */
-export const KEY_THIS_COMPUTER = `This key lets in only this computer: WSL and other computers are refused with it. For WSL, make a key with ${LENDING_SCOPE_WORDS['localhost-wsl']}.`;
+export const KEY_THIS_COMPUTER = `This key is meant for this computer only: other computers are refused with it, and WSL may be refused with it too. A key made with ${LENDING_SCOPE_WORDS['localhost-wsl']} works in WSL.`;
 
 /**
  * A key made with Only this computer is still put into WSL, as every key made in the window or
  * with switchboard gateway provision-client is, in place of the key WSL had. The box says what
- * that means for WSL.
+ * that may mean for WSL (KEY_THIS_COMPUTER says why only "may").
  */
-export const KEY_THIS_COMPUTER_IN_WSL = 'It was also put into WSL on this computer, in place of any key there, so WSL is refused until it has a key that lets it in.';
+export const KEY_THIS_COMPUTER_IN_WSL = 'It was also put into WSL on this computer, in place of any key there, so WSL may be refused until it has a key that lets it in.';
 
 /**
  * Step 5 for WSL when Switchboard has no record of putting a key into WSL (a settings file from
@@ -359,13 +362,15 @@ function byUseFrom(place) {
 
 /**
  * Step 5 for WSL, from the record of the last key Switchboard put into WSL (readWslKeyPut,
- * which provisionLocalAndWslClient keeps for the window and the command line alike). Done
- * only while that key is still there (not cancelled), can be read, has a Who may connect
- * that lets WSL in, and at least one distro took it. Every later put replaces the record, so
- * a key WSL is refused with, or a put no distro took, un-ticks it. With no record the step is
- * not ticked: Switchboard cannot see which key WSL holds. Where requests come from is not
- * read here, so how WSL reaches Switchboard (its own address, or this computer's with WSL 1
- * or mirrored networking) cannot change the answer.
+ * which every writer of WSL's key file saves through saveWslKeyPut: the window, the command
+ * line and T3 Code's own setup of a WSL distro). Done only while that key is still there (not
+ * cancelled), can be read, has a Who may connect meant for WSL, and at least one distro that
+ * took it is still on this computer. Every later put replaces the record, so a key WSL may be
+ * refused with, or a put no distro took, un-ticks it. With no record the step is not ticked:
+ * Switchboard cannot see which key WSL holds. Where requests come from is not read here, so
+ * how WSL reaches Switchboard (its own address, or this computer's with WSL 1 or mirrored
+ * networking) cannot change the answer, and a key for Only this computer is said only to be
+ * possibly refused in WSL (KEY_THIS_COMPUTER).
  */
 function wslConnectStep({ settings, wslDistros }) {
   const title = '5. Connect WSL';
@@ -393,10 +398,22 @@ function wslConnectStep({ settings, wslDistros }) {
   if (!entry) return waiting('The access key Switchboard last put into WSL has been cancelled, so WSL is refused with it.');
   if (!readableKey(entry)) return waiting(`The access key Switchboard last put into WSL, ${label}, cannot be read on this computer.`);
   if (!['localhost-wsl', 'lan'].includes(keyScopeOf(entry))) {
-    return waiting(`The access key Switchboard last put into WSL, ${label}, lets in only this computer, so WSL is refused with it.`);
+    return waiting(`The access key Switchboard last put into WSL, ${label}, was made with ${LENDING_SCOPE_WORDS.localhost}: it is meant for this computer only, so WSL may be refused with it.`);
   }
   if (!rec.distros.length) return waiting(`No WSL distro took the access key Switchboard last put in, ${label}.`);
-  return { id: 'connect', title, done: true, note: `Switchboard put the access key ${label} into WSL (${listed(rec.distros)}). ${start}`, action: null };
+  // The distros wsl.exe lists now, when it could be asked: a distro that took the key and was
+  // removed since holds nothing, so only those still listed count (WSL's names are not
+  // case-sensitive). When the list could not be read, nothing is claimed about which are still
+  // there: the record stands, and the line says the list was not checked.
+  if (Array.isArray(wslDistros)) {
+    const listedNow = new Set(wslDistros.map((d) => String(d).toLowerCase()));
+    const still = rec.distros.filter((d) => listedNow.has(d.toLowerCase()));
+    if (!still.length) {
+      return waiting(`No WSL distro that took the access key Switchboard last put in, ${label} (${listed(rec.distros)}), is on this computer now.`);
+    }
+    return { id: 'connect', title, done: true, note: `Switchboard put the access key ${label} into WSL (${listed(still)}). ${start}`, action: null };
+  }
+  return { id: 'connect', title, done: true, note: [...notChecked, `Switchboard put the access key ${label} into WSL (${listed(rec.distros)}). ${start}`].join(' '), action: null };
 }
 
 /**
