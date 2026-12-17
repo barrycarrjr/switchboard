@@ -44,6 +44,18 @@ export const INSTALLER_MARKER = 'started-by-setup';
 // install), so it says nothing about the start reading it, which may be a person days later.
 export const INSTALLER_MARKER_MAX_AGE_MS = 10 * 60 * 1000;
 
+/**
+ * The second line under "Start with Windows", for the states the switch alone cannot show,
+ * or null when the switch says it all. Settings, General and the Getting started panel both
+ * draw it, so the two cannot word the same state differently.
+ */
+export function startWithWindowsNote(st) {
+  if (!st || st.supported === false) return 'Only on Windows.';
+  if (st.on === null || st.on === undefined) return 'Switchboard could not read whether it starts with Windows.';
+  if (st.disabledByWindows) return 'Windows has it switched off under Startup apps. Turning it on here turns it back on.';
+  return null;
+}
+
 /** The notice shown the first time the window is closed, once ever. */
 export const STILL_RUNNING_NOTICE = {
   title: 'Switchboard is still running',

@@ -115,6 +115,8 @@ contextBridge.exposeInMainWorld('sb', {
   setWatchMode: (mode) => ipcRenderer.invoke('sb:setWatchMode', mode),
   setStartWithWindows: (on) => ipcRenderer.invoke('sb:setStartWithWindows', Boolean(on)),
   quit: () => ipcRenderer.invoke('sb:quit'),
+  setGettingStarted: (change) => ipcRenderer.invoke('sb:setGettingStarted', change ?? {}),
+  answerListQuestion: (toolId, yes) => ipcRenderer.invoke('sb:answerListQuestion', String(toolId ?? ''), yes === true),
   flyoutResize: (height) => ipcRenderer.invoke('sb:flyoutResize', height),
   getTheme: () => ipcRenderer.invoke('sb:getTheme'),
   setTheme: (mode) => ipcRenderer.invoke('sb:setTheme', mode),

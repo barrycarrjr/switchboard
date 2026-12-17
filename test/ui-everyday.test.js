@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runOutView } from '../core/everyday.js';
+import { startWithWindowsNote } from '../core/startup.js';
 
 /**
  * The two settings that moved out of the tray menu into the window: the Everyday settings
@@ -79,7 +80,7 @@ function load() {
     setWatchMode: async (mode) => { calls.push(['setWatchMode', mode]); return { ok: true, mode }; },
     setNotifySettings: async (opts) => { calls.push(['setNotifySettings', opts]); return { ok: true }; },
   };
-  const names = ['el', 'esc', 'themeChoiceStep', 'startWithWindowsNote', 'everydayCard', 'warningLevel', 'chooseWatchMode', 'runOutRow', 'foldRow', 'alertsFoldOpen'];
+  const names = ['el', 'esc', 'themeChoiceStep', 'everydayCard', 'warningLevel', 'chooseWatchMode', 'runOutRow', 'runOutChoiceGroup', 'foldRow', 'alertsFoldOpen'];
   const src = `${names.map((n) => lift(n)).join('\n')}\nreturn { ${names.join(', ')} };`;
   const document = { createElement };
   const api = new Function('document', 'sb', 'toast', 'refreshEverydayCard', 'renderAccounts', src)(document, sb, (m) => toasts.push(m), () => {}, () => {});
@@ -147,16 +148,20 @@ test('a warning level is saved as a whole number from 1 to 100, and anything els
 });
 
 test('Start with Windows says when it cannot be read or Windows has switched it off', () => {
-  const { everydayCard, startWithWindowsNote } = load();
+  const { everydayCard } = load();
   assert.equal(startWithWindowsNote({ supported: true, on: true }), null);
   assert.equal(startWithWindowsNote({ supported: true, on: false }), null);
   assert.match(startWithWindowsNote({ supported: true, on: null }), /could not read/);
   assert.match(startWithWindowsNote({ supported: true, on: false, disabledByWindows: true }), /Windows has it switched off/);
   assert.equal(startWithWindowsNote({ supported: false, on: false }), 'Only on Windows.');
-  const unknown = everydayCard(EVERYDAY({ startWithWindows: { supported: true, on: null } }));
+  // Shaped as sb.everydaySettings() sends it: the note is worded in core and sent along.
+  const sent = (st) => ({ ...st, note: startWithWindowsNote(st) });
+  const unknown = everydayCard(EVERYDAY({ startWithWindows: sent({ supported: true, on: null }) }));
   assert.equal(byClass(unknown, 'sw')[0].checked, false, 'unknown is not drawn as on');
   assert.ok(unknown.textContent.includes('Switchboard could not read whether it starts with Windows.'));
-  const away = everydayCard(EVERYDAY({ startWithWindows: { supported: false, on: false } }));
+  const off = everydayCard(EVERYDAY({ startWithWindows: sent({ supported: true, on: false, disabledByWindows: true }) }));
+  assert.ok(off.textContent.includes('Windows has it switched off under Startup apps.'));
+  const away = everydayCard(EVERYDAY({ startWithWindows: sent({ supported: false, on: false }) }));
   assert.equal(byClass(away, 'sw')[0].disabled, true);
 });
 

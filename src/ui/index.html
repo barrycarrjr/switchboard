@@ -81,6 +81,46 @@
   .runout-row .runout-hint{color:var(--muted);font-size:.74rem}
   .runout-line{color:var(--muted);font-size:.76rem;line-height:1.4;margin:-2px 2px 6px}
   .titlebar .ver{color:var(--muted);font-size:.75rem;background:var(--card);border:1px solid var(--line);padding:2px 7px;border-radius:5px}
+  /* The round ? beside the version: brings the Getting started panel back. */
+  .helpbtn{flex:0 0 auto;width:22px;height:22px;border-radius:50%;border:1px solid var(--btn-border);background:var(--btn-bg);color:var(--muted);font:inherit;font-size:.76rem;font-weight:700;line-height:1;padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+  .helpbtn:hover{border-color:var(--accent);color:var(--accent)}
+  .helpbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  /* Accounts: the sub-page buttons at the left and Show details at the right, on one row. */
+  .subrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 10px;flex-wrap:wrap}
+  .subrow .subtabs{margin:0}
+  .subrow .accounts-toolbar{margin:0;padding:0}
+  /* The Getting started panel at the top of Accounts. Its gaps are kept small so that, on a
+     new install at the window's real size, the whole panel and the top of the first account
+     card fit without scrolling. */
+  .gs{background:var(--card);border:1px solid var(--accent);border-radius:8px;overflow:hidden;margin:0 0 2px}
+  .gs-top{display:flex;align-items:baseline;gap:12px;padding:9px 12px 0}
+  .gs-top h2{font-size:.98rem;line-height:1.3;font-weight:700;margin:0;flex:1}
+  .gs-count{color:var(--muted);font-size:.76rem}
+  .gs-top .linkbtn{font-size:.82rem;text-decoration:underline;text-underline-offset:2px}
+  .gs-lead{font-size:.9rem;line-height:1.42;margin:3px 12px 6px}
+  .step{display:flex;align-items:flex-start;gap:10px;border-top:1px solid var(--line);padding:5px 12px 6px}
+  .step-mark{flex:0 0 18px;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .step-mark.todo{border:1.5px solid var(--muted)}
+  .step-mark.done{background:var(--ok-bg);color:var(--ok)}
+  .step-mark.done svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  .step-body{flex:1;min-width:0}
+  .step-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .step-title{font-size:.86rem;font-weight:600;line-height:1.35}
+  .step-opt{color:var(--muted);font-size:.74rem}
+  .step-right{margin-left:auto;display:flex;align-items:center;gap:6px;flex:0 0 auto}
+  .step-right .btn{padding:2px 9px}
+  .step-note{color:var(--muted);font-size:.76rem;line-height:1.42}
+  .step-note .linkbtn{font-size:.76rem;margin-left:4px}
+  .step-pick{display:flex;margin:3px 0}
+  .step-switch{display:inline-flex;align-items:center;gap:8px;font-size:.8rem;white-space:nowrap;cursor:pointer}
+  .step-ask{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:3px;font-size:.78rem;line-height:1.42}
+  .step-ask .btn{padding:2px 9px}
+  .gs-later{border-top:1px solid var(--line);background:var(--subtle);padding:5px 12px 6px;color:var(--muted);font-size:.74rem;line-height:1.42}
+  .gs-later h3{font-size:.74rem;line-height:1.42;font-weight:600;margin:0 0 1px;color:var(--muted)}
+  .gs-later b{font-weight:600}
+  /* The one line the panel shrinks to once steps 1, 3 and 4 are ticked. */
+  .gs-line{display:flex;align-items:center;gap:10px;padding:8px 12px}
+  .gs-line span{flex:1;font-size:.82rem;line-height:1.42}
   /* The strip never scrolls. Six labels need about 510 px of the 544 px the window has, so
      they sit on one line at the real size. A narrower window first takes the side space
      off every tab (the clamp below: 12 px at full size, down to 4 px), and only past that
@@ -492,6 +532,7 @@
     <div class="appicon">S</div>
     <div class="name">Switchboard</div>
     <div class="titlebar-spacer"></div>
+    <button type="button" class="helpbtn" id="gsHelp" title="Show Getting started" aria-label="Show Getting started">?</button>
     <div class="ver" id="ver" title="Check for updates" style="cursor:pointer"></div>
   </div>
   <div id="updateOverlay" style="display:none;position:fixed;inset:0;background:rgba(20,25,35,.55);z-index:8">
@@ -725,6 +766,7 @@ function openTab(name) {
   const top = TOP_TABS.find((t) => t.id === dest.top);
   const purpose = $('#purpose');
   if (purpose && top) purpose.textContent = top.purpose;
+  if (purpose) purpose.hidden = !purposeShown(dest.panel, gettingStartedShow);
   const panel = dest.panel;
   // Accounts is the one panel that is not rebuilt on return, so its figures are the
   // one thing that could still be from whenever the tab was last left.
@@ -740,6 +782,22 @@ function openTab(name) {
   if (panel === 'alerts') renderAlerts();
   if (panel === 'backup') renderBackup();
   if (panel === 'about') renderAbout();
+}
+
+/**
+ * How the Getting started panel was last drawn on Accounts ('full', 'line' or 'hidden', as
+ * core decided), or null before Accounts has drawn. The purpose line under the tab strip
+ * reads it.
+ */
+let gettingStartedShow = null;
+
+/**
+ * Whether the purpose line under the tab strip shows. On the Accounts sub-page, while the
+ * Getting started panel shows in full, the panel says what the tab is for, so the line
+ * would only repeat it; it comes back when the panel is hidden or shrunk to its one line.
+ */
+function purposeShown(panel, show) {
+  return !(panel === 'accounts' && show === 'full');
 }
 
 /** The sub-page buttons of one top tab, with one of them lit. */
@@ -2142,9 +2200,20 @@ function runOutRow(choices) {
   const label = el('span', 'runout-label', 'When an account runs out');
   label.id = 'accounts-runout';
   row.appendChild(label);
+  row.appendChild(runOutChoiceGroup(choices, 'accounts-runout'));
+  row.appendChild(el('span', 'runout-hint', 'One setting for all tools'));
+  return row;
+}
+
+/**
+ * The three choices for "When an account runs out" side by side, saved through
+ * chooseWatchMode. The Accounts row and step 3 of Getting started both use it, so the two
+ * cannot behave differently.
+ */
+function runOutChoiceGroup(choices, labelledBy) {
   const group = el('div', 'choices');
   group.setAttribute('role', 'radiogroup');
-  group.setAttribute('aria-labelledby', 'accounts-runout');
+  group.setAttribute('aria-labelledby', labelledBy);
   for (const c of choices ?? []) {
     const btn = el('button', 'choice' + (c.on ? ' on' : ''), esc(c.label));
     btn.type = 'button';
@@ -2165,9 +2234,197 @@ function runOutRow(choices) {
     next.focus();
     next.click();
   });
-  row.appendChild(group);
-  row.appendChild(el('span', 'runout-hint', 'One setting for all tools'));
+  return group;
+}
+
+// The panel's fixed words. What changes with the state (each step's line, the ticks, the
+// count, whether the panel shows) comes from core, in state.gettingStarted.
+const GETTING_STARTED_LEAD = 'Every AI subscription has a usage limit. Switchboard is like an old telephone switchboard operator: when you open a terminal, it plugs you into whichever of your accounts has room, then steps out of the way. The AI tool talks straight to its maker, exactly as if you had signed in yourself. You can let it choose, or choose yourself.';
+const GETTING_STARTED_LATER = [['Switching list:', 'the accounts Switchboard may move work between or lend.'], ['Other places:', 'lends your Claude Code accounts to WSL, T3 Code or another computer.'], ['Add-ons:', 'rules, skills and MCP servers for the tools you choose.']];
+const GETTING_STARTED_DONE = 'You are set up. Switchboard keeps working from the icon by the clock: click it to see your usage, double-click it to open this window.';
+
+/** Save what the person did with the panel (Hide, Got it, the ? button), then draw Accounts again. */
+async function setGettingStartedPanel(panel) {
+  try {
+    await sb.setGettingStarted({ panel });
+  } catch (e) {
+    toast('Could not save that: ' + (e.message || e));
+  }
+  renderAccounts();
+}
+
+/** The ? button and Settings, About: open Accounts with the Getting started panel in full. */
+async function showGettingStarted() {
+  try {
+    await sb.setGettingStarted({ panel: 'open' });
+  } catch (e) {
+    toast('Could not save that: ' + (e.message || e));
+  }
+  openTab('accounts');
+  renderAccounts();
+}
+
+/**
+ * Step 2's "+ Claude Code" and "+ Codex": the same name form as the tool's own
+ * "+ Add ... account" button. It opens down there, by the tool's cards, when the tool has a
+ * section on the page, and in place of the small button when it has none yet.
+ */
+function addFromGettingStarted(tool, button) {
+  const below = [...document.querySelectorAll('#tab-accounts .addbtn')].find((b) => b.dataset.addTool === tool.id);
+  if (below) {
+    below.scrollIntoView({ block: 'center' });
+    addAccountForm(tool, below);
+    return;
+  }
+  addAccountForm(tool, button);
+}
+
+/** The ring, the tick, or nothing at the left of a step. */
+function stepMark(step) {
+  if (step.done) {
+    const mark = el('span', 'step-mark done', '<svg viewBox="0 0 16 16"><path d="M3.4 8.6l3 3 6.2-6.8"/></svg>');
+    mark.setAttribute('role', 'img');
+    mark.setAttribute('aria-label', 'Done');
+    return mark;
+  }
+  // Step 2 is optional, so it carries no ring that could read as something left undone.
+  if (step.optional) {
+    const none = el('span', 'step-mark');
+    none.setAttribute('aria-hidden', 'true');
+    return none;
+  }
+  const mark = el('span', 'step-mark todo');
+  mark.setAttribute('role', 'img');
+  mark.setAttribute('aria-label', 'Not done yet');
+  return mark;
+}
+
+/** One step of the panel, drawn from what core said about it. */
+function gettingStartedStep(step) {
+  const row = el('div', 'step');
+  row.dataset.step = step.id;
+  row.appendChild(stepMark(step));
+  const body = el('div', 'step-body');
+  const head = el('div', 'step-row');
+  const title = el('b', 'step-title', esc(step.title));
+  title.id = `gs-step-${step.id}`;
+  head.appendChild(title);
+  if (step.optional) head.appendChild(el('span', 'step-opt', 'optional'));
+  if (step.add?.length) {
+    const right = el('span', 'step-right');
+    for (const tool of step.add) {
+      const b = cardButton(tool.label, () => addFromGettingStarted(tool, b));
+      b.setAttribute('aria-label', `Add a ${tool.name} account`);
+      right.appendChild(b);
+    }
+    head.appendChild(right);
+  }
+  if (step.switch) {
+    const right = el('span', 'step-right');
+    const label = el('label', 'step-switch');
+    label.appendChild(el('span', null, esc(step.switch.label)));
+    const sw = el('input', 'sw');
+    sw.type = 'checkbox';
+    sw.setAttribute('role', 'switch');
+    sw.checked = step.switch.on === true;
+    sw.disabled = step.switch.disabled === true;
+    sw.addEventListener('change', async () => {
+      sw.disabled = true;
+      try {
+        const r = await sb.setStartWithWindows(sw.checked);
+        toast(r.on ? 'Switchboard now starts with Windows.' : 'Switchboard no longer starts with Windows.');
+      } catch (e) {
+        toast('Could not change Start with Windows: ' + (e.message || e));
+      }
+      renderAccounts();
+    });
+    label.appendChild(sw);
+    right.appendChild(label);
+    head.appendChild(right);
+  }
+  body.appendChild(head);
+  if (step.choices) {
+    const pick = el('div', 'step-pick');
+    pick.appendChild(runOutChoiceGroup(step.choices, title.id));
+    body.appendChild(pick);
+  }
+  if (step.line) {
+    const note = el('div', 'step-note', esc(step.line));
+    if (step.link) {
+      const link = el('button', 'linkbtn', esc(step.link.label));
+      link.type = 'button';
+      link.addEventListener('click', () => openTab(step.link.tab));
+      note.appendChild(link);
+    }
+    body.appendChild(note);
+  }
+  if (step.note) body.appendChild(el('div', 'step-note', esc(step.note)));
+  if (step.question) {
+    const ask = el('div', 'step-ask');
+    ask.appendChild(el('span', null, esc(step.question.text)));
+    const answer = async (yes) => {
+      try {
+        const r = await sb.answerListQuestion(step.question.toolId, yes);
+        if (r && r.ok === false) toast(r.error || 'That question no longer applies.');
+        else if (yes) toast('Added to the switching list.');
+      } catch (e) {
+        toast('Could not change the switching list: ' + (e.message || e));
+      }
+      renderAccounts();
+    };
+    ask.appendChild(cardButton('Yes', () => answer(true)));
+    ask.appendChild(cardButton('No', () => answer(false), { ghost: true }));
+    body.appendChild(ask);
+  }
+  row.appendChild(body);
   return row;
+}
+
+/**
+ * The Getting started panel at the top of Accounts, from state.gettingStarted. In full: the
+ * heading, the count and Hide, the paragraph, the four steps and what can wait. As one line
+ * once steps 1, 3 and 4 are ticked. Nothing when hidden.
+ */
+function gettingStartedPanel(view) {
+  if (!view || view.show === 'hidden') return null;
+  if (view.show === 'line') {
+    const box = el('section', 'gs gs-line');
+    box.setAttribute('aria-label', 'Getting started');
+    box.appendChild(el('span', null, GETTING_STARTED_DONE));
+    box.appendChild(cardButton('Got it', () => setGettingStartedPanel('hidden')));
+    return box;
+  }
+  const box = el('section', 'gs');
+  box.setAttribute('aria-labelledby', 'gs-title');
+  const top = el('div', 'gs-top');
+  const h = el('h2', null, 'Getting started');
+  h.id = 'gs-title';
+  top.appendChild(h);
+  top.appendChild(el('span', 'gs-count', esc(view.countText)));
+  const hide = el('button', 'linkbtn', 'Hide');
+  hide.type = 'button';
+  hide.addEventListener('click', () => setGettingStartedPanel('hidden'));
+  top.appendChild(hide);
+  box.appendChild(top);
+  box.appendChild(el('p', 'gs-lead', GETTING_STARTED_LEAD));
+  for (const step of view.steps ?? []) box.appendChild(gettingStartedStep(step));
+  const later = el('div', 'gs-later');
+  later.appendChild(el('h3', null, 'You can ignore these for now'));
+  for (const [name, line] of GETTING_STARTED_LATER) later.appendChild(el('div', null, `<b>${name}</b> ${line}`));
+  box.appendChild(later);
+  return box;
+}
+
+/**
+ * What the top of Accounts shows around the Getting started panel. While the panel shows in
+ * full, its step 3 is the run-out setting with the same three choices, so the row would say
+ * it twice on one screen, and the note about accounts gives way to the panel, which explains
+ * the page in its place and needs the room to fit above the first account card. Both come
+ * back once the panel is shrunk to its one line or hidden.
+ */
+function accountsPageTop(show) {
+  const full = show === 'full';
+  return { runOutRow: !full, accountsNote: !full };
 }
 
 const ACCOUNTS_NOTE = 'Each account is one sign-in, kept in its own folder. Switchboard remembers only its name, folder and color. New terminals and newly opened apps use the account marked NEW TERMINALS. Anything already open keeps the account it started on.';
@@ -2180,9 +2437,14 @@ async function renderAccounts() {
   const realPanel = $('#tab-accounts');
   const panel = el('div');
 
-  panel.appendChild(tabSubtabs('accounts', 'accounts'));
-  // Room is kept here, above the setting row, for the Getting started panel.
-  panel.appendChild(runOutRow(state.runOutChoices));
+  const subrow = el('div', 'subrow');
+  subrow.appendChild(tabSubtabs('accounts', 'accounts'));
+  panel.appendChild(subrow);
+  const gs = state.gettingStarted ?? null;
+  const top = accountsPageTop(gs?.show);
+  const gsBox = gettingStartedPanel(gs);
+  if (gsBox) panel.appendChild(gsBox);
+  if (top.runOutRow) panel.appendChild(runOutRow(state.runOutChoices));
 
   let isCompact = localStorage.getItem('sb-compact-cards') !== 'false';
   const toolbar = el('div', 'accounts-toolbar');
@@ -2203,10 +2465,10 @@ async function renderAccounts() {
     }
   });
   toolbar.appendChild(toggleBtn);
-  panel.appendChild(toolbar);
+  subrow.appendChild(toolbar);
   // The two words this page is built on, said once where they first appear: what an
   // account is, and what the NEW TERMINALS label on one of them means.
-  panel.appendChild(el('p', 'panelnote', ACCOUNTS_NOTE));
+  if (top.accountsNote) panel.appendChild(el('p', 'panelnote', ACCOUNTS_NOTE));
   const { present, absent } = splitToolsByPresence(Object.values(state.providers), state.accounts, state.candidates || []);
 
   for (const p of present) {
@@ -2233,6 +2495,7 @@ async function renderAccounts() {
 
     const add = el('button', 'addbtn', `+ Add ${esc(p.name)} account`);
     add.type = 'button';
+    add.dataset.addTool = p.id;
     add.addEventListener('click', () => addAccountForm(p, add));
     section.appendChild(add);
     panel.appendChild(section);
@@ -2260,6 +2523,8 @@ async function renderAccounts() {
   if (!isCurrentRender('accounts', seq)) return;
   if (!$('#ver').querySelector('button')) $('#ver').textContent = 'v' + state.version;
   realPanel.replaceChildren(...panel.childNodes);
+  gettingStartedShow = gs?.show ?? null;
+  if (realPanel.classList.contains('on')) $('#purpose').hidden = !purposeShown('accounts', gettingStartedShow);
   drawnSignIns = signInSignature(state.accounts);
   drawnOrder = listOrderSignature(state.providers);
   watchAccountUsage(seq);
@@ -4150,6 +4415,10 @@ async function renderAbout() {
     links.appendChild(mkLink('All releases', `https://github.com/${repo}/releases`));
     linkArea.appendChild(links);
   }
+  // Getting started can be hidden from Accounts; this is the second way back, after the
+  // ? button beside the version.
+  const { area: startArea } = cardArea(verCard, 'Getting started', 'note-area');
+  startArea.appendChild(cardButton('Show Getting started again', showGettingStarted));
   install.appendChild(oneColumn(verCard));
   panel.appendChild(install);
 
@@ -4204,17 +4473,6 @@ async function refreshEverydayCard() {
   card.replaceWith(everydayCard(everyday));
 }
 
-/**
- * The words under Start with Windows that are not its one line: why it could not be read,
- * or that Windows has it switched off. Null when the switch says it all.
- */
-function startWithWindowsNote(st) {
-  if (!st || st.supported === false) return 'Only on Windows.';
-  if (st.on === null || st.on === undefined) return 'Switchboard could not read whether it starts with Windows.';
-  if (st.disabledByWindows) return 'Windows has it switched off under Startup apps. Turning it on here turns it back on.';
-  return null;
-}
-
 /** The Everyday settings card, from sb.everydaySettings(): core words every choice and the note. */
 function everydayCard(data) {
   const card = el('article', 'acct account-card everyday-card');
@@ -4254,8 +4512,8 @@ function everydayCard(data) {
   const startText = el('span', 'opt-text');
   startText.appendChild(el('b', null, 'Start with Windows'));
   startText.appendChild(el('span', null, 'Keeps usage, alerts, switching and lending working after a restart.'));
-  const startNote = startWithWindowsNote(st);
-  if (startNote) startText.appendChild(el('span', null, esc(startNote)));
+  // The second line for a state the switch cannot show, worded in core (startWithWindowsNote).
+  if (st.note) startText.appendChild(el('span', null, esc(st.note)));
   startRow.appendChild(startText);
   startArea.appendChild(startRow);
   card.appendChild(startArea);
@@ -6598,6 +6856,7 @@ function openRepoModal() {
 }
 
 $('#ver').addEventListener('click', manualUpdateCheck);
+$('#gsHelp').addEventListener('click', showGettingStarted);
 sb.onUpdateAvailable((info) => showUpdateButton(info));
 
 // The window lives in the tray, so it is usually reopened rather than started. What

@@ -52,6 +52,11 @@ const DEFAULTS = {
   // Set once the "Switchboard is still running" notice has been shown, on the first close
   // of the window. Once ever.
   stillRunningNoticeShown: false,
+  // The Getting started panel on Accounts (core/getting-started.js): panel is auto, hidden
+  // (Hide or Got it) or open (brought back with the ? button); listAnswered names the tools
+  // whose "put both accounts on the switching list?" question was answered, so it is asked
+  // once.
+  gettingStarted: { panel: 'auto', listAnswered: [] },
   // The folder of rules and skills shared by every AI tool (core/shared-folder.js). Stored
   // with a leading ~ so it never names one user's profile; '' switches it off.
   sharedAiFolder: DEFAULT_SHARED_AI_FOLDER,
@@ -176,6 +181,11 @@ export function loadSettings(file = settingsFile()) {
     merged.trayHoverFlyout = Boolean(merged.trayHoverFlyout);
     merged.firstStartDone = merged.firstStartDone === true;
     merged.stillRunningNoticeShown = merged.stillRunningNoticeShown === true;
+    // Only the shape is repaired here; core/getting-started.js (cleanGettingStarted) reads
+    // the values, because it knows which are allowed.
+    if (typeof merged.gettingStarted !== 'object' || merged.gettingStarted === null || Array.isArray(merged.gettingStarted)) {
+      merged.gettingStarted = { panel: 'auto', listAnswered: [] };
+    }
     if (typeof merged.sharedAiFolder !== 'string' || /\0/.test(merged.sharedAiFolder)) merged.sharedAiFolder = DEFAULT_SHARED_AI_FOLDER;
     merged.sharedAiBackupFolders = backupFolderSetting(merged);
     const b = merged.windowBounds;
@@ -190,6 +200,7 @@ export function loadSettings(file = settingsFile()) {
       gatewayKeys: {},
       laneTokens: {},
       thresholds: { ...DEFAULTS.thresholds },
+      gettingStarted: { panel: 'auto', listAnswered: [] },
       sharedAiBackupFolders: [...DEFAULT_BACKUP_FOLDERS],
     };
   }

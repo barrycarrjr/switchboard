@@ -49,6 +49,7 @@ export const PREFIXES = [
   'sb-empty-',
   'sb-everyday-',
   'sb-f-',
+  'sb-getting-started-',
   'sb-gw-',
   'sb-failover-',
   'sb-handoff-appdata-',

@@ -219,7 +219,23 @@ Six tabs, each with one line under the strip that says what it is for:
   the tray menu, which keeps them as shortcuts; the window, the tray menu and the command
   line (`switchboard settings watch`, `switchboard settings start-with-windows`) read and
   write them the same way, and a change made in one shows in the others at once.
-- The top of Accounts has the same "When an account runs out" choice as one row, and the
+- Accounts opens with the Getting started panel: one paragraph on what Switchboard does,
+  then four steps that tick themselves from what Switchboard can read. "1. Your sign-ins"
+  ticks when every account found is signed in ("Found and signed in: Claude Code (email,
+  Pro plan) and Codex."; with no AI tool installed it says so and links to Tools). "2. Add a
+  second account" is optional and has "+ Claude Code" and "+ Codex", which open the usual
+  name form. "3. Choose what happens when an account runs out" is the same setting as
+  Settings, General and ticks on "Tell me" or "Switch automatically"; on "Switch
+  automatically" with two Codex accounts it asks once whether to put both on the switching
+  list. "4. Keep Switchboard running" is the "Start with Windows" switch. The top row counts
+  steps 1, 3 and 4 ("1 of 3 done") and always has "Hide". Once those three are ticked the
+  panel shrinks to one line, "You are set up. ...", with "Got it". The round "?" beside the
+  version in the title bar, and "Show Getting started again" on Settings, About, bring it
+  back. While it shows in full it replaces the line under the tab strip, the row below and
+  the note about accounts. A computer that used Switchboard before the panel existed starts
+  with it hidden. What the person chose is saved (`gettingStarted` in settings.json).
+- Once the panel is shrunk or hidden, the top of Accounts has the same "When an account runs
+  out" choice as one row, and the
   line under each tool's heading says what it does for that tool (for example "Codex only
   switches by itself from the switching list."). The Usage Monitor shows the setting as a
   link, "When an account runs out: Do nothing. Change", that opens Settings, General; the
@@ -512,9 +528,10 @@ words. `switchboard settings` (without `--json`) lists them too.
 
 How it starts after that:
 
-- The very first start opens the window by itself. A computer that already held
-  Switchboard accounts when this arrived counts as past its first start, so an update does
-  not open the window for someone already using it.
+- The very first start opens the window by itself, on Accounts with the Getting started
+  panel showing. A computer that already held Switchboard accounts when this arrived counts
+  as past its first start, so an update does not open the window for someone already using
+  it, and the panel starts hidden there (the "?" beside the version brings it back).
 - A start by a person (the desktop or Start menu shortcut) always opens the window. A start
   by Windows at sign-in ("Start with Windows", which writes the entry with a `--hidden`
   marker) and the start the installer makes after an update or a re-install stay quiet by

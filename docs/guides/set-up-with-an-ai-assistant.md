@@ -148,6 +148,12 @@ If a command says Switchboard is not running, ask me to start it from the Start 
 
 ## Phase 1. Accounts
 
+The Switchboard window may be open on the Accounts tab with a "Getting started" panel at the
+top. It shows the same things this setup checks (sign-ins, a second account, "When an
+account runs out", "Start with Windows") and ticks each one by itself as it is done, so it
+is a fair way for me to see progress. It needs nothing from you; I can press "Hide" when we
+are finished.
+
 1. Run `switchboard accounts` and show me the list. Switchboard has already registered the
    sign-in folders it found. Each one is named "Default", or after the end of its folder
    name. It does not say which email a folder is signed in as, so ask me: "Which of your
@@ -208,8 +214,9 @@ set.
    `switchboard settings start-with-windows on`. If either says it cannot, I do it in the
    window instead: Settings tab, General, the Everyday settings card at the top. There I
    choose "Switch automatically" under "When an account runs out" (one setting for all
-   tools) and turn on "Start with Windows". The same choice is also a row at the top of the
-   Accounts tab, and the tray menu keeps both as shortcuts.
+   tools) and turn on "Start with Windows". Both are also steps 3 and 4 of the Getting
+   started panel at the top of the Accounts tab (once that panel is hidden, the choice is a
+   row there instead), and the tray menu keeps both as shortcuts.
 2. Check both: `switchboard settings` lists "When an account runs out" and "Start with
    Windows" near the end, and the first line of `switchboard lanes` should say the watch is
    set to switch automatically.

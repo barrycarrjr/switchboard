@@ -72,7 +72,8 @@ import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, res
 import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached } from '../core/t3env-run.js';
 import { createGatewayKey, updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
-import { INSTALLER_MARKER, STILL_RUNNING_NOTICE, readStartupEntry, repairStartupEntry, secondStartShowsWindow, showsStillRunningNotice, startedBy, wasSetUpBefore, windowAtStart, writeStartupEntry } from '../core/startup.js';
+import { cleanGettingStarted, gettingStartedView, listQuestion, panelAtStart, writeGettingStarted } from '../core/getting-started.js';
+import { INSTALLER_MARKER, STILL_RUNNING_NOTICE, readStartupEntry, repairStartupEntry, secondStartShowsWindow, showsStillRunningNotice, startWithWindowsNote, startedBy, wasSetUpBefore, windowAtStart, writeStartupEntry } from '../core/startup.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let win = null;
@@ -380,6 +381,18 @@ async function stateSnapshot(forceAuthAccountId = null) {
     t3Colors,
     watchMode: settings.quotaWatch,
     runOutChoices: runOut.choices.map(({ id, label, on }) => ({ id, label, on })),
+    // The Getting started panel at the top of Accounts: which steps are ticked, the count,
+    // and whether it shows in full, as one line or not at all, all decided in core from
+    // the sign-ins read above, the settings and the start-up entry as last read.
+    gettingStarted: gettingStartedView({
+      saved: settings.gettingStarted,
+      installed,
+      accounts,
+      mode: settings.quotaWatch,
+      lanes: settings.lanes,
+      thresholds: settings.thresholds,
+      startWithWindows: startupState ?? { supported: process.platform === 'win32', on: null, disabledByWindows: false },
+    }),
     theme: themeInfo.theme,
     effectiveTheme: themeInfo.effectiveTheme,
     version: app.getVersion(),
@@ -1290,11 +1303,15 @@ app.whenReady().then(async () => {
     oldEntryPresent: repair.oldEntryPresent,
     noticeShown: startSettings.stillRunningNoticeShown,
   });
-  if (atStart.markFirstStart || atStart.markNoticeShown) {
+  // A computer set up before the Getting started panel existed starts with it hidden.
+  const panelNow = panelAtStart({ firstStartDone: startSettings.firstStartDone, setUpBefore });
+  if (atStart.markFirstStart || atStart.markNoticeShown || panelNow) {
+    const latest = loadSettings();
     saveSettings({
-      ...loadSettings(),
+      ...latest,
       ...(atStart.markFirstStart ? { firstStartDone: true } : {}),
       ...(atStart.markNoticeShown ? { stillRunningNoticeShown: true } : {}),
+      ...(panelNow ? { gettingStarted: { ...cleanGettingStarted(latest.gettingStarted), panel: panelNow } } : {}),
     });
   }
   lastSeenWatchMode = readWatchMode();
@@ -1586,7 +1603,7 @@ ipcMain.handle('sb:everydaySettings', async () => {
   const st = startupState ?? { supported: process.platform === 'win32', on: null, disabledByWindows: false };
   return {
     runOut: runOutView({ mode: settings.quotaWatch, accounts: registry().accounts, lanes: settings.lanes, installed }),
-    startWithWindows: { supported: Boolean(st.supported), on: st.on, disabledByWindows: Boolean(st.disabledByWindows) },
+    startWithWindows: { supported: Boolean(st.supported), on: st.on, disabledByWindows: Boolean(st.disabledByWindows), note: startWithWindowsNote(st) },
     thresholds: settings.thresholds,
   };
 });
@@ -1599,6 +1616,45 @@ ipcMain.handle('sb:setWatchMode', (_e, mode) => {
 ipcMain.handle('sb:setStartWithWindows', async (_e, on) => {
   const st = await setStartWithWindows(Boolean(on));
   return { ok: true, on: st.on };
+});
+
+// The Getting started panel: Hide, Got it, the ? button and Settings, About save what the
+// person did through core. Only the Accounts page shows the panel, and it redraws itself
+// after the answer, so nothing else is told.
+ipcMain.handle('sb:setGettingStarted', (_e, change) => {
+  const saved = writeGettingStarted({ panel: change?.panel ?? null });
+  return { ok: true, panel: saved.panel };
+});
+
+// The panel's one question when "Switch automatically" is chosen: put a tool's accounts on
+// the switching list. Which accounts is asked of core again here, from the records as they
+// are now, so the page never decides what goes on the list. Each row is added by core's
+// addLane, the same way the Switching list page adds one. Either answer is saved, so the
+// question is asked once.
+ipcMain.handle('sb:answerListQuestion', async (_e, toolId, yes) => {
+  const settings = loadSettings();
+  const installed = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
+  const asked = listQuestion({
+    mode: settings.quotaWatch,
+    accounts: registry().accounts,
+    lanes: settings.lanes,
+    installed,
+    answered: cleanGettingStarted(settings.gettingStarted).listAnswered,
+  });
+  if (!asked || asked.toolId !== toolId) return { ok: false, error: 'That question no longer applies.' };
+  let added = 0;
+  if (yes === true) {
+    const accounts = await resolveAllAccounts(registry());
+    let next = loadSettings();
+    for (const accountId of asked.accountIds) {
+      next = addLane(next, { accountId, billing: 'subscription' }, accounts).settings;
+      added += 1;
+    }
+    saveSettings(next);
+  }
+  writeGettingStarted({ listAnswered: toolId });
+  refresh();
+  return { ok: true, added };
 });
 
 // "Quit Switchboard" on Settings, General: the same as Quit in the tray menu.
@@ -2968,6 +3024,9 @@ ipcMain.handle('sb:setNotifySettings', (_e, { webhookUrl, command, thresholds } 
     s.thresholds = { ...s.thresholds, ...thresholds };
   }
   saveSettings(s);
+  // The Getting started panel on Accounts names the two warning levels, and Accounts is not
+  // redrawn when its tab is opened again, so it is told here.
+  if (thresholds && typeof thresholds === 'object') refresh();
   return { ok: true };
 });
 
