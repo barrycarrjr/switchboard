@@ -247,9 +247,18 @@ test('with no record of a key put into WSL, step 5 says Switchboard cannot tell 
   assert.equal(WSL_KEY_UNKNOWN, 'Switchboard cannot tell which access key WSL holds.');
   assert.equal(old.note, `${WSL_KEY_UNKNOWN} Put a key into WSL puts the access key WSL new there for you; then in WSL, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.`);
   assert.deepEqual(old.action, { kind: 'put-key', keyId: 'b', keyLabel: 'WSL new', label: 'Put a key into WSL' });
-  // With only a key for another computer, that one is offered; with none WSL could use, the first line is the plain one.
+  // With only a key for another computer, that one is offered; with no key at all that lets WSL in, the first line is the plain one.
   assert.equal(v({ far: wslKey('far', 'lan') }).action.keyId, 'far');
-  for (const keys of [{}, { here: wslKey('here', 'localhost') }, { t3: wslKey('t3', 'localhost-wsl', { purpose: 't3-environment' }) }]) {
+  // A key T3 Code's setup made is never offered, but an earlier T3 Code setup may have put it into WSL
+  // with no record: the step says it cannot tell which key WSL holds, never the first-time line.
+  for (const keys of [{ t3: wslKey('t3', 'localhost-wsl', { label: 'T3 Ubuntu', purpose: 't3-environment' }) }, { t3: wslKey('t3', 'lan', { label: 'T3 worker', purpose: 't3-environment' }) }]) {
+    const step = v(keys);
+    assert.equal(step.done, false);
+    assert.equal(step.note, `${WSL_KEY_UNKNOWN} Make access key puts a new key into WSL for you; then in WSL, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.`);
+    assert.deepEqual([step.action.kind, step.action.label], ['make-key', 'Make access key']);
+  }
+  assert.equal(v({ t3: wslKey('t3', 'localhost-wsl', { purpose: 't3-environment' }) }, { wslDistros: null }).note.startsWith(`${WSL_NOT_CHECKED} ${WSL_KEY_UNKNOWN} `), true);
+  for (const keys of [{}, { here: wslKey('here', 'localhost') }, { t3: wslKey('t3', 'localhost', { purpose: 't3-environment' }) }, { t3: wslKey('t3', 'localhost-wsl', { purpose: 't3-environment', unreadable: true }) }]) {
     const step = v(keys);
     assert.equal(step.done, false);
     assert.equal(step.note, WSL_FIRST);

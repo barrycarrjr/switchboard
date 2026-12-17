@@ -420,8 +420,10 @@ export function recordWslKeyPut(settings, token, distros, now = Date.now()) {
  * Save the record of a key just written into WSL's key file, with the rest of the settings.
  * Every place in Switchboard that writes that file calls this once the write is confirmed
  * (provisionLocalAndWslClient for the window and provision-client, and T3 Code's own setup of
- * a WSL distro), so the record says which key went in whoever wrote it. `getSettings` and
- * `setSettings` read and save the settings (loadSettings and saveSettings, or fakes in tests).
+ * a WSL distro), so the record says which key went in whoever wrote it. T3 Code's setup also
+ * calls it for a key it keeps in a distro, which an earlier version may have put there without
+ * a record. `getSettings` and `setSettings` read and save the settings (loadSettings and
+ * saveSettings, or fakes in tests).
  * A settings file that cannot be written costs only the record, never the key already in
  * place: the answer is false then, true once it was saved.
  */

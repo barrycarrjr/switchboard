@@ -367,7 +367,8 @@ function byUseFrom(place) {
  * cancelled), can be read, has a Who may connect meant for WSL, and at least one distro that
  * took it is still on this computer. Every later put replaces the record, so a key WSL may be
  * refused with, or a put no distro took, un-ticks it. With no record the step is not ticked:
- * Switchboard cannot see which key WSL holds. Where requests come from is not read here, so
+ * Switchboard cannot see which key WSL holds, and says so whenever any stored key lets WSL
+ * in. Where requests come from is not read here, so
  * how WSL reaches Switchboard (its own address, or this computer's with WSL 1 or mirrored
  * networking) cannot change the answer, and a key for Only this computer is said only to be
  * possibly refused in WSL (KEY_THIS_COMPUTER).
@@ -385,10 +386,17 @@ function wslConnectStep({ settings, wslDistros }) {
   if (!rec) {
     // No record: a key WSL could be using may be there from before, so the step cannot tell,
     // and offers to put the newest key made for WSL there (or else the newest that lets WSL
-    // in). With no such key nothing could be connected yet, and the first line is the plain one.
+    // in). A key a T3 Code setup made is never offered, but it may be the one in WSL: a T3
+    // Code setup before the record existed put its own key into a distro and saved nothing.
+    // So while any stored key lets WSL in, the step says it cannot tell and offers a new key;
+    // only with no such key at all could nothing be connected yet, and the first line is the
+    // plain one.
     const fits = placeKeys(settings, ['localhost-wsl', 'lan']);
     const candidate = fits.filter((e) => keyScopeOf(e) === 'localhost-wsl').pop() ?? fits.pop();
-    if (!candidate) return waiting('', make, WSL_FIRST);
+    if (!candidate) {
+      const anyLetsWslIn = Object.values(settings?.gatewayKeys ?? {}).some((e) => readableKey(e) && ['localhost-wsl', 'lan'].includes(keyScopeOf(e)));
+      return anyLetsWslIn ? waiting(WSL_KEY_UNKNOWN) : waiting('', make, WSL_FIRST);
+    }
     const put = { kind: 'put-key', keyId: candidate.id, keyLabel: candidate.label, label: 'Put a key into WSL' };
     return waiting(WSL_KEY_UNKNOWN, put, `Put a key into WSL puts the access key ${candidate.label} there for you; ${thenStart}`);
   }

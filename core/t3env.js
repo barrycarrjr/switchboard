@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { laneTokenState, laneTokenIdentityMatches } from './lane-tokens.js';
 import { readClaudeAccountIdentity } from './quota.js';
 import { normalizeColor } from './accounts.js';
-import { createGatewayKey, normalizeGatewaySettings, publicGatewayKey, saveWslKeyPut } from './gateway-keys.js';
+import { createGatewayKey, normalizeGatewaySettings, publicGatewayKey, readWslKeyPut, saveWslKeyPut } from './gateway-keys.js';
 
 /**
  * Pointing a T3 Code environment at Switchboard's Claude accounts.
@@ -490,7 +490,8 @@ export function inspectScript({ brokerUrls = [], defaultRoutePort = null, codexH
     'if [ -L "$p" ]; then emit lease "symlink:$(readlink -f "$p")"; elif [ -f "$p" ]; then emit lease "file:$(sha256sum "$p" | cut -d" " -f1)"; else emit lease missing; fi',
     'kf="$HOME/.config/switchboard/client-key"',
     'gw="$(ip route 2>/dev/null | awk \'/default/ {print $3; exit}\')"',
-    `if [ -r "$kf" ]; then emit key present; k="$(head -n1 "$kf" | tr -d '\\r')"; else emit key missing; k="sb-key-none"; fi`,
+    // The key's hash, never the key, so a key that is kept can be matched to the stored key it is.
+    `if [ -r "$kf" ]; then emit key present; k="$(head -n1 "$kf" | tr -d '\\r')"; emit keysha "$(printf '%s' "$k" | sha256sum | cut -d" " -f1)"; else emit key missing; k="sb-key-none"; fi`,
     `for u in ${urls}${viaRoute}; do`,
     // curl reads its config (the key) from the pipe; a </dev/null here would replace the pipe
     // and send no key at all, so every key looked refused (found on the first live run).
@@ -619,6 +620,7 @@ export function parseInspect(text) {
     curl: raw.curl === 'yes',
     lease: raw.lease,
     key: raw.key,
+    keySha: /^[0-9a-f]{64}$/.test(raw.keysha ?? '') ? raw.keysha : null,
     broker: answered,
     probes,
     brokerFile: raw.brokerfile || null,
@@ -827,6 +829,27 @@ export function sha256(text) {
 }
 
 /**
+ * Save the record of a key T3 Code's setup kept in a WSL distro, found among the stored keys by
+ * the hash the distro reported (the key itself never leaves it). A kept key that matches no
+ * stored key saves nothing: Switchboard accepted it, so a record naming no stored key would say
+ * it was cancelled. When the record already names this key, the distro is added to the ones it
+ * lists, because nothing was put anywhere and the others still hold it. Saved through
+ * saveWslKeyPut, as every writer of WSL's key file saves it; true once it was saved.
+ */
+function saveKeptWslKey(deps, keySha, distro, now) {
+  if (!keySha) return false;
+  const settings = deps.loadSettings();
+  const found = Object.entries(settings?.gatewayKeys ?? {})
+    .find(([, e]) => e && typeof e.token === 'string' && !e.unreadable && sha256(e.token) === keySha);
+  if (!found) return false;
+  const prev = readWslKeyPut(settings);
+  const same = prev?.keyId === found[0];
+  const distros = same && prev.distros.some((d) => d.toLowerCase() === distro.toLowerCase()) ? prev.distros
+    : same ? [...prev.distros, distro] : [distro];
+  return saveWslKeyPut({ token: found[1].token, distros, getSettings: deps.loadSettings, setSettings: deps.saveSettings, now });
+}
+
+/**
  * Set up one environment. `deps` carries everything with a side effect on this machine, so a
  * test can run the whole flow against fakes:
  *   loadSettings() / saveSettings(s)   Switchboard settings
@@ -906,6 +929,11 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
       // person revoked on purpose to cut this machine off.
       if (inspected.broker.code === 200 && inspected.key === 'present') {
         step('Kept the access key already on the target (Switchboard accepts it).');
+        // In a WSL distro this is the key file switchboard-lease reads. A T3 Code setup before
+        // the record existed put it there and saved nothing, so step 5 for WSL could not tell
+        // which key WSL holds; a person running Set up again saves the record for it now. The
+        // start-up refresh does not, so it never rewrites the settings at every start.
+        if (target.kind === 'wsl' && !refreshOnly) saveKeptWslKey(deps, inspected.keySha, target.name, now);
       } else if (refreshOnly) {
         return fail(`Switchboard refuses ${target.id}'s access key (cancelled?). Run the setup for it to make a new one.`);
       } else {

@@ -216,6 +216,8 @@ function fakeTarget(state) {
         mark('curl', 'yes'), mark('lease', state.lease ?? 'missing'), mark('key', state.key ?? 'missing'),
         mark('probe', `http://192.0.2.10:8318 ${state.probe ?? 401}`), mark('brokerfile', ''), mark('t3', state.t3 === false ? 'no' : 'yes'),
       ];
+      // The hash of the key in the target's key file, as the inspect script reports it.
+      if (state.keyToken) lines.push(mark('keysha', sha256(state.keyToken)));
       if (state.settings) lines.push(mark('settings', JSON.stringify(state.settings)), mark('settingssha', state.sha ?? 'sha1'));
       else lines.push(mark('settingssha', 'none'));
       for (const [file, body] of Object.entries(state.wrappers ?? {})) lines.push(mark('wrapper', `${file}\n${body}`));
@@ -294,7 +296,7 @@ test('a key the broker already accepts on the target is kept, and a second setup
   assert.equal(Object.keys(again.settings.gatewayKeys).length, 1, 'no pile of keys after reruns');
 });
 
-test('T3 Code\'s setup of a WSL distro saves the record of the key it wrote there, so step 5 for WSL follows it; a kept key or another machine leaves the record alone', async () => {
+test('T3 Code\'s setup of a WSL distro saves the record of the key it wrote there, so step 5 for WSL follows it; a kept key that matches no stored key, or another machine, leaves the record alone', async () => {
   const wslStep = (settings, wslDistros = ['Ubuntu']) => lendingSetup({ accounts: registry.accounts, settings, startWithWindows: { supported: true, on: false }, identityOf: () => null, wslDistros })
     .views.wsl.steps.find((st) => st.id === 'connect');
   // The key Switchboard last put into WSL was cancelled, so WSL's key file is refused: the setup
@@ -315,7 +317,8 @@ test('T3 Code\'s setup of a WSL distro saves the record of the key it wrote ther
   const first = deps({ settings: {} });
   await setupT3Environment({ id: 'wsl:Ubuntu', kind: 'wsl', name: 'Ubuntu' }, first.deps, { now: 5 });
   assert.equal(wslStep(first.settings).done, true);
-  // A key the target already has and Switchboard accepts is not rewritten, so the record stays as it was.
+  // A key the target already has and Switchboard accepts is not rewritten; when it matches no stored
+  // key (no hash reported here), no record names it, so the record stays as it was.
   const kept = deps({ key: 'present', probe: 200, settings: {} });
   kept.deps.saveSettings({ ...kept.deps.loadSettings(), wslKeyPut: { keyId: 'older', distros: ['Ubuntu'], at: 1 } });
   await setupT3Environment({ id: 'wsl:Ubuntu', kind: 'wsl', name: 'Ubuntu' }, kept.deps);
@@ -324,6 +327,45 @@ test('T3 Code\'s setup of a WSL distro saves the record of the key it wrote ther
   const ssh = deps({ settings: {} });
   await setupT3Environment({ id: 'ssh:w', kind: 'ssh', name: 'w' }, ssh.deps);
   assert.equal(ssh.settings.wslKeyPut, undefined);
+});
+
+test('T3 Code\'s Set up run again in a WSL distro that already holds its key saves the record for that kept key, so an upgrade stops saying Switchboard cannot tell', async () => {
+  const wslStep = (settings) => lendingSetup({ accounts: registry.accounts, settings, startWithWindows: { supported: true, on: false }, identityOf: () => null, wslDistros: ['Ubuntu', 'Debian'] })
+    .views.wsl.steps.find((st) => st.id === 'connect');
+  const target = { id: 'wsl:Ubuntu', kind: 'wsl', name: 'Ubuntu' };
+  // An earlier version set T3 Code up in Ubuntu: its key is stored and in the distro, with no record.
+  const upgraded = () => {
+    const made = keyForEnvironment(structuredClone(settingsWithTokens), 'T3 Ubuntu');
+    const d = deps({ key: 'present', probe: 200, keyToken: made.secret, settings: {} });
+    d.deps.saveSettings(made.settings);
+    return { d, made };
+  };
+  const { d, made } = upgraded();
+  assert.equal(d.settings.wslKeyPut, undefined);
+  assert.ok(wslStep(d.settings).note.startsWith('Switchboard cannot tell which access key WSL holds.'), wslStep(d.settings).note);
+  const r = await setupT3Environment(target, d.deps, { now: 77 });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.keyCreated, false);
+  assert.ok(r.steps.includes('Kept the access key already on the target (Switchboard accepts it).'));
+  assert.ok(!d.fake.calls.some((c) => /client-key" 600/.test(c)), 'the key file is not rewritten');
+  assert.deepEqual(d.settings.wslKeyPut, { keyId: made.key.id, distros: ['Ubuntu'], at: 77 });
+  assert.ok(!JSON.stringify(d.settings.wslKeyPut).includes(made.secret), 'the record keeps the key\'s id, never the key');
+  const step = wslStep(d.settings);
+  assert.equal(step.done, true, step.note);
+  assert.ok(step.note.startsWith('Switchboard put the access key T3 Ubuntu into WSL (Ubuntu).'), step.note);
+  // A record that already names the kept key keeps the distros it lists and adds this one.
+  const both = upgraded();
+  both.d.deps.saveSettings({ ...both.d.deps.loadSettings(), wslKeyPut: { keyId: both.made.key.id, distros: ['Debian'], at: 1 } });
+  await setupT3Environment(target, both.d.deps, { now: 78 });
+  assert.deepEqual(both.d.settings.wslKeyPut, { keyId: both.made.key.id, distros: ['Debian', 'Ubuntu'], at: 78 });
+  // The start-up refresh keeps the key too, but saves nothing, so the settings are not rewritten at every start.
+  const refresh = upgraded();
+  await setupT3Environment(target, refresh.d.deps, { refreshOnly: true, now: 79 });
+  assert.equal(refresh.d.settings.wslKeyPut, undefined);
+  // Another machine's key file is not WSL's.
+  const ssh = upgraded();
+  await setupT3Environment({ id: 'ssh:w', kind: 'ssh', name: 'w' }, ssh.d.deps, { now: 80 });
+  assert.equal(ssh.d.settings.wslKeyPut, undefined);
 });
 
 test('every place in core that writes WSL\'s key file saves the record through saveWslKeyPut', () => {

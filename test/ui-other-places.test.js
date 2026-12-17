@@ -205,7 +205,7 @@ const PAGE_NAMES = [
   'gatewayScopeLabel', 'formatGatewayTimeAgo', 'GATEWAY_REFUSALS', 'GATEWAY_ASKED', 'GATEWAY_REPORTS', 'ownWords', 'gatewayEventView', 'passThroughResult',
   't3EnvStateText', 't3SetupSummary', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox',
   'DETAILS_ARROW', 'lendingFoldCard', 'lendingStatusRow', 'goToNextLendingStep', 'copyConnectLine', 'putKeyIntoWsl', 'madeKeyFrom', 'newAccessKeyBox',
-  'keyConnectDrawer', 'copyAddress', 'gatewayRedrawWaits', 'focusedLendingPlace', 'refocusLendingPlace', 'focusedLendingWho', 'refocusLendingWho', 'renderGateway',
+  'keyConnectDrawer', 'copyAddress', 'gatewayRedrawWaits', 'focusedLendingPlace', 'refocusLendingPlace', 'focusedLendingWho', 'keepLendingWhoInPlace', 'refocusLendingWho', 'renderGateway',
 ];
 
 function wholePage(states, { answers = {}, globals = {} } = {}) {
@@ -324,9 +324,9 @@ test('the five second redraw goes on while the keyboard is on the chosen place, 
   assert.equal(p.calls.filter((c) => c[0] === 'gatewayState').length, reads + 1);
 });
 
-test('the five second redraw goes on while the keyboard is on step 3\'s Who may connect, and puts the keyboard back there without scrolling', async () => {
+test('the five second redraw leaves step 3\'s Who may connect itself in place while it has the keyboard, with what it shows untouched, and draws the rest of the tab new', async () => {
   let tick = null;
-  // Lending turned on and Who may connect widened from the tray after the second reading.
+  // Lending turned on and Who may connect widened from the tray before the third redraw.
   const later = pageState([], { running: true, settings: { gateway: { enabled: true, scope: 'lan' } } });
   const p = wholePage([pageState(), pageState(), pageState(), later], { globals: { setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => {} } });
   p.tab.classList.add('on');
@@ -336,28 +336,71 @@ test('the five second redraw goes on while the keyboard is on step 3\'s Who may 
   const settle = () => new Promise((r) => setTimeout(r, 0));
   const first = who()[0];
   assert.equal(first.value, 'localhost-wsl');
+  // The list and everything above it on the tab: on the real page, taking any of them out of
+  // the page shuts the list if it is open and saves the entry the arrow keys rest on.
+  const chain = [];
+  for (let n = first; n && n !== p.tab; n = n.parent) chain.push(n);
+  const detachedBefore = chain.map((n) => n.detached);
+  // Everything else on the tab, the list's own choices left out.
+  const beside = () => all(p.tab).filter((n) => n !== p.tab && !chain.includes(n) && n.parent !== first);
+  const besideBefore = beside();
   p.document.activeElement = first;
+  // The arrow keys moved the list to Only this computer, and nothing has been saved.
+  first.value = 'localhost';
   const reads = readings();
   await tick();
   await settle();
   assert.equal(readings(), reads + 1, 'the tab was read and drawn again');
-  const second = who()[0];
-  assert.notEqual(second, first, 'drawn new');
-  assert.equal(second.focused, true);
-  assert.deepEqual(second.focusOptions, { preventScroll: true });
-  // A pick still being saved when the timer runs is shown again, not flicked back.
-  second.value = 'localhost';
-  p.document.activeElement = second;
+  assert.equal(who().length, 1);
+  assert.ok(who()[0] === first, 'the same list, not a new one');
+  assert.deepEqual(chain.map((n) => n.detached), detachedBefore, 'neither the list nor anything above it left the page');
+  assert.ok(chain[chain.length - 1].parent === p.tab, 'and it is still on the tab');
+  assert.equal(first.value, 'localhost', 'what it shows is untouched');
+  assert.deepEqual(p.calls.filter((c) => c[0] === 'gatewaySetScope'), [], 'the redraw saved nothing');
+  const besideAfter = beside();
+  assert.ok(besideAfter.length > 20, 'the rest of the tab is drawn');
+  assert.equal(besideAfter.filter((n) => besideBefore.includes(n)).length, 0, 'all of it new');
+  const kinds = p.tab.children[0].children.map((c) => (['lend-setup', 'lend-status'].find((k) => c.classList.contains(k)) ?? c.querySelector('h3')?.id));
+  assert.deepEqual(kinds, ['lend-setup', 'lend-status', 'gw-t3', 'gw-keys', 'gw-feed'], 'in its usual order');
+  // Back on the saved choice; then a change made in the tray shows, on the same list, and the step around it follows.
+  first.value = 'localhost-wsl';
   await tick();
   await settle();
-  assert.equal(who()[0].value, 'localhost');
-  // A change made in the tray meanwhile shows, keyboard still on the list.
-  p.document.activeElement = who()[0];
   await tick();
   await settle();
   assert.equal(readings(), reads + 3);
-  assert.equal(who()[0].value, 'lan', 'what the tray set is shown');
-  assert.equal(who()[0].focused, true);
+  assert.ok(who().length === 1 && who()[0] === first);
+  assert.equal(first.value, 'lan', 'what the tray set is shown');
+  assert.equal(first.dataset.drawn, 'lan');
+  const lendingDone = later.setup.views.wsl.steps.find((st) => st.id === 'lending').done;
+  assert.equal(first.closest('.lend-step').dataset.done, String(lendingDone), 'the step around the list is drawn from the new reading');
+});
+
+test('when saving step 3\'s Who may connect fails, the list forgets the pick and shows the saved choice, and the toast says it was not saved', async () => {
+  let tick = null;
+  const p = wholePage([pageState()], {
+    answers: { gatewaySetScope: { ok: false, error: 'the settings file could not be written' } },
+    globals: { setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => {} },
+  });
+  p.tab.classList.add('on');
+  await p.renderGateway();
+  const who = () => all(p.tab).filter((n) => n.className === 'lend-who');
+  const settle = async () => { for (let i = 0; i < 3; i += 1) await new Promise((r) => setTimeout(r, 0)); };
+  const list = who()[0];
+  p.document.activeElement = list;
+  list.value = 'lan';
+  for (const fn of list.handlers.change) await fn();
+  await settle();
+  assert.deepEqual(p.calls.filter((c) => c[0] === 'gatewaySetScope'), [['gatewaySetScope', 'lan']]);
+  assert.equal(who()[0].value, 'localhost-wsl', 'the saved choice, not the one that failed');
+  assert.deepEqual(p.toasts, [`Could not change who may connect, so it stays ${LENDING_SCOPE_WORDS['localhost-wsl']}: the settings file could not be written`]);
+  // And the next redraws, keyboard still on it, go on showing the saved choice.
+  p.document.activeElement = who()[0];
+  await tick();
+  await settle();
+  await tick();
+  await settle();
+  assert.equal(who()[0].value, 'localhost-wsl');
 });
 
 test('the Connect T3 Code card says none only when the list was read, and that it could not read it otherwise', async () => {

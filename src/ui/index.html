@@ -3763,11 +3763,21 @@ function lendingStepRow(step) {
       pick.appendChild(opt);
     }
     pick.value = step.choose.value;
-    // What this drawing showed, so the redraw can tell a pick still being saved from one it drew.
+    // The saved choice, as the latest drawing showed it. A redraw while the list has the
+    // keyboard leaves the list itself in place (keepLendingWhoInPlace) and brings this up to date.
     pick.dataset.drawn = step.choose.value;
     pick.addEventListener('change', async () => {
-      const res = await sb.gatewaySetScope(pick.value);
-      toast(res?.ok ? `Who may connect: ${(step.choose.choices ?? []).find((c) => c.value === pick.value)?.label ?? pick.value}.` : 'Could not change who may connect: ' + (res?.error || 'unknown error'));
+      const chosen = pick.value;
+      const res = await sb.gatewaySetScope(chosen);
+      const words = (v) => (step.choose.choices ?? []).find((c) => c.value === v)?.label ?? v;
+      if (res?.ok) {
+        toast(`Who may connect: ${words(chosen)}.`);
+      } else {
+        // Nothing was saved, so the choice is forgotten and the list shows the saved one again,
+        // unless another pick has been made since.
+        if (pick.value === chosen) pick.value = pick.dataset.drawn;
+        toast(`Could not change who may connect, so it stays ${words(pick.dataset.drawn)}: ${res?.error || 'unknown error'}`);
+      }
       renderGateway();
     });
     field.appendChild(pick);
@@ -4619,13 +4629,17 @@ async function renderGateway() {
   // In the order the plan draws them: Connect T3 Code, Access keys, Recent activity.
   grid.append(t3Card, keysCard, feedCard);
   panel.appendChild(grid);
-  // The redraw replaces the place choice and step 3's Who may connect, so a keyboard resting
-  // on either is put back afterwards, and a pick still being saved is kept.
+  // The redraw replaces the place choice, so a keyboard resting on it is put back afterwards.
+  // Step 3's Who may connect with the keyboard on it is left where it is and everything else is
+  // drawn around it (keepLendingWhoInPlace); only when that cannot be done is the tab drawn
+  // whole and the keyboard put back on the new list.
   const placeFocus = focusedLendingPlace(document.activeElement);
   const whoFocus = focusedLendingWho(document.activeElement);
-  realPanel.replaceChildren(...panel.childNodes);
+  if (!keepLendingWhoInPlace(realPanel, panel, whoFocus)) {
+    realPanel.replaceChildren(...panel.childNodes);
+    refocusLendingWho(realPanel, whoFocus);
+  }
   refocusLendingPlace(realPanel, placeFocus);
-  refocusLendingWho(realPanel, whoFocus);
 
   if (!gatewayTimer && $('#tab-gateway').classList.contains('on')) {
     gatewayTimer = setInterval(() => {
@@ -4647,9 +4661,9 @@ async function renderGateway() {
  * Whether the five second redraw of Other places waits this time: while the keyboard is in a
  * box or a list on the tab, because a redraw would take away what is being typed or picked.
  * The place choice and step 3's Who may connect in the setup box never hold it back, or the
- * steps would stop following what WSL, the command line and the tray change; the redraw puts
- * the focus back instead (refocusLendingPlace and refocusLendingWho). Step 3's list saves as
- * soon as it is changed, so nothing typed or half picked is lost there.
+ * steps would stop following what WSL, the command line and the tray change. The redraw puts
+ * the focus back on the place choice (refocusLendingPlace), and leaves step 3's list itself in
+ * place, open or not, while it draws everything else (keepLendingWhoInPlace).
  */
 function gatewayRedrawWaits(activeEl) {
   if (!activeEl?.closest?.('#tab-gateway')) return false;
@@ -4681,28 +4695,66 @@ function refocusLendingPlace(root, id) {
 }
 
 /**
- * Step 3's Who may connect when it has the keyboard before a redraw of Other places, or null:
- * the value it shows and the value its drawing showed. The two differ only while a pick is
- * still being saved.
+ * Step 3's Who may connect when it has the keyboard before a redraw of Other places, or null.
  */
 function focusedLendingWho(activeEl) {
   if (!activeEl?.closest?.('#tab-gateway') || !activeEl.closest('.lend-setup') || !activeEl.matches('select.lend-who')) return null;
-  return { value: activeEl.value, drawn: activeEl.dataset?.drawn ?? null };
+  return activeEl;
 }
 
 /**
- * After a redraw, step 3's Who may connect as it was: a pick still being saved is shown again
- * rather than flicking back, but only while the new drawing still shows what the old one did,
- * so a change made meanwhile in the tray or on the command line is never hidden. Then the
- * keyboard goes back on it, without scrolling, when exactly one such list was drawn.
+ * Draws a new Other places into the tab while step 3's Who may connect has the keyboard, and
+ * leaves that one list where it is. Taking it out of the page, even to put it straight back,
+ * would shut its list if it is open, and the engine then saves the entry the arrow keys rest
+ * on as if it had been picked. So the list and every element above it stay, and only what
+ * sits beside each of them is swapped for the new drawing (with the new drawing's data
+ * attributes, the only ones that change there). The list keeps what it shows, a pick still
+ * being saved included, unless it still shows the saved choice and that has changed meanwhile
+ * (in the tray or on the command line). Answers false, having changed nothing, when the new
+ * drawing has no such list in the same place, so the caller draws the tab whole.
+ */
+function keepLendingWhoInPlace(root, fresh, kept) {
+  if (!kept) return false;
+  const drawn = [...fresh.querySelectorAll('.lend-setup select.lend-who')];
+  if (drawn.length !== 1) return false;
+  const chainUp = (top, node) => {
+    const out = [];
+    for (let n = node; n; n = n.parentNode) {
+      if (n === top) return out;
+      out.unshift(n);
+    }
+    return null;
+  };
+  const was = chainUp(root, kept);
+  const now = chainUp(fresh, drawn[0]);
+  if (!was || !now || was.length !== now.length) return false;
+  if (was.some((n, i) => n.tagName !== now[i].tagName || n.className !== now[i].className)) return false;
+  was.forEach((keep, i) => {
+    const parent = i ? was[i - 1] : root;
+    const from = i ? now[i - 1] : fresh;
+    for (const n of [...parent.childNodes]) if (n !== keep) n.remove();
+    const kids = [...from.childNodes];
+    const at = kids.indexOf(now[i]);
+    for (const n of kids.slice(0, at)) parent.insertBefore(n, keep);
+    for (const n of kids.slice(at + 1)) parent.appendChild(n);
+    if (keep === kept) return;
+    for (const k of Object.keys(keep.dataset)) if (!(k in now[i].dataset)) delete keep.dataset[k];
+    Object.assign(keep.dataset, now[i].dataset);
+  });
+  const saved = drawn[0].dataset.drawn;
+  if (kept.value === kept.dataset.drawn && saved !== kept.dataset.drawn) kept.value = saved;
+  kept.dataset.drawn = saved;
+  return true;
+}
+
+/**
+ * After a redraw that drew the tab whole, the keyboard back on step 3's Who may connect,
+ * without scrolling, when exactly one such list was drawn.
  */
 function refocusLendingWho(root, noted) {
   if (!noted) return;
   const found = [...root.querySelectorAll('.lend-setup select.lend-who')];
-  if (found.length !== 1) return;
-  const pick = found[0];
-  if (noted.value !== noted.drawn && pick.dataset.drawn === noted.drawn && [...pick.options].some((o) => o.value === noted.value)) pick.value = noted.value;
-  pick.focus({ preventScroll: true });
+  if (found.length === 1) found[0].focus({ preventScroll: true });
 }
 
 const APP_COLORS = { 'claude-desktop': '#c96f4a', t3code: '#7c3aed', chatgpt: '#10a37f', antigravity: '#2e6ff2', lmstudio: '#6d28d9' };

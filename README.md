@@ -254,8 +254,11 @@ Six tabs, each with one line under the strip that says what it is for:
   list could not be read, the record stands and the step says the list was not checked. With no record
   (a settings file from before this version) it says "Switchboard cannot tell which access
   key WSL holds." with "Put a key into WSL", which puts the newest key made for WSL (or else
-  one for another computer) there, as Put this key into WSL again does; with no key WSL could use yet, it says "Make a key and
-  Switchboard puts it into WSL for you." It says "No WSL was found on this computer" only when
+  one for another computer) there, as Put this key into WSL again does. When the only keys
+  that let WSL in are ones T3 Code's setup made (an earlier T3 Code setup may have put one into
+  WSL), it says the same with Make access key; running T3 Code's Set up again for that distro
+  saves the record for the key it keeps there. Only with no access key at all that lets WSL in
+  does it say "Make a key and Switchboard puts it into WSL for you." It says "No WSL was found on this computer" only when
   wsl.exe answers that there is none, and that it could not check when the WSL list could not
   be read. For another computer: only once a request with its
   key came from an address on my network, because Switchboard also puts that key into this
