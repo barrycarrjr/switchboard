@@ -676,6 +676,20 @@ test('drawn text leaves out hover text, hints and a named text that nothing draw
   assert.equal(visibleText('<p title="Hover words in markup">Words between tags</p>').length, 2);
 });
 
+test('no page helper is left defined with nothing calling it, so dead code cannot keep a one line in plain sight', () => {
+  // The check below reads the page as text, so a retired helper left defined would keep its
+  // sentence "drawn" after nothing draws it any more. A helper nothing calls is commented
+  // out instead, the project's undo path, which the check skips. These three were already
+  // uncalled before the window redesign and belong to pages it has not rebuilt yet.
+  const OLDER = ['barClass', 'mcpChip', 'customizationClientChip'];
+  const page = pageWithoutComments(read('src/ui/index.html'));
+  const names = [...page.matchAll(/^(?:async function|function|const|let) ([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+  assert.ok(names.length > 200, `read the helpers (${names.length})`);
+  // A name used anywhere but its own definition, a spread such as `...name(` included.
+  const uncalled = names.filter((n) => (page.match(new RegExp(`(?<![\\w$])${n.replace(/\$/g, '\\$')}(?![\\w$])`, 'g')) ?? []).length < 2);
+  assert.deepEqual(uncalled.filter((n) => !OLDER.includes(n)), [], 'helpers nothing calls');
+});
+
 test('every one line in the words reference is in plain sight in the window, or says why not yet', () => {
   // The reference promises the line the window shows under each name; this keeps that true.
   // Only drawn text counts: a one line is never only hover text, and a line kept as a named

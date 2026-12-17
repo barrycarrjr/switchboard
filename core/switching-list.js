@@ -6,6 +6,7 @@ import { laneStatus, ordersBySoonestReset, soonestResetOrder, tooFullForDefault 
 import { takenAt } from './lanes-util.js';
 import { toolName } from './providers.js';
 import { readClaudeAccountIdentity } from './quota.js';
+import { reportsUsage, usageReporting } from './usage-reading.js';
 
 /**
  * What the Switching list page says and offers, and the line under each tool's heading on
@@ -89,8 +90,16 @@ function rowState(lane, { account, registered, status, quotas, isDefault, budget
   }
   // if (status.status === 'quota-unknown') return { tone: 'unknown', text: 'Usage unknown', action: null };
   if (status.status === 'quota-unknown') {
-    const at = takenAt(quotas[lane.accountId]);
-    return { tone: 'unknown', text: at ? `Usage unknown · last read ${readWhen(at, now, format)}` : 'Usage unknown · not read yet', action: null };
+    // A tool Switchboard reads no usage for never gets a reading, so its row says what its
+    // account card says rather than waiting for one (usageReporting).
+    const usage = usageReporting(lane.harness);
+    if (!usage.reported) return { tone: 'unknown', text: usage.title, action: null };
+    const reading = quotas[lane.accountId];
+    const at = takenAt(reading);
+    // A reading that failed and does not say when it was taken was still read, so it is
+    // not "not read yet".
+    // return { tone: 'unknown', text: at ? `Usage unknown · last read ${readWhen(at, now, format)}` : 'Usage unknown · not read yet', action: null };
+    return { tone: 'unknown', text: at ? `Usage unknown · last read ${readWhen(at, now, format)}` : (reading ? 'Usage unknown' : 'Usage unknown · not read yet'), action: null };
   }
   if (lane.billing !== 'metered' && tooFullForDefault(quotas[lane.accountId], isDefault)) {
     const at = fullestReset(quotas[lane.accountId]);
@@ -112,6 +121,8 @@ function rowLending(lane, settings, label, identity) {
   if (lane.harness !== 'claude') return null;
   // const state = laneTokenState(settings, lane.id);
   // if (state === 'live') return { text: 'Approved for lending', approve: null };
+  // `identity` is a function, so the folder's sign-in is read only for a row that holds a
+  // live approval: every state read draws this list, and most rows hold none.
   const state = laneApproval(settings, lane.id, identity);
   if (state === 'approved') return { text: 'Approved for lending', approve: null };
   const approve = label ? approvalFix(lane.id, label, state !== 'none') : null;
@@ -138,7 +149,7 @@ function newTerminalsUse({ mode, lanes, registered }) {
     const names = known(mine.filter((l) => l.billing !== 'metered'));
     if (known(mine).length > 1) several = true;
     if (names.length < 2) continue;
-    if (p.quota) groups.push({ tool: p.name, names });
+    if (reportsUsage(p.id)) groups.push({ tool: p.name, names });
     else blind.push(p.name);
   }
   // if (!groups.length) return 'Each tool has one account on this list, so there is nothing to switch to.';
@@ -232,7 +243,8 @@ export function switchingListView({ settings = {}, accounts = [], laneAccounts =
       // state: rowState(lane, { account, registered, status, quotas, isDefault: Boolean(account) && activeIds[lane.harness] === lane.accountId, budget, now, format }),
       // lending: rowLending(lane, settings, registered ? account.label : null),
       state: rowState(lane, { account, registered, status, quotas, isDefault: Boolean(account) && activeIds[lane.harness] === lane.accountId, budget, now, format, checkedAt: account && typeof checkedAt === 'function' ? checkedAt(account) : checkedAt }),
-      lending: rowLending(lane, settings, registered ? account.label : null, lane.harness === 'claude' && account ? identityOf(account) : null),
+      // lending: rowLending(lane, settings, registered ? account.label : null, lane.harness === 'claude' && account ? identityOf(account) : null),
+      lending: rowLending(lane, settings, registered ? account.label : null, () => (lane.harness === 'claude' && account ? identityOf(account) : null)),
       menu,
     };
   });

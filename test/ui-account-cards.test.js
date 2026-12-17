@@ -7,6 +7,9 @@ import { pageWithoutComments } from '../test-support/code-only.js';
 import { button, byClass, lifter, lines, makeDocument, outline, walk } from '../test-support/fake-card-page.js';
 import { ADD_ACCOUNT_NOTE as CORE_ADD_ACCOUNT_NOTE, accountCardView, createSignInWaits, signInWaitViews } from '../core/account-cards.js';
 import { runOutView } from '../core/everyday.js';
+import { PROVIDERS as TOOL_DEFS } from '../core/accounts.js';
+import { switchingListView } from '../core/switching-list.js';
+import { usageReporting } from '../core/usage-reading.js';
 
 /**
  * Every line the account card work drew or wired in the window. The page helpers are lifted
@@ -26,7 +29,7 @@ const lift = lifter(HTML);
 const EMAIL = ['you', 'example.com'].join('@');
 const signedIn = (extra = {}) => ({ signedIn: true, level: 'ok', detail: 'Signed in', ...extra });
 const signedOut = () => ({ signedIn: false, level: 'warn', detail: 'Not signed in' });
-const CLAUDE = { id: 'claude', name: 'Claude Code', installed: true, hasQuota: false, quotaNote: 'No reading here.', canSignOut: true, followsLanes: false, activeAccountId: 'claude-work' };
+const CLAUDE = { id: 'claude', name: 'Claude Code', installed: true, hasQuota: false, quotaNote: 'No reading here.', usageTitle: 'Usage not reported', canSignOut: true, followsLanes: false, activeAccountId: 'claude-work' };
 
 const HELPERS = ['el', 'esc', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
   'cardButton', 'cardArea', 'cardUsage', 'cardSignIn', 'setUsageSummary', 'showUsageState', 'accountBadge', 'attachMenu', 'closeMenus',
@@ -410,6 +413,19 @@ test('Rename opens a name box in place of the name; Enter saves a new name, and 
   await box.fire('blur');
   assert.equal(ev.prevented, true);
   assert.deepEqual(esc.calls, [['renderAccounts']], 'Escape puts the name back without saving');
+});
+
+test('a card of a tool that reports no usage says core\'s title and reason, the words its switching list row says', () => {
+  // The tool as stateSnapshot sends it: hasQuota, quotaNote and usageTitle from usageReporting.
+  const usage = usageReporting('gemini');
+  const gemini = { id: 'gemini', name: 'Gemini CLI', installed: true, hasQuota: usage.reported, quotaNote: usage.note, usageTitle: usage.title, canSignOut: false, followsLanes: true, activeAccountId: 'gemini-a' };
+  const account = { id: 'gemini-b', provider: 'gemini', label: 'GemB', home: 'D:\\GemB\\.gemini', login: signedIn() };
+  const drawn = load().accountCard(gemini, account, accountCardView({ tool: gemini, account, login: account.login }));
+  const box = byClass(drawn, 'usage-state')[0];
+  assert.equal(box.children[0].textContent, 'Usage not reported');
+  assert.equal(box.children[1].textContent, TOOL_DEFS.gemini.quotaNote);
+  const row = switchingListView({ settings: { lanes: [{ id: 'l', harness: 'gemini', provider: 'google', accountId: 'gemini-b', billing: 'subscription' }], quotaWatch: 'auto' }, accounts: [account] }).rows[0];
+  assert.equal(row.state.text, box.children[0].textContent, 'the card and the row say the same');
 });
 
 test('a failed rename says why and draws the card again', async () => {

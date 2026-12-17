@@ -2,6 +2,7 @@ import { PROVIDERS } from './accounts.js';
 import { RUN_OUT_CHOICES } from './everyday.js';
 import { accountUseOrder, defaultFollowsLanes, ranksByReset, tooFullForDefault } from './lanes.js';
 import { pct, readable, spentEvidence } from './lanes-util.js';
+import { reportsUsage } from './usage-reading.js';
 
 /**
  * What the tray menu says, as data.
@@ -308,7 +309,8 @@ export function trayModel({
     if (!mine.length) continue; // a tool with no accounts is the window's business
     // A tool with no usage reading is never moved between subscription accounts (see
     // followsLanesNote), so its heading does not claim the lane order sets it.
-    const how = !PROVIDERS[provider.id]?.quota ? 'no usage reading'
+    // const how = !PROVIDERS[provider.id]?.quota ? 'no usage reading'
+    const how = !reportsUsage(provider.id) ? 'no usage reading'
       : ranksByReset({ quotaWatch: watchMode, lanes }, provider.id, accounts) ? 'soonest weekly reset first' : 'set by the switching list';
     rows.push({ kind: 'heading', label: followsLanes ? `${provider.name}, ${how}` : provider.name });
     for (const account of mine) {
@@ -652,7 +654,8 @@ export function trayFlyoutModel({
     if (!mine.length) continue;
 
     const byReset = followsLanes && ranksByReset({ quotaWatch: watchMode, lanes }, provider.id, accounts);
-    const how = !PROVIDERS[provider.id]?.quota
+    // const how = !PROVIDERS[provider.id]?.quota
+    const how = !reportsUsage(provider.id)
       ? 'no usage reading'
       : followsLanes
         ? (byReset ? 'soonest weekly reset first' : 'set by the switching list')

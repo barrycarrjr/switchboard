@@ -149,6 +149,11 @@ test('Sign out is offered only when the tool has its own sign-out and there is a
   assert.equal(kinds(noVendor.menu).includes('signout'), false);
   const out = accountCardView({ tool: CLAUDE, account: acct('claude-personal', 'claude', 'Personal'), login: signedOut() });
   assert.equal(kinds(out.menu).includes('signout'), false);
+  // The promises the window's old sign-out helper kept, now kept here, where the menu is decided.
+  const unread = accountCardView({ tool: CLAUDE, account: acct('claude-personal', 'claude', 'Personal'), login: null });
+  assert.equal(kinds(unread.menu).includes('signout'), false, 'a sign-in that cannot be read is not a login to remove');
+  const signed = accountCardView({ tool: CLAUDE, account: acct('claude-personal', 'claude', 'Personal'), login: signedIn() });
+  assert.equal(kinds(signed.menu).includes('signout'), true);
 });
 
 test('Rename stays in view while an account has the name Switchboard gave it, and goes into the menu once named', () => {

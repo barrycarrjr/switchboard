@@ -133,11 +133,16 @@ export function laneTokenIdentityMatches(entry, identity) {
  * different sign-in, or with no stamp, so it is refused), or laneTokenState's `none`,
  * `dead` or `unreadable`. The window words a row from this, so it can never call an
  * approval good that lending refuses.
+ *
+ * `identity` may be a function that reads it, which is then called only for a live token, so
+ * a caller that asks for every row reads no folder that holds no approval.
  */
 export function laneApproval(settings, laneId, identity) {
   const state = laneTokenState(settings, laneId);
   if (state !== 'live') return state;
-  return laneTokenIdentityMatches(settings?.laneTokens?.[laneId], identity) ? 'approved' : 'mismatch';
+  // return laneTokenIdentityMatches(settings?.laneTokens?.[laneId], identity) ? 'approved' : 'mismatch';
+  const who = typeof identity === 'function' ? identity() : identity;
+  return laneTokenIdentityMatches(settings?.laneTokens?.[laneId], who) ? 'approved' : 'mismatch';
 }
 
 /**

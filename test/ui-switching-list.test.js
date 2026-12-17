@@ -24,7 +24,7 @@ const lift = lifter(HTML);
 
 const HELPERS = ['el', 'esc', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
   'switchingRuleLine', 'switchingSettingLink', 'switchingUses', 'switchingRow', 'switchingAction', 'switchingDrag', 'putOnListButton',
-  'switchingAddForm', 'switchingListPage', 'switchingWatch', 'shouldPollUsage', 'USAGE_POLL_MS'];
+  'switchingAddForm', 'switchingListPage', 'switchingWatch', 'switchingBusy', 'shouldPollUsage', 'USAGE_POLL_MS'];
 
 /** The helpers above, with a stand-in bridge and page, all recording what they were asked in `calls`. */
 function load({ sb: sbOver = {}, page: pageOver = {}, real = [] } = {}) {
@@ -58,6 +58,7 @@ function load({ sb: sbOver = {}, page: pageOver = {}, real = [] } = {}) {
     toast: (m) => toasts.push(m),
     renderLanes: record('renderLanes'),
     refreshLanesIfChanged: record('refreshLanesIfChanged'),
+    switchingHoldOver: record('switchingHoldOver'),
     watchSwitchingList: record('watchSwitchingList'),
     watchSwitchingRow: record('watchSwitchingRow'),
     pollUntil: record('pollUntil'),
@@ -318,6 +319,7 @@ test('dragging a row onto another puts it in that place, saves the order through
   await c.fire('dragend');
   assert.equal(drag.id, null);
   assert.equal(c.className, '');
+  assert.deepEqual(page.calls.at(-1), ['switchingHoldOver'], 'a change held back during the drag is drawn now');
   page.calls.length = 0;
   const dropped = await a.fire('drop');
   assert.equal(dropped.prevented, true);
@@ -488,6 +490,26 @@ test('the page draws itself again when core says something else, only while it i
   form.className = 'menu';
   assert.equal(await page.refreshLanesIfChanged(), true, 'a closed menu is no reason to wait');
   assert.deepEqual(page.names(), ['state', 'state', 'state', 'renderLanes']);
+  // Nor a row being dragged: a drawing makes new rows, which would refuse the drop.
+  page.calls.length = 0;
+  page.switchingWatch.held = false;
+  form.className = 'acct sl-row dragging';
+  assert.equal(await page.refreshLanesIfChanged(), false);
+  assert.equal(page.switchingWatch.held, true, 'held back, to be drawn when the drag ends');
+  form.className = 'acct sl-row';
+  // Nor the keyboard on the page, as on Accounts, unless a row watch asks.
+  const focused = page.document.createElement('button');
+  form.appendChild(focused);
+  focused.focus();
+  page.switchingWatch.held = false;
+  assert.equal(await page.refreshLanesIfChanged(), false);
+  assert.equal(page.switchingWatch.held, true);
+  assert.equal(await page.refreshLanesIfChanged(false), true, 'a row watch draws its row even so');
+  page.document.activeElement = null;
+  assert.equal(await page.refreshLanesIfChanged(), true, 'nothing holding the keyboard is no reason to wait');
+  page.document.activeElement = page.document.createElement('input');
+  assert.equal(await page.refreshLanesIfChanged(), true, 'nor the keyboard off this page');
+  assert.deepEqual(page.names(), ['state', 'state', 'state', 'renderLanes', 'state', 'renderLanes', 'state', 'renderLanes']);
   // A state that cannot be read, or a drawing started meanwhile, draws nothing.
   const broken = load({ real: ['refreshLanesIfChanged'], sb: { state: async () => { throw new Error('busy'); } } });
   broken.panel.classList.add('on');
@@ -542,9 +564,41 @@ test('after a row\'s own Sign in or Approve, that row is watched once until core
   rows = [MOCKUP.rows[0]];
   assert.equal(await condition(), true, 'the row is gone');
   onDone();
-  assert.deepEqual(page.calls.at(-1), ['refreshLanesIfChanged']);
+  assert.deepEqual(page.calls.at(-1), ['refreshLanesIfChanged', false], 'drawn even with the keyboard still on the row\'s button');
   page.watchSwitchingRow(row);
   assert.equal(page.names().filter((n) => n === 'pollUntil').length, 2, 'watched again once the first watch is over');
+});
+
+test('the window going away to the tray ends a row watch without reading or drawing anything more', async () => {
+  const page = load({ real: ['watchSwitchingRow'] });
+  page.watchSwitchingRow(MOCKUP.rows[1]);
+  const [, condition, onDone] = page.calls[0];
+  page.calls.length = 0;
+  page.document.hidden = true;
+  assert.equal(await condition(), true, 'the watch is over');
+  assert.deepEqual(page.calls, [], 'nothing was read');
+  onDone();
+  assert.deepEqual(page.calls, [], 'and nothing drawn: showing the window draws the page anyway');
+  page.watchSwitchingRow(MOCKUP.rows[1]);
+  assert.deepEqual(page.names(), ['pollUntil'], 'the row can be watched again');
+});
+
+test('a change held back is drawn once the drag ends or the keyboard leaves the page, and only then', async () => {
+  const page = load({ real: ['switchingHoldOver'] });
+  page.switchingHoldOver();
+  assert.deepEqual(page.calls, [], 'nothing was held back');
+  page.switchingWatch.held = true;
+  page.switchingHoldOver();
+  assert.deepEqual(page.calls, [['refreshLanesIfChanged']]);
+  assert.equal(page.switchingWatch.held, false);
+  // The page tells it when the keyboard leaves, not when it moves within the page.
+  const watching = load();
+  const section = watching.switchingListPage(MOCKUP).children[1];
+  const inside = byClass(section, 'addbtn')[0];
+  await section.fire('focusout', { relatedTarget: inside });
+  assert.deepEqual(watching.calls, [], 'still on the page');
+  await section.fire('focusout', { relatedTarget: null });
+  assert.deepEqual(watching.calls, [['switchingHoldOver']]);
 });
 
 test('a refresh, the window coming back and leaving the page reach the Switching list', () => {
@@ -573,7 +627,16 @@ test('main.js sends the summaries and the page from core, and the bridge has its
   const snapshot = main.slice(from, main.indexOf('\n}\n', from));
   assert.ok(main.includes("import { putOnListFromWindow, switchingListView, toolSummaries } from '../core/switching-list.js';\n"));
   assert.ok(snapshot.includes('    toolSummaries: toolSummaries({ providers, accounts, mode: settings.quotaWatch, lanes: settings.lanes }),\n'));
-  assert.ok(snapshot.includes('    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),\n'));
+  assert.ok(snapshot.includes('    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),\n'));
+  // Whether a tool reports usage, and the words for one that does not, are one answer for the
+  // cards, the list and the tray (usageReporting), and the Antigravity reading the list gets
+  // is the one the tray menu shows.
+  assert.ok(main.includes("import { usageReadings, usageReporting } from '../core/usage-reading.js';\n"));
+  assert.ok(snapshot.includes('    const usage = usageReporting(p.id);\n'));
+  assert.ok(snapshot.includes('      followsLanesNote: followsLanes ? followsLanesNote(p.name, byReset, usage.reported) : null,\n'));
+  assert.ok(snapshot.includes('      hasQuota: usage.reported,\n      quotaNote: usage.note,\n      usageTitle: usage.title,\n'));
+  assert.ok(main.includes('    antigravityQuota: trayFacts.antigravityQuota,\n'), 'the tray menu is given the same reading');
+  assert.ok(main.includes('ranksByReset(settings, account.provider, registry().accounts), usageReporting(account.provider).reported);\n'));
   // The cards and the list say the same time beside a sign-in that is not known.
   assert.ok(snapshot.includes('  const checkedAt = (a) => authCache.get(a.id)?.at ?? Date.now();\n'));
   assert.ok(snapshot.includes('    cards: accountCardViews({ providers, accounts, checkedAt, nameOffers }),\n'));

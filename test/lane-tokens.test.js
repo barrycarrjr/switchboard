@@ -214,6 +214,18 @@ test('laneApproval is one word for whether an approval would really be used, fro
   assert.equal(laneApproval(settingsWith({ 'lane-1': { accountId: 'claude-work', unreadable: true } }), 'lane-1', me), 'unreadable');
 });
 
+test('laneApproval given a reader asks it for the identity only when the approval is live', () => {
+  const stamped = liveEntry({ organizationUuid: 'org-1', accountUuid: 'acct-1' });
+  let asked = 0;
+  const reader = (who) => () => { asked += 1; return who; };
+  assert.equal(laneApproval(settingsWith(), 'lane-1', reader(null)), 'none');
+  assert.equal(laneApproval(settingsWith({ 'lane-1': { ...stamped, dead: true } }), 'lane-1', reader(null)), 'dead');
+  assert.equal(asked, 0, 'nothing live, nothing read');
+  assert.equal(laneApproval(settingsWith({ 'lane-1': stamped }), 'lane-1', reader({ organizationUuid: 'org-1', accountUuid: 'acct-1' })), 'approved');
+  assert.equal(laneApproval(settingsWith({ 'lane-1': stamped }), 'lane-1', reader({ organizationUuid: 'org-2' })), 'mismatch');
+  assert.equal(asked, 2);
+});
+
 test('extractSetupToken finds the token in a setup-token transcript, or answers null', () => {
   const token = ['sk', 'ant', 'oat01', 'AbC_1-xYz'].join('-');
   const transcript = `Visit the URL below to approve:\nhttps://example.invalid/approve\n\n${token}\n\nStore this token somewhere safe.\n`;

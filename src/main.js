@@ -76,6 +76,7 @@ import { writeGettingStarted } from '../core/getting-started.js';
 import { readStartupEntry, repairStartupEntry, secondStartShowsWindow, startupReader, wasSetUpBefore, writeStartupEntry } from '../core/startup.js';
 import { accountCardViews, antigravityForWindow, createSignInWaits, registerFoundAccounts, signInWaitViews, startSignIn, SIGN_IN_OPENED } from '../core/account-cards.js';
 import { putOnListFromWindow, switchingListView, toolSummaries } from '../core/switching-list.js';
+import { usageReadings, usageReporting } from '../core/usage-reading.js';
 import { answerListQuestionFromWindow, everydaySettingsFor, gettingStartedForAccounts, gettingStartedFromWindow, installedToolIds, judgeStart, quitFromWindow, startWithWindowsActions, startupTargetFor, stillRunningNotifier, takeInstallerMarkerFile, tellEverydayChanged, watchModeActions } from '../core/app-actions.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -284,6 +285,9 @@ async function stateSnapshot(forceAuthAccountId = null) {
     // when the tray and the switch itself would allow one. See defaultFollowsLanes.
     const followsLanes = defaultFollowsLanes(settings, p.id);
     const byReset = ranksByReset(settings, p.id, reg.accounts);
+    // Whether the tool reports usage, and what its cards say when it does not, from the one
+    // answer the Switching list and the tray menu also use.
+    const usage = usageReporting(p.id);
     providers[p.id] = {
       id: p.id,
       name: p.name,
@@ -294,12 +298,16 @@ async function stateSnapshot(forceAuthAccountId = null) {
       // Whether "soonest weekly reset first" is true of this tool, so the page words it
       // the way the tray does. See ranksByReset.
       ranksByReset: byReset,
-      followsLanesNote: followsLanes ? followsLanesNote(p.name, byReset, Boolean(p.quota)) : null,
+      // followsLanesNote: followsLanes ? followsLanesNote(p.name, byReset, Boolean(p.quota)) : null,
+      followsLanesNote: followsLanes ? followsLanesNote(p.name, byReset, usage.reported) : null,
       // Filled in below, once each account's sign-in has been read.
       accountOrder: null,
       activeHome: activeHome(p.id),
-      hasQuota: Boolean(p.quota),
-      quotaNote: p.quotaNote ?? null,
+      // hasQuota: Boolean(p.quota),
+      // quotaNote: p.quotaNote ?? null,
+      hasQuota: usage.reported,
+      quotaNote: usage.note,
+      usageTitle: usage.title,
       // Whether the vendor publishes a sign-out command of its own. A card only offers
       // the button for a tool that does; see core/signout.js.
       canSignOut: Boolean(p.logout),
@@ -410,7 +418,9 @@ async function stateSnapshot(forceAuthAccountId = null) {
     // used in and their approvals, so the page draws and decides nothing.
     toolSummaries: toolSummaries({ providers, accounts, mode: settings.quotaWatch, lanes: settings.lanes }),
     // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES }),
-    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),
+    // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),
+    // The list reads the same readings the tray menu shows, Antigravity's included.
+    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),
     theme: themeInfo.theme,
     effectiveTheme: themeInfo.effectiveTheme,
     version: app.getVersion(),
@@ -890,7 +900,8 @@ function buildTrayMenu(inputs = trayInputs()) {
 function manualSwitchRefusal(account) {
   const settings = loadSettings();
   if (!account || !defaultFollowsLanes(settings, account.provider)) return null;
-  return followsLanesNote(PROVIDERS[account.provider]?.name ?? account.provider, ranksByReset(settings, account.provider, registry().accounts), Boolean(PROVIDERS[account.provider]?.quota));
+  // return followsLanesNote(PROVIDERS[account.provider]?.name ?? account.provider, ranksByReset(settings, account.provider, registry().accounts), Boolean(PROVIDERS[account.provider]?.quota));
+  return followsLanesNote(PROVIDERS[account.provider]?.name ?? account.provider, ranksByReset(settings, account.provider, registry().accounts), usageReporting(account.provider).reported);
 }
 
 /**

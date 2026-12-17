@@ -1822,11 +1822,12 @@ function watchSignInWait(w) {
  * A status that could not be read is not a refusal. Only a confirmed signed-out account
  * is blocked, so a check that fails to run never strands anyone on one account.
  */
-function switchBlockedReason(label, login) {
-  if (login?.signedIn !== false) return null;
-  const detail = String(login.detail || 'Not signed in').replace(/\.+$/, '');
-  return `${detail}. Sign ${label} in before using it for new terminals.`;
-}
+// Nothing calls this since the account cards take their buttons from core (accountCardView); kept as the undo path.
+// function switchBlockedReason(label, login) {
+//   if (login?.signedIn !== false) return null;
+//   const detail = String(login.detail || 'Not signed in').replace(/\.+$/, '');
+//   return `${detail}. Sign ${label} in before using it for new terminals.`;
+// }
 
 /**
  * What a card offers for making its account the one new sessions use.
@@ -1839,28 +1840,29 @@ function switchBlockedReason(label, login) {
  * subscription accounts (see core's followsLanesNote), so its label does not claim the
  * lanes set it.
  */
-function switchControl(p, a, login) {
-  if (p.followsLanes) {
-    const label = p.hasQuota === false ? 'No usage reading' : (p.ranksByReset === false ? 'Set by the switching list' : 'Picked automatically');
-    return cardButton(label, () => openTab('lanes'), {
-      link: true,
-      title: p.followsLanesNote || 'New terminals use the ready account whose weekly limit resets soonest.',
-    });
-  }
-  const blocked = switchBlockedReason(a.label, login);
-  return cardButton('Use for new terminals', async () => {
-    try {
-      await sb.setActive(a.id);
-      toast(`New terminals and apps will use ${p.name}: ${a.label}. Running processes are unchanged.`);
-    } catch (e) {
-      toast('Switch failed: ' + (e.message || e));
-    }
-  }, {
-    primary: true,
-    disabled: Boolean(blocked),
-    title: blocked ?? `Use ${a.label} for new ${p.name} terminals`,
-  });
-}
+// Nothing calls this since the account cards take their buttons from core (accountCardView); kept as the undo path.
+// function switchControl(p, a, login) {
+//   if (p.followsLanes) {
+//     const label = p.hasQuota === false ? 'No usage reading' : (p.ranksByReset === false ? 'Set by the switching list' : 'Picked automatically');
+//     return cardButton(label, () => openTab('lanes'), {
+//       link: true,
+//       title: p.followsLanesNote || 'New terminals use the ready account whose weekly limit resets soonest.',
+//     });
+//   }
+//   const blocked = switchBlockedReason(a.label, login);
+//   return cardButton('Use for new terminals', async () => {
+//     try {
+//       await sb.setActive(a.id);
+//       toast(`New terminals and apps will use ${p.name}: ${a.label}. Running processes are unchanged.`);
+//     } catch (e) {
+//       toast('Switch failed: ' + (e.message || e));
+//     }
+//   }, {
+//     primary: true,
+//     disabled: Boolean(blocked),
+//     title: blocked ?? `Use ${a.label} for new ${p.name} terminals`,
+//   });
+// }
 
 /**
  * Whether a card offers to sign this account out.
@@ -1870,9 +1872,10 @@ function switchControl(p, a, login) {
  * login there to remove: on a signed-out or unreadable folder the button would either
  * do nothing or claim to have removed something nobody could see.
  */
-function offersSignOut(provider, login) {
-  return Boolean(provider?.canSignOut) && login?.signedIn === true;
-}
+// Nothing calls this since the account cards take their "..." menu from core (accountCardView); kept as the undo path.
+// function offersSignOut(provider, login) {
+//   return Boolean(provider?.canSignOut) && login?.signedIn === true;
+// }
 
 /**
  * The dot and its few words for an account's sign-in (core's accountCardView): green
@@ -2189,10 +2192,17 @@ function accountCard(p, account, view) {
     showLoading();
     fillQuota();
   } else {
+    // showUsageState(usage.content, usage.summary, {
+    //   title: 'Usage not reported',
+    //   summaryText: '',
+    //   detail: p.quotaNote || 'This tool has no usage reading Switchboard can read.',
+    // });
+    // The title and the reason are core's (usageReporting), the words the Switching list
+    // row of the same tool says.
     showUsageState(usage.content, usage.summary, {
-      title: 'Usage not reported',
+      title: p.usageTitle,
       summaryText: '',
-      detail: p.quotaNote || 'This tool has no usage reading Switchboard can read.',
+      detail: p.quotaNote,
     });
   }
 
@@ -3098,52 +3108,54 @@ function dragHandle() {
  * the ids ('claude', 'anthropic'), which are settings values and keep their spelling. A maker
  * with no name is left out rather than shown as its id.
  */
-function laneToolLabel(lane, toolName = null, vendorName = null) {
-  const tool = toolName || lane.harness;
-  return vendorName && vendorName !== tool ? `${tool} (${vendorName})` : tool;
-}
+// Nothing calls this since the Switching list is drawn from core (switchingListView); kept as the undo path.
+// function laneToolLabel(lane, toolName = null, vendorName = null) {
+//   const tool = toolName || lane.harness;
+//   return vendorName && vendorName !== tool ? `${tool} (${vendorName})` : tool;
+// }
 
 /**
  * One switching list row (a lane, to the command line): an account, the billing it runs
  * on, and what "switchboard run" may spend there. The same card as an account, because a
  * row IS an account, seen from the switching list rather than from new terminals.
  */
-function laneCard(lane, account, { budget = null, onSetBudget = null, onRemove = null, reorderable = false, compact = null, onColor = null, toolName = null, vendorName = null } = {}) {
-  const billing = lane.billing === 'metered' ? 'Pay per use (API key)' : 'Subscription';
-  const actions = [];
-  if (lane.billing === 'metered' && onSetBudget) {
-    actions.push(cardButton('Set spending limit', onSetBudget, { title: 'The most this row may spend' }));
-  }
-  if (onRemove) actions.push(cardButton('Remove', onRemove, { ghost: true, title: 'Take this row off the switching list' }));
-  const { card } = cardShell({
-    titleId: `lane-${lane.id}`.replace(/[^a-zA-Z0-9_-]/g, '-'),
-    title: account ? account.label : 'Account missing',
-    person: laneToolLabel(lane, toolName, vendorName),
-    actions,
-    handle: reorderable,
-    compact,
-    color: account?.color ?? null,
-    onColor,
-  });
-  // A lane that cannot be chosen is tinted like a signed-out account, so a problem
-  // looks the same wherever it appears.
-  const blocked = !account || (lane.billing === 'metered' && !budget);
-  const { area } = cardArea(card, 'Billing', 'note-area' + (blocked ? ' warn' : ''));
-  const line = el('div', 'lane-billing');
-  line.appendChild(el('strong', null, esc(billing)));
-  if (lane.billing === 'metered') {
-    const chip = el('span', 'chip', budget ? `Spending limit: $${esc(budget)}` : 'No spending limit set, so Switchboard skips this row');
-    if (!budget) chip.classList.add('bad');
-    line.appendChild(chip);
-  }
-  area.appendChild(line);
-  area.appendChild(el('div', 'qnote', account
-    ? (lane.billing === 'metered'
-      ? 'Billed for what you use, not by a monthly plan. Switchboard skips the row until a spending limit above zero is set.'
-      : 'Runs on this account\'s subscription, and is skipped while its usage limit is reached.')
-    : 'This row points at an account that is no longer on Switchboard\'s list, so it can never be picked. Remove it, or add that folder again.'));
-  return card;
-}
+// Nothing calls this since the Switching list is drawn from core (switchingListView); kept as the undo path.
+// function laneCard(lane, account, { budget = null, onSetBudget = null, onRemove = null, reorderable = false, compact = null, onColor = null, toolName = null, vendorName = null } = {}) {
+//   const billing = lane.billing === 'metered' ? 'Pay per use (API key)' : 'Subscription';
+//   const actions = [];
+//   if (lane.billing === 'metered' && onSetBudget) {
+//     actions.push(cardButton('Set spending limit', onSetBudget, { title: 'The most this row may spend' }));
+//   }
+//   if (onRemove) actions.push(cardButton('Remove', onRemove, { ghost: true, title: 'Take this row off the switching list' }));
+//   const { card } = cardShell({
+//     titleId: `lane-${lane.id}`.replace(/[^a-zA-Z0-9_-]/g, '-'),
+//     title: account ? account.label : 'Account missing',
+//     person: laneToolLabel(lane, toolName, vendorName),
+//     actions,
+//     handle: reorderable,
+//     compact,
+//     color: account?.color ?? null,
+//     onColor,
+//   });
+//   // A lane that cannot be chosen is tinted like a signed-out account, so a problem
+//   // looks the same wherever it appears.
+//   const blocked = !account || (lane.billing === 'metered' && !budget);
+//   const { area } = cardArea(card, 'Billing', 'note-area' + (blocked ? ' warn' : ''));
+//   const line = el('div', 'lane-billing');
+//   line.appendChild(el('strong', null, esc(billing)));
+//   if (lane.billing === 'metered') {
+//     const chip = el('span', 'chip', budget ? `Spending limit: $${esc(budget)}` : 'No spending limit set, so Switchboard skips this row');
+//     if (!budget) chip.classList.add('bad');
+//     line.appendChild(chip);
+//   }
+//   area.appendChild(line);
+//   area.appendChild(el('div', 'qnote', account
+//     ? (lane.billing === 'metered'
+//       ? 'Billed for what you use, not by a monthly plan. Switchboard skips the row until a spending limit above zero is set.'
+//       : 'Runs on this account\'s subscription, and is skipped while its usage limit is reached.')
+//     : 'This row points at an account that is no longer on Switchboard\'s list, so it can never be picked. Remove it, or add that folder again.'));
+//   return card;
+// }
 
 /**
  * What the watch setting adds to the lane order, in one sentence, or null when it adds
@@ -3156,20 +3168,22 @@ function laneCard(lane, account, { budget = null, onSetBudget = null, onRemove =
  * and that has more than one account to rank. Saying it of every tool was false for the
  * rest.
  */
-function lanesWatchNote(watchMode, rankedTools = [], keptTools = []) {
-  if (watchMode === 'auto') {
-    const list = (tools) => (tools.length > 1 ? `${tools.slice(0, -1).join(', ')} and ${tools[tools.length - 1]}` : tools[0]);
-    const kept = keptTools.length ? ` ${list(keptTools)} report no usage, so Switchboard never moves their new terminals between subscription accounts; it moves them only onto the first ready pay-per-use row, and only when the account in use is signed out or has no subscription row of its own.` : '';
-    const base = 'When an account runs out is set to Switch automatically, so new terminals follow this list too: each tool uses its first ready account in it, and the Accounts page does not offer to switch it by hand.' + kept;
-    if (!rankedTools.length) return base;
-    const names = list(rankedTools);
-    return `${base} For ${names}, runs and new terminals take the subscription accounts soonest weekly reset first instead, to use each week's limit before it resets, and the Accounts page lists them with room first in that order; this list still decides which tool comes first and settles accounts that reset at the same time.`;
-  }
-  if (watchMode === 'notify') return 'When an account runs out is set to Tell me, so Switchboard suggests moving each tool\'s new terminals to its first ready account in this list.';
-  return null;
-}
+// Nothing calls this since the Switching list is drawn from core (switchingListView); kept as the undo path.
+// function lanesWatchNote(watchMode, rankedTools = [], keptTools = []) {
+//   if (watchMode === 'auto') {
+//     const list = (tools) => (tools.length > 1 ? `${tools.slice(0, -1).join(', ')} and ${tools[tools.length - 1]}` : tools[0]);
+//     const kept = keptTools.length ? ` ${list(keptTools)} report no usage, so Switchboard never moves their new terminals between subscription accounts; it moves them only onto the first ready pay-per-use row, and only when the account in use is signed out or has no subscription row of its own.` : '';
+//     const base = 'When an account runs out is set to Switch automatically, so new terminals follow this list too: each tool uses its first ready account in it, and the Accounts page does not offer to switch it by hand.' + kept;
+//     if (!rankedTools.length) return base;
+//     const names = list(rankedTools);
+//     return `${base} For ${names}, runs and new terminals take the subscription accounts soonest weekly reset first instead, to use each week's limit before it resets, and the Accounts page lists them with room first in that order; this list still decides which tool comes first and settles accounts that reset at the same time.`;
+//   }
+//   if (watchMode === 'notify') return 'When an account runs out is set to Tell me, so Switchboard suggests moving each tool\'s new terminals to its first ready account in this list.';
+//   return null;
+// }
 
-const SWITCHING_LIST_NOTE = 'The accounts Switchboard may move work between or lend, and how each is billed. On Switch automatically the account whose week resets soonest goes first, and this list decides the rest.';
+// Nothing draws this since the Switching list is drawn from core (switchingListView); kept as the undo path.
+// const SWITCHING_LIST_NOTE = 'The accounts Switchboard may move work between or lend, and how each is billed. On Switch automatically the account whose week resets soonest goes first, and this list decides the rest.';
 
 // The page before the Switching list was drawn from core (switchingListPage below). Kept
 // as the undo path.
@@ -3475,7 +3489,12 @@ async function switchingAction(item, row, anchor) {
 /** Drag one row onto another to put it in that place. The order is saved through core. */
 function switchingDrag(card, id, ids, drag) {
   card.addEventListener('dragstart', () => { drag.id = id; card.classList.add('dragging'); });
-  card.addEventListener('dragend', () => { drag.id = null; card.classList.remove('dragging'); });
+  // card.addEventListener('dragend', () => { drag.id = null; card.classList.remove('dragging'); });
+  card.addEventListener('dragend', () => {
+    drag.id = null;
+    card.classList.remove('dragging');
+    switchingHoldOver();
+  });
   card.addEventListener('dragover', (ev) => { if (drag.id && drag.id !== id) { ev.preventDefault(); card.classList.add('dragover'); } });
   card.addEventListener('dragleave', () => card.classList.remove('dragover'));
   card.addEventListener('drop', async (ev) => {
@@ -3591,6 +3610,10 @@ function switchingListPage(view) {
   add.addEventListener('click', () => add.replaceWith(switchingAddForm(view.add, add)));
   section.appendChild(add);
   section.appendChild(el('p', 'panelnote sl-foot', esc(view.foot)));
+  // The keyboard leaving the page lets a change held back while it was there be drawn.
+  section.addEventListener('focusout', (ev) => {
+    if (!section.contains(ev.relatedTarget)) switchingHoldOver();
+  });
   panel.appendChild(section);
   return panel;
 }
@@ -3616,17 +3639,32 @@ async function renderLanes() {
  * `drawn` is core's view the page was last drawn from, as one comparable string; `timer` the
  * minute check; `rows` the rows being watched after their own Sign in or Approve.
  */
-const switchingWatch = { drawn: null, timer: null, rows: new Set() };
+const switchingWatch = { drawn: null, timer: null, rows: new Set(), held: false };
+
+/**
+ * Whether the person is in the middle of something on the Switching list that a drawing
+ * would throw away: the add form, an open "..." menu, a row being dragged (a new drawing
+ * makes new rows, which refuse the drop), or the keyboard on the page, as
+ * refreshAccountsIfChanged holds off for the keyboard on Accounts. `keyboard` false leaves the
+ * keyboard out, for a row watch: the row's own button often still has it, and the row must
+ * not go on offering a fix that is done.
+ */
+function switchingBusy(panel, keyboard = true) {
+  if (panel.querySelector('.sl-add') || panel.querySelector('.dragging')) return true;
+  if ([...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) return true;
+  return keyboard && panel.contains(document.activeElement);
+}
 
 /**
  * Draw the Switching list again when what core says about it has changed since it was
  * drawn: a row's sign-in, limit, approval or place in the order, the account new terminals
- * use, or a setting. Only while the page is on screen, and never under an open add form or
- * "..." menu, because a redraw would throw away what the person was in the middle of. Called
- * on every refresh the window gets, when the window is shown again and by the minute check,
- * so a change made in the tray, a terminal or a browser shows here too.
+ * use, or a setting. Only while the page is on screen, and never while the person is in the
+ * middle of something (switchingBusy); a change held back that way is drawn once it ends
+ * (switchingHoldOver). Called on every refresh the window gets, when the window is shown
+ * again and by the minute check, so a change made in the tray, a terminal or a browser shows
+ * here too.
  */
-async function refreshLanesIfChanged() {
+async function refreshLanesIfChanged(keyboard = true) {
   const panel = $('#tab-lanes');
   if (!panel.classList.contains('on')) return false;
   const seq = renderSeqs['lanes'];
@@ -3638,9 +3676,23 @@ async function refreshLanesIfChanged() {
   }
   if (!isCurrentRender('lanes', seq)) return false;
   if (JSON.stringify(state.switchingList) === switchingWatch.drawn) return false;
-  if (panel.querySelector('.sl-add') || [...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) return false;
+  // if (panel.querySelector('.sl-add') || [...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) return false;
+  if (switchingBusy(panel, keyboard)) {
+    switchingWatch.held = true;
+    return false;
+  }
   renderLanes();
   return true;
+}
+
+/**
+ * A drag ended or the keyboard left the list: draw the change that was held back meanwhile,
+ * if there was one, rather than leave it until the minute check.
+ */
+function switchingHoldOver() {
+  if (!switchingWatch.held) return;
+  switchingWatch.held = false;
+  refreshLanesIfChanged();
 }
 
 /**
@@ -3664,8 +3716,10 @@ function watchSwitchingList(seq) {
 /**
  * After a row's own Sign in or Approve, watch that row until core says something else about
  * it (the sign-in or the approval landed), then draw the page again, so the row never goes on
- * offering a fix that is done. Once per row at a time; a person who takes longer than the
- * watch is caught by the minute check.
+ * offering a fix that is done. Once per row at a time, for about five minutes (pollUntil); a
+ * person who takes longer than the watch is caught by the minute check. The window going away
+ * to the tray ends the watch without reading anything more, because showing the window again
+ * draws the page anyway.
  */
 function watchSwitchingRow(row) {
   if (switchingWatch.rows.has(row.id)) return;
@@ -3673,9 +3727,11 @@ function watchSwitchingRow(row) {
   const drawn = JSON.stringify([row.state, row.lending]);
   const over = () => {
     switchingWatch.rows.delete(row.id);
-    refreshLanesIfChanged();
+    // refreshLanesIfChanged();
+    if (!document.hidden) refreshLanesIfChanged(false);
   };
   pollUntil(async () => {
+    if (document.hidden) return true;
     const now = (await sb.state()).switchingList?.rows?.find((r) => r.id === row.id);
     return !now || JSON.stringify([now.state, now.lending]) !== drawn;
   }, over, over);
@@ -4865,42 +4921,43 @@ function openRenameBridgeModal(bridge) {
  * rest of the panel draws first. One row per installed CLI, and for the CLIs that
  * keep their sign-in in a config folder, one row per registered account.
  */
-async function fillTerminals(host, seq) {
-  let chips;
-  try {
-    chips = await sb.terminals();
-  } catch (e) {
-    host.replaceChildren(el('div', 'empty', `Could not detect terminals: ${esc(e.message || e)}`));
-    return;
-  }
-  if (!isCurrentRender('apps', seq)) return;
-  if (!chips.length) {
-    host.replaceChildren(el('div', 'empty', 'No AI tool installed yet. Install one under Tools, Command-line tools.'));
-    return;
-  }
-  const wrap = el('div', 'chips');
-  for (const c of chips) {
-    const on = c.openLabel ? `<em>${colorDot(c.openColor)}${esc(c.openLabel)}</em>` : '';
-    const open = el('button', 'btn term', `<i>&gt;_</i>${esc(c.name)}${on}`);
-    const home = c.accounts.find((a) => a.id === c.openAccountId)?.home;
-    open.title = c.openAccountId
-      ? `Opens ${c.name} on ${c.openLabel}\n${home}`
-      : `Runs ${c.bin} on this computer's own sign-in`;
-    open.addEventListener('click', () => sb.openTerminal(c.bin, c.openAccountId));
-    // The arrow only appears when there is genuinely another account to open on.
-    if (c.accounts.length > 1) {
-      attachMenu(wrap, c.accounts.map((a) => ({
-        label: a.label,
-        color: a.color,
-        sub: a.home,
-        onClick: () => sb.openTerminal(c.bin, a.id),
-      })), open);
-    } else {
-      wrap.appendChild(open);
-    }
-  }
-  host.replaceChildren(wrap);
-}
+// Nothing calls this since Open terminal moved onto each account card; kept as the undo path.
+// async function fillTerminals(host, seq) {
+//   let chips;
+//   try {
+//     chips = await sb.terminals();
+//   } catch (e) {
+//     host.replaceChildren(el('div', 'empty', `Could not detect terminals: ${esc(e.message || e)}`));
+//     return;
+//   }
+//   if (!isCurrentRender('apps', seq)) return;
+//   if (!chips.length) {
+//     host.replaceChildren(el('div', 'empty', 'No AI tool installed yet. Install one under Tools, Command-line tools.'));
+//     return;
+//   }
+//   const wrap = el('div', 'chips');
+//   for (const c of chips) {
+//     const on = c.openLabel ? `<em>${colorDot(c.openColor)}${esc(c.openLabel)}</em>` : '';
+//     const open = el('button', 'btn term', `<i>&gt;_</i>${esc(c.name)}${on}`);
+//     const home = c.accounts.find((a) => a.id === c.openAccountId)?.home;
+//     open.title = c.openAccountId
+//       ? `Opens ${c.name} on ${c.openLabel}\n${home}`
+//       : `Runs ${c.bin} on this computer's own sign-in`;
+//     open.addEventListener('click', () => sb.openTerminal(c.bin, c.openAccountId));
+//     // The arrow only appears when there is genuinely another account to open on.
+//     if (c.accounts.length > 1) {
+//       attachMenu(wrap, c.accounts.map((a) => ({
+//         label: a.label,
+//         color: a.color,
+//         sub: a.home,
+//         onClick: () => sb.openTerminal(c.bin, a.id),
+//       })), open);
+//     } else {
+//       wrap.appendChild(open);
+//     }
+//   }
+//   host.replaceChildren(wrap);
+// }
 
 function watchApp(a, btn, expectInstalled) {
   let ticks = 0;

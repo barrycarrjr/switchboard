@@ -11,6 +11,8 @@ import {
   accountsOffList, putAccountsOnList, putOnListFromWindow, readWhen, resetWhen, switchingListView, toolSummaries, toolSummary,
 } from '../core/switching-list.js';
 import { accountCardView } from '../core/account-cards.js';
+import { USAGE_NOT_REPORTED, usageReadings, usageReporting } from '../core/usage-reading.js';
+import { trayModel } from '../core/tray.js';
 
 /**
  * The Switching list page and the line under each tool's heading on Accounts, as core words
@@ -180,7 +182,7 @@ test('a row\'s state: not signed in with Sign in, sign-in not known, a limit wit
   assert.deepEqual(row(personal, reading(100, 40)), { tone: 'warn', text: 'Limit reached, back Thu 2:00 PM', action: null });
   assert.deepEqual(row(personal, { windows: [{ key: 'week', usedPercent: 100 }] }), { tone: 'warn', text: 'Limit reached', action: null }, 'no reset stated');
   assert.deepEqual(row(personal, reading(5, 5), { cooldowns: { 'lane-2': NOW + 2 * DAY } }), { tone: 'warn', text: 'Limit reached, back Sat 12:00 PM', action: null }, 'a row held after a refusal');
-  assert.deepEqual(row(personal, { error: 'unavailable' }), { tone: 'unknown', text: 'Usage unknown · not read yet', action: null });
+  assert.deepEqual(row(personal, { error: 'unavailable' }), { tone: 'unknown', text: 'Usage unknown', action: null }, 'read, but it failed');
   assert.deepEqual(row(personal, reading(20, 96, 2 * DAY)), { tone: 'warn', text: 'Nearly at limit, resets Sat 12:00 PM', action: null });
   assert.deepEqual(row(personal, { windows: [{ key: 'week', usedPercent: 96 }] }), { tone: 'warn', text: 'Nearly at limit', action: null }, 'no reset stated');
   // A reading with no five-hour or weekly figure cannot show room for the default, so the
@@ -200,8 +202,54 @@ test('a sign-in or usage that cannot be read says how old the last reading is, a
   const stale = { ...reading(5, 30), sampledAt: NOW - 3 * HOUR, stale: true, error: 'unavailable' };
   assert.equal(view(personal, { error: 'unavailable', observedAt: NOW - 30 * 60 * 1000 }), 'Usage unknown · last read 11:30 AM');
   assert.equal(view(personal, stale), 'Usage unknown · last read 9:00 AM', 'a reading that could not be refreshed is dated by when it was taken');
-  assert.equal(view(personal, { error: 'unavailable' }), 'Usage unknown · not read yet');
+  // A reading that failed without saying when was still read, so it is not "not read yet".
+  assert.equal(view(personal, { error: 'unavailable' }), 'Usage unknown');
   assert.equal(view(personal, null), 'Usage unknown · not read yet');
+});
+
+test('a row of a tool Switchboard reads no usage for says Usage not reported, as its account card does, on every setting', () => {
+  const gemA = { id: 'gemini-a', provider: 'gemini', label: 'GemA', login: signedIn };
+  const gemB = { id: 'gemini-b', provider: 'gemini', label: 'GemB', login: signedIn };
+  const qwenA = { id: 'qwen-a', provider: 'qwen', label: 'QwenA', login: signedIn };
+  const lanes = [lane('lane-g1', 'gemini-a', 'gemini', 'google'), lane('lane-g2', 'gemini-b', 'gemini', 'google'), lane('lane-q', 'qwen-a', 'qwen', 'qwen')];
+  for (const quotaWatch of ['off', 'notify', 'auto']) {
+    const view = switchingListView({ settings: { lanes, quotaWatch }, accounts: [gemA, gemB, qwenA], activeIds: { gemini: 'gemini-a', qwen: 'qwen-a' }, now: NOW, format: FORMAT });
+    // Every row says it, the account new terminals use too, as every card of the tool does.
+    assert.deepEqual(view.rows.map((r) => r.state), Array(3).fill({ tone: 'unknown', text: 'Usage not reported', action: null }), quotaWatch);
+    if (quotaWatch === 'auto') assert.equal(view.uses[0].text, 'Gemini CLI reports no usage, so its plan accounts are not switched.', 'the line above says the same thing');
+  }
+  // The words are the card's (the window sends usageReporting's title as the card's title),
+  // and the tray heading of the same tool says it has no usage reading.
+  assert.equal(USAGE_NOT_REPORTED, 'Usage not reported');
+  for (const id of ['gemini', 'qwen']) assert.equal(usageReporting(id).title, USAGE_NOT_REPORTED);
+  const tray = trayModel({ providers: [{ id: 'gemini', name: 'Gemini CLI' }], accounts: [gemA, gemB], watchMode: 'auto', lanes, now: NOW });
+  assert.ok(tray.some((r) => r.kind === 'heading' && r.label === 'Gemini CLI, no usage reading'));
+  // A pay-per-use row of such a tool runs on its spending limit, so it is ready.
+  const metered = switchingListView({ settings: { lanes: [lane('lane-g1', 'gemini-a', 'gemini', 'google', 'metered')], spendPolicies: { 'lane-g1': { budget: 5 } } }, accounts: [gemA], now: NOW }).rows[0].state;
+  assert.equal(metered.text, 'Ready');
+});
+
+test('an Antigravity row reads the usage the tray menu shows', () => {
+  const ag = { id: 'antigravity', provider: 'antigravity', label: 'Antigravity', login: signedIn };
+  const view = (antigravityQuota) => switchingListView({
+    settings: { lanes: [lane('lane-ag', 'antigravity', 'antigravity', 'google')], quotaWatch: 'auto' },
+    accounts: [], laneAccounts: [ag], quotas: usageReadings({ quotas: { 'claude-work': reading(1, 1) }, antigravityQuota }), now: NOW, format: FORMAT,
+  }).rows[0].state;
+  assert.deepEqual(view(reading(5, 30)), { tone: 'ok', text: 'Ready', action: null });
+  assert.equal(view({ ...reading(5, 100), observedAt: NOW }).text, 'Limit reached, back Sun 12:00 PM');
+  assert.equal(view(null).text, 'Usage unknown · not read yet', 'none taken yet');
+  assert.equal(view({ error: 'unavailable' }).text, 'Usage unknown', 'its command-line tool did not answer');
+  assert.equal(usageReporting('antigravity').reported, true);
+});
+
+test('a Claude Code folder\'s sign-in is read only for a row that holds a live approval', () => {
+  const asked = [];
+  const reader = (a) => { asked.push(a.id); return identityOf(a); };
+  switchingListView({ settings: { lanes: [L1, L2] }, accounts: [work, personal], now: NOW, identityOf: reader });
+  assert.deepEqual(asked, [], 'no approval, nothing read');
+  const view = switchingListView({ settings: { lanes: [L1, L2], laneTokens: { 'lane-1': APPROVED } }, accounts: [work, personal], now: NOW, identityOf: reader });
+  assert.deepEqual(asked, ['claude-work']);
+  assert.equal(view.rows[0].lending.text, 'Approved for lending');
 });
 
 test('a read time is the time alone on the same day, otherwise the date and time', () => {

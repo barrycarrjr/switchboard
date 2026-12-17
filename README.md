@@ -55,9 +55,10 @@ For deep-dives into architecture, guides, and full command references, see the *
   are not touched." Once the terminal opens, a card stays above the add button until the
   sign-in lands, however often the page is drawn: "Waiting for you to sign in to Work in the
   terminal that just opened.", with "Open the terminal again" and "Stop waiting" (the account
-  stays listed, as not signed in). After five minutes it reads "Not signed in to Work yet.",
-  or, for Sign in again on an account that was already signed in (which its card still
-  says), "Switchboard has not seen a new sign-in to Work yet.".
+  stays listed, as not signed in). After five minutes it reads "Not signed in to Work yet." when
+  the account reads as signed out, "Switchboard has not seen a sign-in to Work yet." when its
+  sign-in cannot be read, or, for Sign in again on an account that was already signed in,
+  "Switchboard has not seen a new sign-in to Work yet.".
   When the sign-in lands it says "Work is signed in." and offers "Use Work for new terminals
   now" and "Keep using Main" (just "Got it" where no switch is offered). After a second Claude
   Code or Codex account it also asks "What should happen when one runs out?" with the same
@@ -316,19 +317,27 @@ Six tabs, each with one line under the strip that says what it is for:
   ("Subscription", or "Pay per use (API key)" with its spending limit). Under that is one
   state, with the button that fixes it where there is one: "New terminals use this",
   "Ready", "Nearly at limit, resets Thu 8:00 PM", "Limit reached, back Thu 8:00 PM", "Usage
-  unknown · last read 2:10 PM" ("· not read yet" when there is no reading), "Sign-in not
-  known · checked 3:47 AM", "Not signed in" with Sign in, "No spending limit, so this
-  row is skipped" with "Set spending limit", or "Cannot be picked: the account is no longer
-  on Switchboard's list" with Remove. A Claude Code row also says "Approved for lending",
-  "Not approved for lending" with Approve ("Approve again" when it had one before), or
-  "Approval no longer matches the sign-in" with Approve again when the folder is now signed
-  in as a different account (or the approval does not say who gave it), the same rule
-  lending, `switchboard run` and Health use; the button is the same as on Health, Checks.
+  unknown · last read 2:10 PM" ("Usage unknown · not read yet" before the first reading, and
+  just "Usage unknown" when the last reading failed without saying when), "Usage not
+  reported" for a tool Switchboard reads no usage for (Gemini CLI, Qwen Code), the words its
+  account card uses, "Sign-in not known · checked 3:47 AM", "Not signed in" with Sign in,
+  "No spending limit, so this row is skipped" with "Set spending limit", or "Cannot be
+  picked: the account is no longer on Switchboard's list" with Remove. A Claude Code row
+  also says "Approved for lending", "Not approved for lending" with Approve ("Approve again"
+  when it had one before), or "Approval no longer matches the sign-in" with Approve again
+  when the folder is now signed in as a different account, its sign-in cannot be read, or
+  the approval does not say who gave it, the same rule lending, `switchboard run` and
+  Health use; the button is the same as on Health, Checks.
   The page draws itself again when what it shows changes: after its own buttons, on every
   refresh the rest of the window gets (the tray changing accounts, a setting saved in the
   window), when the window is shown again, and once a minute while it is on screen (a limit
   resetting, a sign-in or approval finished elsewhere, a change from the command line);
-  after Approve or a row's Sign in it watches that row until it changes. The row's "..." menu has Color, "Set spending limit" for a
+  after Approve or a row's Sign in it watches that row for up to about five minutes, until
+  it changes. It holds off while the add form or a "..." menu is open, while a row is being
+  dragged and while the keyboard is on the page, and draws the change once the drag ends or
+  the keyboard leaves. An Antigravity row reads the same usage the tray menu shows, and whether
+  a tool reports usage at all is one answer in `core/usage-reading.js` that the cards, the
+  list and the tray menu share. The row's "..." menu has Color, "Set spending limit" for a
   pay-per-use row, and Remove, which asks first and keeps the account and its sign-in. Above
   the rows, one line says the rule in force ("When an account runs out is set to Switch
   automatically: the account whose week resets soonest goes first, and this list decides the

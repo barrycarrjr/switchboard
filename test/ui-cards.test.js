@@ -144,23 +144,6 @@ test('the sign-in area carries both of its buttons, grouped together', () => {
   assert.equal(onlyStatus.children.filter((c) => c.className === 'signin-actions').length, 1);
 });
 
-/**
- * Signing out removes something, so the button may only appear where it can actually do
- * that: a vendor with its own logout command, and a login that is really there. Gemini
- * CLI and Qwen Code sign out from inside their own sessions, and a button that quietly
- * did nothing would be worse than no button.
- */
-test('sign-out is offered only where the vendor has a logout command and a login to remove', () => {
-  const { offersSignOut } = load(['offersSignOut'], ['offersSignOut']);
-  const claude = { id: 'claude', canSignOut: true };
-  const gemini = { id: 'gemini', canSignOut: false };
-  assert.equal(offersSignOut(claude, { signedIn: true }), true);
-  assert.equal(offersSignOut(claude, { signedIn: false }), false, 'nothing to sign out of');
-  assert.equal(offersSignOut(claude, { signedIn: null }), false, 'an unreadable status is not a login');
-  assert.equal(offersSignOut(gemini, { signedIn: true }), false, 'no vendor command to run');
-  assert.equal(offersSignOut(undefined, { signedIn: true }), false);
-});
-
 test('a folder not on the list yet is offered as the same card, with Add on it', () => {
   const { candidateCard } = load(
     ['setUsageSummary', 'showUsageState', 'cardArea', 'cardShell', 'cardButton', 'cardUsage', 'candidateCard'],
