@@ -366,9 +366,10 @@ export function regExportText(buffer) {
  */
 export async function readStartupEntryExact({ reg = runReg, tempFolder = os.tmpdir() } = {}) {
   let folder = null;
+  let file = null;
   try {
     folder = fs.mkdtempSync(path.join(tempFolder, 'switchboard-startup-read-'));
-    const file = path.join(folder, 'run.reg');
+    file = path.join(folder, 'run.reg');
     const run = await reg(['export', RUN_KEY, file, '/y']);
     if (run.code !== 0) return { ok: false };
     const text = regExportText(fs.readFileSync(file));
@@ -377,9 +378,25 @@ export async function readStartupEntryExact({ reg = runReg, tempFolder = os.tmpd
   } catch {
     return { ok: false };
   } finally {
-    if (folder) {
-      try { fs.rmSync(folder, { recursive: true, force: true }); } catch { /* the temp folder sweep is the next chance */ }
-    }
+    if (folder) removeExportFolder(folder, file);
+  }
+}
+
+/**
+ * Remove the export's file and its folder. Removing the folder with everything in it
+ * (fs.rmSync with `recursive`) has been seen to return without an error and leave both in
+ * place when the path holds a letter outside plain ASCII (Node 25 on Windows), and the temp
+ * folder of a person whose user folder is named that way has such a path. So the file and
+ * then the empty folder are removed one at a time, which works there too, and the removal
+ * of everything is only for a folder that somehow holds more. Nothing else in the app
+ * would ever remove it.
+ */
+function removeExportFolder(folder, file) {
+  try { fs.unlinkSync(file); } catch { /* never written, or already gone */ }
+  try {
+    fs.rmdirSync(folder);
+  } catch {
+    try { fs.rmSync(folder, { recursive: true, force: true }); } catch { /* nothing more can be done from here */ }
   }
 }
 

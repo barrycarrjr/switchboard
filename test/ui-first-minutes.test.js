@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runOutView } from '../core/everyday.js';
+import { pageWithoutComments } from '../test-support/code-only.js';
 import { gettingStartedView } from '../core/getting-started.js';
 import { startWithWindowsNote } from '../core/startup.js';
 
@@ -17,7 +18,8 @@ import { startWithWindowsNote } from '../core/startup.js';
  * are pinned at source at the end, as test/ui-cards.test.js does for Accounts.
  */
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const HTML = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
+// Read with its comments taken out, so a pinned line that is commented out fails here.
+const HTML = pageWithoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
 
 function lift(name) {
   const lines = HTML.split('\n');

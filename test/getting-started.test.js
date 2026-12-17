@@ -217,9 +217,11 @@ test('what the person did with the panel is saved under its own key and survives
   const file = path.join(tempDir('sb-getting-started-'), 'settings.json');
   saveSettings({ ...loadSettings(file), quotaWatch: 'notify', theme: 'dark' }, file);
   assert.deepEqual(readGettingStarted({ file }), { panel: 'auto', listAnswered: [] }, 'a computer that never touched it');
-  writeGettingStarted({ panel: 'hidden' }, { file });
-  writeGettingStarted({ listAnswered: 'codex' }, { file });
-  writeGettingStarted({ listAnswered: 'codex' }, { file });
+  // Each write answers with the state it saved: the window's Hide, Got it and ? button
+  // report the panel from it (core/app-actions.js, gettingStartedFromWindow).
+  assert.deepEqual(writeGettingStarted({ panel: 'hidden' }, { file }), { panel: 'hidden', listAnswered: [] });
+  assert.deepEqual(writeGettingStarted({ listAnswered: 'codex' }, { file }), { panel: 'hidden', listAnswered: ['codex'] });
+  assert.deepEqual(writeGettingStarted({ listAnswered: 'codex' }, { file }), { panel: 'hidden', listAnswered: ['codex'] }, 'a tool answered twice is kept once');
   assert.deepEqual(readGettingStarted({ file }), { panel: 'hidden', listAnswered: ['codex'] });
   writeGettingStarted({ panel: 'open' }, { file });
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'));

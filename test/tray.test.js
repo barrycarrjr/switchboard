@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAntigravityUsage } from '../core/quota.js';
+import { withoutComments } from '../test-support/code-only.js';
 import { colorDotBitmap, trayModel, trayTooltip, trayFlyoutModel, accountNote, accountUsage, noteSaysOut, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
 
 /**
@@ -357,7 +358,7 @@ test('Start with Windows that could not be read says so, rather than showing an 
 // needs Electron to run.
 test('the tray menu is given the start-up entry as last read, and the reading is renewed before the menu is looked at', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   assert.match(main, /startWithWindows: startup\.last\(\)\?\.on \?\? null,/, 'the tick follows the reading, unknown included');
   assert.match(main, /const startup = startupReader\(\{ onChange: \(\) => everydayChanged\(\) \}\);/, 'a changed reading redraws the tray and the window');
   assert.match(main, /tray\.on\('mouse-enter', \(\) => \{ startup\.fresh\(/, 'the pointer reaching the icon reads it again');

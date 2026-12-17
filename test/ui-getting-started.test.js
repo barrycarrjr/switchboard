@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gettingStartedView } from '../core/getting-started.js';
+import { pageWithoutComments, withoutComments } from '../test-support/code-only.js';
 
 /**
  * The Getting started panel at the top of Accounts. The page helpers are lifted out of the
@@ -11,7 +12,9 @@ import { gettingStartedView } from '../core/getting-started.js';
  * (gettingStartedView), so each picture the plan names is checked as the page draws it.
  */
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const HTML = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
+// Read with their comments taken out, so a pinned line that is commented out fails here.
+const HTML = pageWithoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
+const readCode = (...parts) => withoutComments(fs.readFileSync(path.join(root, ...parts), 'utf8'));
 
 function lift(name) {
   const lines = HTML.split('\n');
@@ -256,7 +259,7 @@ test('Accounts draws the top and the tool lines from those helpers, and main.js 
   assert.match(render, /for \(const node of accountsPageHead\(state\)\) panel\.appendChild\(node\);/);
   assert.match(render, /const runOutLine = runOutLineFor\(p\);\n\s+if \(runOutLine\) section\.appendChild\(runOutLine\);/);
   assert.match(render, /if \(top\.accountsNote\) panel\.appendChild\(el\('p', 'panelnote', ACCOUNTS_NOTE\)\);/);
-  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  const main = readCode('src', 'main.js');
   const from = main.indexOf('async function stateSnapshot(');
   const snapshot = main.slice(from, main.indexOf('\n}\n', from));
   assert.match(snapshot, /gettingStarted: await gettingStartedForAccounts\(\{/, 'the panel comes from core with the state');
@@ -265,8 +268,8 @@ test('Accounts draws the top and the tool lines from those helpers, and main.js 
 });
 
 test('every bridge method the first minutes use is in the preload, has a handler, and is called by the page', () => {
-  const preload = fs.readFileSync(path.join(root, 'src', 'preload.cjs'), 'utf8');
-  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  const preload = readCode('src', 'preload.cjs');
+  const main = readCode('src', 'main.js');
   for (const name of ['everydaySettings', 'setWatchMode', 'setStartWithWindows', 'quit', 'setGettingStarted', 'answerListQuestion']) {
     assert.match(preload, new RegExp(`${name}: .*ipcRenderer\\.invoke\\('sb:${name}'`), `${name} is in the bridge`);
     assert.match(main, new RegExp(`ipcMain\\.handle\\('sb:${name}'`), `${name} has a handler`);

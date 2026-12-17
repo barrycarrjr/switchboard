@@ -38,6 +38,7 @@ export const PREFIXES = [
   'sb-appdata4-',
   'sb-backup-',
   'sb-c-',
+  'sb-code-only-',
   'sb-codex-',
   'sb-copilot-',
   'sb-curl-',

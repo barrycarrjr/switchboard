@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { withoutComments } from '../test-support/code-only.js';
 import { tempDir } from '../test-support/tempdir.js';
 import { createGatewayKey } from '../core/gateway-keys.js';
 import { applyLeaseReport, createGatewayServer, parseWslDistroList, provisionLocalAndWslClient, parseWrapperInstallOutput, wrapperInstallScript, syncWslLeaseWrapper, createSettingsWatcher } from '../core/gateway.js';
@@ -827,8 +828,8 @@ test('createSettingsWatcher watches the folder, answers only for the settings fi
 });
 
 test('the CLI registers the tray to start with Windows under the app id Electron uses, and provision-client is wired as designed', () => {
-  const cli = fs.readFileSync(new URL('../bin/cli.js', import.meta.url), 'utf8');
-  const startup = fs.readFileSync(new URL('../core/startup.js', import.meta.url), 'utf8');
+  const cli = withoutComments(fs.readFileSync(new URL('../bin/cli.js', import.meta.url), 'utf8'));
+  const startup = withoutComments(fs.readFileSync(new URL('../core/startup.js', import.meta.url), 'utf8'));
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const m = /export const LOGIN_ITEM_NAME = '([^']+)';/.exec(startup);
   assert.ok(m, 'core/startup.js names the Run entry the window, the tray menu and the CLI all write');

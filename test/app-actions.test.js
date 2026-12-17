@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withoutComments } from '../test-support/code-only.js';
 import { tempDir } from '../test-support/tempdir.js';
 import {
   answerListQuestionFromWindow,
@@ -19,9 +20,16 @@ import {
   tellEverydayChanged,
   watchModeActions,
 } from '../core/app-actions.js';
-import { runOutView } from '../core/everyday.js';
-import { gettingStartedView } from '../core/getting-started.js';
-import { HIDDEN_FLAG, INSTALLER_MARKER, STILL_RUNNING_NOTICE, startWithWindowsNote } from '../core/startup.js';
+import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
+import { gettingStartedView, writeGettingStarted } from '../core/getting-started.js';
+import { loadSettings, saveSettings, saveSettingsOrSay, settingsFile } from '../core/settings.js';
+import { HIDDEN_FLAG, INSTALLER_MARKER, STILL_RUNNING_NOTICE, readStartupEntry, repairStartupEntry, startWithWindowsNote, startupReader, windowAtStart, writeStartupEntry } from '../core/startup.js';
+import { RUN_ID, fakeReg } from '../test-support/fake-registry.js';
+
+// The tests that run a handler with the real settings writer save through dataDir(), so
+// this suite points it at a throwaway folder even when it is run on its own; each of those
+// tests then takes a new folder of its own.
+process.env.APPDATA = tempDir('sb-app-actions-');
 
 /**
  * What the main process does when a setting changes, the panel is answered, the window is
@@ -156,13 +164,22 @@ test('a change of the file seen before the start read the mode is the one the ne
 });
 
 test('the start records the mode in force, so the first change of the file is told against it', () => {
+  // The first change after the start, with nothing seen before it: only the start's
+  // reading can tell that the mode moved.
   const { r, actions, setOnDisk } = watchSetup({ saved: 'notify' });
   actions.start();
+  setOnDisk('auto');
   actions.noticeFileChange();
-  assert.deepEqual(r.log, [], 'nothing moved since the start');
-  setOnDisk('off');
-  actions.noticeFileChange();
-  assert.deepEqual(r.log, [['changed']]);
+  assert.deepEqual(r.log, [['changed'], ['runWatch']], 'reaches every screen and starts the watch');
+  const off = watchSetup({ saved: 'notify' });
+  off.actions.start();
+  off.setOnDisk('off');
+  off.actions.noticeFileChange();
+  assert.deepEqual(off.r.log, [['changed']]);
+  const still = watchSetup({ saved: 'notify' });
+  still.actions.start();
+  still.actions.noticeFileChange();
+  assert.deepEqual(still.r.log, [], 'nothing moved since the start');
 });
 
 function startSetup({ write, read } = {}) {
@@ -355,9 +372,8 @@ test('the Everyday settings card gets both settings worded by core, a fresh read
 test('Hide, Got it and the ? button save the panel state through core and answer with what was saved', () => {
   const r = recorder();
   const write = r.fn('write', (change) => ({ panel: change.panel ?? 'auto', listAnswered: [] }));
-  assert.deepEqual(gettingStartedFromWindow({ panel: 'hidden' }, { write }), { ok: true, panel: 'hidden' });
-  assert.deepEqual(gettingStartedFromWindow(undefined, { write }), { ok: true, panel: 'auto' });
-  assert.deepEqual(r.log, [['write', { panel: 'hidden' }], ['write', { panel: null }]]);
+  assert.deepEqual(gettingStartedFromWindow({ panel: 'hidden', extra: 'dropped' }, { write }), { ok: true, panel: 'hidden' });
+  assert.deepEqual(r.log, [['write', { panel: 'hidden' }]], 'only the panel is handed on');
 });
 
 test('the switching list question is answered in core, saved with the rows, and the screens redrawn', async () => {
@@ -398,11 +414,183 @@ test('Quit on Settings, General marks the app as quitting before it quits', () =
   assert.deepEqual(r.names(), ['markQuitting', 'quit'], 'so the window closing on the way out is not hidden to the tray');
 });
 
+// The same functions with the real things main.js hands them: the settings reader and
+// writer on a settings file in a new throwaway folder, the start-up reader and writer on
+// the pretend registry, and runOutView and gettingStartedView as they are. A stand-in can
+// answer what the real function would not (a writer that returns nothing, an input that
+// changes nothing), so each handler is run at least once this way too. What stays a
+// stand-in: detecting the installed tools and the accounts' own folders (they would read
+// this computer), and Electron's redraw, error box, notification and quit.
+const freshAppData = () => { process.env.APPDATA = tempDir('sb-app-actions-'); };
+const EXE_TARGET = { exePath: 'X:\\S.exe', appArgs: [] };
+const onFake = (fake) => ({
+  read: () => readStartupEntry({ platform: 'win32', reg: fake.reg }),
+  write: (on, target) => writeStartupEntry(on, { ...target, platform: 'win32', reg: fake.reg }),
+});
+
+test('Hide, Got it and the ? button answer with the state the real writer saved', () => {
+  freshAppData();
+  saveSettings({ ...loadSettings(), quotaWatch: 'notify' });
+  assert.deepEqual(gettingStartedFromWindow({ panel: 'hidden' }, { write: writeGettingStarted }), { ok: true, panel: 'hidden' });
+  assert.deepEqual(gettingStartedFromWindow({ panel: 'open' }, { write: writeGettingStarted }), { ok: true, panel: 'open' });
+  const raw = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
+  assert.deepEqual(raw.gettingStarted, { panel: 'open', listAnswered: [] });
+  assert.equal(raw.quotaWatch, 'notify', 'nothing else in the file is touched');
+  assert.throws(() => gettingStartedFromWindow({ panel: 'sideways' }, { write: writeGettingStarted }), /unknown panel state/, 'a state the page cannot send is refused');
+  assert.throws(() => gettingStartedFromWindow(undefined, { write: writeGettingStarted }), /unknown panel state/, 'and so is no change at all');
+  assert.equal(loadSettings().gettingStarted.panel, 'open', 'neither saves anything');
+});
+
+test('"When an account runs out" with the real writer and reader: saved, told once, and a command-line change noticed', () => {
+  freshAppData();
+  const r = recorder();
+  const make = () => watchModeActions({ write: writeWatchMode, read: readWatchMode, changed: r.fn('changed'), runWatch: r.fn('runWatch'), refresh: r.fn('refresh'), showError: r.fn('showError') });
+  const actions = make();
+  actions.start();
+  assert.deepEqual(actions.fromWindow('auto'), { ok: true, mode: 'auto' });
+  assert.equal(loadSettings().quotaWatch, 'auto');
+  actions.noticeFileChange();
+  assert.deepEqual(r.names(), ['changed', 'runWatch'], 'the app\'s own save is told once');
+  writeWatchMode('off');
+  actions.noticeFileChange();
+  assert.deepEqual(r.names(), ['changed', 'runWatch', 'changed'], '`switchboard settings watch off` reaches every screen');
+  r.log.length = 0;
+  actions.fromTray('sideways');
+  assert.deepEqual(r.names(), ['refresh', 'showError'], 'a choice the file cannot take is shown in a box');
+  assert.equal(readWatchMode(), 'off');
+  // A new run: the start reads the file, so the first change after it is told.
+  r.log.length = 0;
+  const next = make();
+  next.start();
+  writeWatchMode('notify');
+  next.noticeFileChange();
+  assert.deepEqual(r.names(), ['changed', 'runWatch']);
+});
+
+test('Start with Windows with the real writer, reader and start-up reader: Windows holds what the switch says, or the switch goes back', async () => {
+  const fake = fakeReg();
+  const reader = startupReader({ read: onFake(fake).read });
+  const r = recorder();
+  const make = (f) => startWithWindowsActions({ ...onFake(f), reader, target: () => EXE_TARGET, changed: r.fn('changed'), showError: r.fn('showError') });
+  const actions = make(fake);
+  assert.deepEqual(await actions.fromWindow(true), { ok: true, on: true });
+  assert.equal(fake.run(), `"X:\\S.exe" ${HIDDEN_FLAG}`, 'the entry starts this program with the marker');
+  assert.equal(reader.last().on, true, 'and the tray menu is built from it');
+  assert.deepEqual(await actions.fromWindow(false), { ok: true, on: false });
+  assert.equal(fake.run(), undefined);
+  assert.equal(reader.last().on, false);
+  const refused = fakeReg({}, { addRefused: true });
+  const blocked = make(refused);
+  await assert.rejects(blocked.fromWindow(true), /did not accept/);
+  assert.equal(reader.last().on, false, 'what Windows really holds');
+  r.log.length = 0;
+  await blocked.fromTray(true);
+  assert.deepEqual(r.log.at(-1), ['showError', 'Start with Windows', 'Windows did not accept the start-up entry.']);
+});
+
+test('the still running notice with the real settings: the mark is saved, so the next run does not show it again', () => {
+  freshAppData();
+  const shown = [];
+  const notifier = () => stillRunningNotifier({ load: loadSettings, save: saveSettingsOrSay, show: (n) => shown.push(n) });
+  assert.equal(notifier().onClose({ quitting: false }), true);
+  assert.equal(loadSettings().stillRunningNoticeShown, true);
+  assert.equal(notifier().onClose({ quitting: false }), false);
+  assert.equal(shown.length, 1, 'once ever');
+});
+
+test('the start with the real repair, reader and settings: the old entry gets its marker, the tray reads it, the marks are saved on the settings', async () => {
+  freshAppData();
+  saveSettings({ ...loadSettings(), quotaWatch: 'notify' });
+  const fake = fakeReg({ [RUN_ID]: '"X:\\S.exe"' });
+  const reader = startupReader({ read: onFake(fake).read });
+  const atStart = await judgeStart({
+    startSettings: loadSettings(),
+    setUpBefore: false,
+    repair: () => repairStartupEntry({ target: EXE_TARGET, platform: 'win32', reg: fake.reg, tempFolder: tempDir('sb-app-actions-') }),
+    reader,
+    argv: ['X:\\S.exe'],
+    takeInstallerMarker: () => null,
+    load: loadSettings,
+    save: saveSettingsOrSay,
+  });
+  assert.deepEqual(atStart, windowAtStart({ starter: 'person', firstStartDone: false, setUpBefore: false, oldEntryPresent: true, noticeShown: false }));
+  assert.equal(fake.run(), `"X:\\S.exe" ${HIDDEN_FLAG}`, 'repaired');
+  assert.deepEqual([reader.last().on, reader.last().needsRepair], [true, false], 'the tray\'s first reading is the repaired entry');
+  const saved = loadSettings();
+  assert.deepEqual([saved.firstStartDone, saved.quotaWatch], [true, 'notify'], 'the marks, on the settings as they are');
+});
+
+const lanesFor = (harness, ...ids) => ids.map((accountId, i) => ({ id: `lane-${i + 1}`, harness, accountId, billing: 'subscription' }));
+
+test('the Getting started panel with the real start-up reader and settings: step 4 shows what Windows holds, and a hidden panel reads nothing', async () => {
+  freshAppData();
+  saveSettings({ ...loadSettings(), quotaWatch: 'auto', lanes: lanesFor('codex', 'x1') });
+  const fake = fakeReg({ [RUN_ID]: `"X:\\S.exe" ${HIDDEN_FLAG}` });
+  const reader = startupReader({ read: onFake(fake).read });
+  const installed = new Set(['claude', 'codex']);
+  const accounts = [acct('c1', 'claude'), acct('x1', 'codex'), acct('x2', 'codex')];
+  const unread = { supported: true, on: null, disabledByWindows: false };
+  const settings = loadSettings();
+  const view = await gettingStartedForAccounts({ settings, installed, accounts, reader, maxAgeMs: 30000, unread });
+  const st = await readStartupEntry({ platform: 'win32', reg: fake.reg });
+  assert.equal(st.on, true);
+  assert.deepEqual(view, gettingStartedView({ saved: settings.gettingStarted, installed, accounts, mode: 'auto', lanes: settings.lanes, thresholds: settings.thresholds, startWithWindows: st }));
+  writeGettingStarted({ panel: 'hidden' });
+  const before = fake.calls.length;
+  const hidden = await gettingStartedForAccounts({ settings: loadSettings(), installed, accounts, reader, maxAgeMs: 0, unread });
+  assert.equal(hidden.show, 'hidden');
+  assert.equal(fake.calls.length, before, 'no reading for a hidden panel');
+});
+
+test('the Everyday settings card with the real settings and runOutView tells apart a switching list and a tool that is not installed', async () => {
+  const accounts = [acct('c1', 'claude'), acct('c2', 'claude'), acct('x1', 'codex'), acct('x2', 'codex')];
+  const fake = fakeReg();
+  const card = async ({ lanes, installed }) => {
+    freshAppData();
+    saveSettings({ ...loadSettings(), quotaWatch: 'auto', lanes, thresholds: { session: 70, week: 90 } });
+    const reader = startupReader({ read: onFake(fake).read });
+    return everydaySettingsFor({ load: loadSettings, installedTools: async () => installed, accounts: () => accounts, startWithWindows: () => reader.fresh({ maxAgeMs: 3000 }), unread: null });
+  };
+  // Both Codex accounts on the switching list: the card says so, and drops "Use for new terminals".
+  const both = new Set(['claude', 'codex']);
+  const listed = await card({ lanes: lanesFor('codex', 'x1', 'x2'), installed: both });
+  const lanes = loadSettings().lanes;
+  assert.deepEqual(listed.runOut, runOutView({ mode: 'auto', accounts, lanes, installed: both }));
+  assert.notDeepEqual(listed.runOut, runOutView({ mode: 'auto', accounts, lanes: [], installed: both }), 'without the list the words differ, so the list is needed');
+  assert.match(listed.runOut.note, /^Codex is on the switching list/);
+  assert.deepEqual(listed.startWithWindows, { supported: true, on: false, disabledByWindows: false, note: null });
+  assert.deepEqual(listed.thresholds, { session: 70, week: 90 });
+  // Codex removed but its accounts kept: Codex is not named.
+  const claudeOnly = new Set(['claude']);
+  const removed = await card({ lanes: [], installed: claudeOnly });
+  assert.deepEqual(removed.runOut, runOutView({ mode: 'auto', accounts, lanes: [], installed: claudeOnly }));
+  assert.notDeepEqual(removed.runOut, runOutView({ mode: 'auto', accounts, lanes: [] }), 'without the installed tools the words differ, so they are needed');
+  assert.doesNotMatch(JSON.stringify(removed.runOut), /Codex/);
+});
+
+test('the switching list question with the real settings: the rows and the answer are saved together', async () => {
+  freshAppData();
+  saveSettings({ ...loadSettings(), quotaWatch: 'auto', theme: 'dark' });
+  const accounts = [acct('c1', 'claude'), acct('x1', 'codex'), acct('x2', 'codex')];
+  const r = recorder();
+  const answer = await answerListQuestionFromWindow('codex', true, { installedTools: async () => new Set(['claude', 'codex']), loadSettings, saveSettings, accounts: () => accounts, laneAccounts: async () => accounts, refresh: r.fn('refresh') });
+  assert.deepEqual(answer, { ok: true, added: 2 });
+  const saved = loadSettings();
+  assert.deepEqual(saved.lanes.map((l) => [l.harness, l.accountId]), [['codex', 'x1'], ['codex', 'x2']]);
+  assert.deepEqual(saved.gettingStarted.listAnswered, ['codex'], 'so it is asked once');
+  assert.equal(saved.theme, 'dark');
+  assert.deepEqual(r.names(), ['refresh']);
+  const again = await answerListQuestionFromWindow('codex', true, { installedTools: async () => new Set(['claude', 'codex']), loadSettings, saveSettings, accounts: () => accounts, laneAccounts: async () => accounts, refresh: r.fn('refresh') });
+  assert.equal(again.ok, false, 'an answered question no longer applies');
+  assert.equal(loadSettings().lanes.length, 2, 'and adds nothing');
+});
+
 // How src/main.js uses the functions above. Each handler is one line that hands over the
 // real things, so each line is pinned exactly: a handler that drops one, or a call that is
 // lost, fails here even though the function it calls is still tested.
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const MAIN = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+// Read with its comments taken out, so a pinned line that is commented out fails here.
+const MAIN = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
 const START = MAIN.slice(MAIN.indexOf('app.whenReady().then(async () => {'));
 const has = (text, line, why) => assert.ok(text.includes(line), `${why}: ${line}`);
 

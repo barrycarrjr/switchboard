@@ -29,6 +29,7 @@ import {
   windowAtStart,
   writeStartupEntry,
 } from '../core/startup.js';
+import { installerScriptWithoutComments, withoutComments } from '../test-support/code-only.js';
 import { APPROVED_ID as approvedId, RUN_ID as runId, fakeReg } from '../test-support/fake-registry.js';
 import { tempDir } from '../test-support/tempdir.js';
 
@@ -295,6 +296,19 @@ test('the exact read goes in the system temp folder unless told otherwise', asyn
   }
 });
 
+test('the exact read leaves nothing behind in a temp folder named outside ASCII, where most of the people it is for keep theirs', async () => {
+  for (const name of ['José Müller', '許志明', 'ソラ 功']) {
+    const folder = path.join(tempDir('sb-startup-'), name);
+    fs.mkdirSync(folder);
+    for (const options of [{}, { exportFailsLate: true }, { exportWrongFile: true }]) {
+      const fake = fakeReg({ [runId]: `"${EXE}"` }, options);
+      await readStartupEntryExact({ reg: fake.reg, tempFolder: folder });
+      assert.equal(exports(fake).length, 1);
+      assert.deepEqual(fs.readdirSync(folder), [], `${name} ${JSON.stringify(options)}: the list of start-up programs is gone`);
+    }
+  }
+});
+
 test('a repair Windows refuses leaves the old entry, and the start still stays quiet in case Windows made it', async () => {
   const fake = fakeReg({ [runId]: `"${EXE}"` }, { addRefused: true });
   const r = await repairStartupEntry({ target: TARGET, platform: 'win32', reg: fake.reg, tempFolder: tempDir('sb-startup-') });
@@ -313,11 +327,16 @@ test('the exact read runs only for an entry without the marker, never on the rea
   await writeStartupEntry(true, { exePath: EXE, platform: 'win32', reg: marked.reg });
   await repairStartupEntry({ target: TARGET, platform: 'win32', reg: fakeReg().reg, tempFolder: tempDir('sb-startup-') });
   assert.deepEqual(exports(marked), [], 'an entry with the marker, a change, or no entry needs no exact read');
-  // A marker the printing hid (a lost letter just before a quote) is found in the exact text.
-  const hidden = 'X:\\dev\\\u30bd';
+  // A marker the printing hid is found in the exact text. The folder has a space, so it is
+  // written in quotes, and its last letter prints as a mark and a backslash just before the
+  // closing quote, which reads as an escaped quote: the quick reading loses the marker.
+  const hidden = 'X:\\dev\\my \u30bd';
   const looksOld = fakeReg({ [runId]: startupCommand('X:\\dev\\electron.exe', [hidden]) }, { doubleByte: true });
+  assert.equal((await readStartupEntry({ platform: 'win32', reg: looksOld.reg })).needsRepair, true, 'the printing hides the marker');
+  looksOld.calls.length = 0;
   const h = await repairStartupEntry({ target: { exePath: 'X:\\dev\\electron.exe', appArgs: [hidden] }, platform: 'win32', reg: looksOld.reg, tempFolder: tempDir('sb-startup-') });
-  assert.deepEqual([h.repaired, adds(looksOld)], [false, []]);
+  assert.equal(exports(looksOld).length, 1, 'so the entry is read exactly, once');
+  assert.deepEqual([h.repaired, h.oldEntryPresent, adds(looksOld)], [false, false, []], 'and, having the marker, it is not written and cannot keep this start quiet');
 });
 
 test('the exact read takes this program\'s value from the export file, quotes and backslashes undone', () => {
@@ -381,9 +400,10 @@ test('the start-up entry is read again when asked, at most once in the age given
 });
 
 test('the installer leaves its file just before it starts the app, under the name the app looks for', () => {
-  const nsh = fs.readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
+  // Read with its comments taken out, so a line commented out there fails here.
+  const nsh = installerScriptWithoutComments(fs.readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8'));
   const custom = nsh.slice(nsh.indexOf('!macro customInstall'), nsh.indexOf('!macroend', nsh.indexOf('!macro customInstall')));
-  assert.match(custom, new RegExp(`FileOpen \\$\\d+ "\\$INSTDIR\\\\${INSTALLER_MARKER}" w`), 'written into the install folder inside customInstall, which runs before the installer starts the app');
+  assert.ok(custom.includes(`  ClearErrors\n  FileOpen $1 "$INSTDIR\\${INSTALLER_MARKER}" w\n  \${IfNot} \${Errors}\n    FileWrite $1 "1"\n    FileClose $1\n  \${EndIf}\n`), 'written into the install folder inside customInstall, which runs before the installer starts the app, and closed');
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.build.nsis.runAfterFinish, true, 'the installer still starts the app after installing; the file is what keeps that start quiet');
   assert.equal(pkg.build.appId, LOGIN_ITEM_NAME);
@@ -392,7 +412,8 @@ test('the installer leaves its file just before it starts the app, under the nam
 // How src/main.js uses the decisions above. main.js needs Electron to run, so these are
 // read at source, as test/ui-cards.test.js reads the Accounts wiring: without them the
 // decisions could all pass their own tests while the app never acted on one.
-const MAIN = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+// Read with its comments taken out, so a pinned line that is commented out fails here.
+const MAIN = withoutComments(fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'));
 const START = MAIN.slice(MAIN.indexOf('app.whenReady().then(async () => {'));
 
 test('the first start is judged from the records as they were before this start registered any account', () => {

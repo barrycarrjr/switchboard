@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runOutView } from '../core/everyday.js';
 import { startWithWindowsNote } from '../core/startup.js';
+import { pageWithoutComments } from '../test-support/code-only.js';
 
 /**
  * The two settings that moved out of the tray menu into the window: the Everyday settings
@@ -13,8 +14,9 @@ import { startWithWindowsNote } from '../core/startup.js';
  * and run against a DOM small enough to read, fed with what core really sends (runOutView).
  */
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const HTML = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
-const MONITOR = fs.readFileSync(path.join(root, 'src', 'ui', 'usage-monitor.html'), 'utf8');
+// Read with their comments taken out, so a pinned line that is commented out fails here.
+const HTML = pageWithoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
+const MONITOR = pageWithoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'usage-monitor.html'), 'utf8'));
 
 function lift(name, source = HTML) {
   const lines = source.split('\n');
@@ -202,4 +204,118 @@ test('the Usage Monitor shows the setting as a link to Settings, General, and st
   assert.match(MONITOR, /`\$\{model\.watchMode\?\.label \?\? 'Do nothing'\}\. Change`/);
   assert.doesNotMatch(MONITOR, /setWatchMode|setStartWithWindows/, 'the panel never writes either setting');
   assert.doesNotMatch(MONITOR, /flyout-mode|watchBadge/, 'the rounded label that did nothing is gone');
+  // No test can draw the stylesheet, so its rules for the link are pinned whole: a link
+  // coloured and underlined as one, in two lines that never wrap, with a focus ring.
+  const css = MONITOR.slice(MONITOR.indexOf('  .mode-link {'), MONITOR.indexOf('  .win-controls {'));
+  assert.equal(css, [
+    '  .mode-link {',
+    '    font: inherit;',
+    '    font-size: 0.76rem;',
+    '    line-height: 1.4;',
+    '    color: var(--accent);',
+    '    background: none;',
+    '    border: none;',
+    '    padding: 0;',
+    '    text-align: left;',
+    '    white-space: nowrap;',
+    '    align-self: center;',
+    '    margin-right: 6px;',
+    '    cursor: pointer;',
+    '  }',
+    '  .mode-link .ml-line { display: block; }',
+    '  .mode-link .ml-text { text-decoration: underline; text-underline-offset: 3px; }',
+    '  .mode-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }',
+    '  .mode-link svg {',
+    '    width: 11px;',
+    '    height: 11px;',
+    '    margin-left: 3px;',
+    '    vertical-align: -1.5px;',
+    '    stroke: currentColor;',
+    '    fill: none;',
+    '    stroke-width: 1.75;',
+    '    stroke-linecap: round;',
+    '    stroke-linejoin: round;',
+    '  }',
+    '',
+  ].join('\n'));
+});
+
+/**
+ * The Usage Monitor's paint(), lifted out of usage-monitor.html and run against a small
+ * page with the elements it looks up by id. The helpers it calls that only measure or
+ * remember sizes are stood in for; the ones that draw (renderMeter and what it uses) are
+ * the page's own.
+ */
+function paintMonitor(model) {
+  const make = (tag, id = '') => {
+    const node = {
+      tag,
+      id,
+      className: '',
+      _html: '',
+      title: '',
+      dataset: {},
+      attrs: {},
+      children: [],
+      handlers: {},
+      style: { setProperty: (k, v) => { node.style[k] = v; } },
+      get innerHTML() { return node._html; },
+      set innerHTML(v) { node._html = String(v); node.children = []; },
+      get textContent() { return node._html.replace(/<[^>]+>/g, '') + node.children.map((c) => c.textContent).join(''); },
+      set textContent(v) { node._html = String(v); node.children = []; },
+      classList: {
+        add: (...cs) => cs.forEach((c) => { if (!node.className.split(' ').includes(c)) node.className = `${node.className} ${c}`.trim(); }),
+        remove: (...cs) => { node.className = node.className.split(' ').filter((x) => x && !cs.includes(x)).join(' '); },
+        toggle: (c, on) => (on ? node.classList.add(c) : node.classList.remove(c)),
+      },
+      setAttribute: (k, v) => { node.attrs[k] = String(v); },
+      addEventListener: (ev, fn) => { (node.handlers[ev] ||= []).push(fn); },
+      appendChild: (child) => { node.children.push(child); return child; },
+      replaceChildren: (...kids) => { node.children = kids; },
+      insertAdjacentHTML: (where, html) => { assert.equal(where, 'beforeend'); node.children.push(Object.assign(make('#html'), { _html: html })); },
+    };
+    return node;
+  };
+  const byId = Object.fromEntries(['shell', 'watchLink', 'btnPin', 'btnMax', 'maxIcon', 'btnDock', 'footNote', 'body'].map((id) => [id, make(id === 'watchLink' ? 'button' : 'div', id)]));
+  const document = { createElement: (tag) => make(tag), getElementById: (id) => byId[id] ?? null, querySelector: () => null };
+  const sb = { trayFlyoutState: async () => model, flyoutAction: () => {} };
+  const names = ['esc', 'defaultRowWeight', 'barTone', 'formatResetInfo', 'renderMeter', 'paint'];
+  const src = `${names.map((n) => lift(n, MONITOR)).join('\n')}\nreturn paint();`;
+  const standIns = {
+    hideAccountHover: () => {},
+    applyFlyoutTheme: () => {},
+    loadRowWeights: () => ({}),
+    attachRowResizer: () => {},
+    bindAccountHover: () => {},
+    updateRowScales: () => {},
+    requestAnimationFrame: () => {},
+  };
+  return new Function('document', 'sb', ...Object.keys(standIns), src)(document, sb, ...Object.values(standIns)).then(() => byId);
+}
+
+/** One line per node: tag.class#id, its HTML or text, then its children indented. */
+function monitorOutline(node, depth = 0) {
+  const head = `${node.tag}${node.className ? `.${node.className.split(' ').join('.')}` : ''}${node.id ? `#${node.id}` : ''}${node._html ? ` ${JSON.stringify(node._html)}` : ''}`;
+  return [`${'  '.repeat(depth)}${head}`, ...node.children.map((c) => monitorOutline(c, depth + 1))].join('\n');
+}
+
+const MONITOR_MODEL = {
+  watchMode: { label: 'Switch automatically' },
+  warnings: [{ label: 'An account is close to its limit', action: 'open:accounts' }],
+  providers: [{ id: 'claude', name: 'Claude Code', summary: 'Two accounts', accounts: [{ label: 'Main', rank: 1, active: true, session: { usedPercent: 42 }, week: { usedPercent: 10 } }] }],
+};
+
+test('the Usage Monitor draws "When an account runs out" as a link in two lines naming the choice, then the usage', async () => {
+  const page = await paintMonitor(MONITOR_MODEL);
+  assert.equal(monitorOutline(page.watchLink), [
+    'button#watchLink',
+    '  span.ml-line "<span class=\\"ml-text\\">When an account runs out:</span>"',
+    '  span.ml-line',
+    '    span.ml-text "Switch automatically. Change"',
+    '    #html "<svg viewBox=\\"0 0 16 16\\" aria-hidden=\\"true\\"><path d=\\"M5 11 11 5M6 5h5v5\\"/></svg>"',
+  ].join('\n'));
+  assert.deepEqual(page.body.children.map((c) => c.className), ['warn-banner', 'prov-group'], 'the warnings and every tool are still drawn after it');
+  assert.match(page.body.children[1].textContent, /Five-hour: 42% used/);
+  const unread = await paintMonitor({ ...MONITOR_MODEL, watchMode: undefined });
+  assert.equal(unread.watchLink.children[1].children[0].textContent, 'Do nothing. Change', 'with no setting sent, the default choice');
 });
