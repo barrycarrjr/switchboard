@@ -132,19 +132,38 @@
     flex-shrink: 0;
     align-self: stretch;
   }
-  .flyout-mode {
+  /* "When an account runs out" is a link that opens Settings, General, where it is changed.
+     It used to be a rounded label that looked like a button and did nothing. The panel
+     itself still changes nothing. The sentence is too long for one line beside the title
+     and the five marks, so it breaks after the colon. */
+  .mode-link {
+    font: inherit;
     font-size: 0.76rem;
-    color: var(--sub);
-    background: var(--subtle);
-    border: 1px solid var(--line);
-    padding: 2px 9px;
-    border-radius: 9px;
+    line-height: 1.4;
+    color: var(--accent);
+    background: none;
+    border: none;
+    padding: 0;
+    text-align: left;
     white-space: nowrap;
-    line-height: 1.35;
     align-self: center;
-    margin-right: 4px;
+    margin-right: 6px;
+    cursor: pointer;
   }
-  .flyout-mode .fm-line { display: block; }
+  .mode-link .ml-line { display: block; }
+  .mode-link .ml-text { text-decoration: underline; text-underline-offset: 3px; }
+  .mode-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+  .mode-link svg {
+    width: 11px;
+    height: 11px;
+    margin-left: 3px;
+    vertical-align: -1.5px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
   .win-controls {
     display: flex;
     align-items: stretch;
@@ -519,7 +538,7 @@
       <span>Usage Monitor</span>
     </div>
     <div class="head-right">
-      <div class="flyout-mode" id="watchBadge">When an account runs out</div>
+      <button type="button" class="mode-link" id="watchLink">When an account runs out</button>
       <div class="win-controls">
         <button class="win-btn" id="btnDock" title="Dock back above system tray" aria-label="Dock back above system tray" style="display:none">
           <svg viewBox="0 0 16 16"><path d="M8 3v7m0 0L5 7m3 3 3-3M3 13h10"/></svg>
@@ -837,15 +856,20 @@ async function paint() {
     shell.classList.toggle('maximized', Boolean(model.maximized));
   }
   // Two lines, broken after the colon, so the title beside it keeps its one line at the
-  // panel's own width of 480 px.
-  const badge = document.getElementById('watchBadge');
+  // panel's own width of 480 px. The second ends with "Change" and an arrow: the link opens
+  // Settings, General, where the setting is changed.
+  const link = document.getElementById('watchLink');
   const lead = document.createElement('span');
-  lead.className = 'fm-line';
-  lead.textContent = 'When an account runs out:';
+  lead.className = 'ml-line';
+  lead.innerHTML = '<span class="ml-text">When an account runs out:</span>';
   const mode = document.createElement('span');
-  mode.className = 'fm-line';
-  mode.textContent = model.watchMode?.label ?? 'Do nothing';
-  badge.replaceChildren(lead, mode);
+  mode.className = 'ml-line';
+  const modeText = document.createElement('span');
+  modeText.className = 'ml-text';
+  modeText.textContent = `${model.watchMode?.label ?? 'Do nothing'}. Change`;
+  mode.appendChild(modeText);
+  mode.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg>');
+  link.replaceChildren(lead, mode);
 
   const pinBtn = document.getElementById('btnPin');
   if (pinBtn) {
@@ -1064,6 +1088,7 @@ if (typeof ResizeObserver !== 'undefined') {
 window.addEventListener('resize', () => updateRowScales());
 
 document.getElementById('btnOpen').addEventListener('click', () => sb?.flyoutAction('open:accounts'));
+document.getElementById('watchLink').addEventListener('click', () => sb?.flyoutAction('open:settings'));
 document.getElementById('btnLanes').addEventListener('click', () => sb?.flyoutAction('open:lanes'));
 document.getElementById('btnPin').addEventListener('click', () => sb?.flyoutAction('toggle-pin'));
 document.getElementById('btnMin').addEventListener('click', () => sb?.flyoutAction('minimize'));

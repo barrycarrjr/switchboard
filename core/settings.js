@@ -45,6 +45,13 @@ const DEFAULTS = {
   trayHoverFlyout: false,     // Open Tray Quota Flyout on 600ms dwell hover in addition to left-click
   flyoutBounds: null,         // { x, y, width, height } remembered when the user moves or resizes the Usage Monitor
   flyoutPinned: false,        // Keep the Usage Monitor pinned open across focus changes and restarts
+  // Set once Switchboard has made its first start on this computer, which opens the window
+  // by itself (core/startup.js, windowAtStart). A computer that already held accounts when
+  // this mark was added counts as past it.
+  firstStartDone: false,
+  // Set once the "Switchboard is still running" notice has been shown, on the first close
+  // of the window. Once ever.
+  stillRunningNoticeShown: false,
   // The folder of rules and skills shared by every AI tool (core/shared-folder.js). Stored
   // with a leading ~ so it never names one user's profile; '' switches it off.
   sharedAiFolder: DEFAULT_SHARED_AI_FOLDER,
@@ -167,6 +174,8 @@ export function loadSettings(file = settingsFile()) {
       merged.thresholds = Object.keys(clean).length ? clean : { session: 80, week: 85 };
     }
     merged.trayHoverFlyout = Boolean(merged.trayHoverFlyout);
+    merged.firstStartDone = merged.firstStartDone === true;
+    merged.stillRunningNoticeShown = merged.stillRunningNoticeShown === true;
     if (typeof merged.sharedAiFolder !== 'string' || /\0/.test(merged.sharedAiFolder)) merged.sharedAiFolder = DEFAULT_SHARED_AI_FOLDER;
     merged.sharedAiBackupFolders = backupFolderSetting(merged);
     const b = merged.windowBounds;

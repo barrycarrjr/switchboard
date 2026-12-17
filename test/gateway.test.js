@@ -828,10 +828,13 @@ test('createSettingsWatcher watches the folder, answers only for the settings fi
 
 test('the CLI registers the tray to start with Windows under the app id Electron uses, and provision-client is wired as designed', () => {
   const cli = fs.readFileSync(new URL('../bin/cli.js', import.meta.url), 'utf8');
+  const startup = fs.readFileSync(new URL('../core/startup.js', import.meta.url), 'utf8');
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  const m = /const LOGIN_ITEM_NAME = '([^']+)';/.exec(cli);
-  assert.ok(m, 'cli.js names the Run entry');
+  const m = /export const LOGIN_ITEM_NAME = '([^']+)';/.exec(startup);
+  assert.ok(m, 'core/startup.js names the Run entry the window, the tray menu and the CLI all write');
   assert.equal(m[1], pkg.build.appId);
+  assert.match(cli, /writeStartupEntry\(true, \{ exePath: installedExe\(\) \}\)/, 'provision-client writes the entry through core, with the start-up marker');
+  assert.doesNotMatch(cli, /'reg\.exe'/, 'the CLI keeps no second way of writing the entry');
   assert.match(cli, /if \(sub === 'provision-client'\)/);
   assert.match(cli, /chooseProvisionKey\(enabled\.settings, \{ label, scope: enabled\.scope \}\)/, 'the key takes the gateway scope');
   assert.match(cli, /leaseScriptPath: path\.join\(here, 'switchboard-lease'\)/, 'the wrapper is read beside cli.js, inside app.asar when packaged');

@@ -116,8 +116,8 @@ It does not check:
 
 | Thing | Name in the window | One line | Command line |
 | --- | --- | --- | --- |
-| What happens when an account runs out | When an account runs out: Do nothing, Tell me, Switch automatically | Not shown yet: built with the Everyday settings card. Today the setting is only in the tray menu. The line will be: Do nothing, Tell me or Switch automatically. One setting for all tools. | `switchboard watch` |
-| Starting at sign-in | Start with Windows | Not shown yet: built with the Everyday settings card. Today the setting is only in the tray menu. The line will be: Starts Switchboard when you sign in to Windows, so usage, alerts, switching and lending keep working after a restart. | |
+| What happens when an account runs out | When an account runs out: Do nothing, Tell me, Switch automatically (Settings, General; a row at the top of Accounts; a shortcut in the tray menu; a link in the Usage Monitor) | One setting for all tools. | `switchboard watch`, `switchboard settings watch` |
+| Starting at sign-in | Start with Windows (Settings, General; a shortcut in the tray menu) | Keeps usage, alerts, switching and lending working after a restart. | `switchboard settings start-with-windows` |
 | The account new terminals get | NEW TERMINALS (label), New terminals use: Work (line), Use for new terminals (button) | New terminals and newly opened apps use the account marked NEW TERMINALS. Anything already open keeps the account it started on. | the default, `switchboard use` |
 | A sign-in Switchboard finds | Main is planned for new installs; accounts already called Default keep that name | Not shown yet: built with the name box for a new install. The line will be: Your own sign-in that Switchboard found on this computer. | |
 | One sign-in | account | One sign-in, kept in its own folder. Switchboard remembers only its name, folder and color. | registration, profile |

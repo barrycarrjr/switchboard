@@ -111,6 +111,10 @@ contextBridge.exposeInMainWorld('sb', {
   trayFlyoutSettings: () => ipcRenderer.invoke('sb:trayFlyoutSettings'),
   setTrayFlyoutSettings: (opts) => ipcRenderer.invoke('sb:setTrayFlyoutSettings', opts ?? {}),
   flyoutAction: (action) => ipcRenderer.invoke('sb:flyoutAction', action),
+  everydaySettings: () => ipcRenderer.invoke('sb:everydaySettings'),
+  setWatchMode: (mode) => ipcRenderer.invoke('sb:setWatchMode', mode),
+  setStartWithWindows: (on) => ipcRenderer.invoke('sb:setStartWithWindows', Boolean(on)),
+  quit: () => ipcRenderer.invoke('sb:quit'),
   flyoutResize: (height) => ipcRenderer.invoke('sb:flyoutResize', height),
   getTheme: () => ipcRenderer.invoke('sb:getTheme'),
   setTheme: (mode) => ipcRenderer.invoke('sb:setTheme', mode),
@@ -120,4 +124,5 @@ contextBridge.exposeInMainWorld('sb', {
   onRefresh: (cb) => ipcRenderer.on('sb:refresh', cb),
   onNavigate: (cb) => ipcRenderer.on('sb:navigate', (_e, hash) => cb(hash)),
   onWindowShown: (cb) => ipcRenderer.on('sb:windowShown', () => cb()),
+  onEverydayChanged: (cb) => ipcRenderer.on('sb:everydayChanged', () => cb()),
 });

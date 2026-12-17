@@ -1,4 +1,5 @@
 import { PROVIDERS } from './accounts.js';
+import { RUN_OUT_CHOICES } from './everyday.js';
 import { accountUseOrder, defaultFollowsLanes, ranksByReset, tooFullForDefault } from './lanes.js';
 import { pct, readable, spentEvidence } from './lanes-util.js';
 
@@ -223,12 +224,12 @@ export function antigravityTooltipLines(snapshot, { compact = false, singleLine 
   return items;
 }
 
-/** The three things the watch can do when an account runs out, in plain words. */
-export const WATCH_MODES = [
-  ['off', 'Do nothing'],
-  ['notify', 'Tell me'],
-  ['auto', 'Switch automatically'],
-];
+/**
+ * The three things the watch can do when an account runs out, in plain words. Taken from
+ * core/everyday.js, where the window's Settings card and Accounts row get them too, so the
+ * tray menu, the Usage Monitor and the window name each choice the same way.
+ */
+export const WATCH_MODES = RUN_OUT_CHOICES.map(({ id, label }) => [id, label]);
 
 /**
  * Everything wrong that the tray can say, in the order it should be read.

@@ -47,6 +47,7 @@ export const PREFIXES = [
   'sb-dt-home-',
   'sb-dt-no-id-',
   'sb-empty-',
+  'sb-everyday-',
   'sb-f-',
   'sb-gw-',
   'sb-failover-',

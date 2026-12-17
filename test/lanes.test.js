@@ -915,10 +915,12 @@ test('where the switch is withheld, the words say how to choose by hand', () => 
   assert.match(ranked, /The order of the list decides everything else/, 'says what the order of the list still does');
   assert.doesNotMatch(ranked, /Reorder the list to change which account/, 'reordering no longer picks between subscriptions, so it is not offered as the way to');
   const asSet = followsLanesNote('Codex', false);
-  assert.match(asSet, /^New Codex terminals follow your switching list \(switchboard lanes\)/, 'a tool with nothing to rank follows the list as set');
+  assert.match(asSet, /new Codex terminals follow your switching list \(switchboard lanes\)/, 'a tool with nothing to rank follows the list as set');
   assert.match(asSet, /Reorder the list/);
   for (const note of [ranked, asSet]) {
-    assert.match(note, /"Tell me" or "Do nothing"/, 'names the tray settings that give the choice back');
+    assert.match(note, /"Tell me" or "Do nothing"/, 'names the choices that give the choice back');
+    assert.match(note, /^Switchboard is set to switch automatically \(change it in Settings\)/, 'says where the setting is changed now');
+    assert.doesNotMatch(note, /tray/, 'the setting is no longer only in the tray menu, so the note does not send people there');
     assert.doesNotMatch(note, DASHES, 'no dashes in user-facing words');
     // The window shows this text, so it uses the window's words and names the command once.
     assert.doesNotMatch(note, /\bsessions?\b|the watch|lane order|quota/, 'none of the retired words');
@@ -949,6 +951,8 @@ test('a tool with no usage reading is not told the lane order moves its default'
     assert.doesNotMatch(note, DASHES);
   }
   assert.match(page, /"Tell me" or "Do nothing"/, 'still names the way to choose by hand');
+  assert.match(page, /Switchboard is set to switch automatically \(change it in Settings\)/);
+  assert.doesNotMatch(page, /tray/);
   assert.match(page, /never moves new Gemini CLI terminals between subscription accounts/);
   assert.match(terminal, /never moves new Gemini CLI sessions between subscription accounts/);
 });
