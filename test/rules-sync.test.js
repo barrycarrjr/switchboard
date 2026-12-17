@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { tempDir } from '../test-support/tempdir.js';
 import {
   createRulesWatcher,
@@ -267,6 +268,13 @@ test('the setup plan lists every rules file the first sync would write, before a
   assert.equal(fs.existsSync(gemini[0].file), false);
 });
 
+test('the setup plan does not list a rules file in a tool folder that does not exist yet', () => {
+  const m = machine({ tools: ['.codex'] });
+  const targets = planRulesSetup(m.opts({ installedToolIds: ['codex', 'claude'] })).targets;
+  assert.deepEqual(targets.map((t) => t.clientId), ['codex'], 'Claude Code counts as installed, but it has no folder here yet');
+  assert.equal(fs.existsSync(path.join(m.home, '.claude')), false, 'and none is made');
+});
+
 test('what the setup plan promises about the old file is what the first sync does', () => {
   const m = machine({ tools: ['.codex'] });
   const codexFile = path.join(m.home, '.codex', 'AGENTS.md');
@@ -314,4 +322,22 @@ test('the setup plan carries its own words, worked out from the files it found',
   assert.equal(plan.warning, null, 'a computer where no rules file exists yet is not told one is replaced');
   fs.writeFileSync(path.join(m.home, '.codex', 'AGENTS.md'), '# Mine\n', 'utf8');
   assert.match(planRulesSetup(m.opts()).warning, /^This replaces the current rules file of each tool\./);
+});
+
+// A rules file that is there but cannot be read was listed as "is made (it does not exist
+// yet)", a clean answer from a read that failed.
+test('a rules file that cannot be read is listed as not known, never as new', () => {
+  const m = machine({ tools: ['.codex'] });
+  fs.mkdirSync(path.join(m.home, '.codex', 'AGENTS.md'));
+  const plan = planRulesSetup(m.opts());
+  assert.equal(plan.targets[0].action, 'unknown');
+  assert.deepEqual(plan.items, ['Codex: ~/.codex/AGENTS.md could not be read, so whether it is replaced is not known']);
+  assert.equal(plan.warning, 'Some of these files could not be read, so it is not known whether they are replaced. A copy of each file that is replaced is kept.');
+  assert.doesNotMatch(plan.note, /Each of these files is new/);
+});
+
+// Pinned at source because main.js needs the whole app to run.
+test('Set up asks core for its plan, with the tools that are installed', () => {
+  const main = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main.js'), 'utf8');
+  assert.match(main, /ipcMain\.handle\('sb:rulesSetupPlan', async \(\) => planRulesSetup\(\{ installedToolIds: await installedCustomizationToolIds\(\) \}\)\);/);
 });

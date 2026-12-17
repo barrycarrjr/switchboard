@@ -615,9 +615,7 @@ export function assertValidServer(server) {
   }
   if (hasUrl) {
     if (!isValidHttpUrl(server.url)) {
-      // Echoed without its query string: an address typed with a key in it would
-      // otherwise sit in the message that a toast or a terminal shows.
-      throw new Error(`invalid server url: ${scrubSecrets(server.url)}. Use a plain https address.`);
+      throw new Error(`invalid server url: ${server.url}. Use a plain https address.`);
     }
     return server;
   }
@@ -870,7 +868,10 @@ function client(clientId) {
   return c;
 }
 
-const execOpts = { windowsHide: true, timeout: 60000 };
+// How long a tool's own MCP command may take before it is stopped. The window's line for
+// a command stopped this way names the same time (addFailureReason).
+const MCP_CLI_TIMEOUT_MS = 60000;
+const execOpts = { windowsHide: true, timeout: MCP_CLI_TIMEOUT_MS };
 
 function runMcpCli(bin, rawArgs) {
   if (process.platform === 'win32') {
@@ -994,28 +995,73 @@ export function addOutcomeLine(result) {
   return `${who}: could not add it. ${result.reason}`;
 }
 
-/** A reason that starts a sentence on a line: a capital first, a stop last, nothing secret. */
-function asSentence(text, fallback) {
-  const raw = scrubSecrets(String(text ?? '').trim()) || fallback;
-  const why = raw.charAt(0).toUpperCase() + raw.slice(1);
-  return /[.!?]$/.test(why) ? why : `${why}.`;
+/**
+ * Why adding a server to one tool failed, in fixed words, one sentence for each kind of
+ * failure Switchboard can tell apart. The window keeps these lines on screen, so nothing
+ * a tool printed and no command line goes into them: either can carry a key, in more
+ * shapes than any cleaning can be trusted to catch. Where the tool had something of its
+ * own to say, the line ends by saying how to read it: add the server inside that tool.
+ * The command line still prints the tool's own reason (registerServer's message),
+ * because a terminal is the person's own.
+ */
+export function addFailureReason(kind, clientName) {
+  const who = clientName;
+  const ownWords = ` To see ${who}'s own message, add the server inside ${who}.`;
+  switch (kind) {
+    case 'not-listed': return `${who} said it added it, but its config does not list it.`;
+    case 'tool-error': return `${who}'s own command reported an error.${ownWords}`;
+    case 'timeout': return `${who} did not answer within ${MCP_CLI_TIMEOUT_MS / 1000} seconds, so Switchboard stopped waiting.${ownWords}`;
+    case 'missing': return `${who} is not on this computer.`;
+    case 'cannot': return `This server cannot be used from ${who}.`;
+    case 'refused': return 'Switchboard does not add this server\'s address or command, so nothing was tried.';
+    case 'config': return `${who}'s config file could not be written, or it will not parse, so Switchboard left it alone.`;
+    default: return 'Switchboard ran into a problem of its own while adding it.';
+  }
+}
+
+/**
+ * Register one server with one tool, then read the tool's config back. Both front ends
+ * add through here, so they give the same answer for the same state: a tool's command
+ * can exit cleanly and still have written somewhere Switchboard does not read (Codex
+ * started with an older CODEX_HOME, for one), and then "registered" would be a guess.
+ *
+ * Listed afterwards: the result says `confirmed: true`. Not listed, in a config that
+ * could be read: a failure, thrown like any other with `kind` 'not-listed', so the
+ * command line ends the way it ends for a failed register. A config that could not be
+ * read: `confirmed: null` with the reason, which is not a failure, because nobody knows.
+ *
+ * `register` and `readList` exist for the tests, which must not reach a real tool or a
+ * real config file.
+ */
+export async function registerAndConfirm(clientId, server, { register = registerServer, readList = readServerNames } = {}) {
+  const res = await register(clientId, server);
+  const name = CLIENTS[clientId]?.name ?? String(clientId);
+  let after;
+  try { after = readList(clientId); } catch { after = { names: [], unreadable: true }; }
+  if (after.names.includes(server.name)) return { ...res, confirmed: true };
+  if (after.unreadable) {
+    return { ...res, confirmed: null, reason: `${name} said it added it, but its config could not be read afterwards.` };
+  }
+  const err = new Error(`${name} could not add ${server.name}: ${addFailureReason('not-listed', name)}`);
+  err.kind = 'not-listed';
+  throw err;
 }
 
 /**
  * Put one server into several tools and say, for each, what happened. A tool that
- * cannot take the server is never tried (its line gives the reason), one that already
- * has it is left alone, and one whose own command fails is reported with that command's
- * reason without stopping the others. "Added" is said only once the server's name reads
- * back from that tool's config: a tool's command can exit cleanly and still have written
- * somewhere Switchboard does not read (another account's folder, for one). Each result
- * carries the line the window shows, with anything that may be a secret taken out.
+ * cannot take the server is never tried (its line gives the reason), one whose config
+ * already lists it is left alone, and one whose own command fails is reported without
+ * stopping the others. "Added" is said only once the server's name reads back from that
+ * tool's config (registerAndConfirm). A config that cannot be read beforehand says
+ * nothing either way, so the tool is asked and the read-back afterwards decides.
  *
- * `register`, `readNames` and `readAuth` exist for the tests, which must not reach a
- * real tool or a real config file.
+ * A failure's line gives the fixed reason for its kind (addFailureReason), never the
+ * tool's own words. `register`, `readList` and `readAuth` exist for the tests, which
+ * must not reach a real tool or a real config file.
  */
 export async function addServerToClients(server, clientIds, {
   register = registerServer,
-  readNames = registeredNames,
+  readList = readServerNames,
   readAuth = authorizedUrls,
 } = {}) {
   const results = [];
@@ -1027,38 +1073,35 @@ export async function addServerToClients(server, clientIds, {
     if (reason) {
       result = { ...base, outcome: 'cannot', reason };
     } else {
-      let had = false;
-      try { had = readNames(id).includes(server.name); } catch { had = false; }
-      if (had) {
+      let before = null;
+      try { before = readList(id); } catch { before = null; }
+      if (before && before.names.includes(server.name)) {
         result = { ...base, outcome: 'already', signIn: signInState(server, id, readAuth) };
       } else {
-        let failure = null;
         try {
-          await register(id, server);
+          const res = await registerAndConfirm(id, server, { register, readList });
+          result = res.confirmed === null
+            ? { ...base, outcome: 'unknown', reason: res.reason }
+            : { ...base, outcome: 'added', signIn: signInState(server, id, readAuth) };
         } catch (e) {
-          failure = e;
-        }
-        if (failure) {
-          // registerServer words its failure as "<tool> could not add <server>: <why>"; the
-          // line says the first half itself, so only the why is kept.
-          const raw = String(failure?.message ?? failure).replace(/^.*? could not add [^:]*:\s*/, '');
-          result = { ...base, outcome: 'failed', reason: asSentence(raw, 'its own command failed without saying why') };
-        } else {
-          let listed = null;
-          try { listed = readNames(id).includes(server.name); } catch { listed = null; }
-          if (listed === true) {
-            result = { ...base, outcome: 'added', signIn: signInState(server, id, readAuth) };
-          } else if (listed === false) {
-            result = { ...base, outcome: 'failed', reason: asSentence(`${clientName} said it added it, but its config does not list it`) };
-          } else {
-            result = { ...base, outcome: 'unknown', reason: asSentence(`${clientName} said it added it, but its config could not be read afterwards`) };
-          }
+          result = { ...base, outcome: 'failed', reason: addFailureReason(e?.kind, clientName) };
         }
       }
     }
     results.push({ ...result, line: addOutcomeLine(result) });
   }
   return results;
+}
+
+/**
+ * "Add to my tools" from the window (sb:mcpAddToTools): one server into every tool here
+ * that takes MCP servers, or into the ones the person chose. Only tools that are here are
+ * tried, and a chosen id that is not one of them is ignored rather than trusted.
+ */
+export async function addServerToTools(server, clients, clientIds = null, opts = {}) {
+  const here = (Array.isArray(clients) ? clients : []).filter((c) => c.available).map((c) => c.id);
+  const chosen = Array.isArray(clientIds) ? here.filter((id) => clientIds.includes(id)) : here;
+  return { server: server.name, title: server.label || server.title || server.name, results: await addServerToClients(server, chosen, opts) };
 }
 
 /**
@@ -1071,60 +1114,34 @@ export async function addServerToClients(server, clientIds, {
  * prefixes bury the one clause that matters.
  */
 export function cleanCliError(text) {
-  let s = String(text ?? '').replace(/\r/g, '');
-  // Node words a failed child process as "Command failed: <the whole command line>", then
-  // what the tool printed on the lines after it. The command line can carry an
-  // environment value or an address with a key in it, so it goes whole, whether or not
-  // the tool said anything after it. On one line, only a following "Error:" says where
-  // the command line ends; without one, all of it is the command line.
-  if (/^\s*Command failed:/i.test(s)) {
-    const nl = s.indexOf('\n');
-    if (nl >= 0) s = s.slice(nl + 1);
-    else {
-      const at = s.search(/\s+Error:/i);
-      s = at >= 0 ? s.slice(at) : '';
-    }
-  }
-  s = s.replace(/\n+/g, ' ').trim();
+  let s = String(text ?? '').replace(/\r/g, ' ').replace(/\n+/g, ' ').trim();
+  s = s.replace(/^Command failed:\s*\S+(?:\s+\S+)*?(?=\s+Error:)/i, '').trim();
   s = s.replace(/^(?:Error:\s*)+/i, '').trim();
   // The tools stack their own prefixes; the last clause is the actual reason.
   const parts = s.split(/:\s+/).map((p) => p.trim()).filter(Boolean);
   const seen = new Set();
   const kept = parts.filter((p) => (seen.has(p.toLowerCase()) ? false : seen.add(p.toLowerCase())));
-  const out = scrubSecrets((kept.length ? kept[kept.length - 1] : s).trim());
+  const out = (kept.length ? kept[kept.length - 1] : s).trim();
   return out || 'the command failed without saying why';
 }
 
 /**
- * The reason a tool's own command failed, from the error Node gives for it, in words a
- * person can read and safe to show. Some tools print their error on standard output and
- * leave standard error empty, so that is read next; a command stopped by the time limit
- * says so rather than echoing what was run.
+ * Which kind of failure a tool's own command ended in, for the window's fixed reasons
+ * (addFailureReason). Stopped by the time limit, or a program that could not be found
+ * (on Windows the command prompt says so in its own fixed words); anything else is the
+ * tool's own error.
  */
-export function cliFailureReason(e) {
-  if (e && typeof e === 'object') {
-    if (e.killed === true) return 'it did not answer within a minute';
-    const told = [e.stderr, e.stdout].map((x) => String(x ?? '').trim()).find(Boolean);
-    return cleanCliError(told || e.message || '');
-  }
-  return cleanCliError(e);
+function commandFailureKind(e) {
+  if (e?.killed === true) return 'timeout';
+  if (e?.code === 'ENOENT' || /is not recognized as an internal or external command/i.test(String(e?.stderr ?? ''))) return 'missing';
+  return 'tool-error';
 }
 
-/**
- * Take out of a sentence anything that may be a secret: the query string and the sign-in
- * part of an address, a sign-in header's value, and the value of every NAME=value pair
- * (how environment values and `--env` flags are written). README tells people an
- * environment value often holds an API key, and a failure line is the kind of text that
- * ends up in a screenshot or a bug report. The rest of the sentence, the plain reason, is
- * left as it was.
- */
-export function scrubSecrets(text) {
-  return String(text ?? '')
-    .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@'"]+@/gi, '$1')
-    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#'"]*)\?[^\s#'"]*/gi, '$1?(hidden)')
-    .replace(/\b(authorization|proxy-authorization|cookie|x-api-key|api-key|apikey|x-auth-token)(\s*:\s*)(?:(?:bearer|basic|token)\s+)?[^\s,;'"]+/gi, '$1$2(hidden)')
-    .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 (hidden)')
-    .replace(/\b([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|[^\s'"]+)/g, '$1=(hidden)');
+/** Mark an error with its kind of failure, leaving its message exactly as it was. */
+function withKind(e, kind) {
+  const err = e instanceof Error ? e : new Error(String(e));
+  err.kind = kind;
+  return err;
 }
 
 /**
@@ -1281,36 +1298,51 @@ function removeFromClientMirrorFiles(clientId, name, files = clientConfigFiles(c
 /**
  * Register one server with one client. Sign-in is the client's own business and may
  * open a browser; that is the vendor's flow and Switchboard neither drives nor sees it.
+ *
+ * Every error thrown carries a `kind` (see addFailureReason), so the window can say which
+ * kind of failure it was without repeating the message, which holds the tool's own words.
+ * `run` and `files` exist for the tests, as for unregisterServer: the client's CLI and the
+ * lists it reads can be replaced, so no real CLI or config is reached.
  */
-export async function registerServer(clientId, server) {
+export async function registerServer(clientId, server, { run = runMcpCli, files } = {}) {
   const c = client(clientId);
-  assertValidServer(server);
+  try {
+    assertValidServer(server);
+  } catch (e) {
+    throw withKind(e, 'refused');
+  }
   if (!supportsClient(server, c.id)) {
-    throw new Error(`${server.label ?? server.name} cannot be used from ${c.name}.`);
+    throw withKind(new Error(`${server.label ?? server.name} cannot be used from ${c.name}.`), 'cannot');
   }
   if (c.via === 'file') {
-    const file = c.configFile();
-    const out = upsertJsonServer(readIfPresent(file), c.rootKey, server.name, c.entry(server));
-    writeConfig(file, out);
+    const file = files ? files[0] : c.configFile();
+    try {
+      const out = upsertJsonServer(readIfPresent(file), c.rootKey, server.name, c.entry(server));
+      writeConfig(file, out);
+    } catch (e) {
+      throw withKind(e, 'config');
+    }
     return { ok: true, client: c.id, server: server.name, output: `Wrote ${server.name} to ${file}` };
   }
 
   // Some CLIs write the entry and then fail signing in, leaving a server the client lists
   // but cannot use. Left alone it reads as registered, which is the opposite of the truth,
   // so anything this call created is taken back out before the error is reported.
-  const wasThere = registeredNames(c.id).includes(server.name);
+  const lists = files ?? clientConfigFiles(c.id);
+  const wasThere = registeredNames(c.id, lists).includes(server.name);
   try {
-    const { stdout, stderr } = await runMcpCli(c.bin, c.addArgs(server));
-    if (c.entry) addToClientMirrorFiles(c.id, server.name, c.entry(server));
+    const { stdout, stderr } = await run(c.bin, c.addArgs(server));
+    if (c.entry) addToClientMirrorFiles(c.id, server.name, c.entry(server), lists);
     return { ok: true, client: c.id, server: server.name, output: `${stdout ?? ''}${stderr ?? ''}`.trim() };
   } catch (e) {
-    if (!wasThere && registeredNames(c.id).includes(server.name) && c.removeArgs) {
+    if (!wasThere && registeredNames(c.id, lists).includes(server.name) && c.removeArgs) {
       try {
-        await runMcpCli(c.bin, c.removeArgs(server));
+        await run(c.bin, c.removeArgs(server));
       } catch { /* best effort: the reported failure matters more than a tidy rollback */ }
     }
-    const err = new Error(`${c.name} could not add ${server.name}: ${cliFailureReason(e)}`);
+    const err = new Error(`${c.name} could not add ${server.name}: ${cleanCliError(e?.stderr || e?.message || e)}`);
     err.rolledBack = !wasThere;
+    err.kind = commandFailureKind(e);
     throw err;
   }
 }
@@ -1346,8 +1378,7 @@ export async function unregisterServer(clientId, server, { run = runMcpCli, file
     // The CLI only sees the active account's list, and fails when the server lives in
     // another one. The lists are removed from directly below either way, so for a client
     // that keeps several, that failure is not the answer.
-    // Reported in words, never as Node's own message, which repeats the command line.
-    if (c.id !== 'claude' && c.id !== 'antigravity') throw new Error(`${c.name} could not remove ${server.name}: ${cliFailureReason(e)}`);
+    if (c.id !== 'claude' && c.id !== 'antigravity') throw e;
   }
   removeFromClientMirrorFiles(c.id, server.name, lists);
   if (registeredNames(c.id, lists).includes(server.name)) {
@@ -1445,6 +1476,59 @@ export function registeredServers(clientId, files = clientConfigFiles(clientId))
 /** Just the names, for the callers that only need to know whether a server is there. */
 export function registeredNames(clientId, files) {
   return registeredServers(clientId, files).map((s) => s.name);
+}
+
+/**
+ * What a client has, told apart from what could not be read. `names` are the servers in
+ * every list that could be read; `unreadable` is true when a list that exists could not
+ * be read, is empty, will not parse, or holds something other than a server map (an
+ * empty JSON file is most likely one its tool is part way through writing). A list that
+ * does not exist yet is simply empty.
+ *
+ * registeredServers keeps its old answer, an unreadable list counting as empty, for the
+ * callers that only show what is there. A yes or no about one server reads this instead,
+ * so a file nobody could read is never taken for one that does not list it.
+ */
+export function readServerNames(clientId, files = clientConfigFiles(clientId)) {
+  const c = client(clientId);
+  const names = new Set();
+  let unreadable = false;
+  for (const file of c.format === 'toml' ? files.slice(0, 1) : files) {
+    let text;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch (e) {
+      if (e?.code !== 'ENOENT') unreadable = true;
+      continue;
+    }
+    if (c.format === 'toml') {
+      for (const s of parseCodexServerEntries(text)) names.add(s.name);
+      continue;
+    }
+    let doc = null;
+    try { doc = text.trim() ? JSON.parse(text) : null; } catch { doc = null; }
+    const map = doc && typeof doc === 'object' && !Array.isArray(doc) ? doc[c.rootKey] : null;
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc)
+      || (map !== undefined && (!map || typeof map !== 'object' || Array.isArray(map)))) {
+      unreadable = true;
+      continue;
+    }
+    for (const s of parseJsonServerEntries(text, c.rootKey)) names.add(s.name);
+  }
+  return { names: [...names], unreadable };
+}
+
+/**
+ * One line for each tool whose MCP list could not be read, so the window says it does
+ * not know which servers that tool has instead of showing every one as off.
+ */
+export function unreadableConfigLines(clientIds, readList = readServerNames) {
+  return (clientIds ?? []).filter((id) => {
+    try { return readList(id).unreadable === true; } catch { return true; }
+  }).map((id) => {
+    const clientName = CLIENTS[id]?.name ?? String(id);
+    return { clientId: id, clientName, line: `Not known which MCP servers ${clientName} has: Switchboard could not read its config.` };
+  });
 }
 
 /**
@@ -1639,6 +1723,48 @@ export function withCannotReasons(rows, clientIds = Object.keys(CLIENTS)) {
     ...s,
     cannot: Object.fromEntries(clientIds.map((id) => [id, cannotAddReason(s, id)]).filter(([, why]) => why)),
   }));
+}
+
+/**
+ * What the MCP servers page draws (sb:mcpState): every server against every tool here,
+ * each row with the reasons for the tools that cannot take it (withCannotReasons), the
+ * servers on Switchboard's own list, the tools, and a line for each tool whose list could
+ * not be read. Opening the page is when someone wants to see every account's servers, so
+ * it is when they are shared across accounts first; a failure there must not stop the
+ * page from opening. `sync` and `read` exist for the tests.
+ */
+export function mcpWindowState({ registry = loadServers(), clients = [], sync = syncClientAccountMirrors, read = {} } = {}) {
+  try { sync(registry); } catch { /* the page still shows what each file has */ }
+  // Only the tools that are here are asked about: reading a config for a tool that is
+  // not installed would report nothing anyway.
+  const usable = (Array.isArray(clients) ? clients : []).filter((c) => c.available).map((c) => c.id);
+  const rows = registrationMatrix(activeServers(registry, usable, read.servers ?? registeredServers), usable, read);
+  return {
+    servers: withCannotReasons(rows, usable),
+    local: registry.servers,
+    clients,
+    unreadable: unreadableConfigLines(usable, read.list ?? readServerNames),
+  };
+}
+
+/**
+ * Browse's MCP servers (sb:mcpBrowse): the whole catalogue, filtered, with the categories
+ * to filter by, and the same line as MCP servers for a tool whose list could not be read.
+ * The catalogue ships with the application and is a few dozen rows, so it is sent whole.
+ * It was once capped at sixty, which hid four servers behind a search box on a screen
+ * whose whole job is to show what is available.
+ */
+export function mcpBrowseState({ registry = loadServers(), clients = [], query = '', category = '', read = {} } = {}) {
+  const all = browseServers(registry);
+  const usable = (Array.isArray(clients) ? clients : []).filter((c) => c.available).map((c) => c.id);
+  const matched = searchCatalog(all, { query, category });
+  return {
+    total: all.length,
+    matched: matched.length,
+    categories: categoriesOf(all),
+    servers: withCannotReasons(registrationMatrix(matched, usable, read), usable),
+    unreadable: unreadableConfigLines(usable, read.list ?? readServerNames),
+  };
 }
 
 /** Raw `mcp list` output, for the panel to show what a client currently believes. */
@@ -1839,7 +1965,7 @@ export async function disableServer(name, {
       await remove(id, { name });
       kept[id] = stash;
     } catch (e) {
-      failed.push(`${CLIENTS[id].name}: ${cliFailureReason(e)}`);
+      failed.push(`${CLIENTS[id].name}: ${cleanCliError(e?.stderr || e?.message || e)}`);
     }
   }
   if (!Object.keys(kept).length) {

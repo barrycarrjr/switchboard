@@ -94,6 +94,8 @@ export function makeNode(tag) {
     get textContent() { return inner; },
     set textContent(v) { node.innerHTML = v; },
     get childNodes() { return [...node.children]; },
+    // A select's choices, for code that asks whether it has been filled yet.
+    get options() { return node.children.filter((c) => c.tag === 'option'); },
     get firstChild() { return node.children[0] ?? null; },
     get lastChild() { return node.children[node.children.length - 1] ?? null; },
     get classList() {
@@ -198,7 +200,7 @@ export function loadPage(names, exportNames, { globals = {}, lets = {}, roots = 
     querySelector: (sel) => body.querySelector(sel),
     querySelectorAll: (sel) => body.querySelectorAll(sel),
   };
-  const Option = function Option(text, value) { return { text, value }; };
+  const Option = function Option(text, value) { const o = makeNode('option'); o.text = text; o.value = value; return o; };
   const CSS = { escape: (s) => String(s).replace(/["\\]/g, '\\$&') };
   const base = { document, Option, CSS, ...globals };
   const letLines = Object.entries(lets).map(([k, v]) => `let ${k} = ${JSON.stringify(v)};`);

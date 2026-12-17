@@ -174,6 +174,7 @@ test('shared rules that are off say so with Set up, the page\'s one filled butto
   assert.ok(text(row).includes('Each tool reads its own rules file (CLAUDE.md, AGENTS.md).'));
   const [setUp] = buttons(row);
   assert.equal(setUp.innerHTML, 'Set up');
+  assert.equal(row.children[0].innerHTML, 'i', 'marked as information');
   assert.match(setUp.className, /primary/);
   assert.doesNotMatch(text(row), /switchboard rules/);
 });
@@ -230,8 +231,10 @@ test('the lines after Add to my tools are core\'s own, each marked by what it sa
     { outcome: 'cannot', line: 'Junie: cannot use it. Because.' },
     { outcome: 'failed', line: 'VS Code: could not add it. Broken.' },
     { outcome: 'added', signIn: 'none', line: 'Antigravity: added.' },
+    { outcome: 'unknown', line: 'Codex: not known whether it was added. Codex said it added it, but its config could not be read afterwards.' },
+    { outcome: 'already', signIn: 'signed-in', line: 'Claude Code: already had it, and already signed in.' },
   ];
-  assert.deepEqual(results.map(mcpAddLineLevel), ['warn', 'info', 'info', 'bad', 'ok']);
+  assert.deepEqual(results.map(mcpAddLineLevel), ['warn', 'info', 'info', 'bad', 'ok', 'warn', 'ok'], 'not known is a warning, never a tick or a cross');
   const box = mcpAddResultBox({ title: 'Tracker', results }, () => {});
   for (const r of results) assert.ok(text(box).includes(r.line), `shows "${r.line}" as core wrote it`);
   assert.ok(text(box).includes('Tracker: what happened in each tool'));
@@ -305,7 +308,7 @@ function mcpEnv(extra = {}) {
     openMarketplaceOverviewModal: (item) => calls.details.push(item),
     ...extra.globals,
   };
-  const page = loadPage(MCP_ROW, ['mcpRow', 'mcpAddControl', 'mcpProviderControl', 'mcpOwnServerStart'], { globals, lets: { mcpLastAdd: null, ...extra.lets } });
+  const page = loadPage(MCP_ROW, ['mcpRow', 'mcpAddControl', 'mcpProviderControl', 'mcpOwnServerStart', 'mcpAddResultBox'], { globals, lets: { mcpLastAdd: null, ...extra.lets } });
   return { ...page, calls };
 }
 
@@ -390,12 +393,12 @@ test('a server no catalogue lists still opens Details, with its command', async 
 
 const ADDONS_PAGE = [...MCP_ROW, 'renderSeqs', 'beginRender', 'isCurrentRender', 'custInstalledQuery', 'toolAccountsSuffix',
   'customizationClientChip', 'customizationProviderControl', 'addonsEmptyText', 'addonsEmptyRow', 'addonsInput', 'rulesSourceSummary',
-  'skillsSyncSummary', 'rulesSetupView', 'openRulesSetup', 'rulesSetupRow', 'rulesSetupBox', 'mcpMissingShelf', 'renderMcp'];
+  'skillsSyncSummary', 'rulesSetupView', 'openRulesSetup', 'rulesSetupRow', 'rulesSetupBox', 'mcpUnreadableRows', 'mcpMissingShelf', 'renderMcp'];
 
-function addonsPage({ view, cust = {}, sb = {}, lets = {}, globals = {} }) {
+function addonsPage({ view, cust = {}, sb = {}, lets = {}, globals = {}, without = [] }) {
   const tab = pageNode('div');
   tab.id = 'tab-mcp';
-  const page = loadPage(ADDONS_PAGE, ['renderMcp', 'custInstalledQuery'], {
+  const page = loadPage(ADDONS_PAGE.filter((n) => !without.includes(n)), ['renderMcp', 'custInstalledQuery'], {
     roots: [tab],
     lets: { mcpView: view, custSkillFilter: 'all', rulesSetupOpen: false, mcpLastAdd: null, mcpMissingOpen: false, ...lets },
     globals: {
@@ -483,4 +486,709 @@ test('on Recent activity a result label never splits or runs off the card, a pla
   assert.doesNotMatch(rulesFor('.gw-feed-outcome'), /white-space:\s*nowrap/);
   assert.match(rulesFor('.gw-scope-badge'), /white-space:\s*nowrap/);
   assert.match(rulesFor('.gw-table td > .color-dot'), /margin-right:\s*\d/);
+});
+
+// ---- MCP servers, Skills & plugins: every state a person can meet, drawn ----
+
+const THREE = [...TWO, { id: 'junie', name: 'Junie', available: false, site: 'https://www.jetbrains.com/junie/' }];
+
+test('an empty MCP servers page says what an MCP server is and offers Browse; a filter\'s miss says only that nothing matches', async () => {
+  const tabs = [];
+  const empty = addonsPage({ view: 'mcp', globals: { openTab: (t) => tabs.push(t) } });
+  await empty.renderMcp();
+  const words = textOf(empty.tab);
+  assert.ok(words.includes('No MCP servers yet.'));
+  assert.ok(words.includes('An MCP server lets your AI tools use another service, such as Jira.'));
+  await buttonNamed(empty.tab, 'Browse').click();
+  assert.deepEqual(tabs, ['mcp:browse-mcp'], 'Browse opens on MCP servers');
+  assert.ok(words.includes('Add one here and switch it on for the tools you choose.'), 'a tool here takes MCP servers, so the page can add one');
+  assert.ok(words.includes('Add your own'), 'and the form is there');
+
+  const servers = [{ name: 'sentry', label: 'Sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, state: { claude: 'ready', codex: 'off' } }];
+  const missed = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers, local: [], clients: TWO }) } });
+  missed.custInstalledQuery.mcp = 'zzz';
+  await missed.renderMcp();
+  assert.ok(textOf(missed.tab).includes('No MCP servers match'));
+  assert.ok(!textOf(missed.tab).includes('No MCP servers yet.'));
+  assert.equal(buttonNamed(missed.tab, 'Browse'), null, 'no Browse for a search miss');
+
+  const shown = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers, local: [], clients: TWO }) } });
+  await shown.renderMcp();
+  assert.ok(textOf(shown.tab).includes('MCP servers (1)'));
+  assert.ok(textOf(shown.tab).includes('Sentry'), 'a server is drawn as a row');
+  assert.ok(shown.tab.querySelector('.cust-search'), 'with a filter box once there is something to filter');
+});
+
+test('MCP tools that are not on this computer wait in a fold while a tool is here, and stay open when none is', async () => {
+  const folded = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers: [], local: [], clients: THREE }) } });
+  await folded.renderMcp();
+  const toggle = folded.tab.querySelector('.fold-row');
+  assert.ok(toggle, 'one folded row');
+  assert.ok(textOf(toggle).includes('1 more tool that take MCP servers'));
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  const shelf = folded.tab.querySelector('.tool-shelf');
+  assert.ok(!shelf.classList.contains('open'), 'folded');
+  assert.ok(textOf(shelf).includes('Not installed on this computer.'));
+  await toggle.click();
+  assert.ok(shelf.classList.contains('open'), 'and it opens');
+  assert.equal(folded.vars().mcpMissingOpen, true);
+
+  const none = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers: [], local: [], clients: [THREE[2]] }) } });
+  await none.renderMcp();
+  const words = textOf(none.tab);
+  assert.equal(none.tab.querySelector('.fold-row'), null, 'with no tool here they are the way forward, so not folded');
+  assert.ok(words.includes('No tool that takes MCP servers was found on this computer.'));
+  assert.ok(words.includes('Junie<span>Not installed on this computer.</span>'));
+  assert.ok(buttonNamed(none.tab, 'Get it'), 'each with its way to get it');
+  assert.ok(!words.includes('Add one here'), 'nothing here can add one, so the page does not say it can');
+  assert.ok(words.includes('Connections that let an AI tool use another service, such as Jira.'));
+  assert.ok(!words.includes('Add your own'));
+});
+
+test('a tool whose list could not be read is named on MCP servers, rather than its servers all looking off', async () => {
+  const unreadable = [{ clientId: 'codex', clientName: 'Codex', line: 'Not known which MCP servers Codex has: Switchboard could not read its config.' }];
+  const page = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers: [], local: [], clients: TWO, unreadable }) } });
+  await page.renderMcp();
+  const row = page.tab.querySelectorAll('.hc').find((n) => textOf(n).includes('Not known which MCP servers Codex has'));
+  assert.ok(row, 'the line is drawn');
+  assert.match(row.className, /warn/, 'as a warning');
+  assert.equal(row.firstChild.innerHTML, '!', 'with the warning mark');
+});
+
+test('the box after Add to my tools sits at the top of MCP servers until it is hidden', async () => {
+  let redrawn = 0;
+  const last = { title: 'Sentry', results: [{ outcome: 'failed', line: "Codex: could not add it. Codex's own command reported an error. To see Codex's own message, add the server inside Codex." }] };
+  const page = addonsPage({ view: 'mcp', lets: { mcpLastAdd: last } });
+  await page.renderMcp();
+  const box = page.tab.querySelector('.mcp-added');
+  assert.ok(box, 'the box is drawn');
+  assert.ok(textOf(box).includes('add the server inside Codex.'), "core's line, as it came");
+  assert.equal(page.tab.children.indexOf(box), 1, 'right under the sub-page buttons');
+  await buttonNamed(box, 'Hide').click();
+  assert.equal(page.vars().mcpLastAdd, null, 'Hide puts it away');
+});
+
+test('an empty skills list says "No skills yet.", a kind with none in it says nothing matches, and the strip names each tool\'s accounts in words', async () => {
+  const clients = [{ id: 'claude', name: 'Claude Code', available: true, accountCount: 2 }, { id: 'codex', name: 'Codex', available: true, accountCount: 1 }];
+  const empty = addonsPage({ view: 'skills', cust: { clients } });
+  await empty.renderMcp();
+  const words = textOf(empty.tab);
+  assert.ok(words.includes('No skills yet.'));
+  assert.ok(words.includes('Make one with the boxes below, or add one from Browse.'));
+  assert.ok(buttonNamed(empty.tab, '+ Create skill in every tool'), 'the boxes below are there');
+  assert.ok(words.includes('Claude Code (2 accounts) &middot; Codex &middot;'), 'the strip says "(2 accounts)", not "*2"');
+  assert.ok(words.includes('Your AI tools (2)'));
+  assert.equal(empty.tab.querySelector('.cust-search'), null, 'nothing to filter, so no filter box');
+  assert.equal(empty.tab.querySelector('.cust-pills'), null, 'nor kind buttons');
+
+  const skills = [{ name: 'code-audit', title: 'Code audit', builtin: false, state: {} }];
+  const narrowed = addonsPage({ view: 'skills', cust: { clients, skills }, lets: { custSkillFilter: 'builtin' }, globals: { customizationSkillRow: () => pageNode('div') } });
+  await narrowed.renderMcp();
+  assert.ok(textOf(narrowed.tab).includes('No skills match'), 'Built-in with none built in is a miss');
+  assert.ok(!textOf(narrowed.tab).includes('No skills yet.'));
+  assert.ok(narrowed.tab.querySelector('.cust-pills'), 'the kind buttons are there to change it');
+});
+
+test('Browse names a tool whose list could not be read above its MCP servers', async () => {
+  const unreadable = [{ clientId: 'codex', clientName: 'Codex', line: 'Not known which MCP servers Codex has: Switchboard could not read its config.' }];
+  const panel = pageNode('div');
+  const { renderMcpBrowse } = loadPage(['MARK', 'addonsEmptyText', 'addonsEmptyRow', 'mcpUnreadableRows', 'renderSeqs', 'beginRender', 'isCurrentRender', 'renderMcpBrowse'], ['renderMcpBrowse'], {
+    globals: { sb: { mcpBrowse: async () => ({ total: 0, matched: 0, categories: [], servers: [], unreadable }) }, mcpRow: () => pageNode('div') },
+    lets: { browseQuery: '', mcpCategory: '' },
+  });
+  await renderMcpBrowse(panel, TWO);
+  assert.ok(textOf(panel).includes('Not known which MCP servers Codex has'));
+  assert.ok(textOf(panel).includes('No MCP servers to show.'), 'and the empty list still says so');
+});
+
+// ---- Browse, drawn whole: both catalogues under one Type list and one search box ----
+
+const BROWSE_PAGE = ['MARK', 'renderSeqs', 'beginRender', 'isCurrentRender', 'mcpError', 'addonsEmptyText', 'addonsEmptyRow', 'addonsInput',
+  'mcpUnreadableRows', 'marketplaceSourceLabel', 'customizationMarketplaceRow', 'browseSections', 'renderAddonsBrowse',
+  'renderCustomizationsMarketplace', 'renderMcpBrowse'];
+
+function browsePage({ type = 'all', query = '', source = 'all', market = {}, catalog = {}, install } = {}) {
+  const calls = { market: [], catalog: [], toasts: [], tabs: [], redraws: 0, added: [], details: [], installs: [], timers: [] };
+  const panel = pageNode('div');
+  const page = loadPage(BROWSE_PAGE, ['renderAddonsBrowse'], {
+    lets: { browseType: type, browseQuery: query, browseSearchTimer: null, mktSource: source, mcpCategory: '' },
+    globals: {
+      sb: {
+        customizationsMarketplace: async (opts) => {
+          calls.market.push(opts);
+          return { total: 2, kindTotal: 2, matched: 1, items: [{ name: 'code-audit', title: 'Code audit', kind: 'skill', sources: ['anthropic'] }], ...market };
+        },
+        mcpBrowse: async (opts) => {
+          calls.catalog.push(opts);
+          return { total: 3, matched: 1, categories: [{ name: 'Monitoring', count: 1 }], servers: [{ name: 'sentry', label: 'Sentry' }], ...catalog };
+        },
+        customizationsInstall: install ?? (async (spec) => { calls.installs.push(spec); return { name: spec.target, clients: ['claude', 'codex'] }; }),
+      },
+      mcpRow: (s) => { const row = pageNode('div'); row.className = 'mcp-row'; row.innerHTML = s.label; return row; },
+      mcpAddToMyTools: (name) => calls.added.push(name),
+      openMarketplaceOverviewModal: (item, a, b, done) => { calls.details.push(item.name); done(); },
+      toast: (m) => calls.toasts.push(m),
+      openTab: (t) => calls.tabs.push(t),
+      renderMcp: () => { calls.redraws++; },
+      setTimeout: (fn) => { calls.timers.push(fn); return calls.timers.length; },
+      clearTimeout: (id) => { if (id) calls.timers[id - 1] = null; },
+    },
+  });
+  return { ...page, panel, calls, draw: () => page.renderAddonsBrowse(panel, TWO, TWO) };
+}
+
+test('Browse on All shows the search box, the Type list, skills and plugins with their count, and MCP servers with theirs', async () => {
+  const page = browsePage({ query: 'audit' });
+  await page.draw();
+  const words = textOf(page.panel);
+  const q = page.panel.querySelector('input');
+  assert.equal(q.placeholder, 'Search skills, plugins and MCP servers...');
+  assert.equal(q.value, 'audit', 'the search a person typed is still there after a redraw');
+  const type = page.panel.querySelector('#browseType');
+  assert.deepEqual(type.options.map((o) => [o.value, o.text]), [['all', 'All'], ['skill', 'Skills'], ['plugin', 'Plugins'], ['mcp', 'MCP servers']]);
+  assert.equal(type.value, 'all');
+  assert.ok(words.includes('Skills and plugins'), 'the first heading');
+  const where = page.panel.querySelector('[aria-label="Where from"]');
+  assert.deepEqual(where.options.map((o) => o.text), ['All Trusted Sources', 'Google Antigravity', 'Anthropic Claude', 'OpenAI Codex', 'Official MCP Registry']);
+  assert.ok(buttonNamed(page.panel, 'Install from GitHub'), 'with the GitHub box');
+  assert.ok(all(page.panel).find((n) => n.tag === 'input' && n.placeholder === 'GitHub owner/repo or link'));
+  assert.ok(words.includes('1 of 2 skills and plugins match'), 'a search counts what matched out of all');
+  assert.ok(words.includes('Code audit'), 'the card is drawn');
+  assert.ok(words.includes('trusted: Anthropic Claude'), 'naming the catalogue that vouches for it');
+  assert.deepEqual(page.panel.querySelectorAll('h2').map((h) => h.innerHTML), ['Skills and plugins', 'MCP servers'], 'one heading over each list');
+  assert.deepEqual(page.panel.querySelector('[aria-label="Category"]').options.map((o) => o.text), ['All categories', 'Monitoring (1)']);
+  assert.ok(words.includes('1 of 3 servers match'));
+  assert.ok(words.includes('Sentry'), 'the server row is drawn');
+  assert.deepEqual(page.calls.market, [{ query: 'audit', source: 'all', kind: 'skills-and-plugins' }]);
+  assert.deepEqual(page.calls.catalog, [{ query: 'audit', category: '' }]);
+});
+
+test('without a search, Browse counts everything, and an empty catalogue says so', async () => {
+  const page = browsePage({ market: { items: [], total: 0, kindTotal: 0 }, catalog: { servers: [], total: 0 } });
+  await page.draw();
+  const words = textOf(page.panel);
+  assert.ok(words.includes('0 skills and plugins'));
+  assert.ok(words.includes('0 servers'));
+  assert.ok(words.includes(addonsEmpty('market')), 'the skills list says it is empty');
+  assert.ok(words.includes('No MCP servers to show.'), 'and so does the server list');
+});
+
+function addonsEmpty(kind) {
+  const { addonsEmptyText } = loadPage(['addonsEmptyText'], ['addonsEmptyText']);
+  return addonsEmptyText(kind, '').title;
+}
+
+test('the Type list redraws Browse with the kind chosen, and each kind shows only its own lists', async () => {
+  const page = browsePage();
+  await page.draw();
+  const type = page.panel.querySelector('#browseType');
+  type.value = 'mcp';
+  for (const fn of type.handlers.change) fn();
+  assert.equal(page.vars().browseType, 'mcp');
+  assert.equal(page.calls.redraws, 1, 'the page is drawn again');
+
+  const servers = browsePage({ type: 'mcp' });
+  await servers.draw();
+  assert.ok(!textOf(servers.panel).includes('Skills and plugins'), 'MCP servers only');
+  assert.equal(servers.calls.market.length, 0);
+  const skills = browsePage({ type: 'skill' });
+  await skills.draw();
+  assert.equal(skills.calls.catalog.length, 0, 'Skills shows no servers');
+  assert.equal(skills.calls.market[0].kind, 'skill');
+  assert.ok(textOf(skills.panel).includes('2 skills'), 'and counts skills by name');
+});
+
+test('typing in Browse waits a moment, then redraws both lists with the words typed', async () => {
+  const page = browsePage();
+  await page.draw();
+  const q = page.panel.querySelector('input');
+  q.value = 'sentry';
+  for (const fn of q.handlers.input) fn();
+  q.value = 'sentry';
+  for (const fn of q.handlers.input) fn();
+  assert.equal(page.vars().browseQuery, 'sentry');
+  const waiting = page.calls.timers.filter(Boolean);
+  assert.equal(waiting.length, 1, 'one redraw waits, however fast the typing');
+  await waiting[0]();
+  await settle();
+  assert.deepEqual(page.calls.market.at(-1).query, 'sentry');
+  assert.deepEqual(page.calls.catalog.at(-1).query, 'sentry');
+});
+
+test('a source or category chosen on Browse redraws that list with it', async () => {
+  const page = browsePage();
+  await page.draw();
+  const where = page.panel.querySelector('[aria-label="Where from"]');
+  where.value = 'openai';
+  for (const fn of where.handlers.change) await fn();
+  await settle();
+  assert.equal(page.vars().mktSource, 'openai');
+  assert.equal(page.calls.market.at(-1).source, 'openai');
+  assert.ok(textOf(page.panel).includes('1 of 2 skills and plugins match'), 'a source counts as a filter');
+  const cat = page.panel.querySelector('[aria-label="Category"]');
+  cat.value = 'Monitoring';
+  for (const fn of cat.handlers.change) await fn();
+  await settle();
+  assert.equal(page.calls.catalog.at(-1).category, 'Monitoring');
+});
+
+test('Install on a Browse card installs it into every tool, says so, and opens Skills; a failure says why and lets it be pressed again', async () => {
+  const page = browsePage();
+  await page.draw();
+  await buttonNamed(page.panel, 'Install').click();
+  assert.deepEqual(page.calls.installs, [{ target: 'code-audit', clients: ['claude', 'codex'] }]);
+  assert.deepEqual(page.calls.toasts, ['Installed Code audit into 2 tools.']);
+  assert.deepEqual(page.calls.tabs, ['mcp:skills']);
+  await buttonNamed(page.panel, 'Details').click();
+  assert.deepEqual(page.calls.details, ['code-audit'], 'Details opens the overview');
+  assert.deepEqual(page.calls.tabs, ['mcp:skills', 'mcp:skills'], 'and after an install there, Skills');
+
+  const failing = browsePage({ install: async () => { throw new Error('no such repository'); } });
+  await failing.draw();
+  const btn = buttonNamed(failing.panel, 'Install');
+  await btn.click();
+  assert.equal(failing.calls.toasts.length, 1);
+  assert.equal(btn.disabled, false, 'it can be pressed again');
+  assert.equal(btn.innerHTML, 'Install');
+});
+
+test('Install from GitHub asks for an address first, then installs it into every tool', async () => {
+  const page = browsePage();
+  await page.draw();
+  const gh = buttonNamed(page.panel, 'Install from GitHub');
+  await gh.click();
+  assert.deepEqual(page.calls.toasts, ['Enter a GitHub owner/repo or URL first.']);
+  assert.deepEqual(page.calls.installs, []);
+  all(page.panel).find((n) => n.tag === 'input' && n.placeholder === 'GitHub owner/repo or link').value = ' owner/repo ';
+  await gh.click();
+  assert.deepEqual(page.calls.installs, [{ target: 'owner/repo', clients: ['claude', 'codex'] }]);
+  assert.equal(page.calls.toasts[1], 'Installed owner/repo into 2 tools.');
+  assert.deepEqual(page.calls.tabs, ['mcp:skills']);
+});
+
+test('an MCP server card on Browse adds it to my tools rather than installing it', async () => {
+  const page = browsePage({ market: { items: [{ name: 'sentry', title: 'Sentry', kind: 'mcp-remote' }] } });
+  await page.draw();
+  await buttonNamed(page.panel, 'Add to my tools').click();
+  assert.deepEqual(page.calls.added, ['sentry']);
+  assert.deepEqual(page.calls.installs, []);
+});
+
+// ---- Rules, drawn whole: Set up, the rule file line, each tool's rules file, custom agents ----
+
+function setupEnv(sb = {}) {
+  const calls = { toasts: [], redraws: 0 };
+  const page = loadPage([...SETUP, 'mcpError', 'openRulesSetup'], ['rulesSetupBox', 'rulesSetupRow'], {
+    lets: { rulesSetupOpen: true },
+    globals: { sb, toast: (m) => calls.toasts.push(m), renderMcp: async () => { calls.redraws++; } },
+  });
+  return { ...page, calls };
+}
+
+test('the Set up box is headed by what it lists, waits while a file is chosen, and closes once one is added', async () => {
+  let finish;
+  const { rulesSetupBox, vars, calls } = setupEnv({ rulesAddSource: () => new Promise((resolve) => { finish = resolve; }) });
+  const plan = planOf([{ clientId: 'codex', clientNames: ['Codex'], shown: '~/.codex/AGENTS.md', action: 'replace' }]);
+  const box = rulesSetupBox(plan);
+  assert.ok(textOf(box).includes(plan.title), 'the heading is the plan\'s own title');
+  const choose = buttonNamed(box, 'Choose a rule file...');
+  const pressed = choose.click();
+  assert.equal(choose.disabled, true, 'it cannot be pressed twice while the chooser is open');
+  finish({ ok: true });
+  await pressed;
+  assert.equal(vars().rulesSetupOpen, false, 'the box closes once a file is added');
+  assert.equal(calls.redraws, 1);
+});
+
+test('a rule file that could not be added says why and leaves Set up open; Cancel closes it', async () => {
+  const { rulesSetupBox, vars, calls } = setupEnv({ rulesAddSource: async () => { throw new Error('Error invoking remote method: the folder is gone'); } });
+  const box = rulesSetupBox(planOf([]));
+  await buttonNamed(box, 'Choose a rule file...').click();
+  assert.equal(calls.toasts.length, 1, 'the failure is said');
+  assert.equal(vars().rulesSetupOpen, true, 'and Set up stays open');
+  await buttonNamed(box, 'Cancel').click();
+  assert.equal(vars().rulesSetupOpen, false);
+  assert.equal(calls.redraws, 2, 'Cancel redraws the page without the box');
+});
+
+test('Set up opens its box and brings it into view', async () => {
+  const box = pageNode('div');
+  box.className = 'rules-setup';
+  const tab = pageNode('div');
+  tab.id = 'tab-mcp';
+  tab.appendChild(box);
+  const page = loadPage([...SETUP, 'openRulesSetup'], ['rulesSetupRow'], { lets: { rulesSetupOpen: false }, roots: [tab], globals: { renderMcp: async () => {} } });
+  await buttonNamed(page.rulesSetupRow(), 'Set up').click();
+  await settle();
+  assert.equal(page.vars().rulesSetupOpen, true);
+  assert.equal(box.scrolled, true, 'scrolled to');
+});
+
+test('with no rule file known, Rules offers Set up at once, with its box when open', async () => {
+  const page = addonsPage({ view: 'rules', lets: { rulesSetupOpen: true }, sb: { sharedFolderState: async () => ({ rulesSources: [] }) } });
+  await page.renderMcp();
+  assert.ok(textOf(page.tab).includes('Shared rules: off.'));
+  assert.ok(page.tab.querySelector('.rules-setup'), 'the box is drawn');
+  assert.ok(!textOf(page.tab).includes('Checking...'), 'without waiting on the rules state');
+});
+
+test('with rule files chosen, Rules says whether every tool is in step and offers Sync now, which says how it went', async () => {
+  const toasts = [];
+  let answer = { targets: [{ action: 'same' }] };
+  const page = addonsPage({
+    view: 'rules',
+    sb: {
+      sharedFolderState: async () => ({ rulesSources: ['~/.ai/rules/global.md'] }),
+      rulesState: async () => ({ sources: ['global.md'], targets: [{ action: 'same' }, { action: 'same' }] }),
+      rulesSync: async () => { if (answer instanceof Error) throw answer; return answer; },
+    },
+    globals: { toast: (m) => toasts.push(m) },
+  });
+  await page.renderMcp();
+  await settle();
+  const row = page.tab.querySelectorAll('.hc').find((n) => textOf(n).includes('Built from your rule files'));
+  assert.equal(row.className, 'hc ok', 'in step is marked ok');
+  assert.equal(row.firstChild.innerHTML, '&#10003;');
+  assert.ok(textOf(row).includes('1 source file · all 2 rules files in step'));
+  const sync = buttonNamed(row, 'Sync now');
+  assert.ok(sync, 'Sync now is offered');
+  await sync.click();
+  assert.equal(sync.disabled, true, 'it cannot be pressed again while it runs');
+  assert.deepEqual(toasts, ['Rules synced to every tool.']);
+  answer = { targets: [{ action: 'failed', file: 'X:/one/AGENTS.md' }] };
+  await sync.click();
+  assert.equal(toasts[1], 'Could not write 1 rules file: X:/one/AGENTS.md');
+  answer = new Error('Error invoking remote method: the disk is full');
+  await sync.click();
+  assert.equal(toasts.length, 3, 'a failure is said too');
+});
+
+test('each tool\'s rules file is listed with Open file when it exists, and the empty list offers Open Tools', async () => {
+  const opened = [];
+  const tabs = [];
+  const instructionFiles = [
+    { clientName: 'Codex', fileName: 'AGENTS.md', exists: true, sizeBytes: 12, preview: '# My rules', path: 'X:/home/.codex/AGENTS.md' },
+    { clientName: 'Claude Code', fileName: 'CLAUDE.md', exists: false, path: 'X:/home/.claude/CLAUDE.md' },
+  ];
+  const page = addonsPage({ view: 'rules', cust: { rules: { instructionFiles } }, sb: { openPath: (p) => opened.push(p) } });
+  await page.renderMcp();
+  const words = textOf(page.tab);
+  assert.ok(words.includes("Each tool's rules file (2)"));
+  assert.ok(words.includes('Not created yet in X:/home/.claude/CLAUDE.md'));
+  const buttonsHere = page.tab.querySelectorAll('button').filter((b) => b.innerHTML === 'Open file');
+  assert.equal(buttonsHere.length, 1, 'only the file that exists can be opened');
+  await buttonsHere[0].click();
+  assert.deepEqual(opened, ['X:/home/.codex/AGENTS.md']);
+
+  const empty = addonsPage({ view: 'rules', globals: { openTab: (t) => tabs.push(t) } });
+  await empty.renderMcp();
+  assert.ok(textOf(empty.tab).includes("Each tool's rules file (0)"));
+  await buttonNamed(empty.tab, 'Open Tools').click();
+  assert.deepEqual(tabs, ['providers']);
+});
+
+test('custom agents are listed with their model and can be switched per tool, which says so', async () => {
+  const toasts = [];
+  const set = [];
+  let toggle = null;
+  const page = addonsPage({
+    view: 'rules',
+    without: ['customizationProviderControl'],
+    cust: { agents: [{ name: 'reviewer', title: 'Reviewer', description: 'Reads diffs' }] },
+    sb: { customizationsSetAgent: async (...a) => { set.push(a); } },
+    globals: {
+      toast: (m) => toasts.push(m),
+      customizationProviderControl: (item, clients, onToggle) => { toggle = onToggle; const n = pageNode('div'); n.innerHTML = 'switches'; return n; },
+    },
+  });
+  await page.renderMcp();
+  const words = textOf(page.tab);
+  assert.ok(words.includes('Custom agents (1)'));
+  assert.ok(words.includes('Reviewer<span>model: inherit &middot; Reads diffs</span>'));
+  const agentRow = page.tab.querySelectorAll('.hc').find((n) => textOf(n).includes('Reviewer'));
+  assert.equal(agentRow.firstChild.innerHTML, '&#10003;', 'ticked');
+  assert.ok(words.includes('switches'), 'with its per-tool switches');
+  const btn = pageNode('button');
+  await toggle(TWO[1], true, btn);
+  assert.deepEqual(set, [['reviewer', 'codex', true]]);
+  assert.equal(btn.disabled, true, 'the switch waits while it works');
+  assert.deepEqual(toasts, ['Turned the agent reviewer on in Codex.']);
+  await toggle(TWO[1], false, btn, { silent: true });
+  assert.equal(toasts.length, 1, 'a silent switch says nothing');
+
+  const none = addonsPage({ view: 'rules' });
+  await none.renderMcp();
+  assert.ok(textOf(none.tab).includes('Custom agents (0)'));
+  assert.ok(textOf(none.tab).includes(addonsEmpty('agents')), 'the empty list says what agents are for');
+});
+
+// ---- MCP servers and Skills & plugins: the parts of each page a person uses ----
+
+test('the fold of missing MCP tools names them, shows its arrow, says when it is open, and each row offers Get it', async () => {
+  const opened = [];
+  const page = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers: [], local: [], clients: THREE }), openExternal: (u) => opened.push(u) } });
+  await page.renderMcp();
+  const toggle = page.tab.querySelector('.fold-row');
+  assert.match(toggle.innerHTML, /fold-arrow/, 'the arrow that says it opens');
+  assert.equal(toggle.querySelector('.fold-hint').innerHTML, 'Junie', 'the folded tools are named');
+  await toggle.click();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true', 'a screen reader hears that it opened');
+  const row = page.tab.querySelector('.tool-shelf').querySelector('.hc');
+  assert.equal(row.firstChild.innerHTML, 'i', 'marked as information');
+  await buttonNamed(page.tab.querySelector('.tool-shelf'), 'Get it').click();
+  assert.deepEqual(opened, ['https://www.jetbrains.com/junie/']);
+});
+
+test('with no MCP tool here, each missing tool is marked and its Get it opens the vendor site', async () => {
+  const opened = [];
+  const page = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers: [], local: [], clients: [THREE[2]] }), openExternal: (u) => opened.push(u) } });
+  await page.renderMcp();
+  const row = page.tab.querySelectorAll('.hc').find((n) => textOf(n).includes('Junie'));
+  assert.equal(row.firstChild.innerHTML, 'i');
+  await buttonNamed(row, 'Get it').click();
+  assert.deepEqual(opened, ['https://www.jetbrains.com/junie/']);
+});
+
+test('Add your own has its three boxes and the add buttons under its heading', async () => {
+  const page = addonsPage({ view: 'mcp' });
+  await page.renderMcp();
+  const form = page.tab.querySelector('.mcp-add-form');
+  assert.ok(form, 'the form is drawn');
+  assert.deepEqual(form.querySelectorAll('input').filter((n) => n.placeholder).map((n) => n.placeholder),
+    ['Name, such as my-tracker', 'https://.../mcp, or a command', 'Arguments for a command (optional)']);
+  assert.ok(buttonNamed(form, 'Add to my tools'), 'with the button that adds it');
+  assert.match(form.querySelector('input').style.cssText, /flex:1 1 180px/, 'each box keeps the width that shows its whole hint');
+});
+
+test('the filter box keeps what was typed and filters as a person types', async () => {
+  const servers = [{ name: 'sentry', label: 'Sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, state: { claude: 'ready', codex: 'off' } }];
+  const page = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers, local: [], clients: TWO }) } });
+  page.custInstalledQuery.mcp = 'sen';
+  await page.renderMcp();
+  const box = page.tab.querySelector('.cust-search');
+  assert.equal(box.value, 'sen');
+  assert.equal(box.placeholder, 'Filter MCP servers...');
+  box.value = 'zzz';
+  for (const fn of box.handlers.input) fn();
+  await settle();
+  assert.equal(page.custInstalledQuery.mcp, 'zzz');
+  assert.ok(textOf(page.tab).includes('No MCP servers match'), 'and the page is drawn again with it');
+});
+
+test('an empty plugins list\'s Browse opens Browse on plugins, and the skill kind buttons sort the list', async () => {
+  const tabs = [];
+  const skills = [{ name: 'code-audit', title: 'Code audit', builtin: false, state: {} }];
+  const page = addonsPage({ view: 'skills', cust: { skills }, globals: { openTab: (t) => tabs.push(t), customizationSkillRow: () => pageNode('div') } });
+  await page.renderMcp();
+  await buttonNamed(page.tab, 'Browse').click();
+  assert.deepEqual(tabs, ['mcp:browse-plugins']);
+  const pills = page.tab.querySelector('.cust-pills');
+  assert.deepEqual(pills.children.map((b) => b.innerHTML), ['All (1)', 'Custom / Global (1)', 'Built-in (0)']);
+  await buttonNamed(pills, 'Built-in (0)').click();
+  await settle();
+  assert.equal(page.vars().custSkillFilter, 'builtin');
+  assert.ok(textOf(page.tab).includes('No skills match'), 'the list is drawn again for that kind');
+});
+
+// ---- The pieces every MCP row and the add form are built from ----
+
+test('the box after Add to my tools is read out, marks each line, and says when nothing was tried', () => {
+  const { mcpAddResultBox } = mcpEnv();
+  const box = mcpAddResultBox({ title: 'Sentry', results: [{ outcome: 'added', signIn: 'none', line: 'Codex: added.' }] }, () => {});
+  assert.equal(box.getAttribute('role'), 'status', 'a screen reader reads it out when it appears');
+  const line = box.querySelector('.mcp-added-line');
+  assert.equal(line.firstChild.innerHTML, '&#10003;', 'an added line is ticked');
+  const none = mcpAddResultBox({ title: 'Sentry', results: [] }, () => {});
+  assert.ok(textOf(none).includes('Nothing was added: no tool was chosen, or none of your tools takes MCP servers.'));
+});
+
+test('Choose tools opens real ticks and turns into "Use all my tools", and back', async () => {
+  const { mcpAddControl } = mcpEnv();
+  const control = mcpAddControl({ name: 'sentry', cannot: {} }, TWO);
+  const choose = buttonNamed(control, 'Choose tools');
+  await choose.click();
+  assert.equal(choose.innerHTML, 'Use all my tools');
+  assert.ok(control.querySelectorAll('input').every((t) => t.type === 'checkbox'), 'each tool is a tick box');
+  await choose.click();
+  assert.equal(choose.innerHTML, 'Choose tools');
+});
+
+test('Add to my tools with nothing chosen changes nothing; a failure says why and gives the button back; success says it went', async () => {
+  const calls = { added: [], toasts: [], tabs: [] };
+  const { mcpAddToMyTools } = loadPage(MCP_ROW, ['mcpAddToMyTools'], {
+    lets: { mcpLastAdd: null },
+    globals: {
+      sb: { mcpAddToTools: async (name) => { if (name === 'broken') throw new Error('Error invoking remote method: the window lost its connection'); calls.added.push(name); return { results: [] }; } },
+      toast: (m) => calls.toasts.push(m),
+      openTab: (t) => calls.tabs.push(t),
+    },
+  });
+  assert.equal(await mcpAddToMyTools('sentry', []), false);
+  assert.deepEqual(calls.added, [], 'no tool was asked');
+  assert.deepEqual(calls.toasts, ['Tick at least one tool first.']);
+  const btn = pageNode('button');
+  btn.textContent = 'Add to my tools';
+  assert.equal(await mcpAddToMyTools('broken', null, btn), false);
+  assert.equal(calls.toasts.length, 2, 'the failure is said');
+  assert.equal(btn.disabled, false, 'the button can be pressed again');
+  assert.equal(btn.textContent, 'Add to my tools');
+  assert.equal(await mcpAddToMyTools('sentry', null), true, 'a finished add says so to whoever pressed');
+  assert.deepEqual(calls.tabs, ['mcp:mcp']);
+});
+
+test('Add your own adds a typed server in one press, and a server that cannot be saved stops there and says why', async () => {
+  const { mcpAddControl, mcpOwnServerStart, calls } = mcpEnv();
+  const typed = ['tracker', 'https://mcp.example.com/mcp', ''];
+  await buttonNamed(mcpAddControl(null, TWO, mcpOwnServerStart(() => typed)), 'Add to my tools').click();
+  assert.deepEqual(calls.added, [['tracker', null]], 'saved and added in the same press');
+
+  const refused = mcpEnv({ sb: { mcpAdd: async () => { throw new Error('Error invoking remote method: invalid server name'); } } });
+  await buttonNamed(refused.mcpAddControl(null, TWO, refused.mcpOwnServerStart(() => ['Bad Name', 'https://mcp.example.com/mcp', ''])), 'Add to my tools').click();
+  assert.equal(refused.calls.toasts.length, 1, 'the reason is said');
+  assert.deepEqual(refused.calls.added, [], 'and nothing is added to any tool');
+});
+
+test('Turn on for all says so when every tool that can use the server has it already', async () => {
+  const { mcpProviderControl, calls } = mcpEnv();
+  const control = mcpProviderControl({ name: 'sentry', label: 'Sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, state: { claude: 'ready', codex: 'ready' } }, TWO, () => {});
+  const all = buttonNamed(control, 'Turn on for all');
+  if (all) {
+    await all.click();
+    assert.deepEqual(calls.toasts, ['Sentry is already on in every tool that can use it.']);
+    assert.deepEqual(calls.added, [], 'nothing is asked of any tool');
+    assert.equal(all.disabled, false, 'and the button stays usable');
+  }
+  const half = mcpProviderControl({ name: 'sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, state: { claude: 'ready', codex: 'off' } }, TWO, () => {});
+  const btn = buttonNamed(half, 'Turn on for all');
+  await btn.click();
+  assert.equal(btn.disabled, true, 'a finished add leaves it pressed until the page is drawn again');
+});
+
+test('a row\'s tool that cannot take a server is greyed and says why on hover', () => {
+  const { mcpProviderControl } = mcpEnv();
+  const control = mcpProviderControl({ name: 'sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, only: ['claude'], state: { claude: 'off', codex: 'off' } }, TWO, () => {});
+  const codex = all(control).find((n) => n.className.startsWith('cust-pop-item') && textOf(n).includes('Codex'));
+  assert.equal(codex.disabled, true);
+  assert.ok(codex.title.length > 0, 'with the reason');
+});
+
+test('turning a server on in one tool from its chip goes through Add to my tools, with core\'s line', async () => {
+  const { mcpRow, calls } = mcpEnv();
+  const row = mcpRow({ name: 'sentry', label: 'Sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, state: { claude: 'ready', codex: 'off' } }, TWO, () => {}, { togglable: true });
+  const chip = all(row).find((n) => n.tag === 'button' && /Codex/.test(n.innerHTML) && !n.className.startsWith('cust-pop-item'))
+    ?? all(row).find((n) => n.className.startsWith('cust-pop-item') && textOf(n).includes('Codex'));
+  await chip.click();
+  assert.deepEqual(calls.added, [['sentry', ['codex']]]);
+  assert.deepEqual(calls.toasts, ['codex: added.']);
+});
+
+test('an MCP row offers its actions, which open and close a list of what the server lets a tool do', async () => {
+  const { mcpRow } = mcpEnv({ sb: { mcpServerTools: async () => ({ count: 1, tools: [{ name: 'search_issues', description: 'Find issues' }] }) } });
+  const row = mcpRow({ name: 'sentry', label: 'Sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, toolCount: 1, state: { claude: 'ready' } }, TWO, () => {});
+  const actions = buttonNamed(row, '1 action');
+  assert.ok(actions, 'the count is a button');
+  await actions.click();
+  const drawer = row.querySelector('.mcp-tools-drawer');
+  assert.ok(drawer.innerHTML.includes('<b>search_issues</b> &middot; Find issues'));
+  await actions.click();
+  assert.equal(row.querySelector('.mcp-tools-drawer'), null, 'a second press closes it');
+});
+
+test('a skill or agent chip names the tool with its account count in words', () => {
+  const { customizationClientChip } = loadPage(['MARK', 'toolAccountsSuffix', 'customizationClientChip'], ['customizationClientChip']);
+  const chip = customizationClientChip({ name: 'code-audit', state: { claude: 'on' } }, { id: 'claude', name: 'Claude Code', accountCount: 2 }, () => {});
+  assert.equal(chip.innerHTML, '&#10003; Claude Code (2 accounts)');
+});
+
+test('Details on an MCP server adds it through Add to my tools and closes, without a second "installed" step', async () => {
+  const added = [];
+  let after = 0;
+  const { openMarketplaceOverviewModal, document } = loadPage(['MARK', 'mcpError', 'marketplaceSourceLabel', 'openMarketplaceOverviewModal'], ['openMarketplaceOverviewModal'], {
+    globals: { sb: { openExternal: () => {} }, toast: () => {}, mcpAddToMyTools: async (...a) => { added.push(a); return true; } },
+  });
+  openMarketplaceOverviewModal({ name: 'sentry', title: 'Sentry', kind: 'mcp-remote', url: 'https://mcp.sentry.dev/mcp' }, TWO, [], () => { after++; });
+  const backdrop = document.body.lastChild;
+  await buttonNamed(backdrop, 'Add to the chosen tools').click();
+  assert.equal(added.length, 1, 'added once');
+  assert.equal(added[0][0], 'sentry');
+  assert.equal(document.body.children.includes(backdrop), false, 'the window closed');
+  assert.equal(after, 0, 'Add to my tools already shows where it went');
+});
+
+test('Browse drawn again keeps the source a person chose', async () => {
+  const page = browsePage({ source: 'openai' });
+  await page.draw();
+  assert.equal(page.panel.querySelector('[aria-label="Where from"]').value, 'openai');
+});
+
+test('Sync now and an agent switch each draw Rules again, and a failed switch says why', async () => {
+  let stateReads = 0;
+  let custReads = 0;
+  const toasts = [];
+  let toggle = null;
+  const page = addonsPage({
+    view: 'rules',
+    without: ['customizationProviderControl'],
+    cust: { agents: [{ name: 'reviewer' }] },
+    sb: {
+      sharedFolderState: async () => ({ rulesSources: ['~/.ai/rules/global.md'] }),
+      rulesState: async () => { stateReads++; return { sources: ['global.md'], targets: [] }; },
+      rulesSync: async () => ({ targets: [] }),
+      customizationsState: async () => { custReads++; return { clients: TWO, plugins: [], skills: [], agents: [{ name: 'reviewer' }], rules: { instructionFiles: [] } }; },
+      customizationsSetAgent: async () => { throw new Error("Error invoking remote method 'sb:customizationsSetAgent': Error: the file is locked"); },
+    },
+    globals: {
+      toast: (m) => toasts.push(m),
+      customizationProviderControl: (item, clients, onToggle) => { toggle = onToggle; return pageNode('div'); },
+    },
+  });
+  await page.renderMcp();
+  await settle();
+  await buttonNamed(page.tab, 'Sync now').click();
+  await settle();
+  assert.equal(stateReads, 2, 'the rules line is read again after a sync');
+  const before = custReads;
+  await toggle(TWO[0], true, pageNode('button'));
+  await settle();
+  assert.equal(toasts.at(-1), 'the file is locked', 'the reason, without the window\'s own words');
+  assert.equal(custReads, before + 1, 'and the page is drawn again');
+});
+
+test('a server chip turns the server on in that tool through Add to my tools', async () => {
+  const { calls, ...page } = mcpEnv();
+  const { mcpChip } = loadPage(MCP_ROW, ['mcpChip'], {
+    lets: { mcpLastAdd: null },
+    globals: {
+      sb: { mcpAddToTools: async (name, ids) => { calls.added.push([name, ids]); return { results: [{ line: 'Codex: added.' }] }; } },
+      toast: (m) => calls.toasts.push(m),
+      confirm: () => true,
+    },
+  });
+  void page;
+  await mcpChip({ name: 'sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, state: { codex: 'off' } }, TWO[1], () => {}).click();
+  assert.deepEqual(calls.added, [['sentry', ['codex']]]);
+  assert.deepEqual(calls.toasts, ['Codex: added.']);
+});
+
+test('a timer no preset names reads as minutes in words', () => {
+  const { automationIntervalLabel } = loadPage(['automationIntervalLabel'], ['automationIntervalLabel']);
+  assert.equal(automationIntervalLabel(45, []), 'every 45 minutes');
+  assert.equal(automationIntervalLabel(1, []), 'every 1 minute');
+});
+
+test('hover text on a server row says what Details and the actions button do, and Run now says why it is off', async () => {
+  const { mcpRow } = mcpEnv({ sb: { mcpServerTools: async () => ({ tools: [] }) } });
+  const row = mcpRow({ name: 'sentry', label: 'Sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, toolCount: 2, state: { claude: 'ready' } }, TWO, () => {});
+  assert.equal(buttonNamed(row, 'Details').title, 'Everything about Sentry, with where it points');
+  assert.equal(buttonNamed(row, '2 actions').title, 'See the actions Sentry offers');
+  assert.match(HTML, /^ {4}runBtn\.title = RUN_NOW_OFF;$/m, 'Run now keeps the reason on hover too');
+});
+
+// The drawing code reads and writes these page-level values. The tests hand each one in,
+// so this pins that the page itself still declares every one, with the value it starts at.
+test('every page-level value the Tools and Add-ons pages keep is declared, with its starting value', () => {
+  for (const line of ['let toolShelfOpen = null;', 'let serviceStatusShowAll = false;', 'let mcpLastAdd = null;', 'let rulesSetupOpen = false;',
+    'let mcpMissingOpen = false;', "let browseType = 'all';", "let browseQuery = '';", 'let browseSearchTimer = null;']) {
+    assert.ok(HTML.split('\n').includes(line), line);
+  }
 });

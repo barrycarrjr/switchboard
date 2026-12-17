@@ -178,3 +178,17 @@ export function serviceStatusEntries(tools, health, installedIds) {
     return entry;
   });
 }
+
+/**
+ * Service status as the window asks for it (sb:providerHealth): each tool's status page
+ * and which tools are installed, read side by side. An installed list that cannot be read
+ * is null, so every entry says unknown and the page shows it, rather than the whole
+ * answer failing or every service being hidden.
+ */
+export async function loadServiceStatus(tools, { fetchHealth, readInstalled }) {
+  const [health, installedIds] = await Promise.all([
+    fetchHealth(),
+    Promise.resolve().then(readInstalled).catch(() => null),
+  ]);
+  return serviceStatusEntries(tools, health, installedIds);
+}

@@ -1470,6 +1470,24 @@ export function searchMarketplace(items = loadMarketplaceCatalog(), {
 }
 
 /**
+ * One answer for Browse's skills and plugins (sb:customizationsMarketplace): what matched,
+ * how many the catalogue has, and `kindTotal`, how many of the kind asked for before the
+ * search and the source filter, so Browse counts its skills and plugins without the MCP
+ * servers it lists elsewhere.
+ */
+export function marketplacePage(items, opts = {}) {
+  const all = Array.isArray(items) ? items : [];
+  const matched = searchMarketplace(all, opts ?? {});
+  return {
+    total: all.length,
+    kindTotal: searchMarketplace(all, { kind: opts?.kind ?? 'all' }).length,
+    matched: matched.length,
+    sources: MARKETPLACE_SOURCES,
+    items: matched,
+  };
+}
+
+/**
  * Install a plugin or skill from the aggregated Marketplace into Switchboard's central
  * store and fan out its skills to the chosen target clients (`claude`, `codex`,
  * `antigravity`, `grok`, `qwen`, etc.).

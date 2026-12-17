@@ -2597,8 +2597,13 @@ function absentToolCard(t) {
   const card = el('div', 'prov tool-card');
   card.appendChild(el('div', 'pi', esc(t.name[0])));
   card.lastChild.style.background = TOOL_COLORS[t.id] || '#5b6675';
-  const pm = el('div', 'pm', `<b>${esc(t.name)}</b>${t.url ? '<a class="ext" title="Vendor site">&#8599;</a>' : ''}`);
-  if (t.url) pm.querySelector('.ext').addEventListener('click', () => sb.openExternal(t.url));
+  const pm = el('div', 'pm', `<b>${esc(t.name)}</b>`);
+  if (t.url) {
+    const ext = el('a', 'ext', '&#8599;');
+    ext.title = 'Vendor site';
+    ext.addEventListener('click', () => sb.openExternal(t.url));
+    pm.appendChild(ext);
+  }
   if (t.severalAccounts === true) pm.appendChild(el('span', 'src-pill', 'Several accounts'));
   card.appendChild(pm);
   const actions = el('div', 'tool-actions');
@@ -2618,10 +2623,18 @@ function absentToolCard(t) {
   return card;
 }
 
-// How installs, updates and the "Update available" answer work. It sits inside the folded
-// row, because it is about installing; with every tool installed there is no folded row,
-// so it follows the cards instead of going missing.
-const TOOLS_INSTALL_NOTE = 'Install, update, and uninstall run in a visible terminal through the vendor\'s own mechanism (winget, npm, pip). "Update available" comes from asking that same mechanism; Switchboard never guesses, and it never wires a button to an unverified package. The &#8599; icon opens the vendor site. Re-detect by reopening this tab.';
+/**
+ * How installs, updates and the "Update available" answer work. It sits inside the folded
+ * row, because it is about installing; with every tool installed there is no folded row,
+ * so it follows the cards instead of going missing. The sentence about the arrow icon is
+ * said only when a card on the page shows one: only the cards of tools that are not
+ * installed carry it (an installed tool's vendor site is in its "..." menu).
+ */
+function toolsInstallNote(arrowShown) {
+  return 'Install, update, and uninstall run in a visible terminal through the vendor\'s own mechanism (winget, npm, pip). "Update available" comes from asking that same mechanism; Switchboard never guesses, and it never wires a button to an unverified package.'
+    + (arrowShown ? ' The &#8599; icon opens the vendor site.' : '')
+    + ' Re-detect by reopening this tab.';
+}
 
 // Whether the folded row of tools you can add is open. Kept while the window is open, so
 // a redraw (an install finishing, a return to the tab) does not fold it again. Null until
@@ -2651,7 +2664,7 @@ function toolShelf(absent, anyInstalled) {
     toggle.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
   });
   for (const t of absent) list.appendChild(absentToolCard(t));
-  list.appendChild(el('p', 'panelnote', TOOLS_INSTALL_NOTE));
+  list.appendChild(el('p', 'panelnote', toolsInstallNote(absent.some((t) => t.url))));
   wrap.append(toggle, list);
   return wrap;
 }
@@ -2685,7 +2698,7 @@ async function renderProviders() {
     panel.appendChild(built.card);
   }
   if (absent.length) panel.appendChild(toolShelf(absent, installed.length > 0));
-  else panel.appendChild(el('p', 'panelnote', TOOLS_INSTALL_NOTE));
+  else panel.appendChild(el('p', 'panelnote', toolsInstallNote(false)));
   realPanel.replaceChildren(...panel.childNodes);
 
   // Second pass: only claim an update when the vendor mechanism reports one. A check that
@@ -6355,6 +6368,19 @@ function rulesSetupBox(plan) {
   return box;
 }
 
+/**
+ * A warning row for each tool whose MCP list could not be read (core's line), so the page
+ * says it does not know which servers that tool has rather than showing them all as off.
+ */
+function mcpUnreadableRows(list) {
+  return (Array.isArray(list) ? list : []).map((u) => {
+    const row = el('div', 'hc warn');
+    row.appendChild(el('div', 'hi', MARK.warn));
+    row.appendChild(el('div', 'hm', esc(u.line)));
+    return row;
+  });
+}
+
 // Whether the folded row of MCP tools that are not on this computer is open.
 let mcpMissingOpen = false;
 
@@ -6716,8 +6742,13 @@ async function renderMcp() {
     }
     const filteredServers = servers.filter((s) => matchesQuery([s.name, s.label, s.title, s.description, s.url, s.command].join(' ')));
     panel.appendChild(el('div', 'grouphead', 'MCP servers (' + filteredServers.length + ')'));
-    panel.appendChild(el('p', 'panelnote', 'Connections that let an AI tool use another service, such as Jira. Add one here and switch it on for the tools you choose.'));
+    // "Add one here" only where the page can: with no tool that takes MCP servers there is
+    // no way to add one, and the line under it says why.
+    panel.appendChild(el('p', 'panelnote', usable.length
+      ? 'Connections that let an AI tool use another service, such as Jira. Add one here and switch it on for the tools you choose.'
+      : 'Connections that let an AI tool use another service, such as Jira.'));
     if (!usable.length) panel.appendChild(el('div', 'empty', 'No tool that takes MCP servers was found on this computer.'));
+    for (const row of mcpUnreadableRows(state.unreadable)) panel.appendChild(row);
 
     if (!filteredServers.length && usable.length) {
       const go = el('button', 'btn primary', 'Browse');
@@ -6961,11 +6992,12 @@ async function renderMcpBrowse(panel, clients) {
     count.textContent = filtered
       ? data.matched + ' of ' + data.total + ' servers match'
       : data.total + ' servers';
+    const unknown = mcpUnreadableRows(data.unreadable);
     if (!data.servers.length) {
-      list.replaceChildren(addonsEmptyRow('catalog', filtered ? (browseQuery.trim() || true) : ''));
+      list.replaceChildren(...unknown, addonsEmptyRow('catalog', filtered ? (browseQuery.trim() || true) : ''));
       return;
     }
-    list.replaceChildren(...data.servers.map((s) => mcpRow(s, clients, paint, { showCategory: true })));
+    list.replaceChildren(...unknown, ...data.servers.map((s) => mcpRow(s, clients, paint, { showCategory: true })));
   };
 
   cat.addEventListener('change', () => { mcpCategory = cat.value; paint(); });

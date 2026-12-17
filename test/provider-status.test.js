@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { tempDir } from '../test-support/tempdir.js';
 import { TOOLS } from '../core/providers.js';
 import {
@@ -12,6 +14,7 @@ import {
   classifyLiveResponse,
   fetchAllProviderStatus,
   serviceStatusEntries,
+  loadServiceStatus,
 } from '../core/provider-status.js';
 
 function tmpFile() {
@@ -165,4 +168,17 @@ test('when what is installed cannot be read, every service says unknown rather t
   const list = serviceStatusEntries(TOOLS, health, null);
   assert.ok(list.every((e) => e.installed === null));
   assert.match(list.find((e) => e.id === 'ollama').summary, /under Health, Checks\.$/);
+});
+
+test('Service status reads the status pages and what is installed side by side, and a failed installed list means unknown', async () => {
+  const health = { claude: { tier: 'live', level: 'ok' } };
+  const both = await loadServiceStatus(TOOLS, { fetchHealth: async () => health, readInstalled: async () => ['claude'] });
+  assert.equal(both.find((e) => e.id === 'claude').installed, true);
+  assert.equal(both.find((e) => e.id === 'claude').level, 'ok');
+  assert.equal(both.find((e) => e.id === 'codex').installed, false);
+  const failed = await loadServiceStatus(TOOLS, { fetchHealth: async () => health, readInstalled: async () => { throw new Error('could not look'); } });
+  assert.ok(failed.every((e) => e.installed === null), 'every service shown, none called not installed');
+  // Pinned at source because main.js needs the whole app to run.
+  const main = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main.js'), 'utf8');
+  assert.match(main, /ipcMain\.handle\('sb:providerHealth', \(_e, force = false\) => loadServiceStatus\(TOOLS, \{ fetchHealth: \(\) => fetchAllProviderStatus\(\{ force \}\), readInstalled: installedCustomizationToolIds \}\)\);/);
 });

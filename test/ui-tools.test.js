@@ -41,6 +41,8 @@ const detected = (installedIds) => TOOLS.map((t) => ({
   version: installedIds.includes(t.id) ? `${t.id} 1.2.3` : null,
   onPath: installedIds.includes(t.id),
   install: t.install,
+  url: t.url,
+  note: t.note,
   severalAccounts: holdsSeveralAccounts(t.id),
 }));
 
@@ -140,7 +142,7 @@ test('the Tools pages and Service status have no filled blue button, because non
 // drops the grey line, renames the heading, puts "Add account" on every tool, never shows
 // Update or sends "Add account" nowhere fails here.
 
-const TOOL_PAGE = ['renderSeqs', 'beginRender', 'isCurrentRender', 'TOOL_COLORS', 'TOOL_NOTE', 'TOOLS_INSTALL_NOTE',
+const TOOL_PAGE = ['renderSeqs', 'beginRender', 'isCurrentRender', 'TOOL_COLORS', 'TOOL_NOTE', 'toolsInstallNote',
   'splitToolsForPage', 'toolShelfTitle', 'toolShelfHint', 'toolStatusView', 'openTerminalTitle', 'installedToolCard',
   'absentToolCard', 'toolShelf', 'renderProviders'];
 
@@ -180,11 +182,56 @@ test('Command-line tools draws its grey line, the "On this computer" heading and
   assert.ok(words.includes('update status unknown'), 'and one it did not, in words');
 });
 
-test('with every tool installed, the note on how installs run still shows under the cards', async () => {
+test('with every tool installed, the note on how installs run still shows under the cards, and names no icon none of them shows', async () => {
   const { renderProviders, panel } = toolsPage({ installedIds: TOOLS.map((t) => t.id) });
   await renderProviders();
   assert.equal(panel.querySelector('.tool-shelf'), null, 'there is nothing to fold');
   assert.ok(textOf(panel).includes('Install, update, and uninstall run in a visible terminal'), 'and the note is not lost with the fold');
+  assert.ok(textOf(panel).includes('Re-detect by reopening this tab.'));
+  assert.doesNotMatch(textOf(panel), /icon opens the vendor site/, 'an installed tool\'s card has no arrow, so the note does not mention one');
+});
+
+test('inside the folded row the note names the arrow, which the cards there show', async () => {
+  const { renderProviders, panel } = toolsPage({ installedIds: ['claude'] });
+  await renderProviders();
+  const shelf = panel.querySelector('.tool-shelf');
+  assert.ok(shelf.querySelector('.ext'), 'a card in the fold shows the arrow');
+  assert.match(textOf(shelf), /The &#8599; icon opens the vendor site\./);
+});
+
+test('with nothing installed the page says so, and the folded row starts open with every tool', async () => {
+  const { renderProviders, panel } = toolsPage({ installedIds: [] });
+  await renderProviders();
+  assert.ok(textOf(panel).includes('No AI tool is installed yet. Install the ones you use from the list below.'));
+  assert.ok(panel.querySelector('.grouphead').innerHTML === 'On this computer (0)');
+  const toggle = panel.querySelector('.fold-row');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true', 'open, since the list below is the way forward');
+  assert.ok(textOf(toggle).includes('14 tools you can add'));
+  assert.equal(panel.querySelector('.tool-shelf').querySelectorAll('.tool-card').length, 14);
+});
+
+test('the folded row opens and closes, and stays as the person left it', async () => {
+  const { renderProviders, panel, vars } = toolsPage({ installedIds: ['claude', 'codex'] });
+  await renderProviders();
+  const toggle = panel.querySelector('.fold-row');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false', 'folded while a tool is installed');
+  assert.ok(textOf(toggle).includes('Gemini CLI, Qwen Code, Copilot CLI and 9 more'), 'with a taste of what is inside');
+  await toggle.click();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.ok(panel.querySelector('.tool-shelf').classList.contains('open'));
+  assert.equal(vars().toolShelfOpen, true, 'remembered for the next draw');
+});
+
+test('a tool with no automatic install has no Install button, and one with an install runs it', async () => {
+  const { panel, renderProviders, calls } = toolsPage({ installedIds: [] });
+  await renderProviders();
+  const cards = panel.querySelectorAll('.tool-card');
+  const cardOf = (name) => { const c = cards.find((n) => textOf(n).includes('<b>' + name + '</b>')); assert.ok(c, name + ' has a card'); return c; };
+  const cursor = cardOf('Cursor CLI (cursor-agent)');
+  assert.equal(buttonNamed(cursor, 'Install'), null, 'Cursor CLI says it has none');
+  assert.ok(textOf(cursor).includes('No automated Windows install from the vendor yet'), 'and says why');
+  await buttonNamed(cardOf('Codex'), 'Install').click();
+  assert.deepEqual(calls.installs, [['codex', 'install']]);
 });
 
 test('Add account is only on the tools that can hold several accounts, and it goes to that tool\'s add form', async () => {
@@ -281,4 +328,209 @@ test('Add account on a tool the Accounts tab does not list says so instead of do
   await page.openAddAccount({ id: 'qwen', name: 'Qwen Code' });
   assert.equal(calls.toasts.length, 1);
   assert.match(calls.toasts[0], /Qwen Code is not on the Accounts tab yet/);
+});
+
+// ---- Service status, run on a small fake page ----
+
+const SERVICE_PAGE = ['TOOL_COLORS', 'phFoot', 'providerHealthCard', 'providerHealthSummary', 'serviceStatusView', 'providerHealthSection'];
+
+function servicePage(installedIds) {
+  const list = TOOLS.map((t) => ({ id: t.id, name: t.name, tier: 'limited', level: 'info', installed: installedIds === null ? null : installedIds.includes(t.id) }));
+  let refreshed = 0;
+  const page = loadPage(SERVICE_PAGE, ['providerHealthSection'], {
+    globals: { sb: { openExternal: () => {} }, phLabel: () => 'No live check', phRelTime: () => 'just now' },
+    lets: { serviceStatusShowAll: false },
+  });
+  const section = page.providerHealthSection(list, () => { refreshed += 1; });
+  return { ...page, section, refreshed: () => refreshed };
+}
+
+test('Service status draws the services of the installed tools, and "Show all 14" draws the rest until it is pressed again', async () => {
+  const { section, vars } = servicePage(['claude', 'codex']);
+  assert.deepEqual(section.querySelectorAll('.phc-title').map((n) => n.innerHTML), ['Claude Code', 'Codex']);
+  assert.ok(section.querySelector('.phc-summary'), 'the counts strip counts only what is shown');
+  assert.ok(textOf(section.querySelector('.phc-summary')).includes('<b>2</b> no live signal'));
+  const more = buttonNamed(section, 'Show all 14');
+  assert.ok(more, 'the way to the rest');
+  await more.click();
+  assert.equal(section.querySelectorAll('.phc').length, 14);
+  assert.equal(vars().serviceStatusShowAll, true, 'kept for Check now and a return to the page');
+  const back = buttonNamed(section, 'Show only installed tools');
+  assert.ok(back, 'and a way back');
+  await back.click();
+  assert.equal(section.querySelectorAll('.phc').length, 2);
+});
+
+test('Service status with nothing installed says so and still offers the rest', () => {
+  const { section } = servicePage([]);
+  assert.equal(section.querySelectorAll('.phc').length, 0);
+  assert.ok(textOf(section).includes('No AI tool is installed on this computer yet, so there is no service of yours to show.'));
+  assert.ok(buttonNamed(section, 'Show all 14'));
+  assert.ok(buttonNamed(section, 'Check now'));
+});
+
+test('Service status with the installed list unknown shows every service and no link', async () => {
+  const { section, refreshed } = servicePage(null);
+  assert.equal(section.querySelectorAll('.phc').length, 14);
+  assert.equal(buttonNamed(section, 'Show all 14'), null);
+  await buttonNamed(section, 'Check now').click();
+  assert.equal(refreshed(), 1, 'Check now asks again');
+});
+
+// ---- One tool card, every part a person uses ----
+
+function cardEnv({ confirmAnswer = true, openFails = false } = {}) {
+  const calls = { terminals: [], installs: [], toasts: [], menus: [], watched: [], external: [] };
+  const globals = {
+    sb: {
+      openTerminal: async (bin, account) => { if (openFails) throw new Error('no terminal'); calls.terminals.push([bin, account]); },
+      install: async (id, how) => { calls.installs.push([id, how]); return { cmd: `${how} ${id}` }; },
+      openExternal: (u) => calls.external.push(u),
+    },
+    attachMenu: (host, items) => calls.menus.push(items),
+    toast: (m) => calls.toasts.push(m),
+    watchTool: (...a) => calls.watched.push(a),
+    confirm: () => confirmAnswer,
+    openAddAccount: () => {},
+  };
+  const page = loadPage(TOOL_PAGE, ['installedToolCard', 'absentToolCard', 'toolShelf'], { globals, lets: { toolShelfOpen: null } });
+  return { ...page, calls };
+}
+
+const CLAUDE = { id: 'claude', name: 'Claude Code', bin: 'claude', onPath: true, installed: true, version: '1.2.3', severalAccounts: true, url: 'https://code.claude.com', uninstallCmd: 'winget uninstall --id Anthropic.ClaudeCode', install: { via: 'winget' } };
+const CHIP = { toolId: 'claude', openAccountId: 'work', openLabel: 'Work', accounts: [{ id: 'work', label: 'Work', isDefault: true }, { id: 'home', label: 'Home', color: '#123456', home: 'X:/home/.claude-home' }] };
+
+test('an installed card shows the tool\'s colour, name, "Several accounts" and a warning when it is not on PATH', () => {
+  const { installedToolCard } = cardEnv();
+  const { card } = installedToolCard({ ...CLAUDE, onPath: false }, null);
+  assert.equal(card.querySelector('.pi').style.background, '#c96f4a', 'the tool\'s own colour');
+  const pm = card.querySelector('.pm');
+  assert.ok(pm, 'the name block is on the card');
+  assert.ok(textOf(pm).includes('<b>Claude Code</b>'));
+  assert.ok(textOf(pm).includes('Several accounts'));
+  assert.ok(textOf(pm).includes('not on PATH'));
+  assert.ok(!textOf(installedToolCard(CLAUDE, null).card).includes('not on PATH'), 'and none when it is');
+  assert.ok(textOf(card.querySelector('.tool-status')).length > 0, 'the status line is filled in at once');
+});
+
+test('Open terminal opens the tool on the account its button names, and a failure says so', async () => {
+  const ok = cardEnv();
+  const okCard = ok.installedToolCard(CLAUDE, CHIP).card;
+  assert.equal(buttonNamed(okCard, 'Open terminal').title, 'Opens Claude Code on Work, the account new terminals use', 'its hover text names the account');
+  assert.equal(buttonNamed(okCard, 'Add account').title, 'Opens the Accounts tab at "+ Add Claude Code account"');
+  await buttonNamed(okCard, 'Open terminal').click();
+  assert.deepEqual(ok.calls.terminals, [['claude', 'work']]);
+  const failing = cardEnv({ openFails: true });
+  await buttonNamed(failing.installedToolCard(CLAUDE, CHIP).card, 'Open terminal').click();
+  assert.deepEqual(failing.calls.toasts, ['Could not open Claude Code: no terminal']);
+});
+
+test('the "..." menu opens a terminal on each other account, reinstalls, uninstalls and opens the vendor site', async () => {
+  const { installedToolCard, calls } = cardEnv();
+  installedToolCard(CLAUDE, CHIP);
+  const [items] = calls.menus;
+  assert.deepEqual(items.map((i) => i.label), ['Open terminal on Home', 'Reinstall', 'Uninstall', 'Vendor site'], 'the account Open terminal opens is not offered twice');
+  assert.equal(items[0].color, '#123456');
+  await items[0].onClick();
+  assert.deepEqual(calls.terminals, [['claude', 'home']]);
+  await items[1].onClick();
+  assert.deepEqual(calls.installs, [['claude', 'reinstall']]);
+  assert.deepEqual(calls.toasts, ['Reinstalling in the terminal: reinstall claude']);
+  await items[2].onClick();
+  assert.deepEqual(calls.installs[1], ['claude', 'uninstall']);
+  assert.equal(calls.toasts[1], 'Opened a terminal running: uninstall claude');
+  assert.equal(calls.watched.length, 1, 'and it watches for the tool to go');
+  items[3].onClick();
+  assert.deepEqual(calls.external, ['https://code.claude.com']);
+});
+
+test('Reinstall and Uninstall ask first, and change nothing when the answer is no', async () => {
+  const { installedToolCard, calls } = cardEnv({ confirmAnswer: false });
+  installedToolCard(CLAUDE, CHIP);
+  for (const item of calls.menus[0].filter((i) => i.label === 'Reinstall' || i.label === 'Uninstall')) await item.onClick();
+  assert.deepEqual(calls.installs, []);
+});
+
+test('Update says the terminal opened and cannot be pressed twice', async () => {
+  const { installedToolCard, calls } = cardEnv();
+  const { card, setStatus } = installedToolCard(CLAUDE, null);
+  setStatus({ updateAvailable: true, latest: '9.9.9' });
+  const update = buttonNamed(card, 'Update');
+  await update.click();
+  assert.equal(update.disabled, true);
+  assert.equal(update.innerHTML, 'Terminal opened');
+  assert.deepEqual(calls.toasts, ['Opened a terminal running: update claude']);
+  setStatus({ updateAvailable: true, latest: '9.9.10' });
+  assert.equal(card.querySelector('.tool-status').querySelectorAll('button').length, 1, 'a later answer replaces the button rather than adding a second');
+});
+
+test('a card in the fold shows the tool\'s colour and "Several accounts", its arrow opens the vendor site, and Install runs once and is watched', async () => {
+  const { absentToolCard, calls } = cardEnv();
+  const card = absentToolCard({ id: 'gemini', name: 'Gemini CLI', url: 'https://github.com/google-gemini/gemini-cli', severalAccounts: true, install: { via: 'npm' } });
+  assert.equal(card.querySelector('.pi').style.background, '#4285f4');
+  assert.ok(textOf(card).includes('Several accounts'));
+  const arrow = card.querySelector('.ext');
+  assert.equal(arrow.title, 'Vendor site', 'the arrow says where it goes');
+  await arrow.click();
+  assert.deepEqual(calls.external, ['https://github.com/google-gemini/gemini-cli']);
+  const install = buttonNamed(card, 'Install');
+  await install.click();
+  assert.equal(install.disabled, true, 'it cannot be pressed twice');
+  assert.deepEqual(calls.toasts, ['Opened a terminal running: install gemini']);
+  assert.equal(calls.watched.length, 1, 'and it watches for the tool to arrive');
+  assert.equal(calls.watched[0][1], install);
+});
+
+test('the folded row shows the arrow that says it opens', () => {
+  const { toolShelf } = cardEnv();
+  const shelf = toolShelf([{ id: 'gemini', name: 'Gemini CLI', install: { via: 'npm' } }], true);
+  assert.match(shelf.querySelector('.fold-row').innerHTML, /fold-arrow/);
+});
+
+test('Service status is headed, its counts filter the cards, and Show all says whether it is open', async () => {
+  const list = [
+    { id: 'claude', name: 'Claude Code', tier: 'live', level: 'warn', installed: true, summary: 'Slow replies', pageUrl: 'https://status.example.com', components: [{ name: 'API', level: 'warn', status: 'Degraded' }] },
+    { id: 'codex', name: 'Codex', tier: 'live', level: 'ok', installed: true },
+    { id: 'gemini', name: 'Gemini CLI', tier: 'limited', level: 'info', installed: false },
+  ];
+  const opened = [];
+  const page = loadPage(SERVICE_PAGE, ['providerHealthSection'], {
+    globals: { sb: { openExternal: (u) => opened.push(u) }, phLabel: () => 'Degraded', phRelTime: () => 'just now' },
+    lets: { serviceStatusShowAll: false },
+  });
+  const section = page.providerHealthSection(list, () => {});
+  assert.equal(section.querySelector('.grouphead').innerHTML, 'Service status');
+  const claude = section.querySelectorAll('.phc')[0];
+  assert.ok(textOf(claude).includes('<span class="phc-name">API</span><b>Degraded</b>'), 'each part of the service is listed');
+  const issue = claude.querySelector('.phc-issue');
+  assert.equal(issue.children[0].innerHTML, ' ', 'a space keeps the link off the last word');
+  await issue.querySelector('a').click();
+  assert.deepEqual(opened, ['https://status.example.com']);
+  const degraded = section.querySelectorAll('.phc-filter').find((b) => b.innerHTML.includes('degraded'));
+  await degraded.click();
+  assert.deepEqual(section.querySelectorAll('.phc').map((c) => c.hidden), [false, true], 'only the degraded card stays');
+  const more = section.querySelector('.phc-more');
+  assert.equal(more.getAttribute('aria-expanded'), 'false');
+  await more.click();
+  assert.equal(section.querySelector('.phc-more').getAttribute('aria-expanded'), 'true');
+});
+
+test('Add account brings the form it opens into view', async () => {
+  const gemini = { id: 'gemini', name: 'Gemini CLI' };
+  const { page, calls } = accountsPage((root, p) => {
+    root.replaceChildren(p.shelfSection([gemini], false, []));
+  });
+  await page.openAddAccount(gemini);
+  assert.equal(calls.forms[0].button.scrolled, true, 'scrolled to the row, not left below the fold');
+});
+
+test('a link to a Browse kind opens Browse on that kind', () => {
+  let drawn = 0;
+  const page = loadPage(['resolveTab', 'browseTypeFor', 'openTab'], ['openTab'], {
+    lets: { mcpView: 'rules', browseType: 'all', runningTimer: null, gatewayTimer: null },
+    globals: { TOP_TABS: [{ id: 'mcp', purpose: 'Add-ons' }], renderMcp: () => { drawn++; } },
+  });
+  page.openTab('mcp:browse-mcp');
+  assert.equal(page.vars().browseType, 'mcp', 'MCP servers chosen in the Type list');
+  assert.equal(drawn, 1);
 });

@@ -251,18 +251,26 @@ function rulesTargetFiles({ clientIds = null, home = os.homedir(), envReader = r
  * The answer also carries the words the window shows for it (describeRulesSetup), so
  * the sentence about replacing files is said only when a file really is replaced.
  *
- * @returns {{targets: Array<{clientId: string, clientNames: string[], file: string, shown: string, action: 'replace'|'create', handWritten: boolean}>, title: string, items: string[], empty: string|null, warning: string|null, note: string}}
+ * @returns {{targets: Array<{clientId: string, clientNames: string[], file: string, shown: string, action: 'replace'|'create'|'unknown', handWritten: boolean}>, title: string, items: string[], empty: string|null, warning: string|null, note: string}}
  */
 export function planRulesSetup({ home = os.homedir(), ...opts } = {}) {
   const targets = rulesTargetFiles({ home, ...opts }).map((e) => {
+    // Only a file that is not there is made. One that is there but cannot be read (a
+    // folder in its place, a file another program holds) is 'unknown': calling it new
+    // would be a guess.
     let current = null;
-    try { current = fs.readFileSync(e.file, 'utf8'); } catch { current = null; }
+    let action = 'replace';
+    try {
+      current = fs.readFileSync(e.file, 'utf8');
+    } catch (err) {
+      action = err?.code === 'ENOENT' ? 'create' : 'unknown';
+    }
     return {
       clientId: e.clientId,
       clientNames: e.clientNames,
       file: e.file,
       shown: displayPath(e.file, home),
-      action: current === null ? 'create' : 'replace',
+      action,
       handWritten: current !== null && !current.includes(GENERATED_MARK),
     };
   });
@@ -278,10 +286,12 @@ export function planRulesSetup({ home = os.homedir(), ...opts } = {}) {
 export function describeRulesSetup(targets) {
   const list = Array.isArray(targets) ? targets : [];
   const replaced = list.filter((t) => t.action === 'replace').length;
+  const unknown = list.filter((t) => t.action === 'unknown').length;
   const next = 'Next, choose the file you keep your rules in; every tool\'s rules file is then built from it, and more files can be added afterwards under Shared AI folder.';
   const items = list.map((t) => {
     const who = (t.clientNames && t.clientNames.length ? t.clientNames : [t.clientId]).join(' and ');
-    return `${who}: ${t.shown} ${t.action === 'replace' ? 'is replaced' : 'is made (it does not exist yet)'}`;
+    const what = { replace: 'is replaced', unknown: 'could not be read, so whether it is replaced is not known' }[t.action] ?? 'is made (it does not exist yet)';
+    return `${who}: ${t.shown} ${what}`;
   });
   if (!list.length) {
     return {
@@ -290,6 +300,15 @@ export function describeRulesSetup(targets) {
       empty: 'None of your AI tools that read a rules file is on this computer, so nothing changes until one is.',
       warning: null,
       note: next,
+    };
+  }
+  if (unknown) {
+    return {
+      title: 'Turning on shared rules changes these files',
+      items,
+      empty: null,
+      warning: 'Some of these files could not be read, so it is not known whether they are replaced. A copy of each file that is replaced is kept.',
+      note: `The copy sits beside the file it came from. ${next}`,
     };
   }
   if (!replaced) {

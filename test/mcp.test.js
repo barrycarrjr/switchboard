@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { tempDir } from '../test-support/tempdir.js';
 import {
   FEATURED,
@@ -43,8 +44,13 @@ import {
   cannotAddReason,
   addServerToClients,
   withCannotReasons,
-  scrubSecrets,
-  cliFailureReason,
+  readServerNames,
+  registerAndConfirm,
+  addFailureReason,
+  addServerToTools,
+  mcpWindowState,
+  mcpBrowseState,
+  unreadableConfigLines,
   searchCatalog,
   categoriesOf,
   catalogServers,
@@ -836,59 +842,244 @@ test('an empty failure still says something', () => {
 // The values below are made up for the test; none is a real key.
 const MADE_UP_KEY = 'abc123notarealkey';
 
-test('a failure with nothing after the command line never repeats the command line', () => {
-  // How Node words a failed command when the tool printed nothing on standard error.
-  const raw = `Command failed: cmd.exe /d /s /v:off /c "claude mcp add -t stdio -s user tracker -e API_TOKEN=${MADE_UP_KEY} -- node server.mjs"\n`;
-  const out = cleanCliError(raw);
-  assert.ok(!out.includes(MADE_UP_KEY), 'the environment value is gone');
-  assert.doesNotMatch(out, /claude mcp add|cmd\.exe|Command failed/, 'and so is the command line');
-  assert.match(out, /without saying why/, 'what is left is the plain fact that it failed');
-  const oneLine = `Command failed: codex mcp add tracker --url https://mcp.example.com/mcp?key=${MADE_UP_KEY}`;
-  assert.ok(!cleanCliError(oneLine).includes(MADE_UP_KEY), 'on one line too, with no "Error:" after it');
-});
+// Every shape a key took in a tool's error in review: an address path, a sign-in header, a
+// "name: value" line, a last line, JSON on one line and pretty-printed, the sign-in part of
+// an address, a query string, and an environment value on the command line Node repeats.
+// Plain words a tool may print too, which the window no longer repeats either.
+const TOOL_SAYS = [
+  `401 from https://mcp.example.com/s/${MADE_UP_KEY}/mcp`,
+  `Error: server rejected header X-API-Key: ${MADE_UP_KEY}`,
+  `Authorization: Token ${MADE_UP_KEY}`,
+  `API_TOKEN: ${MADE_UP_KEY}`,
+  `the server said no\ntoken: ${MADE_UP_KEY}`,
+  `{"env":{"API_TOKEN":"${MADE_UP_KEY}"}}`,
+  `{\n  "env": {\n    "API_TOKEN": "${MADE_UP_KEY}"\n  }\n}`,
+  `could not reach https://someone:${MADE_UP_KEY}@mcp.example.com/mcp`,
+  `could not reach https://mcp.example.com/mcp?key=${MADE_UP_KEY}&x=1`,
+  `invalid value API_TOKEN=${MADE_UP_KEY} for --env`,
+  'the server requires basic authentication',
+  'port=8080 is already in use',
+];
 
-test('a reason keeps its plain words while keys, environment values and sign-in headers are taken out', () => {
-  assert.equal(
-    scrubSecrets(`could not reach https://mcp.example.com/mcp?key=${MADE_UP_KEY}&x=1 (refused)`),
-    'could not reach https://mcp.example.com/mcp?(hidden) (refused)',
-  );
-  assert.equal(scrubSecrets(`API_TOKEN=${MADE_UP_KEY} is not valid`), 'API_TOKEN=(hidden) is not valid');
-  assert.equal(scrubSecrets(`header Authorization: Bearer ${MADE_UP_KEY} refused`), 'header Authorization: (hidden) refused');
-  assert.equal(scrubSecrets(`https://someone:${MADE_UP_KEY}@mcp.example.com/mcp is down`), 'https://mcp.example.com/mcp is down');
-  assert.equal(scrubSecrets('Dynamic client registration not supported'), 'Dynamic client registration not supported');
-});
+/** Scratch config files for one Codex, which keeps one TOML list. */
+function codexScratch(text) {
+  const dir = tmp();
+  const file = path.join(dir, 'config.toml');
+  if (text !== undefined) fs.writeFileSync(file, text);
+  return { dir, files: [file], file };
+}
 
-test('the reason for a failed command comes from what the tool printed, or says it timed out', () => {
-  const quiet = Object.assign(new Error(`Command failed: codex mcp add t --env API_TOKEN=${MADE_UP_KEY}`), { stderr: '', stdout: 'Error: the server name is taken' });
-  assert.equal(cliFailureReason(quiet), 'the server name is taken', 'a tool that prints its error on standard output is read there');
-  const slow = Object.assign(new Error(`Command failed: codex mcp add t --env API_TOKEN=${MADE_UP_KEY}`), { killed: true, signal: 'SIGTERM', stderr: '' });
-  assert.equal(cliFailureReason(slow), 'it did not answer within a minute');
-});
-
-test('Add to my tools never shows a key or a command line, whatever the tool\'s command failed with', async () => {
-  const server = { name: 'tracker', command: 'node', args: ['server.mjs'], env: { API_TOKEN: MADE_UP_KEY } };
-  // Fails the way registerServer reports a command that printed nothing on standard error.
-  const register = async () => {
-    const e = new Error(`Command failed: cmd.exe /d /s /v:off /c "claude mcp add -t stdio -s user tracker -e API_TOKEN=${MADE_UP_KEY} -- node server.mjs"`);
-    e.stderr = '';
-    throw new Error(`Claude Code could not add tracker: ${cliFailureReason(e)}`);
+/** A tool's own command that fails the way Node reports it: the command line, then what it printed. */
+function failingRun(said, extra = {}) {
+  return async () => {
+    throw Object.assign(new Error(`Command failed: cmd.exe /d /s /v:off /c "codex mcp add tracker --env API_TOKEN=${MADE_UP_KEY} -- node server.mjs"\n${said}`), { code: 1, stderr: said, stdout: said, ...extra });
   };
-  const [line] = await addServerToClients(server, ['claude'], { register, readNames: () => [], readAuth: () => null });
-  assert.equal(line.outcome, 'failed');
-  assert.ok(!line.line.includes(MADE_UP_KEY), line.line);
-  assert.doesNotMatch(line.line, /mcp add|cmd\.exe/);
-  // An error that reaches the line some other way is cleaned there as well.
-  const raw = async () => { throw new Error(`Claude Code could not add tracker: refused at https://mcp.example.com/mcp?token=${MADE_UP_KEY}`); };
-  const [other] = await addServerToClients({ name: 'tracker', url: 'https://mcp.example.com/mcp' }, ['claude'], { register: raw, readNames: () => [], readAuth: () => null });
-  assert.ok(!other.line.includes(MADE_UP_KEY), other.line);
+}
+
+test('a tool whose own command fails gives the window a fixed reason, never a word the tool printed, whatever shape a key takes', async () => {
+  const server = { name: 'tracker', command: 'node', args: ['server.mjs'], env: { API_TOKEN: MADE_UP_KEY } };
+  for (const said of TOOL_SAYS) {
+    const { files } = codexScratch('');
+    const [result] = await addServerToClients(server, ['codex'], {
+      register: (id, s) => registerServer(id, s, { run: failingRun(said), files }),
+      readList: (id) => readServerNames(id, files),
+      readAuth: () => null,
+    });
+    assert.equal(result.outcome, 'failed', said);
+    assert.equal(result.line, "Codex: could not add it. Codex's own command reported an error. To see Codex's own message, add the server inside Codex.", said);
+    assert.ok(!JSON.stringify(result).includes(MADE_UP_KEY), `nothing in the result carries the key: ${said}`);
+  }
 });
 
-test('an invalid address is echoed without the key in its query string', () => {
-  assert.throws(() => assertValidServer({ name: 'tracker', url: `http://mcp.example.com/mcp?key=${MADE_UP_KEY}` }), (e) => {
-    assert.ok(!e.message.includes(MADE_UP_KEY), e.message);
-    assert.match(e.message, /invalid server url/);
+test('a command stopped by the time limit, and a tool that is not there, each say so in their own fixed words', async () => {
+  const server = { name: 'tracker', url: 'https://mcp.example.com/mcp' };
+  const add = async (run) => {
+    const { files } = codexScratch('');
+    const [result] = await addServerToClients(server, ['codex'], { register: (id, s) => registerServer(id, s, { run, files }), readList: (id) => readServerNames(id, files), readAuth: () => null });
+    return result.line;
+  };
+  assert.equal(await add(failingRun(MADE_UP_KEY, { killed: true, signal: 'SIGTERM' })),
+    "Codex: could not add it. Codex did not answer within 60 seconds, so Switchboard stopped waiting. To see Codex's own message, add the server inside Codex.");
+  assert.equal(await add(async () => { throw Object.assign(new Error('spawn codex ENOENT'), { code: 'ENOENT' }); }), 'Codex: could not add it. Codex is not on this computer.');
+  assert.equal(await add(failingRun("'codex' is not recognized as an internal or external command,\noperable program or batch file.")), 'Codex: could not add it. Codex is not on this computer.');
+});
+
+test('every kind of failure core can tell apart has its own fixed reason, and none is left to a tool', () => {
+  const reasons = ['not-listed', 'tool-error', 'timeout', 'missing', 'cannot', 'refused', 'config', undefined].map((k) => addFailureReason(k, 'Codex'));
+  assert.equal(new Set(reasons).size, reasons.length, 'each kind says something different');
+  for (const r of reasons) assert.match(r, /^[A-Z].*\.$/, `a whole sentence: ${r}`);
+});
+
+test('a server Switchboard will not add is refused before any tool is asked, and the window says why in its own words', async () => {
+  const { files } = codexScratch('');
+  let asked = 0;
+  await assert.rejects(() => registerServer('codex', { name: 'tracker', url: 'http://mcp.example.com/mcp' }, { run: async () => { asked++; return {}; }, files }), (e) => {
+    assert.equal(e.kind, 'refused');
+    assert.equal(addFailureReason(e.kind, 'Codex'), "Switchboard does not add this server's address or command, so nothing was tried.");
     return true;
   });
+  assert.equal(asked, 0, 'the tool\'s command never ran');
+});
+
+test('a tool kept in one file is written there, and a file that will not parse is left alone with a reason of its own', async () => {
+  const server = { name: 'tracker', url: 'https://mcp.example.com/mcp' };
+  const file = path.join(tmp(), 'mcp.json');
+  const res = await registerServer('vscode', server, { files: [file] });
+  assert.equal(res.ok, true);
+  assert.ok(JSON.parse(fs.readFileSync(file, 'utf8')).servers.tracker, 'the entry is in the file');
+  const half = path.join(tmp(), 'mcp.json');
+  fs.writeFileSync(half, '{ "servers": { ');
+  await assert.rejects(() => registerServer('vscode', server, { files: [half] }), (e) => {
+    assert.equal(e.kind, 'config');
+    return true;
+  });
+  assert.equal(fs.readFileSync(half, 'utf8'), '{ "servers": { ', 'the file is untouched');
+});
+
+test('an add the tool accepts is copied into the list it keeps for each other account', async () => {
+  const dir = tmp();
+  const files = ['a.json', 'b.json'].map((f) => path.join(dir, f));
+  for (const f of files) fs.writeFileSync(f, '{"mcpServers":{}}');
+  await registerServer('claude', { name: 'tracker', url: 'https://mcp.example.com/mcp' }, { run: async () => ({ stdout: 'Added', stderr: '' }), files });
+  for (const f of files) assert.ok(JSON.parse(fs.readFileSync(f, 'utf8')).mcpServers.tracker, `listed in ${path.basename(f)}`);
+});
+
+test('an add that fails after the tool wrote its entry takes that entry back out', async () => {
+  const file = path.join(tmp(), 'a.json');
+  fs.writeFileSync(file, '{"mcpServers":{}}');
+  const calls = [];
+  const run = async (bin, args) => {
+    calls.push(args);
+    if (calls.length === 1) {
+      fs.writeFileSync(file, JSON.stringify({ mcpServers: { tracker: { type: 'http', url: 'https://mcp.example.com/mcp' } } }));
+      throw Object.assign(new Error('sign-in failed'), { stderr: 'sign-in failed' });
+    }
+    return {};
+  };
+  await assert.rejects(() => registerServer('claude', { name: 'tracker', url: 'https://mcp.example.com/mcp' }, { run, files: [file] }), (e) => e.rolledBack === true);
+  assert.equal(calls.length, 2, 'a second command ran');
+  assert.deepEqual(calls[1].slice(0, 2), ['mcp', 'remove'], 'and it was the remove');
+});
+
+// The timeout line names 60 seconds; this keeps that the limit the command really runs under.
+test('the time limit the window names is the one a tool\'s command really runs under', () => {
+  const src = fs.readFileSync(fileURLToPath(new URL('../core/mcp.js', import.meta.url)), 'utf8');
+  assert.match(src, /^const MCP_CLI_TIMEOUT_MS = 60000;$/m);
+  assert.match(src, /^const execOpts = \{ windowsHide: true, timeout: MCP_CLI_TIMEOUT_MS \};$/m);
+  assert.match(addFailureReason('timeout', 'Codex'), /within 60 seconds/);
+});
+
+test('the command line still prints the reason the tool gave, as it did before the window stopped showing it', async () => {
+  const { files } = codexScratch('');
+  const said = 'Error: Registration failed: Dynamic registration failed: Dynamic client registration not supported';
+  await assert.rejects(() => registerServer('codex', { name: 'tracker', url: 'https://mcp.example.com/mcp' }, { run: failingRun(said), files }), (e) => {
+    assert.equal(e.message, 'Codex could not add tracker: Dynamic client registration not supported');
+    assert.equal(e.kind, 'tool-error');
+    return true;
+  });
+});
+
+// ---- Reading a tool's list back: "could not be read" is not "does not list it" ----
+
+test('a list that will not parse, or cannot be read, is told apart from one that is read and empty', () => {
+  const dir = tmp();
+  const missing = path.join(dir, 'missing.json');
+  const half = path.join(dir, 'half.json');
+  fs.writeFileSync(half, '{"mcpServers": {"tracker": {"url": "https://mcp.exa');
+  const empty = path.join(dir, 'empty.json');
+  fs.writeFileSync(empty, '');
+  const folder = path.join(dir, 'folder.json');
+  fs.mkdirSync(folder);
+  const good = path.join(dir, 'good.json');
+  fs.writeFileSync(good, JSON.stringify({ mcpServers: { tracker: { url: 'https://mcp.example.com/mcp' } } }));
+  const none = path.join(dir, 'none.json');
+  fs.writeFileSync(none, JSON.stringify({ projects: {} }));
+  assert.deepEqual(readServerNames('claude', [missing]), { names: [], unreadable: false }, 'a list that does not exist yet is empty');
+  assert.deepEqual(readServerNames('claude', [none]), { names: [], unreadable: false }, 'a config with no server list is read, and empty');
+  assert.deepEqual(readServerNames('claude', [half]), { names: [], unreadable: true }, 'one cut off part way');
+  assert.deepEqual(readServerNames('claude', [empty]), { names: [], unreadable: true }, 'an empty file, most likely being written');
+  assert.deepEqual(readServerNames('claude', [folder]), { names: [], unreadable: true }, 'a folder in its place');
+  assert.deepEqual(readServerNames('claude', [half, good]), { names: ['tracker'], unreadable: true }, 'what could be read is still named');
+  assert.deepEqual(readServerNames('codex', [path.join(dir, 'folder.json')]), { names: [], unreadable: true }, 'Codex\'s list too');
+  assert.deepEqual(registeredNames('claude', [half]), [], 'the old reader keeps its answer for the callers that only show what is there');
+});
+
+test('after the tool\'s command succeeds, "added" is said only once its own config lists the server, read through the real reader', async () => {
+  const server = { name: 'tracker', url: 'https://mcp.example.com/mcp' };
+  const writes = (file) => async () => { fs.writeFileSync(file, '[mcp_servers.tracker]\nurl = "https://mcp.example.com/mcp"\n'); return { stdout: '', stderr: '' }; };
+  const quiet = async () => ({ stdout: 'Added global MCP server', stderr: '' });
+  const run = async (setup, cmd) => {
+    const { files, file } = setup;
+    const [result] = await addServerToClients(server, ['codex'], {
+      register: (id, s) => registerServer(id, s, { run: cmd(file), files }),
+      readList: (id) => readServerNames(id, files),
+      readAuth: () => null,
+    });
+    return result;
+  };
+  const listed = await run(codexScratch(''), writes);
+  assert.equal(listed.line, 'Codex: added, sign-in not known.');
+  const notListed = await run(codexScratch('[mcp_servers.other]\nurl = "https://other.example.com/mcp"\n'), () => quiet);
+  assert.equal(notListed.line, 'Codex: could not add it. Codex said it added it, but its config does not list it.');
+  const nothingYet = await run(codexScratch(), () => quiet);
+  assert.equal(nothingYet.outcome, 'failed', 'a config that does not exist afterwards does not list it either');
+  const folder = codexScratch();
+  fs.mkdirSync(folder.file);
+  const unreadable = await run(folder, () => quiet);
+  assert.equal(unreadable.outcome, 'unknown');
+  assert.equal(unreadable.line, 'Codex: not known whether it was added. Codex said it added it, but its config could not be read afterwards.');
+});
+
+test('a Claude Code list that will not parse afterwards gives "not known", never "could not add it"', async () => {
+  const dir = tmp();
+  const file = path.join(dir, '.claude.json');
+  fs.writeFileSync(file, '{"mcpServers": {');
+  const server = { name: 'tracker', url: 'https://mcp.example.com/mcp' };
+  const [result] = await addServerToClients(server, ['claude'], {
+    register: (id, s) => registerServer(id, s, { run: async () => ({ stdout: '', stderr: '' }), files: [file] }),
+    readList: (id) => readServerNames(id, [file]),
+    readAuth: () => null,
+  });
+  assert.equal(result.outcome, 'unknown');
+  assert.equal(result.line, 'Claude Code: not known whether it was added. Claude Code said it added it, but its config could not be read afterwards.');
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"mcpServers": {', 'the file nobody could read is left exactly as it was');
+});
+
+test('a config that cannot be read beforehand does not count as having the server, so the tool is still asked', async () => {
+  let asked = 0;
+  const reads = [{ names: [], unreadable: true }, { names: ['tracker'], unreadable: false }];
+  const [result] = await addServerToClients({ name: 'tracker', url: 'https://mcp.example.com/mcp' }, ['codex'], {
+    register: async () => { asked += 1; return { ok: true }; },
+    readList: () => reads.shift(),
+    readAuth: () => null,
+  });
+  assert.equal(asked, 1);
+  assert.equal(result.outcome, 'added');
+});
+
+test('the command line and the window give the same answer for the same state, because both register through registerAndConfirm', async () => {
+  const server = { name: 'tracker', url: 'https://mcp.example.com/mcp' };
+  await assert.rejects(
+    () => registerAndConfirm('codex', server, { register: async () => ({ ok: true, server: 'tracker' }), readList: () => ({ names: [], unreadable: false }) }),
+    (e) => {
+      assert.equal(e.message, 'Codex could not add tracker: Codex said it added it, but its config does not list it.', 'the same plain words as the window');
+      assert.equal(e.kind, 'not-listed');
+      return true;
+    },
+  );
+  const unknown = await registerAndConfirm('codex', server, { register: async () => ({ ok: true, server: 'tracker' }), readList: () => ({ names: [], unreadable: true }) });
+  assert.equal(unknown.confirmed, null, 'not known is not a failure');
+  assert.equal(unknown.reason, 'Codex said it added it, but its config could not be read afterwards.');
+  const fine = await registerAndConfirm('codex', server, { register: async () => ({ ok: true, server: 'tracker' }), readList: () => ({ names: ['tracker'], unreadable: false }) });
+  assert.equal(fine.confirmed, true);
+  // Pinned at source because the command line needs the whole app to run.
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const cli = fs.readFileSync(path.join(root, 'bin', 'cli.js'), 'utf8');
+  assert.match(cli, /const res = await registerAndConfirm\(id, server\);/, '`switchboard mcp register` registers through the same read-back');
+  assert.match(cli, /res\.confirmed === null \? `\$\{id\}: not known whether it was added\. \$\{res\.reason\}`/, 'and says "not known" without failing');
+  assert.doesNotMatch(cli, /await registerServer\(/, 'no command registers without the read-back');
+  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  assert.doesNotMatch(main, /\bregisterServer\(/, 'nor does the window');
 });
 
 // ---- Taking a server back out ----
@@ -1666,24 +1857,90 @@ test('the rows `switchboard mcp list --json` prints keep exactly the keys they h
   assert.deepEqual(Object.keys(row.state), ['claude', 'codex']);
 });
 
+// ---- What the window's MCP pages are sent (sb:mcpState, sb:mcpBrowse, sb:mcpAddToTools) ----
+
+const HERE = [{ id: 'claude', name: 'Claude Code', available: true }, { id: 'codex', name: 'Codex', available: true }, { id: 'junie', name: 'Junie', available: false }];
+const noReads = { names: () => [], auth: () => null, tools: () => 0, servers: () => [], list: () => ({ names: [], unreadable: false }) };
+
+test('the MCP servers page is sent each server with the reasons its tools cannot take it, after every account\'s lists are shared', () => {
+  const slack = FEATURED.find((s) => s.name === 'slack');
+  let shared = 0;
+  const state = mcpWindowState({
+    registry: { servers: [], disabled: [] },
+    clients: HERE,
+    sync: () => { shared += 1; },
+    read: { ...noReads, servers: (id) => (id === 'claude' ? [{ name: 'slack', url: slack.url }] : []), names: (id) => (id === 'claude' ? ['slack'] : []) },
+  });
+  assert.equal(shared, 1, 'the lists are shared first');
+  const row = state.servers.find((s) => s.name === 'slack');
+  assert.ok(row, 'a server a tool has is listed');
+  assert.match(row.cannot.codex, /approved in advance/, 'with why Codex cannot take it, for the greyed tick');
+  assert.deepEqual(Object.keys(row.state), ['claude', 'codex'], 'only the tools that are here are asked about');
+  assert.deepEqual(state.clients, HERE);
+  assert.deepEqual(state.unreadable, []);
+  const failing = mcpWindowState({ registry: { servers: [] }, clients: HERE, sync: () => { throw new Error('a list is locked'); }, read: noReads });
+  assert.deepEqual(failing.servers, [], 'a share that fails does not stop the page');
+});
+
+test('a tool whose list could not be read is named on both MCP pages, so they say they do not know rather than showing it off', () => {
+  const read = { ...noReads, list: (id) => ({ names: [], unreadable: id === 'codex' }) };
+  const line = 'Not known which MCP servers Codex has: Switchboard could not read its config.';
+  assert.deepEqual(mcpWindowState({ registry: { servers: [] }, clients: HERE, sync: () => {}, read }).unreadable, [{ clientId: 'codex', clientName: 'Codex', line }]);
+  const browse = mcpBrowseState({ registry: { servers: [] }, clients: HERE, read });
+  assert.deepEqual(browse.unreadable.map((u) => u.line), [line]);
+  assert.deepEqual(unreadableConfigLines(['junie'], () => { throw new Error('no'); }).map((u) => u.clientId), ['junie'], 'a reader that fails counts as not read');
+});
+
+test('Browse is sent the whole catalogue, filtered, with every row carrying its reasons', () => {
+  const browse = mcpBrowseState({ registry: { servers: [] }, clients: HERE, query: 'slack', read: noReads });
+  assert.ok(browse.total > browse.matched, 'the whole count and the matched count');
+  assert.ok(browse.categories.length > 0);
+  const slack = browse.servers.find((s) => s.name === 'slack');
+  assert.match(slack.cannot.codex, /approved in advance/);
+  assert.equal(mcpBrowseState({ registry: { servers: [] }, clients: HERE, read: noReads }).servers.length, browse.total, 'with no search, every server is sent');
+});
+
+test('Add to my tools tries only the tools here, and a chosen id that is not one of them is ignored', async () => {
+  const asked = [];
+  const opts = { register: async (id) => { asked.push(id); return { ok: true }; }, readList: () => ({ names: asked.length ? ['tracker'] : [], unreadable: false }), readAuth: () => null };
+  const server = { name: 'tracker', label: 'Tracker', url: 'https://mcp.example.com/mcp' };
+  const res = await addServerToTools(server, HERE, ['codex', 'junie', 'made-up'], opts);
+  assert.deepEqual(asked, ['codex'], 'Junie is not here and made-up is no tool');
+  assert.equal(res.title, 'Tracker');
+  assert.equal(res.server, 'tracker');
+  assert.deepEqual(res.results.map((r) => r.clientId), ['codex']);
+  asked.length = 0;
+  const every = await addServerToTools(server, HERE, null, { ...opts, readList: () => ({ names: [], unreadable: false }) });
+  assert.deepEqual(every.results.map((r) => r.clientId), ['claude', 'codex'], 'no choice means every tool here');
+});
+
+test('each MCP bridge handler is one line that hands its work to core', () => {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  assert.match(main, /ipcMain\.handle\('sb:mcpState', async \(\) => mcpWindowState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\) \}\)\);/);
+  assert.match(main, /ipcMain\.handle\('sb:mcpBrowse', async \(_e, \{ query = '', category = '' \} = \{\}\) => mcpBrowseState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\), query, category \}\)\);/);
+  assert.match(main, /ipcMain\.handle\('sb:mcpAddToTools', async \(_e, name, clientIds = null\) => addServerToTools\(resolveServer\(name\), await cachedMcpClients\(\), clientIds\)\);/);
+  assert.match(main, /ipcMain\.handle\('sb:mcpRegister', \(_e, clientId, name\) => registerAndConfirm\(clientId, resolveServer\(name\)\)\);/);
+});
+
 test('Add to my tools reports one honest line per tool, from what happened and what can be read afterwards', async () => {
   const url = 'https://mcp.example.com/mcp';
   const server = { name: 'tracker', label: 'Tracker', url, only: ['claude', 'codex', 'vscode', 'antigravity'], caveat: 'Only some tools can sign in to Tracker.' };
   const registered = [];
   const register = async (id, s) => {
-    if (id === 'vscode') throw new Error(`VS Code could not add ${s.name}: the settings file will not parse`);
+    if (id === 'vscode') throw Object.assign(new Error(`VS Code could not add ${s.name}: the settings file will not parse`), { kind: 'config' });
     registered.push(id);
   };
   // A tool lists the server once its command has added it, as a real config would.
-  const readNames = (id) => (id === 'antigravity' || registered.includes(id) ? ['tracker'] : []);
+  const readList = (id) => ({ names: id === 'antigravity' || registered.includes(id) ? ['tracker'] : [], unreadable: false });
   // Claude Code records its sign-ins where Switchboard can read them; the rest do not.
   const readAuth = (id) => (id === 'claude' ? ['https://other.example.com/mcp'] : null);
-  const results = await addServerToClients(server, ['claude', 'codex', 'junie', 'vscode', 'antigravity'], { register, readNames, readAuth });
+  const results = await addServerToClients(server, ['claude', 'codex', 'junie', 'vscode', 'antigravity'], { register, readList, readAuth });
   assert.deepEqual(results.map((r) => r.line), [
     'Claude Code: added. Sign in to it inside Claude Code the first time it connects.',
     'Codex: added, sign-in not known.',
     'Junie: cannot use it. Only some tools can sign in to Tracker.',
-    'VS Code: could not add it. The settings file will not parse.',
+    "VS Code: could not add it. VS Code's config file could not be written, or it will not parse, so Switchboard left it alone.",
     'Antigravity: already had it, sign-in not known.',
   ]);
   assert.deepEqual(registered, ['claude', 'codex'], 'a tool that cannot take it, or already has it, is never asked');
@@ -1695,7 +1952,7 @@ test('a tool already signed in, and a server with nothing to sign in to, are sai
   // A config that lists whatever the fake command added.
   const fakeTool = () => {
     const names = [];
-    return { register: async (_id, s) => { names.push(s.name); }, readNames: () => [...names] };
+    return { register: async (_id, s) => { names.push(s.name); }, readList: () => ({ names: [...names], unreadable: false }) };
   };
   const [signedIn] = await addServerToClients(remote, ['claude'], { ...fakeTool(), readAuth: () => [remote.url] });
   assert.equal(signedIn.line, 'Claude Code: added, and already signed in.');
@@ -1704,17 +1961,3 @@ test('a tool already signed in, and a server with nothing to sign in to, are sai
   assert.equal(started.line, 'Claude Code: added.', 'a program the tool starts itself has no sign-in to mention');
 });
 
-// README says the lines come from what each tool's config says after the attempt. A tool's
-// command can exit cleanly and still have written where Switchboard does not read (Codex
-// started with an older CODEX_HOME, for one), and then "added" would be a guess.
-test('"added" is said only once the server reads back from that tool\'s config', async () => {
-  const server = { name: 'tracker', url: 'https://mcp.example.com/mcp' };
-  const [missing] = await addServerToClients(server, ['codex'], { register: async () => {}, readNames: () => [], readAuth: () => null });
-  assert.equal(missing.outcome, 'failed');
-  assert.equal(missing.line, 'Codex: could not add it. Codex said it added it, but its config does not list it.');
-  let reads = 0;
-  const unreadable = () => { reads += 1; if (reads > 1) throw new Error('the config will not parse'); return []; };
-  const [unknown] = await addServerToClients(server, ['codex'], { register: async () => {}, readNames: unreadable, readAuth: () => null });
-  assert.equal(unknown.outcome, 'unknown', 'a config that cannot be read afterwards is neither added nor failed');
-  assert.equal(unknown.line, 'Codex: not known whether it was added. Codex said it added it, but its config could not be read afterwards.');
-});

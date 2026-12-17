@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   customizationClients,
   customizationsSnapshot,
@@ -13,6 +14,7 @@ import {
   listInstalledPlugins,
   listInstalledSkills,
   loadMarketplaceCatalog,
+  marketplacePage,
   parseGitHubSourceSpec,
   parseMarkdownFrontmatter,
   saveCustomAgent,
@@ -418,4 +420,21 @@ test('Browse loses nothing by listing MCP servers once: skills and plugins plus 
   } finally {
     env.cleanup();
   }
+});
+
+test('Browse counts its skills and plugins before a search, without the MCP servers it lists elsewhere', () => {
+  const items = [
+    { name: 'a-skill', kind: 'skill', sources: ['anthropic'] },
+    { name: 'b-plugin', kind: 'plugin', sources: ['openai'] },
+    { name: 'c-server', kind: 'mcp-remote', sources: ['mcp-registry'] },
+  ];
+  const page = marketplacePage(items, { kind: 'skills-and-plugins', query: 'plugin' });
+  assert.equal(page.total, 3, 'the whole catalogue');
+  assert.equal(page.kindTotal, 2, 'the skills and plugins, before the search');
+  assert.equal(page.matched, 1);
+  assert.deepEqual(page.items.map((i) => i.name), ['b-plugin']);
+  assert.ok(Array.isArray(page.sources) && page.sources.length > 0, 'and the sources to filter by');
+  // Pinned at source because main.js needs the whole app to run.
+  const main = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main.js'), 'utf8');
+  assert.match(main, /ipcMain\.handle\('sb:customizationsMarketplace', \(_e, opts = \{\}\) => marketplacePage\(loadMarketplaceCatalog\(\), opts\)\);/);
 });

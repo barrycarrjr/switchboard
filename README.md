@@ -212,8 +212,10 @@ Six tabs, each with one line under the strip that says what it is for:
   install, which winget cannot check), and with an update waiting it says so and offers
   Update. Every tool that is not installed waits in one folded row ("12 more tools you can
   add"), each with an Install button where the vendor has an automatic install (Cursor CLI
-  says it has none and links to its site), together with the note on how installs run;
-  with every tool installed that note follows the cards. No button on the Tools pages is
+  says it has none and links to its site), together with the note on how installs run,
+  which also says that the arrow on those cards opens the vendor site; with every tool
+  installed that note follows the cards, without the arrow sentence, since no card there
+  shows one. No button on the Tools pages is
   filled blue, because none of them has one next step.
 - Add-ons: Rules (shared rules, the shared AI folder and its rule files, each tool's rules
   file, custom agents), Skills & plugins, MCP servers, Browse (ready-made skills, plugins
@@ -261,11 +263,17 @@ actions ("26 actions"). On Skills & plugins, a tool that several accounts share 
   server's name reads back from that tool's config: "Codex: added, sign-in not known."
   (the tool cannot report its sign-in), "Claude Code: added. Sign in to it inside Claude
   Code the first time it connects.". The other lines are "already had it", "cannot use
-  it." with the reason, "could not add it." with the reason the tool gave (or, when its
-  config does not list the server afterwards, that), and "not known whether it was
-  added." when its config could not be read afterwards. A reason never repeats the tool's
-  command line, and any address query string, environment value or sign-in header in it
-  is taken out. A server some tool already has keeps the row's "On in N of M" list, which
+  it." with the reason, "could not add it." with a fixed reason for the kind of failure
+  (the tool's own command reported an error, the tool did not answer within 60 seconds,
+  the tool is not on this computer, its config does not list the server afterwards, or
+  its config file could not be written), and "not known whether it was added." when its
+  config could not be read afterwards. The box never shows what the tool itself printed,
+  because that can carry a key; where the tool had something to say, the line ends "To
+  see Codex's own message, add the server inside Codex.", and `switchboard mcp register`
+  still prints the tool's own reason in the terminal. A tool whose config cannot be read
+  at all gets a line of its own at the top of MCP servers and Browse ("Not known which MCP
+  servers Codex has"), rather than its servers all showing as off. A server some tool
+  already has keeps the row's "On in N of M" list, which
   turns it on in one more tool or, with "Turn on for all", in every tool that does not
   have it yet, through the same piece and with the same lines; removing it from one tool
   is on that list too.
@@ -356,6 +364,11 @@ switchboard mcp sync [--json]                       share servers across account
 means all of them. With `--json`, anything Switchboard has to say about a file it left
 alone goes to standard error, so standard output is only the JSON.
 
+`register` reads each tool's config back after the tool's own command, as the window's
+"Add to my tools" does: a config that does not list the server afterwards is a failure
+("Codex said it added it, but its config does not list it."), and a config that cannot be
+read prints "not known whether it was added." without failing.
+
 ## Add-ons and scheduled prompts
 
 The Add-ons tab (once called Customizations; `switchboard customizations`) takes that same
@@ -435,7 +448,9 @@ switchboard rules sync [--dry-run] [--json]   build every tool's rules file from
   file ("Codex: ~/.codex/AGENTS.md is replaced", or "is made" where none exists yet). When
   every listed file exists it says "This replaces the current rules file of each tool. A
   copy of the old one is kept." (when only some do, that those are replaced; when none
-  does, that nothing is replaced), and only then offers "Choose a rule file...". Nothing is written before a file is chosen.
+  does, that nothing is replaced; a file that is there but cannot be read is listed as
+  not known, never as new), and only then offers "Choose a rule file...". Nothing is
+  written before a file is chosen.
   Each tool's rules file is listed under it, with Open file once the file exists.
 
 #### Rule file history
