@@ -112,6 +112,7 @@ contextBridge.exposeInMainWorld('sb', {
   localModelsCheck: (address) => ipcRenderer.invoke('sb:localModelsCheck', address ?? null),
   localModelsFallback: (choice) => ipcRenderer.invoke('sb:localModelsFallback', choice),
   localModelsHandOver: (targets) => ipcRenderer.invoke('sb:localModelsHandOver', targets),
+  localModelsDrop: (targetId, how) => ipcRenderer.invoke('sb:localModelsDrop', targetId, how),
   notifySettings: () => ipcRenderer.invoke('sb:notifySettings'),
   setNotifySettings: (opts) => ipcRenderer.invoke('sb:setNotifySettings', opts),
   testNotify: () => ipcRenderer.invoke('sb:testNotify'),

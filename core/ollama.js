@@ -326,13 +326,16 @@ function targetFromId(id) {
  * of whether its Pi has both models for the saved address, the very fact that decides whether
  * the fallback can run (fallbackAvailable), so the two can never disagree.
  *
- * `suggested` marks the ones known to lack both models for the saved address: for this
- * computer `here` says so (and T3 Code is known to be on it: it was set up, given the models
- * before, or holds them for an older address); elsewhere the record says the last try failed
- * or was for another address. Never one with no record, and never one known only by a record
- * of a try that failed (a mistyped host would be tried again on every add). `onlyRecord` marks
- * one listed for no reason but Switchboard's record, which the window can remove from the list
- * (forgetT3, as `t3 forget` does). `home` exists for tests.
+ * `suggested` marks the ones known to lack both models for the saved address where T3 Code is
+ * known to be there: for this computer `here` says so and it was set up, given the models
+ * before, or holds them for an older address; elsewhere the record says the models were added
+ * for another address. Never one with no record, and never one whose last try failed, whatever
+ * kind of row it is: a failed try says nothing about T3 Code being there (a computer without it
+ * would be tried again on every add), so it is offered again but never ticked for the person.
+ * `onlyRecord` marks one listed for no reason but Switchboard's record. `dropRecord` says what
+ * the window may do with that record alone (dropOllamaHandover): `remove` for a row listed only
+ * because of it, `clear` for any other row whose last try failed, else null. `home` exists for
+ * tests.
  */
 export function localModelsState({ settings, distros = [], local = false, home = os.homedir() }) {
   const endpointNow = settings?.ollamaEndpoint || null;
@@ -363,13 +366,17 @@ export function localModelsState({ settings, distros = [], local = false, home =
         ? { at: Number(h.at) || null, ok: h.ok === true, error: h.error ?? null, current: Boolean(endpointNow) && h.origin === endpointNow }
         : null;
       const onlyRecord = t.onlyRecord === true;
+      const failed = Boolean(handover) && !handover.ok;
       let suggested;
-      if (t.kind === 'local') {
-        suggested = Boolean(endpointNow) && !here.ready && (t.setUp || Boolean(handover) || here.reason === 'older');
+      if (!endpointNow || failed) {
+        suggested = false;
+      } else if (t.kind === 'local') {
+        suggested = !here.ready && (t.setUp || Boolean(handover) || here.reason === 'older');
       } else {
-        suggested = Boolean(endpointNow) && Boolean(handover) && !(handover.ok && handover.current) && !(onlyRecord && !handover.ok);
+        suggested = Boolean(handover) && !handover.current;
       }
-      return { ...t, onlyRecord, label: targetLabel(t), handover, ...(t.kind === 'local' ? { here } : {}), suggested };
+      const dropRecord = onlyRecord ? 'remove' : failed ? 'clear' : null;
+      return { ...t, onlyRecord, label: targetLabel(t), handover, ...(t.kind === 'local' ? { here } : {}), suggested, dropRecord };
     });
   return {
     endpoint: endpointNow,
@@ -378,6 +385,34 @@ export function localModelsState({ settings, distros = [], local = false, home =
     models: ollamaLanes.map(({ id, name, model }) => ({ id, name, model })),
     targets,
   };
+}
+
+/**
+ * Drop Switchboard's own record of giving the models to one environment, and nothing else: no
+ * T3 Code environment, no lending setup, nothing on that computer. The window's Remove (`how`
+ * `remove`, a row listed only because of that record) and Clear (`clear`, a row whose last try
+ * failed). The settings are read again here, at the press, and the row is judged again by
+ * localModelsState, so a page drawn before a change cannot reach further than its button says:
+ * a row set up on Other places since then is not removed, and a try that has since finished is
+ * not cleared. A record already gone (pressed twice) is not an error. `distros` and `local` are
+ * what the page is drawn with; the rest exist for tests.
+ */
+export function dropOllamaHandover(targetId, how, { distros = [], local = false, load = loadSettings, save = saveSettings, home = os.homedir() } = {}) {
+  if (how !== 'remove' && how !== 'clear') throw new Error('Say remove or clear.');
+  const settings = load();
+  const target = localModelsState({ settings, distros, local, home }).targets.find(t => t.id === targetId);
+  if (!target?.handover) return { ok: true, dropped: false };
+  if (how === 'remove' && !target.onlyRecord) {
+    const why = target.setUp ? 'is now set up on Other places' : 'was found on this computer';
+    return { ok: false, error: `${target.label} ${why}, so it stays on this list. Nothing was removed.` };
+  }
+  if (how === 'clear' && target.handover.ok) {
+    return { ok: false, error: `The last try on ${target.label} has since finished, so there is no failed try to clear.` };
+  }
+  const notes = { ...settings.ollamaHandovers };
+  delete notes[targetId];
+  save({ ...settings, ollamaHandovers: notes });
+  return { ok: true, dropped: true };
 }
 
 export function mergePi(settings, binaryPath, previousPath = binaryPath) {

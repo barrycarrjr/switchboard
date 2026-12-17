@@ -71,7 +71,7 @@ import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, shar
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
 import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, handOverModels } from '../core/t3env-run.js';
-import { checkOllama, setOllamaFallback, localModelsState } from '../core/ollama.js';
+import { checkOllama, setOllamaFallback, localModelsState, dropOllamaHandover } from '../core/ollama.js';
 import { createGatewayKey, updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
 import { writeGettingStarted } from '../core/getting-started.js';
@@ -3153,5 +3153,15 @@ ipcMain.handle('sb:localModels', async () => localModelsState({ settings: loadSe
 ipcMain.handle('sb:localModelsCheck', (_e, address) => checkOllama(typeof address === 'string' ? address : null));
 ipcMain.handle('sb:localModelsFallback', (_e, choice) => { try { return { ok: true, ...setOllamaFallback(choice) }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
 ipcMain.handle('sb:localModelsHandOver', (_e, targets) => handOverModels(targets));
+// Remove and Clear on Use in T3 Code: only Switchboard's own record of adding the models goes,
+// judged again from the settings as they are at the press (never forgetT3, which also drops a
+// T3 Code environment set up for lending).
+ipcMain.handle('sb:localModelsDrop', async (_e, targetId, how) => {
+  try {
+    return dropOllamaHandover(String(targetId), how, { distros: await wslDistrosCached().catch(() => []), local: process.platform === 'win32' });
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  }
+});
 
 ipcMain.handle('sb:openPath', (_e, p) => shell.openPath(p));

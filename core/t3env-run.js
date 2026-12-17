@@ -262,20 +262,9 @@ export async function refreshStaleT3Environments({ status = currentT3Status, set
   return res.value ?? [];
 }
 
-/**
- * Stop listing and checking an environment. Nothing on the machine itself is touched. The
- * note of giving it the Ollama models goes too, since the Local models page lists every
- * environment with such a note; one that has only that note (given the models with
- * `t3 setup <target> --ollama-only` and never set up) can be forgotten the same way.
- */
+/** Stop listing and checking an environment. Nothing on the machine itself is touched. */
 export function forgetT3(targetId) {
-  const settings = loadSettings();
-  const notes = settings.ollamaHandovers && typeof settings.ollamaHandovers === 'object' ? { ...settings.ollamaHandovers } : null;
-  const noted = Boolean(notes && Object.hasOwn(notes, targetId));
-  if (noted) delete notes[targetId];
-  const rest = noted ? { ...settings, ollamaHandovers: notes } : settings;
-  if (noted && !settings.t3Environments?.[targetId]) { saveSettings(rest); return; }
-  saveSettings(forgetT3Environment(rest, targetId));
+  saveSettings(forgetT3Environment(loadSettings(), targetId));
 }
 
 /**

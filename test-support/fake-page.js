@@ -40,6 +40,7 @@ function classesOf(node) {
 /** Whether one node matches one compound selector such as `button.btn[data-tool="x"]`. */
 function matchesCompound(node, compound) {
   if (!node || node.tag === '#text') return false;
+  if (compound === '*') return true;
   const re = /([.#]?)([\w-]+)|\[([\w-]+)(?:="([^"]*)")?\]/g;
   let m;
   let matchedAny = false;
@@ -93,6 +94,9 @@ export function makeNode(tag) {
     parent: null,
     scrolled: false,
     focused: false,
+    // The DOM's own names, for page helpers that walk up or compare kinds (keepFocus).
+    get tagName() { return String(tag).toUpperCase(); },
+    get parentElement() { return node.parent; },
     get innerHTML() { return inner; },
     set innerHTML(v) { inner = String(v ?? ''); for (const c of node.children) c.parent = null; node.children = []; },
     get textContent() { return inner; },
@@ -167,7 +171,18 @@ export function makeNode(tag) {
     querySelector: (sel) => all(node).slice(1).find((n) => matches(n, sel)) ?? null,
     querySelectorAll: (sel) => all(node).slice(1).filter((n) => matches(n, sel)),
     scrollIntoView: () => { node.scrolled = true; },
-    focus: () => { node.focused = true; },
+    // On a node in the page, the focus moves there, as document.activeElement says.
+    focus: (options) => {
+      node.focused = true;
+      node.focusOptions = options;
+      let top = node;
+      while (top.parent) top = top.parent;
+      if (top.ownerDocument) top.ownerDocument.activeElement = node;
+    },
+    contains: (other) => {
+      for (let n = other; n; n = n.parent) if (n === node) return true;
+      return false;
+    },
     setSelectionRange: () => {},
     // Runs the handlers in turn and waits for each, so a test can await what a press does.
     click: async () => {
@@ -204,6 +219,7 @@ export function loadPage(names, exportNames, { globals = {}, lets = {}, roots = 
     querySelector: (sel) => body.querySelector(sel),
     querySelectorAll: (sel) => body.querySelectorAll(sel),
   };
+  body.ownerDocument = document;
   const Option = function Option(text, value) { const o = makeNode('option'); o.text = text; o.value = value; return o; };
   const CSS = { escape: (s) => String(s).replace(/["\\]/g, '\\$&') };
   const base = { document, Option, CSS, ...globals };

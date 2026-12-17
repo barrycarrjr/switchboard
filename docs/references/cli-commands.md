@@ -157,9 +157,10 @@ models to T3 Code and changes the address with the same code as `t3 ollama` and
 with its time, address and outcome, and the window lists every environment so remembered
 (an ssh computer given the models with `t3 setup ssh:<host> --ollama-only` too). A
 settings file that cannot be written costs only that note: every environment is still
-tried, and the report adds a line saying the note was not kept. `t3 forget <target>` drops
-the note too, and forgets an environment known only by it; the window's Remove from this
-list does the same for such an environment. `switchboard t3 ollama ""` and
+tried, and the report adds a line saying the note was not kept. `t3 forget <target>` forgets
+only an environment set up for lending, as before, and leaves the note. The window's Remove
+(for an environment listed only because of its note) and Clear (for one whose last try
+failed) drop the note alone and have no command. `switchboard t3 ollama ""` and
 an address of spaces are refused as they always were.
 
 - A bare name is a WSL distro when one by that name exists, otherwise an ssh host (an alias

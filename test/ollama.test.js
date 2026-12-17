@@ -71,7 +71,7 @@ test('a worker receives the adapter and both profiles and reports a failed insta
 // ---- The window's Local models page and `switchboard t3 ollama` share these ----
 
 import { checkOllama, modelState, problemKind, savedFallback, setOllamaFallback, savedFallbackChoice, rememberOllamaHandover, localModelsState,
-  promptAfterDashes, localPiState, fallbackAvailability, runArgsOfDryRun, runNodeModule, savedFallbackNow, fallbackCannotRunLine } from '../core/ollama.js';
+  promptAfterDashes, localPiState, fallbackAvailability, runArgsOfDryRun, runNodeModule, savedFallbackNow, fallbackCannotRunLine, dropOllamaHandover } from '../core/ollama.js';
 import { EventEmitter } from 'node:events';
 import { runT3Setup, handOverModels, resolveTargets, forgetT3 } from '../core/t3env-run.js';
 import { loadSettings, saveSettings, settingsFile } from '../core/settings.js';
@@ -295,8 +295,8 @@ test('the page lists the environments set up before, this computer and each WSL 
     ['wsl:Debian', 'WSL: Debian', false, false],
     ['wsl:Ubuntu', 'WSL: Ubuntu', true, false],
     ['ssh:old', 'Another computer: old', true, true],
-    ['ssh:worker', 'Another computer: worker', true, true],
-  ], 'one row per place, a distro set up before listed once');
+    ['ssh:worker', 'Another computer: worker', true, false],
+  ], 'one row per place, a distro set up before listed once; a failed try is not ticked for the person');
   const byId = Object.fromEntries(state.targets.map((t) => [t.id, t.handover]));
   assert.deepEqual(byId['wsl:Ubuntu'], { at: 5000, ok: true, error: null, current: true });
   assert.equal(byId['ssh:old'].current, false, 'added for an older address');
@@ -324,9 +324,9 @@ test('an environment given the models from the command line alone is listed, as 
   settings = rememberOllamaHandover(settings, 'not an id', { ok: true, origin }, 7000);
   const state = localModelsState({ settings, distros: ['Debian'], local: false, home: piHome(null) });
   assert.deepEqual(state.targets.map((t) => [t.id, t.label, t.setUp, t.suggested]), [
-    ['wsl:Debian', 'WSL: Debian', false, true],
+    ['wsl:Debian', 'WSL: Debian', false, false],
     ['ssh:gpu-box', 'Another computer: gpu-box', false, false],
-  ], 'listed once each, a record of a failed try suggested again, and a record that names nothing left out');
+  ], 'listed once each, a record of a failed try not suggested again, and a record that names nothing left out');
 });
 
 test('giving the models to T3 Code remembers each environment\'s outcome for the saved address', async () => {
@@ -385,16 +385,59 @@ test('a settings file that cannot be written costs only the record: every enviro
   }
 });
 
-test('forgetting an environment drops its record too, and one known only by its record can be forgotten', () => {
+test('t3 forget keeps its released behaviour: it forgets a set-up environment only, and leaves Switchboard\'s record of the models alone', () => {
   let settings = { ...loadSettings(), ollamaEndpoint: origin, t3Environments: { 'wsl:Ubuntu': { id: 'wsl:Ubuntu', kind: 'wsl', name: 'Ubuntu' } }, ollamaHandovers: {} };
   settings = rememberOllamaHandover(settings, 'wsl:Ubuntu', { ok: true, origin }, 1);
   settings = rememberOllamaHandover(settings, 'ssh:gpu-box', { ok: true, origin }, 2);
   saveSettings(settings);
   forgetT3('wsl:Ubuntu');
-  assert.deepEqual([Object.keys(loadSettings().t3Environments), Object.keys(loadSettings().ollamaHandovers)], [[], ['ssh:gpu-box']]);
-  forgetT3('ssh:gpu-box');
-  assert.deepEqual(loadSettings().ollamaHandovers, {});
-  assert.throws(() => forgetT3('ssh:never'), /no T3 environment "ssh:never" is remembered/, 'one never known is still refused as before');
+  assert.deepEqual([Object.keys(loadSettings().t3Environments), Object.keys(loadSettings().ollamaHandovers).sort()], [[], ['ssh:gpu-box', 'wsl:Ubuntu']]);
+  assert.throws(() => forgetT3('ssh:gpu-box'), /no T3 environment "ssh:gpu-box" is remembered/, 'one known only by the record is not a T3 Code environment');
+  assert.throws(() => forgetT3('ssh:never'), /no T3 environment "ssh:never" is remembered/);
+});
+
+test('Remove and Clear drop only Switchboard\'s record, never a T3 Code environment, judged again from the settings at the press', () => {
+  const lending = { id: 'ssh:gpu-box', kind: 'ssh', name: 'gpu-box' };
+  const worker = { id: 'ssh:worker', kind: 'ssh', name: 'worker' };
+  let settings = { ...loadSettings(), ollamaEndpoint: origin, t3Environments: { 'ssh:worker': worker }, ollamaHandovers: {} };
+  settings = rememberOllamaHandover(settings, 'ssh:gpu-box', { ok: false, error: 'ssh: Could not resolve hostname gpu-box', origin }, 1);
+  settings = rememberOllamaHandover(settings, 'ssh:worker', { ok: false, error: 'Missing models: x', origin }, 2);
+  saveSettings(settings);
+  const home = piHome(null);
+  // Set up from the command line after the page was drawn: Remove must not take its setup away.
+  saveSettings({ ...loadSettings(), t3Environments: { ...loadSettings().t3Environments, 'ssh:gpu-box': lending } });
+  assert.deepEqual(dropOllamaHandover('ssh:gpu-box', 'remove', { home }), { ok: false, error: 'Another computer: gpu-box is now set up on Other places, so it stays on this list. Nothing was removed.' });
+  assert.deepEqual(Object.keys(loadSettings().t3Environments).sort(), ['ssh:gpu-box', 'ssh:worker'], 'its lending setup stays');
+  assert.equal(loadSettings().ollamaHandovers['ssh:gpu-box'].ok, false, 'and so does the record');
+  // Clear on a set-up row with a failed try: only the record goes.
+  assert.deepEqual(dropOllamaHandover('ssh:worker', 'clear', { home }), { ok: true, dropped: true });
+  assert.deepEqual([Object.keys(loadSettings().t3Environments).sort(), Object.keys(loadSettings().ollamaHandovers)], [['ssh:gpu-box', 'ssh:worker'], ['ssh:gpu-box']]);
+  // Known only by its record again: Remove drops the record and nothing else.
+  saveSettings({ ...loadSettings(), t3Environments: { 'ssh:worker': worker } });
+  assert.deepEqual(dropOllamaHandover('ssh:gpu-box', 'remove', { home }), { ok: true, dropped: true });
+  assert.deepEqual([Object.keys(loadSettings().t3Environments), loadSettings().ollamaHandovers], [['ssh:worker'], {}]);
+  assert.deepEqual(dropOllamaHandover('ssh:gpu-box', 'remove', { home }), { ok: true, dropped: false }, 'pressed twice: already gone, not an error');
+  // A try that has since finished is not cleared, and a found distro is not removed.
+  saveSettings(rememberOllamaHandover(loadSettings(), 'wsl:Debian', { ok: true, origin }, 3));
+  assert.deepEqual(dropOllamaHandover('wsl:Debian', 'clear', { home, distros: ['Debian'] }), { ok: false, error: 'The last try on WSL: Debian has since finished, so there is no failed try to clear.' });
+  assert.deepEqual(dropOllamaHandover('wsl:Debian', 'remove', { home, distros: ['Debian'] }), { ok: false, error: 'WSL: Debian was found on this computer, so it stays on this list. Nothing was removed.' });
+  assert.equal(loadSettings().ollamaHandovers['wsl:Debian'].ok, true);
+  assert.throws(() => dropOllamaHandover('wsl:Debian', 'forget', { home }), /Say remove or clear/);
+});
+
+test('a failed try never makes a row suggested, whatever kind of row it is, and each such row can clear that record', () => {
+  const home = piHome(null);
+  const older = piHome('http://before.test:11434');
+  const failed = (s, id) => rememberOllamaHandover(s, id, { ok: false, error: 'Pi could not list both models.', origin }, 1);
+  const local = (s, h = home) => localModelsState({ settings: s, local: true, home: h }).targets.find((t) => t.id === 'local');
+  const setUp = { ollamaEndpoint: origin, t3Environments: { local: { id: 'local', kind: 'local', name: 'this computer' } } };
+  // The record term of this computer's rule: an add that finished counts, a failed try does not.
+  assert.deepEqual([local(rememberOllamaHandover({ ollamaEndpoint: origin }, 'local', { ok: true, origin }, 1)).suggested], [true], 'given the models before, and missing now: ticked');
+  assert.deepEqual([local(failed({ ollamaEndpoint: origin }, 'local')).suggested, local(failed({ ollamaEndpoint: origin }, 'local')).dropRecord], [false, 'clear'], 'only found here, with a failed try');
+  assert.deepEqual([local(failed(setUp, 'local')).suggested, local(failed(setUp, 'local')).dropRecord], [false, 'clear'], 'set up here, with a failed try');
+  assert.equal(local(failed({ ollamaEndpoint: origin }, 'local'), older).suggested, false, 'for an older address, with a failed try');
+  assert.equal(local(setUp).suggested, true, 'set up and missing, with no try yet: ticked');
+  assert.equal(local(setUp).dropRecord, null, 'nothing to drop without a record');
 });
 
 test('adding the models with an empty, missing or non-list choice does nothing and says so, with the real resolver', async () => {
@@ -508,12 +551,12 @@ test('a computer known only by Switchboard\'s record can be removed, and one who
   settings = rememberOllamaHandover(settings, 'ssh:worker', { ok: false, error: 'Missing models: x', origin }, 3);
   settings = rememberOllamaHandover(settings, 'wsl:Debian', { ok: false, error: 'Missing models: x', origin }, 4);
   const state = localModelsState({ settings, distros: ['Debian'], local: false, home: piHome(null) });
-  assert.deepEqual(state.targets.map((t) => [t.id, t.onlyRecord, t.suggested]), [
-    ['wsl:Debian', false, true],
-    ['ssh:gpu-bx', true, false],
-    ['ssh:retired', true, true],
-    ['ssh:worker', false, true],
-  ], 'a distro found here and one set up are not record-only; a mistyped host is not tried again unasked');
+  assert.deepEqual(state.targets.map((t) => [t.id, t.onlyRecord, t.suggested, t.dropRecord]), [
+    ['wsl:Debian', false, false, 'clear'],
+    ['ssh:gpu-bx', true, false, 'remove'],
+    ['ssh:retired', true, true, 'remove'],
+    ['ssh:worker', false, false, 'clear'],
+  ], 'a distro found here and one set up are not record-only; no failed try is tried again unasked');
 });
 
 test('Check and save that cannot write Switchboard\'s settings says so with the command line\'s words, never as something the server did', async () => {

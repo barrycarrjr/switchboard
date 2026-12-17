@@ -1009,7 +1009,8 @@ has it in memory, what `t3 ollama` calls warm), On the server, not loaded (`avai
 the server with its loaded state not known (`warm state unknown`), Not on the server, or
 Not known with the age of the check when the server cannot be reached; a reading older than
 a minute says when it was taken. A page left on screen draws itself again once a minute from
-what it already knows, so every age stays true; that asks the server nothing. If the address
+what it already knows, so every age stays true, and the keyboard stays on the control it was
+on; that asks the server nothing. If the address
 cannot be saved because Switchboard's own settings file cannot be written, Check and save
 says that, with the reason. Use in T3 Code lists the T3 Code environments set up
 before, every environment Switchboard has given the models to (also with `switchboard t3
@@ -1017,16 +1018,21 @@ setup <target> --ollama-only`), this computer and each WSL distro found, each wi
 Switchboard last did there ("Both models added 2 hours ago.", or why the last try did not
 finish). Where Switchboard has no record of its own (0.36.11 kept none), it says that
 whether the models are there is not known, and does not tick it. This computer is read
-directly instead: its row says whether both models are here for the saved address, the same
-reading the fallback below goes by, so the two always agree. Another computer (ssh) takes a
-computer that already runs T3 Code by its ssh host (`worker01` or `ssh:worker01`), and gives
-it only the models, leaving account lending alone. A computer listed only because of
-Switchboard's record (typed there, or given the models from the command line) has Remove
-from this list, which forgets only that record, as `switchboard t3 forget <target>` does,
-and changes nothing on the computer; one whose only try failed is shown as failed and is
-not ticked again. Add the models to T3 Code runs `switchboard t3 setup <targets>
+directly as well: its row says whether both models are here for the saved address, the same
+reading the fallback below goes by, so the two always agree, and when the last add here did
+not finish it says so with the reason, also where Pi already has the models (the add writes
+Pi's model list before its last steps). A row whose last try did not finish, of any kind, is
+never ticked for you and never makes Add the models to T3 Code the filled button: tick it to
+try again, or press Clear, which drops only Switchboard's record of that try. Another
+computer (ssh) takes a computer that already runs T3 Code by its ssh host (`worker01` or
+`ssh:worker01`), and gives it only the models, leaving account lending alone. A computer
+listed only because of Switchboard's record (typed there, or given the models from the
+command line) has Remove, which drops only that record. Remove and Clear read the settings
+again when pressed, change nothing on the computer, and never touch a T3 Code environment set
+up on Other places or its account lending, so a computer set up there since the page was
+drawn stays on the list. Add the models to T3 Code runs `switchboard t3 setup <targets>
 --ollama-only` on the ticked ones, this computer's in a Node of its own so the window and
-the tray keep answering. `switchboard t3 forget <target>` also drops that record.
+the tray keep answering.
 
 When no account can take a job chooses the model `switchboard run` uses when no account
 lane can start a job: Off (the default), Qwen2.5-Coder 14B or Qwen2.5-Coder 7B, the same

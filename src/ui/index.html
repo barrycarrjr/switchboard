@@ -5313,8 +5313,11 @@ function localModelsNextStep(state, check, editing) {
 /**
  * What Switchboard last did for one T3 Code environment, with its age. With no record of its
  * own, Switchboard does not know: 0.36.11 gave the models out and kept no record, and so does
- * anything done by hand. This computer is read directly instead (core's `here`, the reading the
- * fallback section words too), so its row and the fallback can never disagree.
+ * anything done by hand. This computer is read directly as well (core's `here`, the reading the
+ * fallback section words too), so its row and the fallback can never disagree. A last try that
+ * failed is said on every row, with its reason, the same record the Last add box was worded
+ * from: Pi's model list is written before the add's last steps, so on this computer a failed
+ * add can leave Pi ready while T3 Code never got the models.
  */
 function localModelsTargetText(target, now) {
   const h = target.handover;
@@ -5323,6 +5326,7 @@ function localModelsTargetText(target, now) {
   const here = target.here;
   if (here && here.reason !== 'not-set') {
     const failed = h && !h.ok ? ` The last try did not finish (${age}): ${h.error || 'no reason given'}` : '';
+    if (here.ready && failed) return `Pi here has both models for the saved server address, but the last try to add them to T3 Code did not finish (${age}): ${h.error || 'no reason given'}`;
     if (here.ready) return h && h.ok && h.current ? `Both models added ${age}.` : 'Both models are here, for the saved server address.';
     if (here.reason === 'older') return 'The models here are for an older server address. Add them again to use the saved one.' + failed;
     return 'The models are not on this computer yet.' + (failed || unset);
@@ -5415,7 +5419,7 @@ function localModelsModelsSection(state, check, now) {
 function localModelsChosen(state, picked, host) {
   const ids = state.targets.filter((t) => picked.has(t.id)).map((t) => t.id);
   // The command line's own form (ssh:worker01) is taken as well as the bare host.
-  const typed = String(host || '').trim().replace(/^ssh:/, '');
+  const typed = String(host || '').trim().replace(/^ssh:/i, '');
   if (typed && !ids.includes('ssh:' + typed)) ids.push('ssh:' + typed);
   return ids;
 }
@@ -5465,10 +5469,12 @@ function localModelsT3Section(state, check, now, actions) {
     text.appendChild(el('span', null, esc(localModelsTargetText(t, now))));
     opt.appendChild(text);
     line.appendChild(opt);
-    // Listed only because of Switchboard's own record (a host typed here, or given the models
-    // from the command line), so it can be taken off the list here, as `switchboard t3 forget`
-    // does. Outside the label, so pressing it never ticks the row.
-    if (t.onlyRecord) line.appendChild(cardButton('Remove from this list', () => actions.forget(t), { disabled: localModelsBusy }));
+    // Remove: listed only because of Switchboard's own record (a host typed here, or given the
+    // models from the command line). Clear: any other row whose last try failed. Both drop only
+    // that record (core's dropRecord says which applies). Outside the label, so pressing one
+    // never ticks the row.
+    if (t.dropRecord === 'remove') line.appendChild(cardButton('Remove', () => actions.drop(t, 'remove'), { disabled: localModelsBusy }));
+    if (t.dropRecord === 'clear') line.appendChild(cardButton('Clear', () => actions.drop(t, 'clear'), { disabled: localModelsBusy }));
     box.appendChild(line);
   }
   // A computer that already runs T3 Code gets the models without being set up for lending,
@@ -5561,8 +5567,11 @@ function localModelsFallbackSection(state, actions) {
 /** Draw the page from what core said, with no read and no check of its own. */
 function drawLocalModels(realPanel, state) {
   const now = Date.now();
-  const focused = typeof document !== 'undefined' ? document.activeElement : null;
-  const typingIn = ['.lm-form input', '.lm-host input'].find((sel) => { const n = realPanel.querySelector(sel); return Boolean(n) && n === focused; });
+  // const focused = typeof document !== 'undefined' ? document.activeElement : null;
+  // const typingIn = ['.lm-form input', '.lm-host input'].find((sel) => { const n = realPanel.querySelector(sel); return Boolean(n) && n === focused; });
+  // Every drawing (a check that lands, the minute's redraw) keeps the keyboard's place: the
+  // same control in the new drawing gets the focus back, without scrolling, as on Accounts.
+  const putFocusBack = keepFocus(realPanel);
   const panel = el('div');
   panel.appendChild(tabSubtabs('providers', 'local-models'));
   panel.appendChild(el('p', 'panelnote lead', esc(LOCAL_MODELS_NOTE)));
@@ -5573,7 +5582,7 @@ function drawLocalModels(realPanel, state) {
     save: (input, button) => localModelsSave(input, button),
     add: (ids, button) => localModelsAdd(state, ids, button),
     fallback: (choice) => localModelsChooseFallback(choice),
-    forget: (target) => localModelsForget(target),
+    drop: (target, how) => localModelsDrop(target, how),
   };
   panel.appendChild(localModelsServerSection(state, localModelsCheck, now, actions));
   panel.appendChild(localModelsModelsSection(state, localModelsCheck, now));
@@ -5581,11 +5590,12 @@ function drawLocalModels(realPanel, state) {
   panel.appendChild(localModelsFallbackSection(state, actions));
   panel.appendChild(el('p', 'panelnote', 'On the command line, switchboard t3 ollama checks or changes the server, switchboard t3 ollama fallback chooses the model for a job no account can take, and switchboard t3 setup --ollama-only adds the models to T3 Code.'));
   realPanel.replaceChildren(...panel.childNodes);
-  // A check that lands while an address or a host is being typed keeps the typing where it was.
-  if (typingIn) {
-    const input = realPanel.querySelector(typingIn);
-    if (input) input.focus();
-  }
+  putFocusBack();
+  // // A check that lands while an address or a host is being typed keeps the typing where it was.
+  // if (typingIn) {
+  //   const input = realPanel.querySelector(typingIn);
+  //   if (input) input.focus();
+  // }
 }
 
 /** Draw again from what is already known, if the page is the one on show. */
@@ -5668,19 +5678,26 @@ async function localModelsAdd(state, ids, button) {
   await renderLocalModels(false);
 }
 
-/** Remove a computer Switchboard knows only by its own record from the list; nothing on it is touched. */
-async function localModelsForget(target) {
+/**
+ * Remove (a row listed only because of Switchboard's record) or Clear (a row whose last try
+ * failed): core drops that record and nothing else, after reading the settings again, so a row
+ * set up on Other places since this page was drawn stays as it is. Not during an add, which
+ * writes the same records. A record already gone (pressed twice) just draws the page again.
+ */
+async function localModelsDrop(target, how) {
+  if (localModelsBusy) return;
   let r;
   try {
-    r = await sb.t3EnvForget(target.id);
+    r = await sb.localModelsDrop(target.id, how);
   } catch (e) {
     r = { ok: false, error: String(e.message || e) };
   }
   if (r && r.ok) {
-    if (localModelsPicked) localModelsPicked.delete(target.id);
-    toast(`Removed ${target.label} from this list. Switchboard forgot only its own record; nothing on that computer was changed.`);
+    if (localModelsPicked && how === 'remove') localModelsPicked.delete(target.id);
+    if (r.dropped && how === 'remove') toast(`Removed ${target.label} from this list. Only Switchboard's own record of adding the models there was dropped; T3 Code, account lending and that computer were not changed.`);
+    if (r.dropped && how === 'clear') toast(`Cleared the failed try on ${target.label}. Only Switchboard's own record of that try was dropped; T3 Code, account lending and that computer were not changed.`);
   } else {
-    toast('Not removed: ' + ((r && r.error) || 'no answer'));
+    toast((how === 'clear' ? 'Not cleared: ' : 'Not removed: ') + ((r && r.error) || 'no answer'));
   }
   await renderLocalModels(false);
 }
@@ -5700,7 +5717,7 @@ async function localModelsChooseFallback(choice) {
   // through them with the arrow keys can carry on from there.
   const panel = $('#tab-local-models');
   const held = panel ? Array.from(panel.querySelectorAll('input')).find((n) => n.type === 'radio' && n.checked) : null;
-  if (held && typeof held.focus === 'function') held.focus();
+  if (held && typeof held.focus === 'function') held.focus({ preventScroll: true });
 }
 
 /**
@@ -5750,16 +5767,16 @@ async function localModelsWindowShown(now = Date.now()) {
 /**
  * Once a minute: with Local models on screen in a shown window, draw it again from what is
  * already known, so every age ("Checked 4 min ago", "added 2 hours ago") stays true on a page
- * left open. Nothing is read and the server is not asked. A redraw replaces the controls, so
- * while the keyboard is on one of them (other than the two text boxes, which a redraw gives
- * back) it waits for the next minute. Answers whether it drew.
+ * left open. Nothing is read and the server is not asked. It never waits on the keyboard: a
+ * focused control would hold the ages back for as long as it kept the focus, so the drawing
+ * gives the focus back to the same control instead (keepFocus). Answers whether it drew.
  */
 function localModelsMinuteTick() {
   const panel = $('#tab-local-models');
   if (!panel || !panel.classList.contains('on') || !localModelsShown || document.hidden) return false;
-  const focused = document.activeElement;
-  const held = focused && typeof focused.closest === 'function' && focused.closest('#tab-local-models');
-  if (held && focused.type !== 'text') return false;
+  // const focused = document.activeElement;
+  // const held = focused && typeof focused.closest === 'function' && focused.closest('#tab-local-models');
+  // if (held && focused.type !== 'text') return false;
   localModelsRedraw();
   return true;
 }

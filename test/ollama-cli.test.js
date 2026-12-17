@@ -239,15 +239,21 @@ test('the window reaches core\'s Local models functions through src/main.js, wit
   const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   const lines = main.split('\n');
   for (const line of [
-    "import { checkOllama, setOllamaFallback, localModelsState } from '../core/ollama.js';",
+    "import { checkOllama, setOllamaFallback, localModelsState, dropOllamaHandover } from '../core/ollama.js';",
     "ipcMain.handle('sb:localModels', async () => localModelsState({ settings: loadSettings(), distros: await wslDistrosCached().catch(() => []), local: process.platform === 'win32' }));",
     "ipcMain.handle('sb:localModelsCheck', (_e, address) => checkOllama(typeof address === 'string' ? address : null));",
     "ipcMain.handle('sb:localModelsFallback', (_e, choice) => { try { return { ok: true, ...setOllamaFallback(choice) }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });",
     "ipcMain.handle('sb:localModelsHandOver', (_e, targets) => handOverModels(targets));",
+    "    return dropOllamaHandover(String(targetId), how, { distros: await wslDistrosCached().catch(() => []), local: process.platform === 'win32' });",
   ]) {
     assert.ok(lines.includes(line), line);
   }
   assert.match(main, /import \{[^}]*\bhandOverModels\b[^}]*\} from '\.\.\/core\/t3env-run\.js';/);
+  // Remove and Clear on Use in T3 Code reach only core's dropOllamaHandover, never forgetT3.
+  const at = main.indexOf("ipcMain.handle('sb:localModelsDrop'");
+  assert.ok(at >= 0, 'the drop handler is there');
+  const handler = main.slice(at, main.indexOf('\n});', at));
+  assert.ok(handler.includes('dropOllamaHandover(') && !handler.includes('forgetT3'), 'and it never calls forgetT3');
 });
 
 test('a saved fallback that cannot run here now is said the same way by dry-run, run and t3 ollama fallback, and run stops with that reason', async () => {
