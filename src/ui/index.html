@@ -2262,7 +2262,10 @@ function antigravitySection(ag) {
   card.appendChild(agBar);
 
   const usage = cardUsage(card);
-  if (ag.signedIn && ag.cliInstalled) {
+  // if (ag.signedIn && ag.cliInstalled) {
+  // Whether its usage is read is core's answer (antigravityUsage), the one its switching
+  // list row takes, so the two say the same thing on a computer with only the desktop app.
+  if (ag.usage?.reported) {
     const retry = { label: 'Check now', onClick: () => fillQuota(1, true) };
     const showLoading = () => {
       showUsageState(usage.content, usage.summary, {
@@ -2312,10 +2315,15 @@ function antigravitySection(ag) {
     showLoading();
     fillQuota();
   } else {
+    // showUsageState(usage.content, usage.summary, {
+    //   title: 'Usage not reported',
+    //   summaryText: '',
+    //   detail: 'Sign in to Google Antigravity to view usage rate limits.',
+    // });
     showUsageState(usage.content, usage.summary, {
-      title: 'Usage not reported',
+      title: ag.usage?.title ?? '',
       summaryText: '',
-      detail: 'Sign in to Google Antigravity to view usage rate limits.',
+      detail: ag.usage?.note ?? '',
     });
   }
 
@@ -2915,11 +2923,26 @@ function listOrderSignature(providers) {
 }
 
 /**
+ * Whether the person is typing or choosing in `host`: the focus is on a text box or a list
+ * to choose from inside it. A focused button, check box or switch never counts. A mouse
+ * click leaves the focus on whatever it clicked, so holding a redraw for any focus kept a
+ * switching list row offering a Sign in or Approve that was already done, for as long as
+ * the clicked button kept it.
+ */
+function editingIn(host) {
+  const focused = document.activeElement;
+  if (!focused || focused === host || !host.contains(focused)) return false;
+  const tag = String(focused.tagName ?? '').toLowerCase();
+  if (tag === 'select' || tag === 'textarea') return true;
+  return tag === 'input' && ['', 'text', 'search', 'number', 'email', 'url', 'tel', 'password'].includes(String(focused.type ?? '').toLowerCase());
+}
+
+/**
  * Redraw the Accounts page when any sign-in, or the order accounts are listed in, has
  * changed since it was drawn. The main process caches each check and drops the cache the
  * moment a credential file changes, so a tick costs nothing at the vendor. Someone mid-way
- * through a form on the page is left alone, because a redraw would throw away what they
- * typed.
+ * through a form on the page, or with a "..." menu open, is left alone, because a redraw
+ * would throw away what they typed or were choosing (editingIn); the next tick tries again.
  */
 async function refreshAccountsIfChanged(seq) {
   let state;
@@ -2931,8 +2954,9 @@ async function refreshAccountsIfChanged(seq) {
   if (!isCurrentRender('accounts', seq)) return false;
   if (signInSignature(state.accounts) === drawnSignIns && listOrderSignature(state.providers) === drawnOrder) return false;
   const panel = $('#tab-accounts');
-  const focused = document.activeElement;
-  if (focused && focused !== document.body && panel.contains(focused)) return false;
+  // const focused = document.activeElement;
+  // if (focused && focused !== document.body && panel.contains(focused)) return false;
+  if (editingIn(panel) || [...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) return false;
   renderAccounts();
   return true;
 }
@@ -2978,14 +3002,16 @@ function watchAccountUsage(seq) {
 }
 
 /**
- * Re-read every usage card now drawn. A card holding the keyboard is left alone:
- * replacing its contents underneath someone would move focus off whatever they had
- * reached for.
+ * Re-read every usage card now drawn. A card is skipped only while someone types or
+ * chooses in it (editingIn). Any focus used to count, and a click on a card's usage area
+ * or its Retry button leaves the focus there, so that card's figures stopped being read
+ * until the person clicked somewhere else.
  */
 function refreshVisibleUsage() {
   for (const host of document.querySelectorAll('#tab-accounts .usage-content')) {
     if (typeof host.refreshUsage !== 'function') continue;
-    if (host.contains(document.activeElement)) continue;
+    // if (host.contains(document.activeElement)) continue;
+    if (editingIn(host)) continue;
     host.refreshUsage();
   }
 }
@@ -3573,7 +3599,12 @@ function switchingAddForm(add, button) {
       toast('Could not add that account to the list: ' + (e.message || e));
     }
   }, { primary: true }));
-  form.appendChild(cardButton('Cancel', () => box.replaceWith(button), { ghost: true }));
+  // form.appendChild(cardButton('Cancel', () => box.replaceWith(button), { ghost: true }));
+  // Closing the form ends the hold it put on drawing the page (switchingBusy).
+  form.appendChild(cardButton('Cancel', () => {
+    box.replaceWith(button);
+    switchingHoldOver();
+  }, { ghost: true }));
   box.appendChild(form);
   return box;
 }
@@ -3611,9 +3642,11 @@ function switchingListPage(view) {
   section.appendChild(add);
   section.appendChild(el('p', 'panelnote sl-foot', esc(view.foot)));
   // The keyboard leaving the page lets a change held back while it was there be drawn.
-  section.addEventListener('focusout', (ev) => {
-    if (!section.contains(ev.relatedTarget)) switchingHoldOver();
-  });
+  // section.addEventListener('focusout', (ev) => {
+  //   if (!section.contains(ev.relatedTarget)) switchingHoldOver();
+  // });
+  // The focus leaving a box in the add form may end the hold (switchingBusy decides again).
+  section.addEventListener('focusout', () => switchingHoldOver());
   panel.appendChild(section);
   return panel;
 }
@@ -3630,7 +3663,13 @@ async function renderLanes() {
     switchingWatch.drawn = JSON.stringify(state.switchingList);
     watchSwitchingList(seq);
   } catch (e) {
-    if (isCurrentRender('lanes', seq)) realPanel.innerHTML = `<div class="empty">Could not load the switching list: ${esc(e.message || e)}</div>`;
+    // if (isCurrentRender('lanes', seq)) realPanel.innerHTML = `<div class="empty">Could not load the switching list: ${esc(e.message || e)}</div>`;
+    if (!isCurrentRender('lanes', seq)) return;
+    realPanel.innerHTML = `<div class="empty">Could not load the switching list: ${esc(e.message || e)}</div>`;
+    // Nothing is drawn from core now, so the minute check finds a change at its next tick
+    // and tries the page again, rather than leave the error until something else changes.
+    switchingWatch.drawn = null;
+    watchSwitchingList(seq);
   }
 }
 
@@ -3644,15 +3683,15 @@ const switchingWatch = { drawn: null, timer: null, rows: new Set(), held: false 
 /**
  * Whether the person is in the middle of something on the Switching list that a drawing
  * would throw away: the add form, an open "..." menu, a row being dragged (a new drawing
- * makes new rows, which refuse the drop), or the keyboard on the page, as
- * refreshAccountsIfChanged holds off for the keyboard on Accounts. `keyboard` false leaves the
- * keyboard out, for a row watch: the row's own button often still has it, and the row must
- * not go on offering a fix that is done.
+ * makes new rows, which refuse the drop), or typing or choosing in a box on the page
+ * (editingIn). A focused button never counts: Sign in and Approve keep the focus after a
+ * click, and holding for it left the row offering the fix after it was done.
  */
-function switchingBusy(panel, keyboard = true) {
+function switchingBusy(panel) {
   if (panel.querySelector('.sl-add') || panel.querySelector('.dragging')) return true;
   if ([...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) return true;
-  return keyboard && panel.contains(document.activeElement);
+  // return keyboard && panel.contains(document.activeElement);
+  return editingIn(panel);
 }
 
 /**
@@ -3664,7 +3703,7 @@ function switchingBusy(panel, keyboard = true) {
  * again and by the minute check, so a change made in the tray, a terminal or a browser shows
  * here too.
  */
-async function refreshLanesIfChanged(keyboard = true) {
+async function refreshLanesIfChanged() {
   const panel = $('#tab-lanes');
   if (!panel.classList.contains('on')) return false;
   const seq = renderSeqs['lanes'];
@@ -3677,7 +3716,7 @@ async function refreshLanesIfChanged(keyboard = true) {
   if (!isCurrentRender('lanes', seq)) return false;
   if (JSON.stringify(state.switchingList) === switchingWatch.drawn) return false;
   // if (panel.querySelector('.sl-add') || [...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) return false;
-  if (switchingBusy(panel, keyboard)) {
+  if (switchingBusy(panel)) {
     switchingWatch.held = true;
     return false;
   }
@@ -3686,8 +3725,9 @@ async function refreshLanesIfChanged(keyboard = true) {
 }
 
 /**
- * A drag ended or the keyboard left the list: draw the change that was held back meanwhile,
- * if there was one, rather than leave it until the minute check.
+ * Something that may have held the page back has ended (a drag, the add form, a menu, the
+ * focus leaving a box): draw the change that was held back meanwhile, if there was one and
+ * nothing else still holds it, rather than leave it until the minute check.
  */
 function switchingHoldOver() {
   if (!switchingWatch.held) return;
@@ -3719,7 +3759,8 @@ function watchSwitchingList(seq) {
  * offering a fix that is done. Once per row at a time, for about five minutes (pollUntil); a
  * person who takes longer than the watch is caught by the minute check. The window going away
  * to the tray ends the watch without reading anything more, because showing the window again
- * draws the page anyway.
+ * draws the page anyway. Neither waits for the focus to leave the button that was clicked
+ * (switchingBusy).
  */
 function watchSwitchingRow(row) {
   if (switchingWatch.rows.has(row.id)) return;
@@ -3728,7 +3769,8 @@ function watchSwitchingRow(row) {
   const over = () => {
     switchingWatch.rows.delete(row.id);
     // refreshLanesIfChanged();
-    if (!document.hidden) refreshLanesIfChanged(false);
+    // if (!document.hidden) refreshLanesIfChanged(false);
+    if (!document.hidden) refreshLanesIfChanged();
   };
   pollUntil(async () => {
     if (document.hidden) return true;
@@ -7649,6 +7691,11 @@ sb.onRefresh(() => {
   renderAccounts();
   refreshLanesIfChanged();
 });
+// A "..." menu on the Switching list closes on any click or Escape anywhere in the window
+// (closeMenus), so either one may end the hold the menu put on drawing the page. Captured,
+// because a menu's own buttons stop the click on its way up.
+document.addEventListener('click', () => switchingHoldOver(), true);
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') switchingHoldOver(); });
 // "When an account runs out" or "Start with Windows" changed somewhere (the tray menu, the
 // Accounts row, the command line). Accounts redraws on the refresh that comes with it.
 if (sb.onEverydayChanged) sb.onEverydayChanged(() => refreshEverydayCard());

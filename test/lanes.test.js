@@ -1487,3 +1487,47 @@ test('unused quota cannot be claimed about a meter that was not read', () => {
   assert.equal(expiringWeek({ ...expiringUsage(12, 67, NOW + 6 * HOUR), stale: true }, NOW), null);
   assert.equal(expiringWeek(undefined, NOW), null);
 });
+
+// Antigravity's reader keys its windows by model group, not session and week. With no
+// window found by those two keys, every Antigravity reading had no room at a few percent,
+// and its switching list row said "Nearly at limit" while the Usage Monitor showed 5%.
+test('an Antigravity reading is judged on its own five-hour and weekly windows, as the readers shape them', async () => {
+  const { parseAntigravityUsage, parseAntigravityTsvUsage } = await import('../core/quota.js');
+  const { tooFullForDefault } = await import('../core/lanes.js');
+  const groups = (gemini5h, geminiWeek, other5h, otherWeek) => JSON.stringify({
+    groups: [
+      { name: 'Gemini', buckets: [{ name: '5-hour', window: '5h', used_percent: gemini5h }, { name: 'Weekly', window: 'weekly', used_percent: geminiWeek }] },
+      { name: 'Claude & GPT', buckets: [{ name: '5-hour', window: '5h', used_percent: other5h }, { name: 'Weekly', window: 'weekly', used_percent: otherWeek }] },
+    ],
+  });
+  const reading = (raw) => ({ windows: parseAntigravityUsage(raw), source: 'cli' });
+  const light = reading(groups(5, 10, 3, 8));
+  assert.equal(hasHeadroom(light), true);
+  assert.equal(tooFullForDefault(light), false);
+  assert.equal(isRunningOut(light), false);
+  assert.equal(tightestWindow(light), 10);
+  // One window near its mark: the five-hour mark for a five-hour window, the weekly for a week.
+  assert.equal(hasHeadroom(reading(groups(5, 10, 88, 8))), false, 'a five-hour window past 87');
+  assert.equal(isRunningOut(reading(groups(5, 10, 88, 8))), false, 'but not yet at 90');
+  assert.equal(isRunningOut(reading(groups(5, 10, 91, 8))), true);
+  assert.equal(hasHeadroom(reading(groups(5, 90, 3, 8))), true, 'a week at 90 is under the weekly mark');
+  assert.equal(hasHeadroom(reading(groups(5, 93, 3, 8))), false);
+  // The text table the tool falls back to, and the vendor's own bucket ids, read the same.
+  const tsv = { windows: parseAntigravityTsvUsage('Bucket\tUsed\tReset\nGemini 5h\t20%\t\nClaude Week\t45%\t'), source: 'cli' };
+  assert.equal(hasHeadroom(tsv), true);
+  assert.equal(tightestWindow(tsv), 45);
+  const ids = { windows: [{ key: 'b-1', label: 'Gemini (five-hour)', usedPercent: 96 }, { key: 'b-2', label: 'Gemini (week)', usedPercent: 4 }] };
+  assert.equal(isRunningOut(ids), true, 'found by its label when its key is the vendor\'s id');
+});
+
+test('a reading with five-hour or weekly keys keeps to those two, and a window of unstated length never counts', () => {
+  // Claude Code's per-model weeks never stop an account working, so a reading that has the
+  // two keys is judged on those alone, as before.
+  assert.equal(hasHeadroom({ windows: [{ key: 'session', usedPercent: 4 }, { key: 'week', usedPercent: 10 }, { key: 'week_opus', usedPercent: 99 }] }), true);
+  assert.equal(hasHeadroom({ windows: [{ key: 'week_opus', usedPercent: 10, label: 'Week (Opus)' }] }), false, 'a per-model week alone vouches for nothing');
+  // Codex files a window whose length its vendor did not state as "usage", so no rule reads it.
+  assert.equal(hasHeadroom({ windows: [{ key: 'usage', label: 'Usage', usedPercent: 10 }] }), false);
+  assert.equal(isRunningOut({ windows: [{ key: 'usage', label: 'Usage', usedPercent: 99 }] }), null);
+  // Credits have no percentage and count for nothing.
+  assert.equal(tightestWindow({ windows: [{ key: 'credits', label: 'Credits', usedPercent: null, valueLabel: '100' }, { key: 'gemini-5h-', label: 'Gemini (five-hour)', usedPercent: 7 }] }), 7);
+});

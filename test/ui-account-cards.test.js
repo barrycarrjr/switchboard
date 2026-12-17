@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pageWithoutComments } from '../test-support/code-only.js';
 import { button, byClass, lifter, lines, makeDocument, outline, walk } from '../test-support/fake-card-page.js';
-import { ADD_ACCOUNT_NOTE as CORE_ADD_ACCOUNT_NOTE, accountCardView, createSignInWaits, signInWaitViews } from '../core/account-cards.js';
+import { ADD_ACCOUNT_NOTE as CORE_ADD_ACCOUNT_NOTE, accountCardView, antigravityForWindow, createSignInWaits, signInWaitViews } from '../core/account-cards.js';
 import { runOutView } from '../core/everyday.js';
 import { PROVIDERS as TOOL_DEFS } from '../core/accounts.js';
 import { switchingListView } from '../core/switching-list.js';
@@ -34,7 +34,8 @@ const CLAUDE = { id: 'claude', name: 'Claude Code', installed: true, hasQuota: f
 const HELPERS = ['el', 'esc', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
   'cardButton', 'cardArea', 'cardUsage', 'cardSignIn', 'setUsageSummary', 'showUsageState', 'accountBadge', 'attachMenu', 'closeMenus',
   'cardStateMark', 'cardLines', 'placeMenu', 'accountCard', 'ADD_ACCOUNT_NOTE', 'signInWaitCard', 'answerSignInWait', 'signInWatches',
-  'watchSignInWait', 'themeChoiceStep', 'runOutChoiceGroup', 'antigravityInstallButton', 'antigravityShelfRow', 'MARK', 'healthCheckRow'];
+  'watchSignInWait', 'themeChoiceStep', 'runOutChoiceGroup', 'antigravityInstallButton', 'antigravityShelfRow', 'MARK', 'healthCheckRow',
+  'toolSection', 'antigravitySection'];
 
 /**
  * The helpers above, run with a stand-in bridge (`sb`) and stand-ins for the rest of the
@@ -602,6 +603,24 @@ test('Antigravity\'s Install CLI opens the install and waits for the program, on
   onTimeout();
   assert.deepEqual(page.toasts.slice(1), ['Antigravity CLI installed. Sign in once from its terminal.', 'Still not seeing agy. Check the terminal output.']);
   assert.deepEqual(page.names().slice(-2), ['renderAccounts', 'renderAccounts']);
+});
+
+test('the Antigravity card says what core says about its usage, in the words its switching list row uses', async () => {
+  const page = load({ sb: { antigravityQuota: async (force) => { page.calls.push(['antigravityQuota', force]); return { error: 'unavailable' }; } } });
+  const usageOf = (section) => byClass(section, 'usage-state')[0];
+  // The desktop app alone, signed in: no command-line tool to read the usage with.
+  const appOnly = antigravityForWindow({ appInstalled: true, cliInstalled: false, signedIn: true, who: 'Someone' });
+  const box = usageOf(page.antigravitySection(appOnly));
+  assert.equal(box.children[0].textContent, appOnly.usage.title);
+  assert.equal(box.children[1].textContent, appOnly.usage.note);
+  assert.equal(box.textContent, 'Usage not reported' + appOnly.usage.note);
+  const signedOutAg = antigravityForWindow({ cliInstalled: true, signedIn: false });
+  assert.equal(usageOf(page.antigravitySection(signedOutAg)).textContent, 'Usage not reported' + signedOutAg.usage.note);
+  assert.deepEqual(page.names().filter((n) => n === 'antigravityQuota'), [], 'neither asks for a reading');
+  // Signed in with the command-line tool: the card reads it.
+  page.antigravitySection(antigravityForWindow({ cliInstalled: true, signedIn: true }));
+  await tick();
+  assert.deepEqual(page.calls.filter((c) => c[0] === 'antigravityQuota'), [['antigravityQuota', false]]);
 });
 
 test('a Health row shows the window\'s words with the fix on the same line, and a fix with nothing to confirm runs at once', async () => {

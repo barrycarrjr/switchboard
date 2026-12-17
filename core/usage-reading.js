@@ -22,11 +22,33 @@ export function reportsUsage(toolId) {
   return Boolean(PROVIDERS[toolId]?.quota) || READ_APART.has(toolId);
 }
 
+/** Why Antigravity's usage is not shown on a computer without its command-line tool. */
+export const ANTIGRAVITY_NO_CLI_NOTE = 'Switchboard reads Antigravity\'s usage through its command-line tool (agy), which is not on this computer.';
+/** Why Antigravity's usage is not shown while it is signed out. */
+export const ANTIGRAVITY_SIGNED_OUT_NOTE = 'Sign in to Antigravity to see its usage.';
+
+/**
+ * Whether Switchboard can read Antigravity's usage on this computer, from what
+ * antigravityPresence found. It reads it only through the command-line tool, signed in, so
+ * the desktop app alone, or a signed-out tool, reports none. The Antigravity card and its
+ * switching list row both take this answer, so one cannot say "Usage not reported" while
+ * the other waits for a reading.
+ */
+export function antigravityUsage(presence = {}) {
+  if (!presence?.cliInstalled) return { reported: false, title: USAGE_NOT_REPORTED, note: ANTIGRAVITY_NO_CLI_NOTE };
+  if (!presence?.signedIn) return { reported: false, title: USAGE_NOT_REPORTED, note: ANTIGRAVITY_SIGNED_OUT_NOTE };
+  return { reported: true, title: null, note: null };
+}
+
 /**
  * The answer for one tool: `reported`, and for a tool that reports none the title a card or
  * row shows and the sentence that says why (the vendor's own reason where one is known).
+ * `antigravity` is what antigravityPresence found, when the caller has it: Antigravity's
+ * answer depends on this computer (antigravityUsage). Without it Antigravity counts as a
+ * tool Switchboard reads, as `reportsUsage` says.
  */
-export function usageReporting(toolId) {
+export function usageReporting(toolId, { antigravity = null } = {}) {
+  if (toolId === 'antigravity' && antigravity) return antigravityUsage(antigravity);
   if (reportsUsage(toolId)) return { reported: true, title: null, note: null };
   return { reported: false, title: USAGE_NOT_REPORTED, note: PROVIDERS[toolId]?.quotaNote ?? NO_READER_NOTE };
 }

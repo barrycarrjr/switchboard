@@ -11,8 +11,10 @@ import {
   accountsOffList, putAccountsOnList, putOnListFromWindow, readWhen, resetWhen, switchingListView, toolSummaries, toolSummary,
 } from '../core/switching-list.js';
 import { accountCardView } from '../core/account-cards.js';
-import { USAGE_NOT_REPORTED, usageReadings, usageReporting } from '../core/usage-reading.js';
+import { ANTIGRAVITY_NO_CLI_NOTE, USAGE_NOT_REPORTED, usageReadings, usageReporting } from '../core/usage-reading.js';
 import { trayModel } from '../core/tray.js';
+import { parseAntigravityUsage } from '../core/quota.js';
+import { antigravityForWindow } from '../core/account-cards.js';
 
 /**
  * The Switching list page and the line under each tool's heading on Accounts, as core words
@@ -229,17 +231,54 @@ test('a row of a tool Switchboard reads no usage for says Usage not reported, as
   assert.equal(metered.text, 'Ready');
 });
 
-test('an Antigravity row reads the usage the tray menu shows', () => {
+/**
+ * Antigravity's reading as its reader makes it (parseAntigravityUsage, from the reply the
+ * agy tool gives), with the fields fetchAntigravityQuota adds. Each group has a five-hour and
+ * a weekly bucket; `[gemini5h, geminiWeek, other5h, otherWeek]` are the percentages used.
+ */
+function antigravityReading([gemini5h, geminiWeek, other5h, otherWeek], resets = {}) {
+  const bucket = (name, window, used, at) => ({ name, window, used_percent: used, reset_time: at ? new Date(at).toISOString() : undefined });
+  const raw = JSON.stringify({
+    groups: [
+      { name: 'Gemini', buckets: [bucket('5-hour', '5h', gemini5h, resets.gemini5h ?? NOW + 2 * HOUR), bucket('Weekly', 'weekly', geminiWeek, resets.geminiWeek ?? NOW + 3 * DAY)] },
+      { name: 'Claude & GPT', buckets: [bucket('5-hour', '5h', other5h, resets.other5h ?? NOW + 4 * HOUR), bucket('Weekly', 'weekly', otherWeek, resets.otherWeek ?? NOW + 5 * DAY)] },
+    ],
+  });
+  return { windows: [...parseAntigravityUsage(raw), { key: 'credits', label: 'Credits', usedPercent: null, resetsAt: null, valueLabel: '100' }], source: 'cli', vendor: 'Google Antigravity' };
+}
+
+test('an Antigravity row reads the usage the tray menu shows, judged on the windows its reader gives', () => {
   const ag = { id: 'antigravity', provider: 'antigravity', label: 'Antigravity', login: signedIn };
-  const view = (antigravityQuota) => switchingListView({
-    settings: { lanes: [lane('lane-ag', 'antigravity', 'antigravity', 'google')], quotaWatch: 'auto' },
+  const view = (antigravityQuota, mode = 'auto') => switchingListView({
+    settings: { lanes: [lane('lane-ag', 'antigravity', 'antigravity', 'google')], quotaWatch: mode },
     accounts: [], laneAccounts: [ag], quotas: usageReadings({ quotas: { 'claude-work': reading(1, 1) }, antigravityQuota }), now: NOW, format: FORMAT,
+    antigravity: { cliInstalled: true, signedIn: true },
   }).rows[0].state;
-  assert.deepEqual(view(reading(5, 30)), { tone: 'ok', text: 'Ready', action: null });
-  assert.equal(view({ ...reading(5, 100), observedAt: NOW }).text, 'Limit reached, back Sun 12:00 PM');
+  // assert.deepEqual(view(reading(5, 30)), { tone: 'ok', text: 'Ready', action: null });
+  // Light use is ready on every setting, as the Usage Monitor's 5% and 8% say.
+  for (const mode of ['off', 'notify', 'auto']) assert.deepEqual(view(antigravityReading([5, 10, 3, 8]), mode), { tone: 'ok', text: 'Ready', action: null }, mode);
+  // One window near its limit says so, with that window's reset.
+  assert.deepEqual(view(antigravityReading([5, 10, 97, 8])), { tone: 'warn', text: 'Nearly at limit, resets Thu 4:00 PM', action: null });
+  assert.deepEqual(view(antigravityReading([5, 96, 3, 8])), { tone: 'warn', text: 'Nearly at limit, resets Sun 12:00 PM', action: null });
+  // assert.equal(view({ ...reading(5, 100), observedAt: NOW }).text, 'Limit reached, back Sun 12:00 PM');
+  assert.equal(view(antigravityReading([5, 100, 3, 8])).text, 'Limit reached, back Sun 12:00 PM');
   assert.equal(view(null).text, 'Usage unknown · not read yet', 'none taken yet');
-  assert.equal(view({ error: 'unavailable' }).text, 'Usage unknown', 'its command-line tool did not answer');
+  assert.equal(view({ error: 'no-usage-data' }).text, 'Usage unknown', 'its command-line tool had no figures');
   assert.equal(usageReporting('antigravity').reported, true);
+});
+
+test('an Antigravity row says Usage not reported where its card does: the desktop app alone, without the command-line tool', () => {
+  const ag = { id: 'antigravity', provider: 'antigravity', label: 'Antigravity', login: signedIn };
+  const presence = { appInstalled: true, cliInstalled: false, signedIn: true };
+  // What the tray pass holds then: agy could not be run.
+  const [row] = switchingListView({
+    settings: { lanes: [lane('lane-ag', 'antigravity', 'antigravity', 'google')] },
+    accounts: [], laneAccounts: [ag], quotas: usageReadings({ antigravityQuota: { error: 'unavailable' } }), now: NOW, antigravity: presence,
+  }).rows;
+  const card = antigravityForWindow(presence).usage;
+  assert.deepEqual(row.state, { tone: 'unknown', text: card.title, action: null });
+  assert.equal(card.title, USAGE_NOT_REPORTED);
+  assert.equal(card.note, ANTIGRAVITY_NO_CLI_NOTE);
 });
 
 test('a Claude Code folder\'s sign-in is read only for a row that holds a live approval', () => {
@@ -286,8 +325,13 @@ test('a row that names an account no longer on the list is called Account missin
   const [r] = switchingListView({ settings: { lanes: [lane('lane-5', 'claude-gone', 'claude', 'anthropic')] }, accounts: [work], now: NOW }).rows;
   assert.equal(r.name, 'Account missing');
   assert.deepEqual(r.state, { tone: 'warn', text: 'Cannot be picked: the account is no longer on Switchboard\'s list', action: { kind: 'remove', label: 'Remove', confirm: REMOVE_ROW_CONFIRM } });
-  assert.deepEqual(r.lending, { text: 'Not approved for lending', approve: null }, 'nothing to approve for an account that is gone');
+  // assert.deepEqual(r.lending, { text: 'Not approved for lending', approve: null }, 'nothing to approve for an account that is gone');
+  assert.equal(r.lending, null, 'nothing about lending for an account that is gone');
   assert.equal(r.account, null);
+  // Not even an approval it still holds, which can never be used again: the row says only
+  // that it cannot be picked, with Remove.
+  const [held] = switchingListView({ settings: { lanes: [lane('lane-5', 'claude-gone', 'claude', 'anthropic')], laneTokens: { 'lane-5': { token: 'tok', accountId: 'claude-gone', mintedAt: 1 } } }, accounts: [work], now: NOW }).rows;
+  assert.equal(held.lending, null);
 });
 
 test('an approval that was cancelled, ran out or cannot be read here asks to be given again', () => {

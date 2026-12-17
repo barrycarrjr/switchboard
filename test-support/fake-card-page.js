@@ -30,6 +30,8 @@ export function makeDocument() {
     Object.defineProperty(style, 'setProperty', { value: (k, v) => { style[k] = v; }, enumerable: false });
     const node = {
       tag,
+      // The page tells a text box from a button by its tag name, as a browser gives it.
+      tagName: String(tag).toUpperCase(),
       className: '',
       _html: text,
       dataset: {},

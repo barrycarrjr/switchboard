@@ -38,6 +38,7 @@ function makeDom() {
   const createElement = (tag) => {
     const node = {
       tag,
+      tagName: String(tag).toUpperCase(),
       className: '',
       innerHTML: '',
       textContent: '',
@@ -167,8 +168,8 @@ test('each tick checks the sign-in lines as well as the usage figures', () => {
 
 /* -------------------------- which cards get re-read ------------------------- */
 
-test('every drawn usage card is re-read, and a card holding the keyboard is left alone', () => {
-  const { refreshVisibleUsage, document, createElement } = load(['refreshVisibleUsage'], ['refreshVisibleUsage']);
+test('every drawn usage card is re-read, and only a card someone is typing in is left alone', () => {
+  const { refreshVisibleUsage, document, createElement } = load(['editingIn', 'refreshVisibleUsage'], ['refreshVisibleUsage']);
   const calls = [];
   const card = (name) => {
     const host = createElement('div');
@@ -180,9 +181,10 @@ test('every drawn usage card is re-read, and a card holding the keyboard is left
   const first = card('first');
   const second = card('second');
   const busy = card('busy');
-  const button = createElement('button');
-  busy.appendChild(button);
-  document.activeElement = button;
+  const box = createElement('input');
+  box.type = 'text';
+  busy.appendChild(box);
+  document.activeElement = box;
 
   // A node in the panel that never registered a refresher (a tool with no usage
   // source) must be stepped over rather than thrown on.
@@ -190,11 +192,23 @@ test('every drawn usage card is re-read, and a card holding the keyboard is left
   plain.className = 'usage-content';
 
   refreshVisibleUsage();
-  assert.deepEqual(calls, ['first', 'second'], 'both idle cards read; the focused one is not torn out from under them');
+  assert.deepEqual(calls, ['first', 'second'], 'both idle cards read; the one being typed in is not torn out from under them');
 
   document.activeElement = null;
   refreshVisibleUsage();
-  assert.deepEqual(calls, ['first', 'second', 'first', 'second', 'busy'], 'it is read again once the keyboard has moved on');
+  assert.deepEqual(calls, ['first', 'second', 'first', 'second', 'busy'], 'it is read again once the typing has moved on');
+
+  // A mouse click leaves the focus on what it clicked: a card's Retry button, or the usage
+  // area itself. Neither stops that card being read, or its figures froze until the person
+  // clicked somewhere else.
+  calls.length = 0;
+  const retry = createElement('button');
+  busy.appendChild(retry);
+  document.activeElement = retry;
+  refreshVisibleUsage();
+  document.activeElement = busy;
+  refreshVisibleUsage();
+  assert.deepEqual(calls, ['first', 'second', 'busy', 'first', 'second', 'busy']);
 });
 
 /* ----------------------- the sign-in line kept current ---------------------- */
@@ -204,11 +218,12 @@ test('every drawn usage card is re-read, and a card holding the keyboard is left
  * usage boxes noticed; the sign-in lines kept saying "Signed in" because they were
  * drawn once and never checked again.
  */
-function loadSignIns({ fresh, current = true, focused = null }) {
+function loadSignIns({ fresh, current = true, focused = null, menus = [] }) {
   const redraws = [];
-  const panel = { contains: (node) => node === 'inside' };
+  // A node counts as on the page when it says so; `menus` are the "..." menus drawn there.
+  const panel = { contains: (node) => node?.inside === true, querySelectorAll: (sel) => (sel === '.menu' ? menus : []) };
   const api = load(
-    ['signInSignature', 'listOrderSignature', 'refreshAccountsIfChanged'],
+    ['editingIn', 'signInSignature', 'listOrderSignature', 'refreshAccountsIfChanged'],
     ['signInSignature', 'listOrderSignature', 'refreshAccountsIfChanged', 'setDrawn'],
     {
       sb: { state: async () => { if (fresh instanceof Error) throw fresh; return fresh; } },
@@ -267,10 +282,27 @@ test('a superseded render, a failed reading, or someone typing on the page never
   const broken = withDrawn(loadSignIns({ fresh: new Error('ipc gone') }), [signedIn]);
   assert.equal(await broken.refreshAccountsIfChanged(1), false, 'a failed read is not a sign-out');
 
-  const typing = withDrawn(loadSignIns({ fresh: { accounts: [signedOut] }, focused: 'inside' }), [signedIn]);
+  const typing = withDrawn(loadSignIns({ fresh: { accounts: [signedOut] }, focused: { inside: true, tagName: 'INPUT', type: 'text' } }), [signedIn]);
   assert.equal(await typing.refreshAccountsIfChanged(1), false, 'a redraw would wipe what they typed');
 
-  for (const api of [stale, broken, typing]) assert.deepEqual(api.redraws, []);
+  const open = { classList: { contains: (c) => c === 'open' } };
+  const choosing = withDrawn(loadSignIns({ fresh: { accounts: [signedOut] }, menus: [open] }), [signedIn]);
+  assert.equal(await choosing.refreshAccountsIfChanged(1), false, 'a redraw would close the menu they opened');
+
+  for (const api of [stale, broken, typing, choosing]) assert.deepEqual(api.redraws, []);
+});
+
+test('a button a click left the focus on does not stop the page showing a sign-in that landed', async () => {
+  // Sign in on a card keeps the focus after the click. Holding the redraw for that left the
+  // card saying "Not signed in" until the person clicked somewhere else.
+  for (const focused of [{ inside: true, tagName: 'BUTTON' }, { inside: true, tagName: 'INPUT', type: 'checkbox' }]) {
+    const api = withDrawn(loadSignIns({ fresh: { accounts: [signedIn] }, focused }), [signedOut]);
+    assert.equal(await api.refreshAccountsIfChanged(1), true, focused.tagName);
+    assert.deepEqual(api.redraws, ['redraw']);
+  }
+  const closed = { classList: { contains: () => false } };
+  const api = withDrawn(loadSignIns({ fresh: { accounts: [signedIn] }, menus: [closed] }), [signedOut]);
+  assert.equal(await api.refreshAccountsIfChanged(1), true, 'a closed menu is no reason to wait');
 });
 
 /* --------------------- the reading against the clock ------------------------ */

@@ -24,7 +24,7 @@ const lift = lifter(HTML);
 
 const HELPERS = ['el', 'esc', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
   'switchingRuleLine', 'switchingSettingLink', 'switchingUses', 'switchingRow', 'switchingAction', 'switchingDrag', 'putOnListButton',
-  'switchingAddForm', 'switchingListPage', 'switchingWatch', 'switchingBusy', 'shouldPollUsage', 'USAGE_POLL_MS'];
+  'switchingAddForm', 'switchingListPage', 'switchingWatch', 'switchingBusy', 'editingIn', 'shouldPollUsage', 'USAGE_POLL_MS'];
 
 /** The helpers above, with a stand-in bridge and page, all recording what they were asked in `calls`. */
 function load({ sb: sbOver = {}, page: pageOver = {}, real = [] } = {}) {
@@ -372,8 +372,10 @@ test('the add form offers core\'s accounts and billing choices, with Add and Can
   billing.value = 'metered';
   await button(form, 'Add').click();
   assert.deepEqual(page.calls, [['addLane', { accountId: 'codex-main', billing: 'metered' }], ['renderLanes']]);
+  page.calls.length = 0;
   await button(form, 'Cancel').click();
   assert.equal(holder.children[0], add, 'Cancel puts the add button back');
+  assert.deepEqual(page.calls, [['switchingHoldOver']], 'and lets a change the open form held back be drawn');
 });
 
 test('an add that core refuses or that fails says why and leaves the form', async () => {
@@ -441,8 +443,13 @@ test('renderLanes draws core\'s view into the panel, says when the state cannot 
   assert.equal(page.switchingWatch.drawn, JSON.stringify(MOCKUP), 'what it was drawn from is kept, to notice a change');
   assert.deepEqual(page.calls.at(-1), ['watchSwitchingList', 1], 'and the minute check starts for this drawing');
   const failing = load({ real: ['renderLanes'], sb: { state: async () => { throw new Error('<gone>'); } } });
+  failing.switchingWatch.drawn = 'the last good drawing';
   await failing.renderLanes();
   assert.equal(failing.panel.innerHTML, '<div class="empty">Could not load the switching list: &lt;gone&gt;</div>');
+  // Nothing on screen is core's view now, so the minute check tries the page again rather
+  // than find no change and leave the error up.
+  assert.equal(failing.switchingWatch.drawn, null);
+  assert.deepEqual(failing.calls.at(-1), ['watchSwitchingList', 1]);
   const broken = load({ real: ['renderLanes'], sb: { state: async () => ({ switchingList: null }) } });
   await broken.renderLanes();
   assert.match(broken.panel.innerHTML, /^<div class="empty">Could not load the switching list: /, 'a page that cannot be drawn says so');
@@ -497,19 +504,33 @@ test('the page draws itself again when core says something else, only while it i
   assert.equal(await page.refreshLanesIfChanged(), false);
   assert.equal(page.switchingWatch.held, true, 'held back, to be drawn when the drag ends');
   form.className = 'acct sl-row';
-  // Nor the keyboard on the page, as on Accounts, unless a row watch asks.
+  // Nor someone typing or choosing in a box on the page.
+  for (const [tag, type] of [['input', undefined], ['input', 'text'], ['select', undefined], ['textarea', undefined]]) {
+    const box = page.document.createElement(tag);
+    if (type) box.type = type;
+    form.appendChild(box);
+    box.focus();
+    page.switchingWatch.held = false;
+    assert.equal(await page.refreshLanesIfChanged(), false, `${tag} ${type ?? ''}`);
+    assert.equal(page.switchingWatch.held, true);
+  }
+  // A focused button or check box is not a reason: a mouse click leaves the focus on what it
+  // clicked, and a row's own Sign in or Approve would go on offering a fix that is done.
+  page.calls.length = 0;
   const focused = page.document.createElement('button');
   form.appendChild(focused);
   focused.focus();
-  page.switchingWatch.held = false;
-  assert.equal(await page.refreshLanesIfChanged(), false);
-  assert.equal(page.switchingWatch.held, true);
-  assert.equal(await page.refreshLanesIfChanged(false), true, 'a row watch draws its row even so');
+  assert.equal(await page.refreshLanesIfChanged(), true, 'a focused button');
+  const check = page.document.createElement('input');
+  check.type = 'checkbox';
+  form.appendChild(check);
+  check.focus();
+  assert.equal(await page.refreshLanesIfChanged(), true, 'a focused check box');
   page.document.activeElement = null;
-  assert.equal(await page.refreshLanesIfChanged(), true, 'nothing holding the keyboard is no reason to wait');
+  assert.equal(await page.refreshLanesIfChanged(), true, 'nothing focused is no reason to wait');
   page.document.activeElement = page.document.createElement('input');
-  assert.equal(await page.refreshLanesIfChanged(), true, 'nor the keyboard off this page');
-  assert.deepEqual(page.names(), ['state', 'state', 'state', 'renderLanes', 'state', 'renderLanes', 'state', 'renderLanes']);
+  assert.equal(await page.refreshLanesIfChanged(), true, 'nor a box off this page');
+  assert.deepEqual(page.names(), ['state', 'renderLanes', 'state', 'renderLanes', 'state', 'renderLanes', 'state', 'renderLanes']);
   // A state that cannot be read, or a drawing started meanwhile, draws nothing.
   const broken = load({ real: ['refreshLanesIfChanged'], sb: { state: async () => { throw new Error('busy'); } } });
   broken.panel.classList.add('on');
@@ -564,7 +585,8 @@ test('after a row\'s own Sign in or Approve, that row is watched once until core
   rows = [MOCKUP.rows[0]];
   assert.equal(await condition(), true, 'the row is gone');
   onDone();
-  assert.deepEqual(page.calls.at(-1), ['refreshLanesIfChanged', false], 'drawn even with the keyboard still on the row\'s button');
+  // assert.deepEqual(page.calls.at(-1), ['refreshLanesIfChanged', false], 'drawn even with the keyboard still on the row\'s button');
+  assert.deepEqual(page.calls.at(-1), ['refreshLanesIfChanged'], 'the page is drawn again');
   page.watchSwitchingRow(row);
   assert.equal(page.names().filter((n) => n === 'pollUntil').length, 2, 'watched again once the first watch is over');
 });
@@ -583,7 +605,7 @@ test('the window going away to the tray ends a row watch without reading or draw
   assert.deepEqual(page.names(), ['pollUntil'], 'the row can be watched again');
 });
 
-test('a change held back is drawn once the drag ends or the keyboard leaves the page, and only then', async () => {
+test('a change held back is drawn once what held it ends, and only then', async () => {
   const page = load({ real: ['switchingHoldOver'] });
   page.switchingHoldOver();
   assert.deepEqual(page.calls, [], 'nothing was held back');
@@ -591,14 +613,100 @@ test('a change held back is drawn once the drag ends or the keyboard leaves the 
   page.switchingHoldOver();
   assert.deepEqual(page.calls, [['refreshLanesIfChanged']]);
   assert.equal(page.switchingWatch.held, false);
-  // The page tells it when the keyboard leaves, not when it moves within the page.
+  // The focus leaving a box on the page may end the hold; whether it did is decided again.
   const watching = load();
   const section = watching.switchingListPage(MOCKUP).children[1];
-  const inside = byClass(section, 'addbtn')[0];
-  await section.fire('focusout', { relatedTarget: inside });
-  assert.deepEqual(watching.calls, [], 'still on the page');
+  await section.fire('focusout', { relatedTarget: byClass(section, 'addbtn')[0] });
   await section.fire('focusout', { relatedTarget: null });
-  assert.deepEqual(watching.calls, [['switchingHoldOver']]);
+  assert.deepEqual(watching.calls, [['switchingHoldOver'], ['switchingHoldOver']]);
+});
+
+/**
+ * The page with what keeps it current running for real, from two views core gives: Work not
+ * signed in, then signed in. Only the five-minute row watch (pollUntil) is a stand-in, so a
+ * test can end it or run it out.
+ */
+function landingPage() {
+  const rows = (login) => switchingListView({ settings: { lanes: [lane('lane-1', 'claude-work', 'claude', 'anthropic')] }, accounts: [{ ...work, login }], now: NOW });
+  const before = rows({ signedIn: false });
+  const after = rows(signedIn);
+  let view = before;
+  const page = load({
+    real: ['renderLanes', 'refreshLanesIfChanged', 'switchingHoldOver', 'watchSwitchingList', 'watchSwitchingRow'],
+    sb: { state: async () => ({ switchingList: view, t3Colors: {} }) },
+  });
+  page.panel.classList.add('on');
+  const state = () => byClass(page.panel, 'state')[0].textContent;
+  return { page, state, land: () => { view = after; } };
+}
+const settle = async () => { for (let i = 0; i < 5; i += 1) await tick(); };
+
+test('after Sign in, with the focus left on its button, the window shown again draws the sign-in that landed', async () => {
+  const { page, state, land } = landingPage();
+  await page.renderLanes();
+  assert.equal(state(), 'Not signed in');
+  const signIn = button(page.panel, 'Sign in');
+  signIn.focus();
+  await signIn.click();
+  assert.equal(page.document.activeElement, signIn, 'the click leaves the focus on Sign in');
+  const [, condition, onDone] = page.calls.find((c) => c[0] === 'pollUntil');
+  // The window goes to the tray while the person signs in; the watch ends there.
+  page.document.hidden = true;
+  assert.equal(await condition(), true);
+  onDone();
+  land();
+  page.document.hidden = false;
+  // What the window does when it is shown again.
+  assert.equal(await page.refreshLanesIfChanged(), true);
+  await settle();
+  assert.notEqual(state(), 'Not signed in');
+  assert.equal(button(page.panel, 'Sign in'), undefined, 'no Sign in is offered for a sign-in that landed');
+});
+
+test('a sign-in that lands after the row watch ran out is drawn by the minute check, with the focus still on Sign in', async () => {
+  const { page, state, land } = landingPage();
+  await page.renderLanes();
+  const signIn = button(page.panel, 'Sign in');
+  signIn.focus();
+  await signIn.click();
+  const [, , , onTimeout] = page.calls.find((c) => c[0] === 'pollUntil');
+  onTimeout();
+  await settle();
+  assert.equal(state(), 'Not signed in', 'nothing had changed when the watch ran out');
+  land();
+  page.timers.filter((t) => !t.cleared).at(-1).fn();
+  await settle();
+  assert.notEqual(state(), 'Not signed in');
+});
+
+test('a change held while a menu or the add form was open is drawn when it closes, whatever button has the focus', async () => {
+  const { page, state, land } = landingPage();
+  await page.renderLanes();
+  const toggle = byClass(page.panel, 'kebab')[0];
+  toggle.focus();
+  // What the "..." button's own click does (attachMenu); placing it needs a real layout.
+  byClass(page.panel, 'menu')[0].classList.add('open');
+  land();
+  assert.equal(await page.refreshLanesIfChanged(), false, 'held while the menu is open');
+  // The menu closes on the next click anywhere (closeMenus); the page hears that click too.
+  byClass(page.panel, 'menu')[0].classList.remove('open');
+  page.switchingHoldOver();
+  await settle();
+  assert.equal(page.document.activeElement, toggle, 'the "..." button kept the focus');
+  assert.notEqual(state(), 'Not signed in');
+
+  const form = landingPage();
+  await form.page.renderLanes();
+  await byClass(form.page.panel, 'addbtn')[0].click();
+  const pick = byClass(form.page.panel, 'sl-add')[0].children[0].children[0];
+  pick.focus();
+  form.land();
+  assert.equal(await form.page.refreshLanesIfChanged(), false, 'held while the form is open and its list chosen in');
+  const cancel = button(form.page.panel, 'Cancel');
+  cancel.focus();
+  await cancel.click();
+  await settle();
+  assert.notEqual(form.state(), 'Not signed in');
 });
 
 test('a refresh, the window coming back and leaving the page reach the Switching list', () => {
@@ -606,6 +714,8 @@ test('a refresh, the window coming back and leaving the page reach the Switching
   has('sb.onRefresh(() => {\n  renderAccounts();\n  refreshLanesIfChanged();\n});\n');
   has("    if ($('#tab-accounts').classList.contains('on')) refreshVisibleUsage();\n    refreshLanesIfChanged();\n");
   has("  if (dest.panel !== 'lanes' && switchingWatch.timer) {\n    clearInterval(switchingWatch.timer);\n    switchingWatch.timer = null;\n  }\n");
+  // A menu closes on any click or Escape in the window, so both may end the hold it put on.
+  has("document.addEventListener('click', () => switchingHoldOver(), true);\ndocument.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') switchingHoldOver(); });\n");
   assert.ok(lift('openTab').includes('switchingWatch.timer'));
 });
 
@@ -627,7 +737,10 @@ test('main.js sends the summaries and the page from core, and the bridge has its
   const snapshot = main.slice(from, main.indexOf('\n}\n', from));
   assert.ok(main.includes("import { putOnListFromWindow, switchingListView, toolSummaries } from '../core/switching-list.js';\n"));
   assert.ok(snapshot.includes('    toolSummaries: toolSummaries({ providers, accounts, mode: settings.quotaWatch, lanes: settings.lanes }),\n'));
-  assert.ok(snapshot.includes('    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),\n'));
+  assert.ok(snapshot.includes('    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt, antigravity: trayFacts.antigravity }),\n'));
+  // The Antigravity row takes the presence its card is given, and the card's own reading.
+  assert.ok(main.includes('    trayFacts.antigravity = antigravity;\n'));
+  assert.ok(main.includes("ipcMain.handle('sb:antigravityQuota', async (_e, force = false) => {\n  const reading = await getAntigravityQuota(force);\n  trayFacts.antigravityQuota = reading;\n  return reading;\n});\n"));
   // Whether a tool reports usage, and the words for one that does not, are one answer for the
   // cards, the list and the tray (usageReporting), and the Antigravity reading the list gets
   // is the one the tray menu shows.

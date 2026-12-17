@@ -420,7 +420,8 @@ async function stateSnapshot(forceAuthAccountId = null) {
     // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES }),
     // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),
     // The list reads the same readings the tray menu shows, Antigravity's included.
-    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),
+    // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),
+    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt, antigravity: trayFacts.antigravity }),
     theme: themeInfo.theme,
     effectiveTheme: themeInfo.effectiveTheme,
     version: app.getVersion(),
@@ -726,7 +727,7 @@ async function getAntigravityQuota(force = false) {
 // installedProviders starts null, meaning "not yet detected": the menu shows every
 // provider until the first detect lands, rather than briefly hiding tools that are there.
 let trayFacts = {
-  terminals: [], alsoSignedIn: [], notes: {}, quotas: {}, signedIn: {}, update: null, installedProviders: null, antigravityQuota: null,
+  terminals: [], alsoSignedIn: [], notes: {}, quotas: {}, signedIn: {}, update: null, installedProviders: null, antigravityQuota: null, antigravity: null,
 };
 
 async function refreshTrayFacts() {
@@ -743,6 +744,9 @@ async function refreshTrayFacts() {
       antigravityPresence(),
     ]);
     trayFacts.terminals = terminalChips(terminalRows({ tools, accounts: reg.accounts, activeHomes }));
+    // Kept for the Switching list, whose Antigravity row says whether its usage is reported
+    // from the same presence its card is given (antigravityUsage).
+    trayFacts.antigravity = antigravity;
     // Tools that hold one sign-in for the whole machine. There is nothing to pick
     // between, so these are shown as lines to read rather than things to click.
     const rows = presence.map((t) => ({ name: t.name, who: t.who, signedIn: t.signedIn }));
@@ -2606,7 +2610,14 @@ ipcMain.handle('sb:removeCustomApp', (_e, appId) => {
   return { ok: true };
 });
 
-ipcMain.handle('sb:antigravityQuota', (_e, force = false) => getAntigravityQuota(force));
+// ipcMain.handle('sb:antigravityQuota', (_e, force = false) => getAntigravityQuota(force));
+// The card's own reading is filed where the tray pass files its, so the Antigravity row on
+// the Switching list reads the figures the card has just drawn, not an older pass's.
+ipcMain.handle('sb:antigravityQuota', async (_e, force = false) => {
+  const reading = await getAntigravityQuota(force);
+  trayFacts.antigravityQuota = reading;
+  return reading;
+});
 
 // ipcMain.handle('sb:antigravity', () => antigravityPresence());
 // With where Accounts shows it: a card only when it is installed or signed in.

@@ -3,7 +3,7 @@ import { RUN_OUT_CHOICES } from './everyday.js';
 import { addLane, VENDOR_NAMES } from './lane-admin.js';
 import { approvalFix, laneApproval } from './lane-tokens.js';
 import { laneStatus, ordersBySoonestReset, soonestResetOrder, tooFullForDefault } from './lanes.js';
-import { takenAt } from './lanes-util.js';
+import { gatingWindowsOf, takenAt } from './lanes-util.js';
 import { toolName } from './providers.js';
 import { readClaudeAccountIdentity } from './quota.js';
 import { reportsUsage, usageReporting } from './usage-reading.js';
@@ -65,9 +65,14 @@ export function readWhen(at, now = Date.now(), { locale, timeZone } = {}) {
   return when.toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone });
 }
 
-/** The reset time of the fullest window a reading reports, or null when it states none. */
+/**
+ * The reset time of the fullest window a reading reports, or null when it states none. The
+ * windows are the ones the nearly-at-limit rule judged (gatingWindowsOf), so the time is the
+ * one that rule found full, Antigravity's windows included.
+ */
 function fullestReset(snapshot) {
-  const windows = (snapshot?.windows ?? []).filter((w) => (w.key === 'session' || w.key === 'week') && w.usedPercent != null);
+  // const windows = (snapshot?.windows ?? []).filter((w) => (w.key === 'session' || w.key === 'week') && w.usedPercent != null);
+  const windows = gatingWindowsOf(snapshot).map(({ window }) => window);
   if (!windows.length) return null;
   return windows.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a)).resetsAt ?? null;
 }
@@ -79,7 +84,7 @@ function fullestReset(snapshot) {
  * then a limit, then what is fine. What cannot be read says how old the last reading is, as
  * the account cards do: `checkedAt` is when the sign-in was last checked.
  */
-function rowState(lane, { account, registered, status, quotas, isDefault, budget, now, format, checkedAt }) {
+function rowState(lane, { account, registered, status, quotas, isDefault, budget, now, format, checkedAt, antigravity = null }) {
   if (!account) return { tone: 'warn', text: 'Cannot be picked: the account is no longer on Switchboard\'s list', action: { kind: 'remove', label: 'Remove', confirm: REMOVE_ROW_CONFIRM } };
   if (status.status === 'signed-out') return { tone: 'warn', text: 'Not signed in', action: registered ? { kind: 'signin', label: 'Sign in' } : null };
   // if (status.status === 'unknown') return { tone: 'unknown', text: 'Sign-in not known', action: null };
@@ -92,7 +97,8 @@ function rowState(lane, { account, registered, status, quotas, isDefault, budget
   if (status.status === 'quota-unknown') {
     // A tool Switchboard reads no usage for never gets a reading, so its row says what its
     // account card says rather than waiting for one (usageReporting).
-    const usage = usageReporting(lane.harness);
+    // const usage = usageReporting(lane.harness);
+    const usage = usageReporting(lane.harness, { antigravity });
     if (!usage.reported) return { tone: 'unknown', text: usage.title, action: null };
     const reading = quotas[lane.accountId];
     const at = takenAt(reading);
@@ -201,13 +207,15 @@ export function accountsOffList({ accounts = [], lanes = [], activeIds = {}, too
  * readings by account id, `activeIds` the account new terminals use by tool id. `checkedAt`
  * is when each account's sign-in was last checked, a time or a function of the account, as
  * accountCardViews takes it. `identityOf` reads who a Claude Code folder is signed in as
- * now, which decides whether its approval still counts (laneApproval).
+ * now, which decides whether its approval still counts (laneApproval). `antigravity` is
+ * what antigravityPresence last found, so an Antigravity row says whether its usage is
+ * reported in the same words as its card (antigravityUsage).
  *
  * Rows stay in the order of the list, because that is what dragging changes; each row's
  * number is its place in the order really used, which on Switch automatically is soonest
  * weekly reset first (soonestResetOrder, the order `switchboard run` takes).
  */
-export function switchingListView({ settings = {}, accounts = [], laneAccounts = accounts, quotas = {}, activeIds = {}, toolNames = {}, vendorNames = VENDOR_NAMES, now = Date.now(), format = {}, checkedAt = null, identityOf = (a) => readClaudeAccountIdentity(a.home) } = {}) {
+export function switchingListView({ settings = {}, accounts = [], laneAccounts = accounts, quotas = {}, activeIds = {}, toolNames = {}, vendorNames = VENDOR_NAMES, now = Date.now(), format = {}, checkedAt = null, identityOf = (a) => readClaudeAccountIdentity(a.home), antigravity = null } = {}) {
   const lanes = Array.isArray(settings.lanes) ? settings.lanes : [];
   const mode = settings.quotaWatch ?? 'off';
   const spendPolicies = settings.spendPolicies ?? {};
@@ -242,9 +250,13 @@ export function switchingListView({ settings = {}, accounts = [], laneAccounts =
       budget,
       // state: rowState(lane, { account, registered, status, quotas, isDefault: Boolean(account) && activeIds[lane.harness] === lane.accountId, budget, now, format }),
       // lending: rowLending(lane, settings, registered ? account.label : null),
-      state: rowState(lane, { account, registered, status, quotas, isDefault: Boolean(account) && activeIds[lane.harness] === lane.accountId, budget, now, format, checkedAt: account && typeof checkedAt === 'function' ? checkedAt(account) : checkedAt }),
+      // state: rowState(lane, { account, registered, status, quotas, isDefault: Boolean(account) && activeIds[lane.harness] === lane.accountId, budget, now, format, checkedAt: account && typeof checkedAt === 'function' ? checkedAt(account) : checkedAt }),
+      state: rowState(lane, { account, registered, status, quotas, isDefault: Boolean(account) && activeIds[lane.harness] === lane.accountId, budget, now, format, checkedAt: account && typeof checkedAt === 'function' ? checkedAt(account) : checkedAt, antigravity }),
       // lending: rowLending(lane, settings, registered ? account.label : null, lane.harness === 'claude' && account ? identityOf(account) : null),
-      lending: rowLending(lane, settings, registered ? account.label : null, () => (lane.harness === 'claude' && account ? identityOf(account) : null)),
+      // lending: rowLending(lane, settings, registered ? account.label : null, () => (lane.harness === 'claude' && account ? identityOf(account) : null)),
+      // A row whose account is gone can never be picked or lent, and its own line already
+      // says so with Remove, so it says nothing about an approval it can no longer use.
+      lending: account ? rowLending(lane, settings, registered ? account.label : null, () => (lane.harness === 'claude' ? identityOf(account) : null)) : null,
       menu,
     };
   });

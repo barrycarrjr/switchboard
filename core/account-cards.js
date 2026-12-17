@@ -3,6 +3,7 @@ import path from 'node:path';
 import { addAccount } from './accounts.js';
 import { cleanGettingStarted, listQuestion } from './getting-started.js';
 import { TOOLS } from './providers.js';
+import { antigravityUsage } from './usage-reading.js';
 
 /**
  * What each account card on the Accounts page says and offers, and the card that waits for
@@ -325,7 +326,11 @@ export function antigravityOnAccounts(ag = {}) {
   return Boolean(ag.appInstalled || ag.cliInstalled || ag.signedIn);
 }
 
-/** The Antigravity presence the window gets: what was read, and where Accounts shows it. */
+/**
+ * The Antigravity presence the window gets: what was read, where Accounts shows it, and
+ * whether its usage is reported (antigravityUsage, the answer its switching list row takes).
+ */
 export function antigravityForWindow(ag = {}) {
-  return { ...ag, onAccounts: antigravityOnAccounts(ag) };
+  // return { ...ag, onAccounts: antigravityOnAccounts(ag) };
+  return { ...ag, onAccounts: antigravityOnAccounts(ag), usage: antigravityUsage(ag) };
 }

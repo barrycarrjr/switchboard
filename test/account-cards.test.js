@@ -20,6 +20,7 @@ import {
   startSignIn,
   suggestedAccountName,
 } from '../core/account-cards.js';
+import { ANTIGRAVITY_NO_CLI_NOTE, antigravityUsage } from '../core/usage-reading.js';
 
 // Sample addresses built from parts, so no literal address sits in the source.
 const EMAIL = ['you', 'example.com'].join('@');
@@ -439,5 +440,9 @@ test('Antigravity has a card on Accounts only when its app or program is install
   assert.equal(antigravityOnAccounts({ appInstalled: true }), true);
   assert.equal(antigravityOnAccounts({ cliInstalled: true }), true);
   assert.equal(antigravityOnAccounts({ signedIn: true }), true);
-  assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false });
+  // assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false });
+  assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false, usage: antigravityUsage({}) });
+  // Whether its usage is reported is the answer its switching list row takes.
+  assert.deepEqual(antigravityForWindow({ appInstalled: true, cliInstalled: false, signedIn: true }).usage, { reported: false, title: 'Usage not reported', note: ANTIGRAVITY_NO_CLI_NOTE });
+  assert.equal(antigravityForWindow({ cliInstalled: true, signedIn: true }).usage.reported, true);
 });
