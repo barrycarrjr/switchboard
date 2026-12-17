@@ -1,0 +1,182 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { tempDir } from '../test-support/tempdir.js';
+import { withoutComments } from '../test-support/code-only.js';
+import { saveSettings } from '../core/settings.js';
+import { checkOllama } from '../core/ollama.js';
+
+/**
+ * `switchboard t3 ollama`, `t3 ollama fallback` and the saved fallback in `switchboard run`,
+ * each run for real against an Ollama server this test starts on 127.0.0.1, so no request
+ * leaves this computer. Every run gets throwaway data, home and tool folders and the pretend
+ * registry (test-support/fake-reg-preload.mjs), so nothing here reaches this computer's own
+ * settings. The window's Local models page calls the same core function the command line
+ * does; the last tests hold the two to the same answer.
+ */
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PRELOAD = pathToFileURL(path.join(root, 'test-support', 'fake-reg-preload.mjs')).href;
+const M14 = 'qwen2.5-coder:14b-t3';
+const M7 = 'qwen2.5-coder:7b-t3';
+
+/** An Ollama server on 127.0.0.1 with these models, these of them loaded (null: no answer). */
+async function ollamaServer({ tags, ps = null }) {
+  const server = http.createServer((req, res) => {
+    const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+    if (req.url === '/api/tags') return send(200, { models: tags.map((name) => ({ name })) });
+    if (req.url === '/api/ps' && ps) return send(200, { models: ps.map((name) => ({ name })) });
+    return send(404, {});
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { origin: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+/** A throwaway machine: its data folder, home and tool folders, and a way to run the CLI there. */
+function machine(settings = null) {
+  const dir = tempDir('sb-ollama-cli-');
+  const appdata = path.join(dir, 'appdata');
+  const home = path.join(dir, 'home');
+  fs.mkdirSync(appdata, { recursive: true });
+  fs.mkdirSync(home, { recursive: true });
+  const settingsFile = path.join(appdata, 'Switchboard', 'settings.json');
+  if (settings) saveSettings(settings, settingsFile);
+  const env = {
+    ...process.env, APPDATA: appdata, LOCALAPPDATA: path.join(dir, 'local'), USERPROFILE: home, HOME: home,
+    CLAUDE_CONFIG_DIR: path.join(dir, 'claude'), CODEX_HOME: path.join(dir, 'codex'), GEMINI_HOME: path.join(dir, 'gemini'),
+  };
+  delete env.SB_TEST_FAKE_REGISTRY;
+  // Started without waiting on it, so the server in this process can answer while it runs.
+  const run = (...args) => new Promise((resolve) => {
+    const child = spawn(process.execPath, ['--import', PRELOAD, path.join(root, 'bin', 'cli.js'), ...args], { env, cwd: dir });
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { err += d; });
+    const timer = setTimeout(() => child.kill(), 60000);
+    child.on('close', (code) => { clearTimeout(timer); resolve({ code, out, err }); });
+  });
+  const saved = () => (fs.existsSync(settingsFile) ? JSON.parse(fs.readFileSync(settingsFile, 'utf8')) : {});
+  return { dir, home, run, saved };
+}
+
+test('t3 ollama <url> saves the address only once both models are there, and prints each model in its own words', async () => {
+  const half = await ollamaServer({ tags: [M7] });
+  const both = await ollamaServer({ tags: [M7, M14], ps: [M14] });
+  try {
+    const m = machine();
+    const missing = await m.run('t3', 'ollama', half.origin);
+    assert.equal(missing.code, 1, 'a model missing is exit 1');
+    assert.deepEqual(missing.out.trim().split(/\r?\n/), [`qwen-14b  ${M14}  missing`, `qwen-7b  ${M7}  warm state unknown`]);
+    assert.equal(m.saved().ollamaEndpoint, undefined, 'and nothing is saved');
+    const ok = await m.run('t3', 'ollama', both.origin + '/v1');
+    assert.equal(ok.code, 0, ok.err);
+    assert.deepEqual(ok.out.trim().split(/\r?\n/), [`qwen-14b  ${M14}  warm`, `qwen-7b  ${M7}  available`]);
+    assert.equal(m.saved().ollamaEndpoint, both.origin);
+    const json = await m.run('t3', 'ollama', '--json');
+    assert.equal(json.code, 0, json.err);
+    const body = JSON.parse(json.out);
+    assert.deepEqual(Object.keys(body), ['origin', 'lanes'], 'the --json shape scripts read is unchanged');
+    assert.deepEqual(Object.keys(body.lanes[0]), ['id', 'harness', 'provider', 'model', 'name', 'available', 'warm']);
+  } finally {
+    await half.close();
+    await both.close();
+  }
+});
+
+test('t3 ollama says why a check failed, with the message it has always printed, and exits 1', async () => {
+  const gone = await ollamaServer({ tags: [] });
+  await gone.close();
+  const m = machine();
+  const unset = await m.run('t3', 'ollama');
+  assert.equal(unset.code, 1);
+  assert.equal(unset.err.trim(), 'Configure Ollama first with t3 ollama <url>.');
+  const down = await m.run('t3', 'ollama', gone.origin);
+  assert.equal(down.code, 1);
+  assert.equal(down.err.trim(), 'fetch failed');
+  const bad = await m.run('t3', 'ollama', 'http://127.0.0.1:1/api');
+  assert.equal(bad.err.trim(), 'Use an HTTP or HTTPS Ollama address without credentials or parameters.');
+});
+
+test('t3 ollama fallback chooses, shows and clears the model, and refuses one it does not know', async () => {
+  const m = machine({ ollamaEndpoint: 'http://127.0.0.1:1' });
+  assert.equal((await m.run('t3', 'ollama', 'fallback')).out.trim(), 'Fallback: off', 'off until someone chooses');
+  const set = await m.run('t3', 'ollama', 'fallback', 'qwen-7b');
+  assert.equal(set.code, 0, set.err);
+  assert.equal(set.out.trim(), 'Fallback: qwen-7b');
+  assert.equal(m.saved().ollamaFallback, 'qwen-7b');
+  assert.deepEqual(JSON.parse((await m.run('t3', 'ollama', 'fallback', '--json')).out), { fallback: 'qwen-7b' });
+  const wrong = await m.run('t3', 'ollama', 'fallback', 'qwen-99b');
+  assert.equal(wrong.code, 1);
+  assert.match(wrong.err, /Choose qwen-14b, qwen-7b or off\./);
+  assert.equal(m.saved().ollamaFallback, 'qwen-7b', 'a refused choice changes nothing');
+  assert.deepEqual(JSON.parse((await m.run('t3', 'ollama', 'fallback', 'off', '--json')).out), { fallback: null });
+  const noServer = machine();
+  const refused = await noServer.run('t3', 'ollama', 'fallback', 'qwen-14b');
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /Configure Ollama first/);
+});
+
+/** Pi as runQwen starts it: a launcher that prints what it was given, and the model list setup writes. */
+function fakePi(home, origin) {
+  const base = path.join(home, '.local', 'share', 'switchboard', 'pi-ollama');
+  fs.mkdirSync(path.join(base, 'agent'), { recursive: true });
+  fs.writeFileSync(path.join(base, 'agent', 'models.json'), JSON.stringify({ providers: { 'ollama-vm': { baseUrl: origin + '/v1' } } }));
+  fs.writeFileSync(path.join(base, 'pi.js'), "console.log('PI ' + JSON.stringify(process.argv.slice(2)));\n");
+}
+
+test('switchboard run hands a plain prompt to the saved fallback when no account can take it, and leaves every other run as it was', async () => {
+  const server = await ollamaServer({ tags: [M7, M14] });
+  try {
+    const on = machine({ ollamaEndpoint: server.origin, ollamaFallback: 'qwen-7b' });
+    fakePi(on.home, server.origin);
+    const moved = await on.run('run', '--', 'hello', 'there');
+    assert.equal(moved.code, 0, moved.err);
+    assert.match(moved.out, /No account lane is available\. Using qwen-7b/);
+    assert.match(moved.out, /PI \[.*"--model","ollama-vm\/qwen2\.5-coder:7b-t3","-p","hello there"\]/);
+    const explicit = await on.run('run', '--fallback-lane', 'qwen-14b', '--', 'hello');
+    assert.match(explicit.out, /Using qwen-14b/, 'an explicit --fallback-lane wins over the saved one');
+    const withOptions = await on.run('run', '--quiet', '--', 'hello');
+    assert.equal(withOptions.code, 1, 'a run with options of its own is not moved');
+    assert.doesNotMatch(withOptions.out + withOptions.err, /PI \[/);
+    const off = machine({ ollamaEndpoint: server.origin });
+    fakePi(off.home, server.origin);
+    const stays = await off.run('run', '--', 'hello');
+    assert.equal(stays.code, 1, 'with the fallback off nothing moves');
+    assert.doesNotMatch(stays.out, /PI \[|Using qwen/);
+  } finally {
+    await server.close();
+  }
+});
+
+test('the window\'s check and the command line give the same answer for the same server, and save under the same rule', async () => {
+  const server = await ollamaServer({ tags: [M7, M14], ps: [M7] });
+  try {
+    const m = machine();
+    const cli = JSON.parse((await m.run('t3', 'ollama', server.origin, '--json')).out);
+    let held = {};
+    const win = await checkOllama(server.origin, { load: () => held, save: (next) => { held = next; } });
+    assert.deepEqual({ origin: win.origin, lanes: win.lanes }, cli);
+    assert.equal(held.ollamaEndpoint, m.saved().ollamaEndpoint, 'both saved the same address');
+  } finally {
+    await server.close();
+  }
+});
+
+test('the window reaches core\'s Local models functions through src/main.js, with no decision of its own', () => {
+  const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
+  const lines = main.split('\n');
+  for (const line of [
+    "import { checkOllama, setOllamaFallback, localModelsState } from '../core/ollama.js';",
+    "ipcMain.handle('sb:localModels', async () => localModelsState({ settings: loadSettings(), distros: await wslDistrosCached().catch(() => []), local: process.platform === 'win32' }));",
+    "ipcMain.handle('sb:localModelsCheck', (_e, address) => checkOllama(typeof address === 'string' ? address : null));",
+    "ipcMain.handle('sb:localModelsFallback', (_e, choice) => { try { return { ok: true, ...setOllamaFallback(choice) }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });",
+    "ipcMain.handle('sb:localModelsHandOver', (_e, targets) => handOverModels(targets));",
+  ]) {
+    assert.ok(lines.includes(line), line);
+  }
+  assert.match(main, /import \{[^}]*\bhandOverModels\b[^}]*\} from '\.\.\/core\/t3env-run\.js';/);
+});

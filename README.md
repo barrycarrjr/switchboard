@@ -238,7 +238,9 @@ Six tabs, each with one line under the strip that says what it is for:
 - Accounts: your AI subscriptions, with the sub-pages Accounts and Switching list (the
   accounts Switchboard may move work between or lend; the command line calls each row a
   lane, `switchboard lanes`).
-- Tools: Command-line tools (install and update) and Desktop apps (the app launchers).
+- Tools: Command-line tools (install and update), Desktop apps (the app launchers) and
+  Local models (your own Ollama server's Qwen models for T3 Code; see
+  [Remote Ollama through Pi](#remote-ollama-through-pi)).
   Open terminal, which starts a tool on one account in a new terminal, is on each account
   card on Accounts, on each installed tool's card on Command-line tools and in the tray
   menu; the Terminals strip that used to sit on Desktop apps is gone. Command-line tools
@@ -989,9 +991,23 @@ with npm under `~/.local/share/switchboard/pi-ollama`, and backs up T3 settings 
 changing them. Use Node 22.23 or later and an existing T3 settings file. The server sees
 prompts and tool results. Use a trusted network for HTTP.
 
-Once configured, normal T3 setup from the Gateway tab or CLI also distributes Pi.
+Once configured, normal T3 setup from the Other places tab or CLI also distributes Pi.
 Use `--ollama-only` to leave account lending alone. Repeat setup after changing the address.
 For explicit runs and optional fallback see the [CLI guide](docs/references/cli-commands.md).
+
+The window does the same on Tools, Local models. Its Ollama server row shows the saved
+address and checks it when the page opens and when you press Check (never on a timer, and
+for up to 6 seconds per request); Change address and Check and save keep the command
+line's rule that an address is saved only once both models are on that server. Each model
+reads Loaded and ready (the server has it in memory, what `t3 ollama` calls warm), On the
+server, not loaded, Not on the server, or Not known with the age of the check when the
+server cannot be reached. Use in T3 Code lists the T3 Code environments set up before, this
+computer and each WSL distro found, each with what Switchboard last did there ("Both models
+added 2 hours ago.", or why the last try did not finish); Add the models to T3 Code runs
+`switchboard t3 setup <targets> --ollama-only` on the ticked ones. When no account can take
+a job chooses the model `switchboard run` uses when no account can start a plain prompt:
+Off (the default), Qwen2.5-Coder 14B or Qwen2.5-Coder 7B, the same setting as
+`switchboard t3 ollama fallback`.
 
 ### Local T3 on Windows
 

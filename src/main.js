@@ -70,7 +70,8 @@ import { createSkillsWatcher, setSkillState, syncSkills } from '../core/skills-s
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
-import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached } from '../core/t3env-run.js';
+import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, handOverModels } from '../core/t3env-run.js';
+import { checkOllama, setOllamaFallback, localModelsState } from '../core/ollama.js';
 import { createGatewayKey, updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
 import { writeGettingStarted } from '../core/getting-started.js';
@@ -3143,5 +3144,14 @@ ipcMain.handle('sb:t3EnvForget', async (_e, targetId) => {
     return { ok: false, error: String(e.message || e) };
   }
 });
+
+// Local models (Tools tab): the Ollama server, its two models, giving them to T3 Code and the
+// fallback. The same core functions as `switchboard t3 ollama` and `switchboard t3 setup
+// --ollama-only`. The server is asked only when the page asks (on opening it and on Check),
+// never on a timer; reading the page's state asks nothing over the network.
+ipcMain.handle('sb:localModels', async () => localModelsState({ settings: loadSettings(), distros: await wslDistrosCached().catch(() => []), local: process.platform === 'win32' }));
+ipcMain.handle('sb:localModelsCheck', (_e, address) => checkOllama(typeof address === 'string' ? address : null));
+ipcMain.handle('sb:localModelsFallback', (_e, choice) => { try { return { ok: true, ...setOllamaFallback(choice) }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+ipcMain.handle('sb:localModelsHandOver', (_e, targets) => handOverModels(targets));
 
 ipcMain.handle('sb:openPath', (_e, p) => shell.openPath(p));

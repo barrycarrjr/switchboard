@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSettings, saveSettings } from './settings.js';
-import { distributePi } from './ollama.js';
+import { distributePi, rememberOllamaHandover } from './ollama.js';
 import { loadRegistry } from './accounts.js';
 import { t3SettingsFile } from './t3colors.js';
 import { detectGatewayHostIp, gatewayEnabledSettings, LENDING_SCOPE_WORDS } from './gateway-keys.js';
@@ -100,9 +100,13 @@ export async function runT3Setup(targets, { ollamaOnly = false, replaceSymlink =
       if (!origin) throw new Error('Configure Ollama first with t3 ollama <url>.');
       report.ollama = await distributePi(target, origin, run);
       report.steps.push('Pi verified both Qwen models.');
+      if (origin) saveSettings(rememberOllamaHandover(loadSettings(), target.id, { ok: true, origin }));
     } catch (e) {
       report.ok = false;
       report.error = 'Ollama: ' + e.message;
+      // Remembered so the window can say when each environment last got the models, and why
+      // the last try did not finish. A run with no address saved changed nothing anywhere.
+      if (origin) saveSettings(rememberOllamaHandover(loadSettings(), target.id, { ok: false, error: e.message, origin }));
     }
   }
   if (ollamaOnly) {
@@ -194,6 +198,27 @@ export async function withT3Lock(fn) {
   if (busy) return { busy: true };
   busy = true;
   try { return { busy: false, value: await fn() }; } finally { busy = false; }
+}
+
+/**
+ * Give both models to the T3 Code environments named (`local`, `wsl:<distro>`, `ssh:<host>`),
+ * leaving account lending alone: the window's Add the models to T3 Code, and the same run as
+ * `switchboard t3 setup <targets> --ollama-only`. One T3 setup runs at a time, so a setup
+ * already running is said rather than waited for.
+ */
+export async function handOverModels(specs, { resolve = resolveTargets, setup = runT3Setup, lock = withT3Lock } = {}) {
+  try {
+    const res = await lock(async () => {
+      const targets = await resolve(Array.isArray(specs) ? specs.map(String) : []);
+      if (!targets.length) return { ok: false, error: 'No T3 Code environment was chosen.' };
+      const reports = await setup(targets, { ollamaOnly: true });
+      return { ok: reports.every((r) => r.ok), reports };
+    });
+    if (res.busy) return { ok: false, error: 'A T3 Code setup is already running. Try again when it has finished.' };
+    return res.value;
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  }
 }
 
 /**

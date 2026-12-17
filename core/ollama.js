@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { ensureDir, writeJsonAtomic } from './paths.js';
+import { loadSettings, saveSettings } from './settings.js';
 
 // These lanes require an explicit choice. They never enter the account failover pool.
 export const ollamaLanes = ['14b', '7b'].map(size => ({
@@ -52,6 +53,153 @@ export async function checkModels(origin, lanes, request = fetch) {
   const installed = await models('/api/tags');
   const warm = await models('/api/ps').catch(() => null);
   return lanes.map(l => ({ ...l, available: installed.includes(l.model), warm: warm?.includes(l.model) ?? null }));
+}
+
+/**
+ * One word for what a check found about one model: missing (not on the server), warm (the
+ * server has it loaded), available (on the server, not loaded) or unknown (on the server, and
+ * the server did not say whether it is loaded). The command line and the window word these
+ * four themselves; the four are decided here once.
+ */
+export function modelState(lane) {
+  if (!lane.available) return 'missing';
+  if (lane.warm == null) return 'unknown';
+  return lane.warm ? 'warm' : 'available';
+}
+
+/**
+ * Why a check of the server failed, as one kind the window can word: timeout (no answer in
+ * time), refused (it answered with an HTTP error), unreachable (nothing answered, or the
+ * connection was turned away), or unexpected (it answered, but not with Ollama's model list).
+ * Matched on the error's name and on the exact message checkModels writes, never on a word.
+ */
+export function problemKind(error) {
+  if (error?.name === 'TimeoutError' || error?.name === 'AbortError') return 'timeout';
+  if (/^\/api\/(tags|ps) returned HTTP \d{3}$/.test(String(error?.message ?? ''))) return 'refused';
+  if (error instanceof TypeError && error.message === 'fetch failed') return 'unreachable';
+  return 'unexpected';
+}
+
+/**
+ * Check the Ollama server, and save a typed address once both models are on it: the one rule
+ * for `switchboard t3 ollama [url]` and the window's Check and Check and save. With no address
+ * typed it checks the saved one and saves nothing. It never throws: a failure comes back as
+ * `problem` ({ kind, message }), where kind is not-set, address, or one of problemKind's, and
+ * message is the text the command line has always printed for it.
+ */
+export async function checkOllama(value, { load = loadSettings, save = saveSettings, request = fetch, now = () => Date.now() } = {}) {
+  const typed = typeof value === 'string' && value.trim() ? value.trim() : null;
+  const saved = load().ollamaEndpoint ?? null;
+  const base = { typed: typed !== null, origin: null, lanes: [], states: {}, complete: false, saved: false };
+  let origin;
+  try {
+    origin = endpoint(typed ?? saved);
+  } catch (e) {
+    return { ...base, ok: false, checkedAt: now(), problem: { kind: typed || saved ? 'address' : 'not-set', message: e.message } };
+  }
+  try {
+    const lanes = await checkModels(origin, ollamaLanes, request);
+    const complete = lanes.every(l => l.available);
+    const states = Object.fromEntries(lanes.map(l => [l.id, modelState(l)]));
+    let wrote = false;
+    if (typed !== null && complete) {
+      save({ ...load(), ollamaEndpoint: origin });
+      wrote = true;
+    }
+    return { ...base, ok: true, origin, lanes, states, complete, saved: wrote, checkedAt: now() };
+  } catch (e) {
+    const status = /HTTP (\d{3})$/.exec(String(e?.message ?? ''))?.[1];
+    return { ...base, ok: false, origin, checkedAt: now(), problem: { kind: problemKind(e), message: String(e?.message ?? e), status: status ? Number(status) : null } };
+  }
+}
+
+/** The model `switchboard run` turns to when no account can start a plain prompt, or null: off. */
+export function savedFallback(settings) {
+  const id = settings?.ollamaFallback;
+  return ollamaLanes.some(l => l.id === id) ? id : null;
+}
+
+/**
+ * Choose that model, or switch it off ('off'). It is off until someone chooses one, and it
+ * needs a saved server first, because a choice that could never run would only look set.
+ */
+export function setOllamaFallback(choice, { load = loadSettings, save = saveSettings } = {}) {
+  const raw = choice == null ? 'off' : String(choice).trim();
+  const id = raw === 'off' || raw === '' ? null : raw;
+  if (id !== null && !ollamaLanes.some(l => l.id === id)) {
+    throw new Error('Choose ' + ollamaLanes.map(l => l.id).join(', ') + ' or off.');
+  }
+  const settings = load();
+  if (id !== null && !settings.ollamaEndpoint) throw new Error('Configure Ollama first with t3 ollama <url>.');
+  save({ ...settings, ollamaFallback: id });
+  return { fallback: id };
+}
+
+/**
+ * What `switchboard run` hands to the saved model when no account can start it: only a plain
+ * prompt (`-- <prompt>`), the one shape --fallback-lane takes, because the other run options
+ * (a spec, a tool's own flags, an account) mean nothing to that model. Null when it is off or
+ * the run is not a plain prompt; an explicit --lane or --fallback-lane is read by qwenChoice
+ * before this and always wins.
+ */
+export function savedFallbackChoice(settings, args) {
+  const id = savedFallback(settings);
+  if (!id || args[0] !== '--' || !args[1] || args[1].startsWith('-')) return null;
+  return { lane: ollamaLanes.find(l => l.id === id), fallback: true, prompt: args.slice(1).join(' ') };
+}
+
+/**
+ * Remember what giving the models to one T3 Code environment did: when, whether it finished,
+ * for which server address, and why it did not. It says what Switchboard did, not what is
+ * there now, so the window words it as "added", with its age.
+ */
+export function rememberOllamaHandover(settings, targetId, { ok, error = null, origin = null }, now = Date.now()) {
+  const all = settings?.ollamaHandovers && typeof settings.ollamaHandovers === 'object' && !Array.isArray(settings.ollamaHandovers)
+    ? settings.ollamaHandovers : {};
+  return { ...settings, ollamaHandovers: { ...all, [targetId]: { at: now, ok: Boolean(ok), origin, error: ok ? null : String(error ?? 'did not finish') } } };
+}
+
+const TARGET_ORDER = { local: 0, wsl: 1, ssh: 2 };
+
+/** The words for one T3 Code environment, as the Other places tab offers them. */
+function targetLabel(target) {
+  if (target.kind === 'local') return 'This computer';
+  if (target.kind === 'wsl') return 'WSL: ' + target.name;
+  return 'Another computer: ' + target.name;
+}
+
+/**
+ * Everything the window's Local models page shows that needs no network: the saved server
+ * address, the chosen fallback, the two models, and each T3 Code environment it can give
+ * them to. Those are the environments set up before (as `t3 setup --all` takes them), plus
+ * this computer and each WSL distro found, which T3 Code may or may not be in. `suggested`
+ * marks the ones that were set up before and have not had both models for the saved address.
+ */
+export function localModelsState({ settings, distros = [], local = false }) {
+  const endpointNow = settings?.ollamaEndpoint || null;
+  const handovers = settings?.ollamaHandovers && typeof settings.ollamaHandovers === 'object' ? settings.ollamaHandovers : {};
+  const known = Object.values(settings?.t3Environments ?? {}).filter(e => e && typeof e.id === 'string')
+    .map(e => ({ id: e.id, kind: e.kind, name: e.name, setUp: true }));
+  const ids = new Set(known.map(t => t.id));
+  const found = [
+    ...(local ? [{ id: 'local', kind: 'local', name: 'this computer' }] : []),
+    ...distros.map(d => ({ id: 'wsl:' + d, kind: 'wsl', name: d })),
+  ].filter(t => !ids.has(t.id)).map(t => ({ ...t, setUp: false }));
+  const targets = [...known, ...found]
+    .sort((a, b) => (TARGET_ORDER[a.kind] ?? 3) - (TARGET_ORDER[b.kind] ?? 3) || String(a.name).localeCompare(String(b.name)))
+    .map(t => {
+      const h = handovers[t.id];
+      const handover = h && typeof h === 'object'
+        ? { at: Number(h.at) || null, ok: h.ok === true, error: h.error ?? null, current: Boolean(endpointNow) && h.origin === endpointNow }
+        : null;
+      return { ...t, label: targetLabel(t), handover, suggested: t.setUp && Boolean(endpointNow) && !(handover?.ok && handover.current) };
+    });
+  return {
+    endpoint: endpointNow,
+    fallback: savedFallback(settings),
+    models: ollamaLanes.map(({ id, name, model }) => ({ id, name, model })),
+    targets,
+  };
 }
 
 export function mergePi(settings, binaryPath, previousPath = binaryPath) {

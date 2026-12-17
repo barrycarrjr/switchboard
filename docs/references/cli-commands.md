@@ -95,6 +95,7 @@ Claude accounts the lease broker lends, so T3 there needs no Claude sign-in of i
 
 ```
 switchboard t3 ollama [url] [--json]
+switchboard t3 ollama fallback [qwen-7b|qwen-14b|off] [--json]
 switchboard t3 setup [local|wsl:<distro>|ssh:<host> ...] [--all] [--ollama-only] [--replace-symlink] [--no-proof] [--json]
 switchboard t3 status [--saved] [--json]
 switchboard t3 sign-in <local|wsl:<distro>|ssh:<host>>
@@ -113,6 +114,18 @@ when you want to review commands. Both lanes stay outside automatic account sele
 `switchboard run --fallback-lane qwen-7b -- "Explain this project"` tries the
 normal account pool first and uses Pi only when no account can start the run.
 It never replays a partially completed run on Pi. Use a plain prompt with these flags.
+
+`switchboard t3 ollama fallback qwen-7b` saves that lane as the fallback for every
+`switchboard run -- "<prompt>"`: when no account lane can start the run, the prompt goes to
+Pi on that model, with the same line as `--fallback-lane`. It is off until chosen, needs a
+saved server address, and `off` switches it off again. With no value it prints the choice
+(`Fallback: qwen-7b`, or `Fallback: off`); `--json` prints `{ "fallback": "qwen-7b" }`, with
+`null` for off. Only a plain prompt (`run -- <prompt>`) moves: a run with its own options
+(`--spec`, `--account`, `--quiet`, a tool's own flags) fails as before, and `--lane` and
+`--fallback-lane` keep their own model. The window's Tools, Local models page sets the same
+value, and checks the server, adds the models to T3 Code and changes the address with the
+same code as `t3 ollama` and `t3 setup --ollama-only`. Giving the models to an environment,
+from either, is remembered with its time, address and outcome, which the window shows.
 
 - A bare name is a WSL distro when one by that name exists, otherwise an ssh host (an alias
   from `~/.ssh/config` works). With no target, every WSL distro is set up. `--all` sets up
