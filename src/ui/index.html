@@ -345,6 +345,34 @@
   .prov .pm .ext:hover{color:var(--accent)}
   .prov .pm span{color:var(--muted);font-size:.77rem;overflow-wrap:anywhere;word-break:break-word}
   .chip{font-size:.7rem;font-weight:600;border-radius:99px;padding:1px 8px;margin:2px 0 2px 4px;background:var(--warn-bg);color:var(--warn);flex-shrink:0}
+  /* Command-line tools. An installed tool is one full-width card: the buttons on the name's
+     line, the status line under the name. A tool that is not installed uses the same card
+     inside the folded row. */
+  .panelnote.lead{margin:0 2px 2px}
+  .prov.tool-card{display:grid;grid-template-columns:26px minmax(0,1fr) auto;column-gap:10px;row-gap:3px;align-items:center;margin:8px 0}
+  .prov.tool-card .pi{grid-column:1;grid-row:1}
+  .prov.tool-card .pm{grid-column:2;grid-row:1;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}
+  .prov.tool-card .pm b{display:inline}
+  .prov.tool-card .pm .ext{margin-left:-4px}
+  .prov.tool-card .pm .src-pill{font-size:.68rem;color:var(--muted);white-space:nowrap}
+  .prov.tool-card .pm .chip{margin:0;white-space:nowrap}
+  .prov.tool-card .tool-actions{grid-column:3;grid-row:1;display:flex;align-items:center;gap:5px}
+  .prov.tool-card .tool-actions .btn{min-height:32px;padding:4px 9px}
+  .prov.tool-card .tool-status{grid-column:2 / span 2;grid-row:2;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.77rem;line-height:1.45}
+  .prov.tool-card .tool-status-text{flex:1 1 auto;min-width:0}
+  .prov.tool-card .tool-status .tick{display:inline;color:var(--ok);font-weight:700;margin-right:5px}
+  .prov.tool-card .tool-status .good{color:var(--ok);font-weight:600}
+  .prov.tool-card .tool-status .warn{color:var(--warn)}
+  .prov.tool-card .tool-status .btn{flex:0 0 auto}
+  .tool-shelf .prov.tool-card{margin:0}
+  .tool-shelf .panelnote{margin-top:4px}
+  /* The folded row: the "+ Add another tool" fold, with an arrow at its left that turns
+     when it opens, and a taste of what is inside at its right. */
+  .addbtn.fold-row{display:flex;align-items:center;gap:8px;text-align:left;padding:8px 12px;margin:8px 0 2px}
+  .addbtn.fold-row .fold-arrow{flex:0 0 auto;width:13px;height:13px;stroke:var(--muted);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}
+  .addbtn.fold-row[aria-expanded="true"] .fold-arrow{transform:rotate(90deg)}
+  .addbtn.fold-row .fold-title{flex:0 0 auto;color:var(--ink);font-weight:600}
+  .addbtn.fold-row .fold-hint{flex:1 1 auto;min-width:0;text-align:right;color:var(--muted);font-size:.76rem}
   .hc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:6px 0;display:flex;align-items:center;gap:9px;font-size:.85rem;flex-wrap:wrap;min-width:0;max-width:100%}
   .hi{flex:0 0 auto;width:20px;height:20px;border-radius:99px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;margin-top:1px}
   .hc.ok .hi{background:var(--ok-bg);color:var(--ok)}
@@ -384,6 +412,16 @@
   .phc-components{display:flex;flex-direction:column;gap:4px}
   .phc-row{display:flex;align-items:center;gap:7px;font-size:.78rem}
   .phc-row b{margin-left:auto;font-weight:400;color:var(--muted);white-space:nowrap}
+  /* A long tool name wraps rather than being cut short, each status label stays on one line,
+     and a component's dot keeps clear of its name, sitting on the name's first line. */
+  .phc-head .phc-title{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+  .phc-pill{white-space:nowrap}
+  .phc-row{align-items:flex-start}
+  .phc-row .phc-name{flex:1 1 auto;min-width:0}
+  .phc-row .dot{margin:.42em 2px 0 0}
+  .phc-more{margin:0 2px 12px}
+  .phc-foot span:first-child{white-space:nowrap}
+  .phc-foot span:last-child{text-align:right}
   .phc .dot,.phc-summary .dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;display:inline-block;margin-right:5px}
   .phc .dot.ok,.phc-summary .dot.ok{background:var(--ok)}
   .phc .dot.warn,.phc-summary .dot.warn{background:var(--warn)}
@@ -434,6 +472,38 @@
   .cust-pop.open{display:flex}
   .cust-pop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 6px;border-bottom:1px solid var(--line);font-size:.74rem;font-weight:600;color:var(--muted)}
   .cust-pop-actions{display:flex;gap:6px}
+  /* Adding an MCP server: "Add to my tools" with "Choose tools" beside it, the ticks it
+     opens, and the box of one line per tool that follows. */
+  .mcp-add{display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin-left:auto;max-width:100%}
+  .mcp-add-buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+  .mcp-choose{display:flex;flex-direction:column;gap:4px;font-size:.8rem;max-width:100%}
+  .mcp-choose[hidden]{display:none}
+  .mcp-choose-item{display:flex;align-items:flex-start;gap:7px;cursor:pointer}
+  .mcp-choose-item input{margin-top:2px}
+  .mcp-choose-item.cannot{color:var(--muted);cursor:default}
+  .mcp-choose-item small{display:block;font-size:.74rem;color:var(--muted)}
+  .cust-pop-item small{display:block;font-size:.74rem;font-weight:400;color:var(--muted)}
+  .mcp-added{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:6px 0 10px;font-size:.82rem}
+  .mcp-added-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
+  .mcp-added-line{display:flex;align-items:flex-start;gap:8px;margin:6px 0;line-height:1.4;overflow-wrap:anywhere}
+  .mcp-added-line.ok .hi{background:var(--ok-bg);color:var(--ok)}
+  .mcp-added-line.warn .hi{background:var(--warn-bg);color:var(--warn)}
+  .mcp-added-line.bad .hi{background:var(--bad-bg);color:var(--bad)}
+  .mcp-added-line.info .hi{background:var(--info-bg);color:var(--info)}
+  .healthfoot.mcp-add-form{flex-wrap:wrap;gap:6px;align-items:flex-start}
+  .hm .linkbtn.mcp-details{display:inline-block;font-size:.74rem;padding:0;margin-top:2px}
+  /* Shared rules, Set up: what will change, before anything does. */
+  .rules-setup{background:var(--card);border:1px solid var(--accent);border-radius:8px;padding:10px 12px;margin:6px 0 10px;font-size:.82rem;line-height:1.45}
+  .rules-setup ul{margin:6px 0 8px 18px;padding:0}
+  .rules-setup li{margin:2px 0;overflow-wrap:anywhere}
+  .rules-setup .rules-setup-warn{font-weight:600;margin:8px 0 2px}
+  .rules-setup .rules-setup-actions{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+  .browse-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 2px 6px}
+  .browse-head .grouphead{margin:0}
+  .browse-head select{font:inherit;font-size:.78rem;padding:3px 6px;border:1px solid var(--line);border-radius:6px}
+  /* A button that is shown so its place is known but cannot be pressed yet. The shared
+     disabled look is too close to a live button on the dark theme. */
+  .btn.btn-off[disabled]{opacity:.4;border-style:dashed}
   .cust-pop-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;font:inherit;font-size:.81rem;border:none;background:none;padding:5px 8px;border-radius:6px;cursor:pointer;color:var(--ink)}
   .cust-pop-item:hover{background:var(--hover-soft)}
   .cust-pop-item:disabled{opacity:.48;cursor:not-allowed}
@@ -497,6 +567,14 @@
   .gw-feed-outcome{font-size:.72rem;font-weight:600;padding:2px 7px;border-radius:99px;background:var(--ok-bg);color:var(--ok)}
   .gw-feed-outcome.failover{background:var(--warn-bg);color:var(--warn)}
   .gw-feed-outcome.err{background:var(--bad-bg);color:var(--bad)}
+  /* Recent activity: a place label stays on one line, and an account's dot keeps clear of
+     the name after it. A result label is one rounded block: a short one stays on one line,
+     and a long one (some are whole sentences, such as why a request was refused) wraps
+     inside its own block. Forcing those onto one line pushed the end of the sentence past
+     the edge of the card in a window of normal width, where nobody could read it. */
+  .gw-scope-badge{white-space:nowrap}
+  .gw-feed-outcome{display:inline-block;line-height:1.35;border-radius:10px}
+  .gw-table td > .color-dot{margin-right:6px}
   .prov-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:8px;margin:6px 0}
   .prov-grid .prov{margin:0;align-items:flex-start}
   .gw-drawer-row td{background:var(--subtle);padding:10px 12px;border-bottom:1px solid var(--line)}
@@ -743,6 +821,7 @@ function resolveTab(name) {
     automations: ['automations', null], scheduled: ['automations', null],
     active: ['rules', null], installed: ['rules', null],
     marketplace: ['browse', 'market'], catalog: ['browse', 'catalog'], 'browse-mcp': ['browse', 'catalog'],
+    'browse-plugins': ['browse', 'plugin'], 'browse-skills': ['browse', 'skill'],
   };
   const [view, browse] = own(VIEWS, sub) || [null, null];
   return { top: 'mcp', panel: 'mcp', view, browse };
@@ -760,7 +839,7 @@ function openTab(name) {
     gatewayTimer = null;
   }
   if (dest.view) mcpView = dest.view;
-  if (dest.browse) mcpBrowseKind = dest.browse;
+  if (dest.browse) browseType = browseTypeFor(dest.browse);
   document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === dest.top));
   document.querySelectorAll('.panel').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + dest.panel));
   const top = TOP_TABS.find((t) => t.id === dest.top);
@@ -2156,6 +2235,8 @@ function shelfSection(absent, open, accounts = []) {
   const { toggle, list } = foldRow(open, { closedLabel: '+ Add another tool', openLabel: 'Hide other tools' });
   for (const p of absent) {
     const row = el('div', 'tool-row');
+    // So "Add account" on the Tools tab can find this tool's row when it has no section.
+    row.setAttribute('data-tool', p.id);
     const text = el('div', 'tool-row-text');
     text.appendChild(el('b', null, esc(p.name)));
     const note = shelfNote(p, accounts);
@@ -2656,15 +2737,318 @@ function refreshVisibleUsage() {
 const TOOL_COLORS = { claude: '#c96f4a', codex: '#10a37f', gemini: '#4285f4', copilot: '#24292f', junie: '#087cfa', qwen: '#615ced', amp: '#f34e3f', opencode: '#5b6675', grok: '#1c1c1c', cursor: '#3b3b3b', muse: '#0866ff', aider: '#0a7d36', antigravity: '#2e6ff2', ollama: '#222222', lmstudio: '#6d28d9' };
 
 // The one line for "tool" (docs/references/window-words.md), shown under the sub-page buttons
-// of Command-line tools, the first page that lists tools by that name.
-const TOOL_NOTE = 'A tool is an AI coding program on this computer, such as Claude Code or Codex.';
+// of Command-line tools, the first page that lists tools by that name, followed by the
+// page's own advice: nobody needs all fourteen.
+const TOOL_NOTE = 'A tool is an AI coding program on this computer, such as Claude Code or Codex. You only need the ones you already use.';
+
+/**
+ * Which tools Command-line tools shows as cards and which wait in the folded row. The
+ * page used to list all fourteen with equal weight, so a new person met a wall of
+ * Install buttons for tools they had never heard of. Installed tools keep the tool
+ * table's order. In the folded row the tools that can hold several accounts come first,
+ * because those are the ones Switchboard does the most for; the rest keep the table's
+ * order behind them.
+ */
+function splitToolsForPage(tools) {
+  const list = Array.isArray(tools) ? tools : [];
+  const installed = list.filter((t) => t && t.installed === true);
+  const absent = list.filter((t) => t && t.installed !== true);
+  absent.sort((a, b) => Number(b.severalAccounts === true) - Number(a.severalAccounts === true));
+  return { installed, absent };
+}
+
+/** The words on the folded row: "12 more tools you can add", or without "more" when none is installed. */
+function toolShelfTitle(count, anyInstalled) {
+  const n = Number(count) || 0;
+  const noun = n === 1 ? 'tool' : 'tools';
+  return anyInstalled ? `${n} more ${noun} you can add` : `${n} ${noun} you can add`;
+}
+
+/** The taste of what is inside the folded row: "Gemini CLI, Qwen Code, Copilot CLI and 9 more". */
+function toolShelfHint(names) {
+  const list = (Array.isArray(names) ? names : []).filter(Boolean).map(String);
+  if (list.length > 3) return `${list.slice(0, 3).join(', ')} and ${list.length - 3} more`;
+  if (list.length < 2) return list.join('');
+  return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
+}
+
+/**
+ * The second line of an installed tool's card. `update` is that tool's answer from the
+ * update check: undefined while the check is still running, null when it gave no answer
+ * for this tool, otherwise `{ updateAvailable, latest }`. Only a real "no newer version"
+ * turns the line green: a check that could not answer (Grok Build, Muse Code and Aider are
+ * never asked, and a vendor can be unreachable) stays grey and says it does not know,
+ * rather than looking like a clean bill. The version and, for a tool that can hold
+ * several accounts, how many it has follow in every state.
+ */
+function toolStatusView(tool, update, accountCount) {
+  const extra = [];
+  // Some tools print their own name after the number ("2.1.335 (Claude Code)"); the card
+  // already says the name, so only the number is repeated.
+  const tail = tool && tool.name ? ` (${tool.name})` : null;
+  let version = tool && tool.version ? String(tool.version).trim() : '';
+  if (tail && version.endsWith(tail)) version = version.slice(0, -tail.length).trim();
+  if (version) extra.push(version);
+  const n = Number(accountCount) || 0;
+  if (tool && tool.severalAccounts === true && n > 0) extra.push(n === 1 ? '1 account' : `${n} accounts`);
+  if (update === undefined) return { state: 'checking', tone: 'muted', lead: 'Installed', parts: ['checking for updates…', ...extra] };
+  if (update && update.updateAvailable === true) {
+    return { state: 'update', tone: 'warn', lead: update.latest ? `Installed, update available: ${update.latest}` : 'Installed, update available', parts: extra };
+  }
+  if (update && update.updateAvailable === false) return { state: 'current', tone: 'ok', lead: 'Installed, up to date', parts: extra };
+  return { state: 'unknown', tone: 'muted', lead: 'Installed', parts: ['update status unknown', ...extra] };
+}
+
+/**
+ * "Add account" on a tool card opens the form "+ Add <tool> account" opens on the Accounts
+ * tab, there, so adding an account has one form and not a second copy of it. The Accounts
+ * page is drawn once and kept, so it is drawn first only when the tool is not on it yet.
+ *
+ * A tool with no account and no folder found yet has no section of its own: it is a row
+ * inside the "+ Add another tool" fold. That is exactly the first-account case this button
+ * is for, so the fold is opened and the same form opens in that row. `tool` is the card's
+ * tool ({ id, name }), which is all the form needs.
+ */
+async function openAddAccount(tool) {
+  openTab('accounts');
+  let target = addAccountTarget(tool.id);
+  if (!target) {
+    await renderAccounts();
+    target = addAccountTarget(tool.id);
+  }
+  if (!target) {
+    toast(`${tool.name} is not on the Accounts tab yet. Reopen Tools once it has finished installing.`);
+    return;
+  }
+  if (target.fold && target.fold.getAttribute('aria-expanded') !== 'true') target.fold.click();
+  target.node.scrollIntoView({ block: 'center' });
+  if (target.node.classList.contains('add-account-form')) target.node.querySelector('input')?.focus();
+  else if (target.inSection) target.node.click();
+  else addAccountForm(tool, target.node);
+}
+
+/**
+ * Where "Add account" lands on the Accounts page for one tool: the "+ Add <tool> account"
+ * button of its section (or the form already open there), or, for a tool with no section,
+ * its row's button inside the "+ Add another tool" fold, with the fold's own button so it
+ * can be opened first. Null when the tool is on neither.
+ */
+function addAccountTarget(toolId) {
+  const id = CSS.escape(String(toolId));
+  const section = document.querySelector(`#tab-accounts section[aria-labelledby="provider-${id}"]`);
+  if (section) {
+    const node = [...section.children].find((c) => c.classList.contains('addbtn') || c.classList.contains('add-account-form')) || null;
+    return node ? { node, inSection: true, fold: null } : null;
+  }
+  const row = document.querySelector(`#tab-accounts .tool-row[data-tool="${id}"]`);
+  if (!row) return null;
+  const node = row.querySelector('.add-account-form') || row.querySelector('button');
+  if (!node) return null;
+  const shelf = row.closest('.provider-section');
+  const fold = shelf ? [...shelf.children].find((c) => c.classList.contains('addbtn')) || null : null;
+  return { node, inSection: false, fold };
+}
+
+/**
+ * The hover on a tool card's Open terminal. It names the account new terminals use only
+ * when that is really the one opened: with none of the tool's accounts marked as the
+ * default (new terminals use a folder that is not one of them), core opens the first
+ * account instead, and the hover says that.
+ */
+function openTerminalTitle(t, chip) {
+  if (!chip || !chip.openLabel) return `Opens ${t.name} on this computer's own sign-in`;
+  const opened = (chip.accounts || []).find((a) => a.id === chip.openAccountId);
+  if (opened && opened.isDefault === true) return `Opens ${t.name} on ${chip.openLabel}, the account new terminals use`;
+  return `Opens ${t.name} on ${chip.openLabel}, its first account`;
+}
+
+/**
+ * One installed tool, the full width of the page: its name, "Several accounts" where
+ * Switchboard can keep more than one, a status line, and the buttons Open terminal and
+ * Add account. Everything else a tool can do sits behind the "..." button. `chip` is the
+ * tool's entry from the Open terminal list (core/terminals.js), which names the account
+ * new terminals use. Returns the card and a function that fills in the status line once
+ * the update check answers.
+ */
+function installedToolCard(t, chip) {
+  const card = el('div', 'prov tool-card');
+  card.appendChild(el('div', 'pi', esc(t.name[0])));
+  card.lastChild.style.background = TOOL_COLORS[t.id] || '#5b6675';
+  const pm = el('div', 'pm', `<b>${esc(t.name)}</b>`);
+  if (t.severalAccounts === true) pm.appendChild(el('span', 'src-pill', 'Several accounts'));
+  if (t.bin && !t.onPath) pm.appendChild(el('span', 'chip', 'not on PATH'));
+  card.appendChild(pm);
+
+  const actions = el('div', 'tool-actions');
+  const open = el('button', 'btn', 'Open terminal');
+  open.type = 'button';
+  open.title = openTerminalTitle(t, chip);
+  open.addEventListener('click', async () => {
+    try {
+      await sb.openTerminal(t.bin, chip ? chip.openAccountId : null);
+    } catch (e) {
+      toast(`Could not open ${t.name}: ${e.message || e}`);
+    }
+  });
+  actions.appendChild(open);
+  if (t.severalAccounts === true) {
+    const add = el('button', 'btn', 'Add account');
+    add.type = 'button';
+    add.title = `Opens the Accounts tab at "+ Add ${t.name} account"`;
+    add.addEventListener('click', () => openAddAccount({ id: t.id, name: t.name }));
+    actions.appendChild(add);
+  }
+
+  const menu = [];
+  // The accounts the Terminals strip offers behind its arrow, so a terminal on any of
+  // them stays one click away from the tool's own card.
+  if (chip && chip.accounts && chip.accounts.length > 1) {
+    for (const a of chip.accounts) {
+      if (a.id === chip.openAccountId) continue;
+      menu.push({ label: `Open terminal on ${a.label}`, color: a.color, sub: a.home, onClick: () => sb.openTerminal(t.bin, a.id) });
+    }
+  }
+  if (t.install.via !== 'manual') {
+    menu.push({
+      label: 'Reinstall',
+      onClick: async () => {
+        if (!confirm(`Reinstall ${t.name}? This re-runs the vendor install in a visible terminal, useful when the tool is misbehaving. Accounts and their folders are not touched.`)) return;
+        const r = await sb.install(t.id, 'reinstall');
+        toast(`Reinstalling in the terminal: ${r.cmd}`);
+      },
+    });
+  }
+  if (t.uninstallCmd) {
+    menu.push({
+      label: 'Uninstall',
+      danger: true,
+      onClick: async () => {
+        if (!confirm(`Uninstall ${t.name}? This runs "${t.uninstallCmd}" in a visible terminal. Your accounts and their folders are not touched.`)) return;
+        const r = await sb.install(t.id, 'uninstall');
+        toast(`Opened a terminal running: ${r.cmd}`);
+        watchTool(t, null, false);
+      },
+    });
+  }
+  if (t.url) menu.push({ label: 'Vendor site', onClick: () => sb.openExternal(t.url) });
+  if (menu.length) attachMenu(actions, menu);
+  card.appendChild(actions);
+
+  const status = el('div', 'tool-status');
+  const text = el('span', 'tool-status-text');
+  status.appendChild(text);
+  card.appendChild(status);
+  const count = chip && chip.accounts ? chip.accounts.length : 0;
+  const setStatus = (update) => {
+    const view = toolStatusView(t, update, count);
+    const lead = view.tone === 'ok'
+      ? `<span class="tick">&#10003;</span><span class="good">${esc(view.lead)}</span>`
+      : view.tone === 'warn' ? `<b class="warn">${esc(view.lead)}</b>` : esc(view.lead);
+    text.innerHTML = [lead, ...view.parts.map(esc)].join(' &middot; ');
+    status.querySelector('.btn')?.remove();
+    if (view.state === 'update') {
+      const btn = el('button', 'btn', 'Update');
+      btn.type = 'button';
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        const r = await sb.install(t.id, 'update');
+        toast(`Opened a terminal running: ${r.cmd}`);
+        btn.textContent = 'Terminal opened';
+      });
+      status.appendChild(btn);
+    }
+  };
+  setStatus(undefined);
+  return { card, setStatus };
+}
+
+/** One tool that is not installed, inside the folded row: what it is and how to get it. */
+function absentToolCard(t) {
+  const card = el('div', 'prov tool-card');
+  card.appendChild(el('div', 'pi', esc(t.name[0])));
+  card.lastChild.style.background = TOOL_COLORS[t.id] || '#5b6675';
+  const pm = el('div', 'pm', `<b>${esc(t.name)}</b>`);
+  if (t.url) {
+    const ext = el('a', 'ext', '&#8599;');
+    ext.title = 'Vendor site';
+    ext.addEventListener('click', () => sb.openExternal(t.url));
+    pm.appendChild(ext);
+  }
+  if (t.severalAccounts === true) pm.appendChild(el('span', 'src-pill', 'Several accounts'));
+  card.appendChild(pm);
+  const actions = el('div', 'tool-actions');
+  if (t.install.via !== 'manual') {
+    const btn = el('button', 'btn', 'Install');
+    btn.type = 'button';
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      const r = await sb.install(t.id, 'install');
+      toast(`Opened a terminal running: ${r.cmd}`);
+      watchTool(t, btn, true);
+    });
+    actions.appendChild(btn);
+  }
+  card.appendChild(actions);
+  card.appendChild(el('div', 'tool-status', `<span class="tool-status-text">Not installed${t.note ? ' &middot; ' + esc(t.note) : ''}</span>`));
+  return card;
+}
+
+/**
+ * How installs, updates and the "Update available" answer work. It sits inside the folded
+ * row, because it is about installing; with every tool installed there is no folded row,
+ * so it follows the cards instead of going missing. The sentence about the arrow icon is
+ * said only when a card on the page shows one: only the cards of tools that are not
+ * installed carry it (an installed tool's vendor site is in its "..." menu).
+ */
+function toolsInstallNote(arrowShown) {
+  return 'Install, update, and uninstall run in a visible terminal through the vendor\'s own mechanism (winget, npm, pip). "Update available" comes from asking that same mechanism; Switchboard never guesses, and it never wires a button to an unverified package.'
+    + (arrowShown ? ' The &#8599; icon opens the vendor site.' : '')
+    + ' Re-detect by reopening this tab.';
+}
+
+// Whether the folded row of tools you can add is open. Kept while the window is open, so
+// a redraw (an install finishing, a return to the tab) does not fold it again. Null until
+// the person chooses, and then the row starts open only when nothing is installed.
+let toolShelfOpen = null;
+
+/**
+ * The folded row under the installed tools, built on the fold "+ Add another tool" has on
+ * the Accounts page (the same dashed button and the same shelf that opens under it), with
+ * an arrow and a taste of what is inside. The note about how installs run lives inside,
+ * because it is about installing.
+ */
+function toolShelf(absent, anyInstalled) {
+  const wrap = el('div', 'tool-shelf-wrap');
+  const open = toolShelfOpen ?? !anyInstalled;
+  const list = el('div', 'tool-shelf' + (open ? ' open' : ''));
+  const toggle = el('button', 'addbtn fold-row');
+  toggle.type = 'button';
+  toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  toggle.innerHTML = '<svg class="fold-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+  toggle.appendChild(el('span', 'fold-title', esc(toolShelfTitle(absent.length, anyInstalled))));
+  toggle.appendChild(el('span', 'fold-hint', esc(toolShelfHint(absent.map((t) => t.name)))));
+  toggle.addEventListener('click', () => {
+    const nowOpen = !list.classList.contains('open');
+    toolShelfOpen = nowOpen;
+    list.classList.toggle('open', nowOpen);
+    toggle.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
+  });
+  for (const t of absent) list.appendChild(absentToolCard(t));
+  list.appendChild(el('p', 'panelnote', toolsInstallNote(absent.some((t) => t.url))));
+  wrap.append(toggle, list);
+  return wrap;
+}
 
 async function renderProviders() {
   const seq = beginRender('providers');
   const realPanel = $('#tab-providers');
   let tools;
+  let chips = [];
   try {
-    tools = await sb.providers();
+    // The Open terminal list names the account new terminals use for each tool and how
+    // many accounts it has. Without it the cards still draw, opening on this computer's
+    // own sign-in.
+    [tools, chips] = await Promise.all([sb.providers(), sb.terminals().catch(() => [])]);
   } catch (e) {
     if (isCurrentRender('providers', seq)) realPanel.innerHTML = `<div class="empty">Detection failed: ${esc(e.message || e)}</div>`;
     return;
@@ -2672,84 +3056,32 @@ async function renderProviders() {
   if (!isCurrentRender('providers', seq)) return;
   const panel = el('div');
   panel.appendChild(tabSubtabs('providers', 'providers'));
-  panel.appendChild(el('p', 'panelnote', TOOL_NOTE));
-  const provGrid = el('div', 'prov-grid');
-  const rows = {};
-  for (const t of tools) {
-    const row = el('div', 'prov');
-    row.appendChild(el('div', 'pi', esc(t.name[0])));
-    row.lastChild.style.background = TOOL_COLORS[t.id] || '#5b6675';
-    const sub = t.installed
-      ? `Installed${t.version ? ' &middot; ' + esc(t.version) : ''}${t.bin && !t.onPath ? '<span class="chip">not on PATH</span>' : ''}<span class="upd" style="color:var(--muted)"> &middot; checking for updates&hellip;</span>`
-      : `Not installed${t.note ? ' &middot; ' + esc(t.note) : ''}`;
-    const pm = el('div', 'pm', `<b>${esc(t.name)}${t.url ? ` <a class="ext" title="Vendor site">&#8599;</a>` : ''}</b><span>${sub}</span>`);
-    if (t.url) pm.querySelector('.ext').addEventListener('click', () => sb.openExternal(t.url));
-    row.appendChild(pm);
-    if (!t.installed && t.install.via !== 'manual') {
-      const btn = el('button', 'btn primary', 'Install');
-      btn.addEventListener('click', async () => {
-        btn.disabled = true;
-        const r = await sb.install(t.id, 'install');
-        toast(`Opened a terminal running: ${r.cmd}`);
-        watchTool(t, btn, true);
-      });
-      row.appendChild(btn);
-    }
-    const toolMenu = [];
-    if (t.installed && t.install.via !== 'manual') {
-      toolMenu.push({
-        label: 'Reinstall',
-        onClick: async () => {
-          if (!confirm(`Reinstall ${t.name}? This re-runs the vendor install in a visible terminal, useful when the tool is misbehaving. Accounts and their folders are not touched.`)) return;
-          const r = await sb.install(t.id, 'reinstall');
-          toast(`Reinstalling in the terminal: ${r.cmd}`);
-        },
-      });
-    }
-    if (t.installed && t.uninstallCmd) {
-      toolMenu.push({
-        label: 'Uninstall',
-        danger: true,
-        onClick: async () => {
-          if (!confirm(`Uninstall ${t.name}? This runs "${t.uninstallCmd}" in a visible terminal. Your accounts and their folders are not touched.`)) return;
-          const r = await sb.install(t.id, 'uninstall');
-          toast(`Opened a terminal running: ${r.cmd}`);
-          watchTool(t, null, false);
-        },
-      });
-    }
-    if (toolMenu.length) attachMenu(row, toolMenu);
-    rows[t.id] = row;
-    provGrid.appendChild(row);
+  panel.appendChild(el('p', 'panelnote lead', TOOL_NOTE));
+  const { installed, absent } = splitToolsForPage(tools);
+  panel.appendChild(el('div', 'grouphead', `On this computer (${installed.length})`));
+  if (!installed.length) panel.appendChild(el('div', 'empty', 'No AI tool is installed yet. Install the ones you use from the list below.'));
+  const setStatus = {};
+  for (const t of installed) {
+    const chip = (Array.isArray(chips) ? chips : []).find((c) => c.toolId === t.id) || null;
+    const built = installedToolCard(t, chip);
+    setStatus[t.id] = built.setStatus;
+    panel.appendChild(built.card);
   }
-  panel.appendChild(provGrid);
-  panel.appendChild(el('p', 'panelnote', 'Install, update, and uninstall run in a visible terminal through the vendor\'s own mechanism (winget, npm, pip). "Update available" comes from asking that same mechanism; Switchboard never guesses, and it never wires a button to an unverified package. The &#8599; icon opens the vendor site. Re-detect by reopening this tab.'));
+  if (absent.length) panel.appendChild(toolShelf(absent, installed.length > 0));
+  else panel.appendChild(el('p', 'panelnote', toolsInstallNote(false)));
   realPanel.replaceChildren(...panel.childNodes);
 
-  // Second pass: only claim an update when the vendor mechanism reports one.
-  const updates = await sb.updates();
-  if (!isCurrentRender('providers', seq)) return;
-  for (const [id, u] of Object.entries(updates)) {
-    const row = rows[id];
-    if (!row) continue;
-    const slot = row.querySelector('.upd');
-    if (!slot) continue;
-    if (u.updateAvailable === true) {
-      slot.innerHTML = ` &middot; <b style="color:var(--warn)">update available${u.latest ? ': ' + esc(u.latest) : ''}</b>`;
-      const btn = el('button', 'btn', 'Update');
-      btn.addEventListener('click', async () => {
-        btn.disabled = true;
-        const r = await sb.install(id, 'update');
-        toast(`Opened a terminal running: ${r.cmd}`);
-        btn.textContent = 'Terminal opened';
-      });
-      row.appendChild(btn);
-    } else if (u.updateAvailable === false) {
-      slot.innerHTML = ' &middot; up to date';
-    } else {
-      slot.innerHTML = ' &middot; update status unknown';
-    }
+  // Second pass: only claim an update when the vendor mechanism reports one. A check that
+  // fails as a whole leaves every card saying it does not know.
+  if (!installed.length) return;
+  let updates = {};
+  try {
+    updates = (await sb.updates()) || {};
+  } catch {
+    updates = {};
   }
+  if (!isCurrentRender('providers', seq)) return;
+  for (const t of installed) setStatus[t.id](updates[t.id] ?? null);
 }
 
 /**
@@ -3841,7 +4173,8 @@ async function renderApps() {
     row.appendChild(apm);
     if (a.installed) {
       const plan = appLaunchPlan(a);
-      const launch = el('button', 'btn primary', plan.openLabel ? `Launch<em>${colorDot(plan.openColor)}${esc(plan.openLabel)}</em>` : 'Launch');
+      // Outlined, like every button repeated on each card: the page has no one next step.
+      const launch = el('button', 'btn', plan.openLabel ? `Launch<em>${colorDot(plan.openColor)}${esc(plan.openLabel)}</em>` : 'Launch');
       if (plan.openLabel) launch.title = `Opens ${a.name} on ${plan.openLabel}\n${plan.openDir}`;
       launch.addEventListener('click', () => openApp(a, plan.openDir));
       const appMenu = plan.items.map((item) => ({
@@ -3897,7 +4230,7 @@ async function renderApps() {
       btn.addEventListener('click', () => sb.openExternal(a.install.url));
       row.appendChild(btn);
     } else if (a.install) {
-      const btn = el('button', 'btn primary', 'Install');
+      const btn = el('button', 'btn', 'Install');
       btn.addEventListener('click', async () => {
         btn.disabled = true;
         const r = await sb.appInstall(a.id, 'install');
@@ -4977,25 +5310,54 @@ function backupFoldersSection(st) {
   return section;
 }
 
+/**
+ * What the Shared AI folder card on Add-ons, Rules says: the line under its title, the
+ * words on its two buttons, and the summary beside its heading. On a computer where the
+ * folder it names does not exist yet, the card says the folder is optional and that
+ * Switchboard picks it up once it exists (core treats a missing folder as absent and
+ * never makes it), with the summary left out because the line already says it. Every
+ * other case keeps the line Settings, Backup also shows (sharedFolderLine).
+ */
+function sharedFolderCardView(st) {
+  const summary = 'One folder for the rules and skills that all your AI tools share.';
+  if (st && st.path && !st.problem && !st.exists) {
+    return {
+      summary: '',
+      line: 'Optional. ' + summary + ' Switchboard will use ' + (st.setting || st.path) + ' once it exists.',
+      choose: 'Choose another folder',
+      off: 'Do not use a shared folder',
+    };
+  }
+  return { summary, line: sharedFolderLine(st), choose: 'Choose...', off: st && st.path ? 'Turn off' : 'Use ~/.ai' };
+}
+
 /** Add-ons, Rules: the shared AI folder and the rule files every tool's rules are built from. */
 function sharedFolderSection(st) {
-  const section = toolSection('settings-shared', 'Shared AI folder', 'One folder for the rules and skills that all your AI tools share.');
+  const view = sharedFolderCardView(st);
+  const section = toolSection('settings-shared', 'Shared AI folder', view.summary);
   const run = sharedFolderAction(() => renderMcp());
-  const choose = cardButton('Choose...', () => run(choose, () => sb.sharedFolderChoose()));
+  const choose = cardButton(view.choose, () => run(choose, () => sb.sharedFolderChoose()));
   const off = st.path
-    ? cardButton('Turn off', () => run(off, () => sb.sharedFolderSet(''), () => 'Shared AI folder turned off.'), { ghost: true })
-    : cardButton('Use ~/.ai', () => run(off, () => sb.sharedFolderSet('~/.ai')), { ghost: true });
+    ? cardButton(view.off, () => run(off, () => sb.sharedFolderSet(''), () => 'Shared AI folder turned off.'), { ghost: true })
+    : cardButton(view.off, () => run(off, () => sb.sharedFolderSet('~/.ai')), { ghost: true });
   const { card } = cardShell({
     titleId: 'settings-shared-card',
     title: 'Shared AI folder',
-    person: sharedFolderLine(st),
+    person: view.line,
+    // The line is a whole sentence about what the folder is for; cut off with dots it
+    // lost the part saying which folder will be used.
+    wrapPerson: true,
     actions: [choose, off],
   });
 
   const sources = st.rulesSources || [];
   const outside = st.outsideSharedFolder || [];
   const { area: rules, head: rulesHead } = cardArea(card, 'Rule files, in the order every tool reads them', 'note-area');
-  const add = cardButton('Add...', () => run(add, () => sb.rulesAddSource(), (r) => (r && r.ok ? 'Rule file added and synced to every tool.' : null)));
+  // The first file turns shared rules on and replaces every tool's rules file, so with
+  // none yet it goes through Set up, which says what will change before anything does.
+  const add = cardButton('Add...', () => (sources.length
+    ? run(add, () => sb.rulesAddSource(), (r) => (r && r.ok ? 'Rule file added and synced to every tool.' : null))
+    : openRulesSetup()));
   rulesHead.appendChild(add);
   if (!sources.length) rules.appendChild(el('div', 'qnote', 'None yet. Shared rules are off until a file is added.'));
   const save = (button, list) => run(button, () => sb.rulesSetSources(list), () => 'Rule files saved and synced.');
@@ -5083,7 +5445,8 @@ function phFoot(entry) {
     limited: ['No live check', 'Not component-specific'],
     'no-feed': ['No live check', 'Manual link only'],
     'not-applicable': ['Not applicable', 'See the AI service you connected'],
-    local: ['Local check', 'See the check below'],
+    // The Ollama check is on Health, Checks, and only once Ollama is installed.
+    local: ['Local check', entry.installed === false ? 'Not installed' : 'See Health, Checks'],
   };
   return TEXT[entry.tier] || ['', ''];
 }
@@ -5100,7 +5463,7 @@ function providerHealthCard(entry) {
   if (entry.components?.length) {
     const list = el('div', 'phc-components');
     for (const c of entry.components) {
-      list.appendChild(el('div', 'phc-row', `<span class="dot ${c.level}"></span>${esc(c.name)}<b>${esc(c.status)}</b>`));
+      list.appendChild(el('div', 'phc-row', `<span class="dot ${c.level}"></span><span class="phc-name">${esc(c.name)}</span><b>${esc(c.status)}</b>`));
     }
     card.appendChild(list);
   }
@@ -5112,7 +5475,8 @@ function providerHealthCard(entry) {
       const link = el('a', '', 'View status page &#8599;');
       link.href = '#';
       link.addEventListener('click', (e) => { e.preventDefault(); sb.openExternal(entry.pageUrl); });
-      box.appendChild(link);
+      // A space, so the link does not run into the last word of the sentence before it.
+      box.append(' ', link);
     }
     card.appendChild(box);
   }
@@ -5150,26 +5514,67 @@ function providerHealthSummary(list, onFilter) {
   return strip;
 }
 
+// Whether Service status lists every AI service or only those of the tools installed here.
+// Kept while the window is open, so Check now and a return to the page keep the choice.
+let serviceStatusShowAll = false;
+
+/**
+ * What Service status shows. Every tool used to get a card whether it was installed or
+ * not, so the counts mixed in services the person never uses. The installed tools come
+ * first; the rest wait behind "Show all 14". A tool whose install state could not be read
+ * (core sends null) is shown, because hiding it would be a guess.
+ */
+function serviceStatusView(list, showAll) {
+  const all = Array.isArray(list) ? list : [];
+  const mine = all.filter((e) => e && e.installed !== false);
+  const rest = all.filter((e) => e && e.installed === false);
+  return {
+    shown: showAll ? [...mine, ...rest] : mine,
+    noneInstalled: mine.length === 0,
+    link: rest.length === 0 ? null : (showAll ? 'Show only installed tools' : `Show all ${all.length}`),
+  };
+}
+
 function providerHealthSection(list, onRefresh) {
   const section = el('div');
-  const head = el('div', 'provider-head');
-  head.appendChild(el('div', 'grouphead', 'Service status'));
-  const refresh = el('button', 'btn', 'Check now');
-  refresh.addEventListener('click', onRefresh);
-  head.appendChild(refresh);
-  section.appendChild(head);
-  section.appendChild(el('p', 'panelnote', 'Whether each maker\'s online service is up right now, from its public status page.'));
-  const grid = el('div', 'phc-grid');
-  const cards = list.map((entry) => {
-    const card = providerHealthCard(entry);
-    card.level = entry.level;
-    grid.appendChild(card);
-    return card;
-  });
-  section.appendChild(providerHealthSummary(list, (level) => {
-    for (const card of cards) card.hidden = Boolean(level) && card.level !== level;
-  }));
-  section.appendChild(grid);
+  const draw = () => {
+    const view = serviceStatusView(list, serviceStatusShowAll);
+    const parts = [];
+    const head = el('div', 'provider-head');
+    head.appendChild(el('div', 'grouphead', 'Service status'));
+    const refresh = el('button', 'btn', 'Check now');
+    refresh.addEventListener('click', onRefresh);
+    head.appendChild(refresh);
+    parts.push(head);
+    parts.push(el('p', 'panelnote', 'Whether each maker\'s online service is up right now, from its public status page.'));
+    const grid = el('div', 'phc-grid');
+    const cards = view.shown.map((entry) => {
+      const card = providerHealthCard(entry);
+      card.level = entry.level;
+      grid.appendChild(card);
+      return card;
+    });
+    if (cards.length) {
+      parts.push(providerHealthSummary(view.shown, (level) => {
+        for (const card of cards) card.hidden = Boolean(level) && card.level !== level;
+      }));
+      parts.push(grid);
+    } else {
+      parts.push(el('div', 'empty', 'No AI tool is installed on this computer yet, so there is no service of yours to show.'));
+    }
+    if (view.link) {
+      const more = el('button', 'linkbtn phc-more', esc(view.link));
+      more.type = 'button';
+      more.setAttribute('aria-expanded', serviceStatusShowAll ? 'true' : 'false');
+      more.addEventListener('click', () => {
+        serviceStatusShowAll = !serviceStatusShowAll;
+        draw();
+      });
+      parts.push(more);
+    }
+    section.replaceChildren(...parts);
+  };
+  draw();
   return section;
 }
 
@@ -5326,16 +5731,10 @@ async function renderProviderStatus(forceProviders = false) {
 // The Add-ons sub-page on show: rules, skills (and plugins), mcp, browse or automations
 // (shown as Scheduled). Kept between visits in one session, so the tab returns to it.
 let mcpView = 'rules';
-// What Browse lists: 'market' (skills and plugins from the trusted catalogues) or
-// 'catalog' (the MCP server catalogue). They were two sub-pages before Browse.
-let mcpBrowseKind = 'market';
-let mcpQuery = '';
+// Browse's two secondary filters: the MCP servers' category and the skills and plugins'
+// source. Its Type and search live with renderAddonsBrowse.
 let mcpCategory = '';
-let mcpSearchTimer = null;
-let mktQuery = '';
 let mktSource = 'all';
-let mktKind = 'all';
-let mktSearchTimer = null;
 let custSkillFilter = 'all';
 // Each sub-page keeps its own search text, so a filter typed on one never thins the other.
 const custInstalledQuery = { skills: '', mcp: '' };
@@ -5357,20 +5756,13 @@ function mcpStillOn(server, clients) {
 }
 
 /**
- * Why a server that is not registered here cannot be added, in one sentence. Switchboard
- * writes remote https addresses, and local commands whose name and every piece of which
- * pass its checks (they reach a command line on Windows). Anything else, a loopback
- * address or a name another client may refuse, has to be set up inside that client.
+ * Why a server cannot go into one tool, in one sentence. Core words it (core/mcp.js
+ * cannotAddReason) and sends it with each server as `cannot`, so the greyed entries here
+ * and the lines after "Add to my tools" say the same thing. A record without it (none
+ * should reach the page) gets a plain sentence rather than a blank hover.
  */
 function mcpWhyNotAddable(server, client) {
-  const name = server.label || server.name;
-  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(String(server.name || ''))) {
-    return name + ' has a name Switchboard does not copy between tools (lowercase letters, digits and hyphens only), so it has to be set up inside ' + client.name + '.';
-  }
-  if (!server.url) {
-    return name + ' starts a program with characters Switchboard will not put on a command line, so it has to be set up inside ' + client.name + '.';
-  }
-  return 'Switchboard adds remote https servers only, so ' + name + ' has to be set up inside ' + client.name + '.';
+  return (server.cannot && server.cannot[client.id]) || (server.label || server.name) + ' cannot be added to ' + client.name + ' from here.';
 }
 
 /**
@@ -5480,10 +5872,16 @@ function mcpChip(server, client, onDone) {
   if ((!usable || !writable) && state === 'off') {
     const dead = el('button', 'btn', '&ndash; ' + esc(client.name));
     dead.disabled = true;
-    dead.title = !usable
-      ? (server.caveat || (server.label || server.name) + ' cannot be used from ' + client.name + '.')
-      : mcpWhyNotAddable(server, client);
+    dead.title = mcpWhyNotAddable(server, client);
     return dead;
+  }
+  // Its config could not be read, so whether it has the server is not known: neither on
+  // nor something to add, and core's sentence says so.
+  if (state === 'unknown') {
+    const unsure = el('button', 'btn', '? ' + esc(client.name));
+    unsure.disabled = true;
+    unsure.title = (server.unknown && server.unknown[client.id]) || '';
+    return unsure;
   }
   const look = MCP_CHIP[state] || MCP_CHIP.off;
   const btn = el('button', look.cls, look.mark + ' ' + esc(client.name));
@@ -5505,10 +5903,7 @@ function mcpChip(server, client, onDone) {
         await sb.mcpUnregister(client.id, server.name);
         toast((server.label || server.title || server.name) + ' removed from ' + client.name + '.');
       } else {
-        await sb.mcpRegister(client.id, server.name);
-        toast(server.url
-          ? 'Added to ' + client.name + '. Sign in from ' + client.name + ' itself when it first connects.'
-          : 'Added ' + (server.label || server.title || server.name) + ' to ' + client.name + '.');
+        await mcpAddToOneTool(server, client);
       }
     } catch (e) {
       toast(mcpError(e));
@@ -5521,7 +5916,8 @@ function mcpChip(server, client, onDone) {
 
 function mcpProviderControl(server, clients, onDone) {
   const wrap = el('div', 'cust-targets');
-  const activeClients = clients.filter((c) => ((server.state && server.state[c.id]) || 'off') !== 'off');
+  // A tool whose config could not be read ('unknown') is not counted as having it.
+  const activeClients = clients.filter((c) => !['off', 'unknown'].includes((server.state && server.state[c.id]) || 'off'));
   const visibleActive = activeClients.slice(0, 3);
 
   for (const c of visibleActive) {
@@ -5555,7 +5951,8 @@ function mcpProviderControl(server, clients, onDone) {
 
   const popWrap = el('div', 'cust-pop-wrap');
   const triggerLabel = 'On in ' + activeClients.length + ' of ' + clients.length + ' &#9662;';
-  const trigger = el('button', activeClients.length ? 'btn' : 'btn primary', triggerLabel);
+  // Outlined on every row: a button repeated down a list is never the one next step.
+  const trigger = el('button', 'btn', triggerLabel);
   trigger.type = 'button';
   trigger.title = 'Choose which tools have ' + (server.label || server.title || server.name) + ' turned on';
 
@@ -5572,18 +5969,20 @@ function mcpProviderControl(server, clients, onDone) {
     const actions = el('div', 'cust-pop-actions');
     const allBtn = el('button', 'linkbtn', 'Turn on for all');
     allBtn.type = 'button';
+    // Another way of adding, so it goes through the same core function as "Add to my
+    // tools" and shows the same line per tool. It used to drop every error and say the
+    // server was on everywhere.
     allBtn.addEventListener('click', async (ev) => {
       ev.stopPropagation();
-      allBtn.disabled = true;
-      for (const c of writableClients) {
-        const st = (server.state && server.state[c.id]) || 'off';
-        if (st === 'off') {
-          try { await sb.mcpRegister(c.id, server.name); } catch { /* ignore unsupported */ }
-        }
-      }
       pop.classList.remove('open');
-      toast('Turned ' + (server.label || server.title || server.name) + ' on in every tool that can use it.');
-      onDone();
+      const missingIds = writableClients.filter((c) => ((server.state && server.state[c.id]) || 'off') === 'off').map((c) => c.id);
+      if (!missingIds.length) {
+        const unsure = writableClients.some((c) => server.state && server.state[c.id] === 'unknown');
+        toast((server.label || server.title || server.name) + (unsure ? ' is on in every tool whose config Switchboard could read.' : ' is already on in every tool that can use it.'));
+        return;
+      }
+      allBtn.disabled = true;
+      if (!(await mcpAddToMyTools(server.name, missingIds, null))) allBtn.disabled = false;
     });
     actions.appendChild(allBtn);
     head.appendChild(actions);
@@ -5592,7 +5991,10 @@ function mcpProviderControl(server, clients, onDone) {
 
   for (const c of clients) {
     const state = (server.state && server.state[c.id]) || 'off';
-    const on = state !== 'off';
+    // Not known: its config could not be read. Neither on nor offered, with core's sentence
+    // in plain sight under the tool's name.
+    const unsure = state === 'unknown' ? ((server.unknown && server.unknown[c.id]) || '') : null;
+    const on = state !== 'off' && unsure === null;
     const usable = !Array.isArray(server.only) || server.only.includes(c.id);
     const writable = server.addable !== false;
     const look = MCP_CHIP[state] || MCP_CHIP.off;
@@ -5601,18 +6003,19 @@ function mcpProviderControl(server, clients, onDone) {
     itemBtn.type = 'button';
     itemBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
 
-    if ((!usable || !writable) && !on) {
+    if (unsure !== null) {
       itemBtn.disabled = true;
-      itemBtn.title = !usable
-        ? (server.caveat || (server.label || server.name) + ' cannot be used from ' + c.name + '.')
-        : mcpWhyNotAddable(server, c);
+      itemBtn.title = unsure;
+    } else if ((!usable || !writable) && !on) {
+      itemBtn.disabled = true;
+      itemBtn.title = mcpWhyNotAddable(server, c);
     } else {
       itemBtn.title = on
         ? look.verb + '. ' + (c.canRemove ? 'Click to remove.' : 'Remove it from inside ' + c.name + '.')
         : 'Add ' + server.name + ' to ' + c.name;
     }
 
-    const left = el('span', null, esc(c.name));
+    const left = el('span', null, esc(c.name) + (unsure ? '<small>' + esc(unsure) + '</small>' : ''));
     const chk = el('span', 'cust-pop-check', on ? look.mark : ((!usable || !writable) ? '&ndash;' : ''));
     itemBtn.appendChild(left);
     itemBtn.appendChild(chk);
@@ -5632,10 +6035,7 @@ function mcpProviderControl(server, clients, onDone) {
           await sb.mcpUnregister(c.id, server.name);
           toast((server.label || server.title || server.name) + ' removed from ' + c.name + '.');
         } else {
-          await sb.mcpRegister(c.id, server.name);
-          toast(server.url
-            ? 'Added to ' + c.name + '. Sign in from ' + c.name + ' itself when it first connects.'
-            : 'Added ' + (server.label || server.title || server.name) + ' to ' + c.name + '.');
+          await mcpAddToOneTool(server, c);
         }
       } catch (e) {
         toast(mcpError(e));
@@ -5661,10 +6061,213 @@ function mcpProviderControl(server, clients, onDone) {
   return wrap;
 }
 
+// The last "Add to my tools": its one line per tool shows at the top of MCP servers until
+// it is hidden or another server is added. It lasts while the window is open.
+let mcpLastAdd = null;
+
+/**
+ * How one line after "Add to my tools" is marked: a tick where the tool has the server and
+ * nothing more is known to be needed, "!" where the tool says it still needs a sign-in,
+ * "i" where the sign-in is not known or the tool cannot use the server, a cross where the
+ * tool's own command failed or the server did not read back from its config, and "!"
+ * where its config could not be read afterwards, so nobody knows.
+ */
+function mcpAddLineLevel(result) {
+  if (!result || result.outcome === 'failed') return 'bad';
+  if (result.outcome === 'unknown') return 'warn';
+  if (result.outcome === 'cannot') return 'info';
+  if (result.signIn === 'needed') return 'warn';
+  if (result.signIn === 'unknown') return 'info';
+  return 'ok';
+}
+
+/** The box at the top of MCP servers after "Add to my tools": core's line for each tool. */
+function mcpAddResultBox(last, onHide) {
+  const box = el('div', 'mcp-added');
+  box.setAttribute('role', 'status');
+  const head = el('div', 'mcp-added-head');
+  head.appendChild(el('b', null, esc(last.title) + ': what happened in each tool'));
+  const hide = el('button', 'btn ghost', 'Hide');
+  hide.type = 'button';
+  hide.addEventListener('click', onHide);
+  head.appendChild(hide);
+  box.appendChild(head);
+  const results = Array.isArray(last.results) ? last.results : [];
+  // No lines means no tool was tried: none was chosen, or none here takes MCP servers.
+  if (!results.length) box.appendChild(el('div', 'mcp-added-line info', '<span class="hi">i</span><span>Nothing was added: no tool was chosen, or none of your tools takes MCP servers.</span>'));
+  for (const r of results) {
+    const level = mcpAddLineLevel(r);
+    const line = el('div', 'mcp-added-line ' + level);
+    line.appendChild(el('span', 'hi', MARK[level] || 'i'));
+    line.appendChild(el('span', null, esc(r.line)));
+    box.appendChild(line);
+  }
+  return box;
+}
+
+/**
+ * The ticks "Choose tools" opens: one per tool on this computer that takes MCP servers,
+ * all ticked to start. A tool that cannot take this server is greyed and unticked, with
+ * core's reason beside it in plain sight. With no server yet (the add form), every tool
+ * is offered and core says afterwards which could not take it.
+ */
+function mcpToolTicks(server, clients) {
+  const box = el('div', 'mcp-choose');
+  const ticks = [];
+  for (const c of clients) {
+    const why = server && server.cannot ? server.cannot[c.id] || '' : '';
+    // A tool whose config could not be read stays ticked (core asks it and says what it
+    // found), with core's sentence that whether it has the server is not known.
+    const unsure = !why && server && server.unknown ? server.unknown[c.id] || '' : '';
+    const label = el('label', 'mcp-choose-item' + (why ? ' cannot' : ''));
+    const tick = el('input');
+    tick.type = 'checkbox';
+    tick.value = c.id;
+    tick.checked = !why;
+    tick.disabled = Boolean(why);
+    label.appendChild(tick);
+    label.appendChild(el('span', null, esc(c.name) + (why || unsure ? '<small>' + esc(why || unsure) + '</small>' : '')));
+    box.appendChild(label);
+    ticks.push(tick);
+  }
+  return { box, chosen: () => ticks.filter((t) => t.checked && !t.disabled).map((t) => t.value) };
+}
+
+/**
+ * Put one server into the person's tools (all of them, or the ticked ones), keep core's
+ * line per tool, and show them on MCP servers, where the server now is.
+ */
+async function mcpAddToMyTools(name, clientIds, button) {
+  if (Array.isArray(clientIds) && !clientIds.length) {
+    toast('Tick at least one tool first.');
+    return false;
+  }
+  const label = button ? button.textContent : '';
+  if (button) { button.disabled = true; button.textContent = 'Adding...'; }
+  try {
+    const res = await sb.mcpAddToTools(name, clientIds);
+    mcpLastAdd = { title: (res && res.title) || name, results: (res && res.results) || [] };
+  } catch (e) {
+    toast(mcpError(e));
+    if (button) { button.disabled = false; button.textContent = label; }
+    return false;
+  }
+  openTab('mcp:mcp');
+  return true;
+}
+
+/**
+ * Turn a server on in one more tool, from a row's list of tools, through the same core
+ * function as "Add to my tools", and say core's line for it. It used to call the tool's
+ * register directly and say "Added" without reading the tool's config back.
+ */
+async function mcpAddToOneTool(server, client) {
+  const res = await sb.mcpAddToTools(server.name, [client.id]);
+  const lines = (res && Array.isArray(res.results) ? res.results : []).map((r) => r.line);
+  toast(lines.length ? lines.join(' ') : client.name + ' is not on this computer, so nothing was added.');
+}
+
+/**
+ * The "Add your own" form's first step: put the typed server on Switchboard's list, and
+ * hand its name on. A server this form already put on the list is not saved a second
+ * time, so a press that failed after saving (a tool's command, the window's own call) can
+ * be pressed again rather than stopping at "already on the list". `read` returns what is
+ * typed now; the payload is built from it the way mcpAddPayload builds it.
+ */
+function mcpOwnServerStart(read) {
+  let saved = null;
+  return async () => {
+    const payload = mcpAddPayload(...read());
+    if (saved && JSON.stringify(saved) === JSON.stringify(payload)) return payload.name;
+    try {
+      await sb.mcpAdd(payload);
+      saved = payload;
+      return payload.name;
+    } catch (e) {
+      toast(mcpError(e));
+      return null;
+    }
+  };
+}
+
+/**
+ * The one way in for adding an MCP server: "Add to my tools", with a small "Choose tools"
+ * beside it that opens a tick per tool. `start` runs on the press and returns the server's
+ * name, or nothing to stop (the add form puts the server on Switchboard's list first). The
+ * ticks are checked before `start` runs, so a press with none ticked changes nothing.
+ * Outlined, because on Browse it is repeated on every row.
+ */
+function mcpAddControl(server, clients, start) {
+  const wrap = el('div', 'mcp-add');
+  const buttons = el('div', 'mcp-add-buttons');
+  const add = el('button', 'btn', 'Add to my tools');
+  add.type = 'button';
+  const choose = el('button', 'linkbtn', 'Choose tools');
+  choose.type = 'button';
+  const ticks = mcpToolTicks(server, clients);
+  ticks.box.hidden = true;
+  choose.addEventListener('click', () => {
+    ticks.box.hidden = !ticks.box.hidden;
+    add.textContent = ticks.box.hidden ? 'Add to my tools' : 'Add to the chosen tools';
+    choose.textContent = ticks.box.hidden ? 'Choose tools' : 'Use all my tools';
+  });
+  add.addEventListener('click', async () => {
+    const chosen = ticks.box.hidden ? null : ticks.chosen();
+    if (Array.isArray(chosen) && !chosen.length) {
+      toast('Tick at least one tool first.');
+      return;
+    }
+    const name = start ? await start() : server.name;
+    if (!name) return;
+    await mcpAddToMyTools(name, chosen, add);
+  });
+  buttons.append(add, choose);
+  wrap.append(buttons, ticks.box);
+  return wrap;
+}
+
+/** Where a server points, in a row's words: its address, or the program the tool starts. */
+function mcpWhere(server) {
+  if (server && server.url) return String(server.url);
+  if (server && server.command) return 'Started by the tool: ' + server.command;
+  return '';
+}
+
+/**
+ * What the Details window shows for an MCP server. The catalogue's entry is what Details
+ * showed when Browse listed MCP servers among skills and plugins (its full description and
+ * the catalogue that lists it); the row's own address and command win over it, because
+ * those are what the tools use. A server no catalogue lists still opens, from the row.
+ */
+function mcpDetailsItem(server, catalogItem) {
+  const kind = server.runtime === 'docker' ? 'mcp-docker'
+    : (server.runtime === 'stdio' || (!server.url && server.command)) ? 'mcp-stdio' : 'mcp-remote';
+  const own = { ...server, title: server.label || server.title || server.name, kind, sources: [] };
+  if (!catalogItem) return own;
+  return { ...own, ...catalogItem, title: own.title, kind: catalogItem.kind || kind, url: server.url || catalogItem.url, command: server.command || catalogItem.command };
+}
+
+/** Open Details for one MCP server row, with the catalogue's entry for it when there is one. */
+async function mcpOpenDetails(server, clients) {
+  let entry = null;
+  try {
+    const found = await sb.customizationsMarketplace({ query: server.name, kind: 'mcp' });
+    entry = (found && Array.isArray(found.items) ? found.items : []).find((i) => i.name === server.name) || null;
+  } catch {
+    entry = null;
+  }
+  openMarketplaceOverviewModal(mcpDetailsItem(server, entry), clients, [], null);
+}
+
+/** "26 actions": what an MCP server lets a tool do, counted. */
+function mcpActionsLabel(count) {
+  return count + (count === 1 ? ' action' : ' actions');
+}
+
 function mcpRow(server, clients, onDone, opts) {
   opts = opts || {};
   const off = Boolean(server.disabled);
-  const anyOn = clients.some((c) => ((server.state && server.state[c.id]) || 'off') !== 'off');
+  const anyOn = clients.some((c) => !['off', 'unknown'].includes((server.state && server.state[c.id]) || 'off'));
   const pending = clients.some((c) => server.state && server.state[c.id] === 'needs-auth');
   const still = off ? mcpStillOn(server, clients) : [];
   // Switched off but running somewhere is a warning, not "off": greying it out would tell
@@ -5686,12 +6289,16 @@ function mcpRow(server, clients, onDone, opts) {
       ? ', kept so it can go back to ' + mcpClientNames(server.disabledClients, clients)
       : ', kept so it can be switched back on'));
   }
-  // A server found in a client's own config has no catalogue description. Its address is
-  // the next most useful thing, and for one the client starts itself, the program it runs.
+  // A tool whose config could not be read, in core's words: not known, rather than off.
+  for (const c of clients) if (server.unknown && server.unknown[c.id]) bits.push(esc(server.unknown[c.id]));
+  // What it is, then where it points. The address used to give way to a description, and
+  // once Browse listed MCP servers only here, nothing on screen said which address a tool
+  // would connect to.
   if (server.description) bits.push(esc(server.description.slice(0, 150)));
-  else if (server.url) bits.push(esc(server.url));
-  else if (server.command) bits.push('Started by the tool: ' + esc(server.command));
-  if (server.toolCount > 0) bits.push(server.toolCount + ' tools');
+  const where = mcpWhere(server);
+  if (where) bits.push(esc(where));
+  // "Actions", because "tools" already means the AI programs on this computer.
+  if (server.toolCount > 0) bits.push(mcpActionsLabel(server.toolCount));
   if (server.note) bits.push(esc(server.note));
   if (server.caveat) bits.push(esc(server.caveat));
   // Browse sorts the suggestions to the top, and saying so is what makes that visible as
@@ -5700,15 +6307,24 @@ function mcpRow(server, clients, onDone, opts) {
   if (opts.showCategory && server.category) bits.push(esc(server.category));
   const title = esc(server.label || server.title || server.name);
   const hm = el('div', 'hm', title + '<span>' + bits.join(' &middot; ') + '</span>');
+  // Details, as every row on Browse had before MCP servers moved to this list: the full
+  // description, the catalogue that lists it, and its address or command.
+  const details = el('button', 'linkbtn mcp-details', 'Details');
+  details.type = 'button';
+  details.title = 'Everything about ' + (server.label || server.title || server.name) + ', with where it points';
+  details.addEventListener('click', () => mcpOpenDetails(server, clients));
+  hm.appendChild(details);
   row.appendChild(hm);
   if (server.toolCount > 0 && typeof sb !== 'undefined' && sb.mcpServerTools) {
-    const toolsBtn = el('button', 'btn', server.toolCount + ' tools');
-    toolsBtn.title = 'Inspect tools exposed by ' + (server.label || server.name);
+    const toolsBtn = el('button', 'btn', mcpActionsLabel(server.toolCount));
+    toolsBtn.title = 'See the actions ' + (server.label || server.name) + ' offers';
     toolsBtn.addEventListener('click', async () => {
       const existing = hm.querySelector('.mcp-tools-drawer');
       if (existing) { existing.remove(); return; }
       try {
-        const tools = (await sb.mcpServerTools(server.name)) || [];
+        // Core answers { count, tools }; an older answer was the list itself.
+        const answer = await sb.mcpServerTools(server.name);
+        const tools = Array.isArray(answer) ? answer : (answer && Array.isArray(answer.tools) ? answer.tools : []);
         const drawer = el('div', 'mcp-tools-drawer');
         drawer.style.cssText = 'margin-top:6px;padding:6px 8px;background:var(--subtle);border:1px solid var(--line);border-radius:6px;font-size:.75rem;max-height:160px;overflow:auto';
         drawer.innerHTML = tools.map((t) => '<div><b>' + esc(t.name) + '</b>' + (t.description ? ' &middot; ' + esc(t.description.slice(0, 95)) : '') + '</div>').join('');
@@ -5719,7 +6335,9 @@ function mcpRow(server, clients, onDone, opts) {
     });
     row.appendChild(toolsBtn);
   }
-  row.appendChild(mcpProviderControl(server, clients, onDone));
+  // A server no tool has yet gets the one way in, "Add to my tools"; once a tool has it,
+  // the list of tools is where it is turned on for more of them or taken out of one.
+  row.appendChild(anyOn || off ? mcpProviderControl(server, clients, onDone) : mcpAddControl(server, clients));
   if (opts.forgettable) {
     const del = el('button', 'btn ghost', 'Remove');
     del.title = "Take it off Switchboard's list. Tools that already have it keep their own entry.";
@@ -5732,11 +6350,19 @@ function mcpRow(server, clients, onDone, opts) {
   return row;
 }
 
+/**
+ * " (4 accounts)" after a tool's name when it has more than one account, so the count reads
+ * as words. It was "*4", a star nothing on screen explained.
+ */
+function toolAccountsSuffix(client) {
+  return client && client.accountCount > 1 ? ' (' + client.accountCount + ' accounts)' : '';
+}
+
 /** One provider toggle chip for a Skill or Custom Agent row. */
 function customizationClientChip(item, client, onToggle) {
   const st = (item.state && item.state[client.id]) || 'off';
   const on = st === 'on';
-  const suffix = client.accountCount > 1 ? '*' + client.accountCount : '';
+  const suffix = toolAccountsSuffix(client);
   const label = (on ? MARK.ok + ' ' : '+ ') + esc(client.name + suffix);
   const btn = el('button', on ? 'btn primary' : 'btn', label);
   btn.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -5758,7 +6384,7 @@ function customizationProviderControl(item, clients, onToggle, onDone) {
   const visibleActive = activeClients.slice(0, 3);
 
   for (const c of visibleActive) {
-    const suffix = c.accountCount > 1 ? '*' + c.accountCount : '';
+    const suffix = toolAccountsSuffix(c);
     const badge = el('button', 'cust-badge', MARK.ok + ' ' + esc(c.name + suffix));
     badge.type = 'button';
     badge.title = 'On in ' + c.name + (c.accountCount > 1 ? ' (' + c.accountCount + ' accounts)' : '') + '. Click to turn off.';
@@ -5775,7 +6401,8 @@ function customizationProviderControl(item, clients, onToggle, onDone) {
 
   const popWrap = el('div', 'cust-pop-wrap');
   const triggerLabel = 'On in ' + activeClients.length + ' of ' + clients.length + ' tool' + (clients.length === 1 ? '' : 's') + ' &#9662;';
-  const trigger = el('button', activeClients.length ? 'btn' : 'btn primary', triggerLabel);
+  // Outlined on every row: a button repeated down a list is never the one next step.
+  const trigger = el('button', 'btn', triggerLabel);
   trigger.type = 'button';
   trigger.title = 'Choose which tools have ' + (item.title || item.name) + ' turned on';
 
@@ -5817,7 +6444,7 @@ function customizationProviderControl(item, clients, onToggle, onDone) {
 
   for (const c of clients) {
     const on = Boolean(item.state && item.state[c.id] === 'on');
-    const suffix = c.accountCount > 1 ? '*' + c.accountCount : '';
+    const suffix = toolAccountsSuffix(c);
     const itemBtn = el('button', 'cust-pop-item' + (on ? ' on' : ''));
     itemBtn.type = 'button';
     itemBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -5907,7 +6534,7 @@ function customizationMarketplaceRow(item, onInstall, onDetails) {
   const subBits = [esc(item.kind || 'plugin')];
   if (item.category) subBits.push(esc(item.category));
   if (item.author) subBits.push('by ' + esc(item.author));
-  if (item.sources && item.sources.length) subBits.push('trusted: ' + esc(item.sources.join(' + ')));
+  if (item.sources && item.sources.length) subBits.push('trusted: ' + esc(item.sources.map(marketplaceSourceLabel).join(' + ')));
   titleWrap.appendChild(el('div', 'mkt-sub', subBits.join(' &middot; ')));
   head.appendChild(titleWrap);
   card.appendChild(head);
@@ -5933,12 +6560,13 @@ function customizationMarketplaceRow(item, onInstall, onDetails) {
     if (onDetails) onDetails(item);
   });
 
-  const btn = el('button', 'btn primary', isMcp ? 'Add MCP' : 'Install');
+  // Outlined: it is repeated on every card, so it is never the page's one next step.
+  const btn = el('button', 'btn', isMcp ? 'Add to my tools' : 'Install');
   btn.type = 'button';
   btn.title = isMcp
     ? 'Add ' + item.name + ' to MCP servers'
     : 'Install ' + item.name + ' and copy its skills into your AI tools';
-  btn.addEventListener('click', () => onInstall(item, btn));
+  btn.addEventListener('click', () => (isMcp ? mcpAddToMyTools(item.name, null, btn) : onInstall(item, btn)));
 
   foot.appendChild(btn);
   foot.appendChild(detailsBtn);
@@ -6055,10 +6683,10 @@ function openMarketplaceOverviewModal(item, mcpClients, custClients, onInstalled
     installBtn.textContent = 'Installing...';
     try {
       if (isMcp) {
-        for (const id of chosen) {
-          try { await sb.mcpRegister(id, item.name); } catch { /* skip unsupported */ }
-        }
-        toast('Added the MCP server ' + (item.title || item.name) + ' to ' + chosen.length + ' tools.');
+        // The same way in as everywhere else, with its one line per tool on MCP servers.
+        backdrop.remove();
+        await mcpAddToMyTools(item.name, chosen, null);
+        return;
       } else {
         const res = await sb.customizationsInstall({
           target: item.name,
@@ -6091,12 +6719,13 @@ document.addEventListener('click', () => {
 
 // One line saying whether every tool's rules file matches the rule sources.
 // "in step" counts only files Switchboard writes; a Claude account that reads the
-// sources straight from its rules folder is counted separately.
+// sources straight from its rules folder is counted separately. With no sources the
+// answer is marked `off`, and the page shows "Set up" in place of a command to type.
 function rulesSourceSummary(st) {
   if (!st) return { tone: 'info', text: 'Could not read the rules state.' };
   if (st.error) return { tone: 'bad', text: st.error };
   const sources = st.sources || [];
-  if (!sources.length) return { tone: 'info', text: 'Off. Name the files every tool\'s rules are built from with: switchboard rules sources <file> [file ...]' };
+  if (!sources.length) return { tone: 'info', off: true, title: 'Shared rules: off.', text: 'Each tool reads its own rules file (CLAUDE.md, AGENTS.md).' };
   const targets = st.targets || [];
   const written = targets.filter((t) => t.action !== 'skip');
   const behind = written.filter((t) => t.action !== 'same').length;
@@ -6131,16 +6760,208 @@ function skillsSyncSummary(st) {
   return { tone: failed ? 'bad' : pending.length || central ? 'warn' : 'ok', text: parts.join(' · ') };
 }
 
+/**
+ * What an empty list on Add-ons says. A list with nothing in it at all says what it is for
+ * (and offers its one button); a list a filter emptied says only that nothing matches, so
+ * nobody reads a search miss as "you have none" or the other way round.
+ */
+function addonsEmptyText(kind, filter) {
+  const typed = String(filter || '').trim();
+  const NONE = {
+    plugins: ['No plugins yet.', 'Plugins add ready-made skills to your tools.'],
+    skills: ['No skills yet.', 'Make one with the boxes below, or add one from Browse.'],
+    mcp: ['No MCP servers yet.', 'An MCP server lets your AI tools use another service, such as Jira.'],
+    agents: ['No custom agents yet.', 'A custom agent is a helper with its own instructions that a tool can hand part of a job to. Switchboard lists the ones it finds in each tool\'s agents folder.'],
+    rules: ['No rules file to show yet.', 'None of your AI tools that read a rules file is on this computer. Install one under Tools, Command-line tools.'],
+    scheduled: ['No scheduled prompts yet.', 'Adding one below only saves it, ready for when Switchboard can run it.'],
+    market: ['No ready-made skills or plugins to show.', 'Switchboard reads them from the catalogues your AI tools keep on this computer, and from its own short list.'],
+    catalog: ['No MCP servers to show.', 'Switchboard\'s list of MCP servers could not be read.'],
+  };
+  const MATCH = {
+    plugins: 'No plugins match',
+    skills: 'No skills match',
+    mcp: 'No MCP servers match',
+    agents: 'No custom agents match',
+    rules: 'No rules files match',
+    scheduled: 'No scheduled prompts match',
+    market: 'No skills or plugins match',
+    catalog: 'No MCP servers match',
+  };
+  if (filter === true || typed) {
+    return { title: MATCH[kind] || 'Nothing matches', text: typed && filter !== true ? 'Nothing matches "' + typed + '".' : 'Nothing matches what you typed or chose.' };
+  }
+  const [title, text] = NONE[kind] || ['Nothing here yet.', ''];
+  return { title, text };
+}
+
+/** One empty-state row: what the list is for, or that nothing matches, and at most one button. */
+function addonsEmptyRow(kind, filter, button) {
+  const t = addonsEmptyText(kind, filter);
+  const row = el('div', 'hc info');
+  row.appendChild(el('div', 'hi', 'i'));
+  row.appendChild(el('div', 'hm', esc(t.title) + (t.text ? '<span>' + esc(t.text) + '</span>' : '')));
+  // A filter emptied the list, so the button for an empty one would be beside the point.
+  if (button && !(filter === true || String(filter || '').trim())) row.appendChild(button);
+  return row;
+}
+
+// Whether the Set up box under "Shared rules: off." is open. It closes after a rule file
+// is chosen or on Cancel, and lasts while the window is open.
+let rulesSetupOpen = false;
+
+/**
+ * What the Set up box says, from core's plan (core/rules-sync.js planRulesSetup), which
+ * carries its own words: a heading, one line per rules file the first sync would write,
+ * and, only when a file really is replaced, the sentence saying so. Nothing has changed
+ * when this is shown. A plan that could not be read says so, rather than claiming that no
+ * file would change.
+ */
+function rulesSetupView(plan) {
+  if (!plan || typeof plan !== 'object' || !Array.isArray(plan.items)) {
+    return { title: 'Turning on shared rules', items: [], empty: 'Switchboard could not work out which rules files would change. Cancel and try Set up again.', warning: null, note: '', failed: true };
+  }
+  return { title: plan.title, items: plan.items, empty: plan.empty || null, warning: plan.warning || null, note: plan.note || '', failed: false };
+}
+
+/** Open the Set up box and bring it into view. "Add..." on an empty rule file list comes here too. */
+function openRulesSetup() {
+  rulesSetupOpen = true;
+  renderMcp().then(() => {
+    const box = document.querySelector('#tab-mcp .rules-setup');
+    if (box && box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+/**
+ * Shared rules with no rule file yet: say that each tool reads its own file, and offer
+ * "Set up". Set up lists what will change before anything does, then hands over to the
+ * same way of adding a rule file the Shared AI folder card has (sb.rulesAddSource).
+ */
+function rulesSetupRow() {
+  const t = rulesSourceSummary({ sources: [] });
+  const row = el('div', 'hc info');
+  row.appendChild(el('div', 'hi', 'i'));
+  row.appendChild(el('div', 'hm', esc(t.title) + '<span>' + esc(t.text) + '</span>'));
+  if (!rulesSetupOpen) {
+    const setUp = el('button', 'btn primary', 'Set up');
+    setUp.type = 'button';
+    setUp.addEventListener('click', openRulesSetup);
+    row.appendChild(setUp);
+  }
+  return row;
+}
+
+function rulesSetupBox(plan) {
+  const view = rulesSetupView(plan);
+  const box = el('div', 'rules-setup');
+  box.appendChild(el('b', null, esc(view.title)));
+  if (view.empty) {
+    box.appendChild(el('div', 'qnote', esc(view.empty)));
+  } else {
+    const list = el('ul');
+    for (const item of view.items) list.appendChild(el('li', null, esc(item)));
+    box.appendChild(list);
+  }
+  if (view.warning) box.appendChild(el('div', 'rules-setup-warn', esc(view.warning)));
+  if (view.note) box.appendChild(el('div', 'qnote', esc(view.note)));
+  const actions = el('div', 'rules-setup-actions');
+  const choose = el('button', 'btn primary', 'Choose a rule file...');
+  choose.type = 'button';
+  // With no plan, nothing says what would change, so nothing may be changed yet.
+  if (view.failed) choose.disabled = true;
+  choose.addEventListener('click', async () => {
+    choose.disabled = true;
+    try {
+      const r = await sb.rulesAddSource();
+      if (r && r.ok) {
+        rulesSetupOpen = false;
+        toast('Rule file added and synced to every tool.');
+      }
+    } catch (e) {
+      toast(mcpError(e));
+    } finally {
+      renderMcp();
+    }
+  });
+  const cancel = el('button', 'btn', 'Cancel');
+  cancel.type = 'button';
+  cancel.addEventListener('click', () => { rulesSetupOpen = false; renderMcp(); });
+  actions.append(choose, cancel);
+  box.appendChild(actions);
+  return box;
+}
+
+/**
+ * A warning row for each tool whose MCP list could not be read (core's line), above the
+ * rows, which show that tool as not known for each server it was not read to have.
+ */
+function mcpUnreadableRows(list) {
+  return (Array.isArray(list) ? list : []).map((u) => {
+    const row = el('div', 'hc warn');
+    row.appendChild(el('div', 'hi', MARK.warn));
+    row.appendChild(el('div', 'hm', esc(u.line)));
+    return row;
+  });
+}
+
+// Whether the folded row of MCP tools that are not on this computer is open.
+let mcpMissingOpen = false;
+
+/**
+ * The tools that take MCP servers but are not on this computer, folded under one row so
+ * the page opens on what the person has. Each keeps its "Get it" inside.
+ */
+function mcpMissingShelf(missing) {
+  const wrap = el('div', 'tool-shelf-wrap');
+  const list = el('div', 'tool-shelf' + (mcpMissingOpen ? ' open' : ''));
+  const toggle = el('button', 'addbtn fold-row');
+  toggle.type = 'button';
+  toggle.setAttribute('aria-expanded', mcpMissingOpen ? 'true' : 'false');
+  toggle.innerHTML = '<svg class="fold-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+  const count = missing.length;
+  toggle.appendChild(el('span', 'fold-title', esc(count + (count === 1 ? ' more tool that takes' : ' more tools that take') + ' MCP servers')));
+  toggle.appendChild(el('span', 'fold-hint', esc(missing.map((c) => c.name).join(', '))));
+  toggle.addEventListener('click', () => {
+    mcpMissingOpen = !list.classList.contains('open');
+    list.classList.toggle('open', mcpMissingOpen);
+    toggle.setAttribute('aria-expanded', mcpMissingOpen ? 'true' : 'false');
+  });
+  for (const c of missing) {
+    const row = el('div', 'hc info');
+    row.appendChild(el('div', 'hi', 'i'));
+    row.appendChild(el('div', 'hm', esc(c.name) + '<span>Not installed on this computer.</span>'));
+    if (c.site) {
+      const get = el('button', 'btn', 'Get it');
+      get.addEventListener('click', () => sb.openExternal(c.site));
+      row.appendChild(get);
+    }
+    list.appendChild(row);
+  }
+  wrap.append(toggle, list);
+  return wrap;
+}
+
+/** A text box for an Add-ons form, with the look every form box on these pages shares. */
+function addonsInput(placeholder, flex) {
+  const input = el('input');
+  input.placeholder = placeholder;
+  input.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;min-width:120px;max-width:100%;flex:' + flex;
+  return input;
+}
+
 async function renderMcp() {
   const seq = beginRender('mcp');
   const realPanel = $('#tab-mcp');
   if (!realPanel.children.length) {
     realPanel.innerHTML = '<div class="empty">Loading add-ons&hellip;</div>';
   }
-  const [state, cust, sharedState] = await Promise.all([
+  const [state, cust, sharedState, setupPlan] = await Promise.all([
     sb.mcpState(),
     sb.customizationsState ? sb.customizationsState().catch(() => null) : Promise.resolve(null),
     mcpView === 'rules' && sb.sharedFolderState ? sb.sharedFolderState().catch(() => null) : Promise.resolve(null),
+    // Asked for only while the Set up box is open: it reads every tool's rules file.
+    // A plan that cannot be read is null, and the box says so rather than "nothing changes".
+    mcpView === 'rules' && rulesSetupOpen && sb.rulesSetupPlan ? sb.rulesSetupPlan().catch(() => null) : Promise.resolve(null),
   ]);
   if (!isCurrentRender('mcp', seq)) return;
   const servers = state.servers;
@@ -6165,15 +6986,13 @@ async function renderMcp() {
     return;
   }
 
-  // The tools a skill or plugin can go into, as one strip.
+  // The tools a skill or plugin can go into, as one strip. Its Browse button went: the
+  // plugins list offers Browse when it is empty, and one button is enough.
   if (mcpView === 'skills' && custClients.length) {
     const strip = el('div', 'hc info');
     strip.appendChild(el('div', 'hi', MARK.ok));
-    const names = custClients.map((c) => esc(c.name) + (c.accountCount > 1 ? ' (' + c.accountCount + ' accounts)' : '')).join(' &middot; ');
+    const names = custClients.map((c) => esc(c.name) + esc(toolAccountsSuffix(c))).join(' &middot; ');
     strip.appendChild(el('div', 'hm', 'Your AI tools (' + custClients.length + ')<span>' + names + ' &middot; A tool or account you add to Switchboard appears here by itself.</span>'));
-    const browseBtn = el('button', 'btn primary', 'Browse');
-    browseBtn.addEventListener('click', () => openTab('mcp:marketplace'));
-    strip.appendChild(browseBtn);
     panel.appendChild(strip);
   }
 
@@ -6182,14 +7001,20 @@ async function renderMcp() {
   const rulesList = (cust && cust.rules && Array.isArray(cust.rules.instructionFiles)) ? cust.rules.instructionFiles : [];
   const agentsList = (cust && Array.isArray(cust.agents)) ? cust.agents : [];
 
+  const query = String(custInstalledQuery[mcpView] ?? '');
+  const qLower = query.trim().toLowerCase();
+  const matchesQuery = (text) => !qLower || String(text || '').toLowerCase().includes(qLower);
+
   // The search box filters the long lists. Each kind of add-on has its own sub-page now,
   // so the old filter buttons (All Installed, Plugins, Skills, Rules & Agents, MCP Servers)
-  // are gone; the rules page is short enough to need no search.
-  if (mcpView !== 'rules') {
+  // are gone; the rules page is short enough to need no search. A list with nothing in it
+  // has nothing to filter, so the box waits until there is something (or a search typed).
+  const hasItems = mcpView === 'mcp' ? servers.length > 0 : (pluginsList.length + skillsList.length) > 0;
+  if (mcpView !== 'rules' && (hasItems || qLower)) {
     const toolbar = el('div', 'cust-toolbar');
     const searchIn = el('input', 'cust-search');
     searchIn.placeholder = mcpView === 'mcp' ? 'Filter MCP servers...' : 'Filter skills and plugins...';
-    searchIn.value = custInstalledQuery[mcpView] ?? '';
+    searchIn.value = query;
     searchIn.addEventListener('input', () => {
       custInstalledQuery[mcpView] = searchIn.value;
       renderMcp();
@@ -6198,18 +7023,15 @@ async function renderMcp() {
     panel.appendChild(toolbar);
   }
 
-  const qLower = String(custInstalledQuery[mcpView] ?? '').trim().toLowerCase();
-  const matchesQuery = (text) => !qLower || String(text || '').toLowerCase().includes(qLower);
-
   // 1. Installed Plugins section
   if (mcpView === 'skills') {
     const filteredPlugins = pluginsList.filter((p) => matchesQuery([p.name, p.title, p.description, ...(p.skills || [])].join(' ')));
     panel.appendChild(el('div', 'grouphead', 'Plugins (' + filteredPlugins.length + ')'));
     if (!filteredPlugins.length) {
-      const emptyPlug = el('div', 'hc info');
-      emptyPlug.appendChild(el('div', 'hi', 'i'));
-      emptyPlug.appendChild(el('div', 'hm', 'No plugins match<span>Install official Google Antigravity, Anthropic Claude, or OpenAI Codex plugins from Browse.</span>'));
-      panel.appendChild(emptyPlug);
+      const browse = el('button', 'btn primary', 'Browse');
+      browse.type = 'button';
+      browse.addEventListener('click', () => openTab('mcp:browse-plugins'));
+      panel.appendChild(addonsEmptyRow('plugins', pluginsList.length ? query : '', browse));
     }
     for (const p of filteredPlugins) {
       const row = el('div', 'hc ok');
@@ -6247,22 +7069,25 @@ async function renderMcp() {
 
     const skHead = el('div', 'cust-sec-head');
     skHead.appendChild(el('div', 'grouphead', 'Skills (' + filteredSkills.length + ')'));
-    const skSubPills = el('div', 'cust-pills');
-    for (const [fId, fLabel] of [
-      ['all', 'All (' + skillsList.length + ')'],
-      ['custom', 'Custom / Global (' + skillsList.filter((s) => !s.builtin).length + ')'],
-      ['builtin', 'Built-in (' + skillsList.filter((s) => s.builtin).length + ')'],
-    ]) {
-      const b = el('button', 'cust-pill' + (custSkillFilter === fId ? ' on' : ''), fLabel);
-      b.type = 'button';
-      b.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        custSkillFilter = fId;
-        renderMcp();
-      });
-      skSubPills.appendChild(b);
+    // The kind buttons sort a list; with no skills at all there is nothing to sort.
+    if (skillsList.length) {
+      const skSubPills = el('div', 'cust-pills');
+      for (const [fId, fLabel] of [
+        ['all', 'All (' + skillsList.length + ')'],
+        ['custom', 'Custom / Global (' + skillsList.filter((s) => !s.builtin).length + ')'],
+        ['builtin', 'Built-in (' + skillsList.filter((s) => s.builtin).length + ')'],
+      ]) {
+        const b = el('button', 'cust-pill' + (custSkillFilter === fId ? ' on' : ''), fLabel);
+        b.type = 'button';
+        b.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          custSkillFilter = fId;
+          renderMcp();
+        });
+        skSubPills.appendChild(b);
+      }
+      skHead.appendChild(skSubPills);
     }
-    skHead.appendChild(skSubPills);
     panel.appendChild(skHead);
     panel.appendChild(el('p', 'panelnote', 'Saved instructions an AI tool runs when you type a slash and the name.'));
 
@@ -6297,6 +7122,11 @@ async function renderMcp() {
       }
     }).catch(() => { skSyncText.innerHTML = 'Skills from the shared AI folder<span>Could not read the skills state.</span>'; });
 
+    if (!filteredSkills.length) {
+      // The kind buttons are a filter too: "Built-in" with none built in is a miss, not "no skills".
+      const narrowed = skillsList.length ? (query.trim() || custSkillFilter !== 'all' ? (query.trim() || true) : '') : '';
+      panel.appendChild(addonsEmptyRow('skills', narrowed));
+    }
     for (const s of filteredSkills) {
       panel.appendChild(customizationSkillRow(s, custClients, renderMcp));
     }
@@ -6304,12 +7134,8 @@ async function renderMcp() {
     const skillFoot = el('div', 'healthfoot');
     skillFoot.style.flexWrap = 'wrap';
     skillFoot.style.gap = '6px';
-    const sName = el('input');
-    sName.placeholder = 'Short name (for example code-audit)';
-    sName.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:1 1 130px';
-    const sDesc = el('input');
-    sDesc.placeholder = 'What it does, in one line';
-    sDesc.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:2 1 200px';
+    const sName = addonsInput('Short name, such as code-audit', '1 1 200px');
+    const sDesc = addonsInput('What it does, in one line', '2 1 240px');
     const sAdd = el('button', 'btn', '+ Create skill in every tool');
     sAdd.addEventListener('click', async () => {
       try {
@@ -6334,96 +7160,124 @@ async function renderMcp() {
   // 3. Rules: shared rules, the shared AI folder and its rule file list, each tool's
   // rules file, and custom agents.
   if (mcpView === 'rules') {
-    const filteredRules = rulesList.filter((rf) => matchesQuery([rf.clientName, rf.fileName, rf.preview, rf.path].join(' ')));
     panel.appendChild(el('div', 'grouphead', 'Shared rules'));
     panel.appendChild(el('p', 'panelnote', 'The instructions each AI tool reads when it starts (CLAUDE.md, AGENTS.md), built from one set of files you choose.'));
-    // Whether every tool's rules file matches the rule files: filled in once the dry run
-    // answers, so the tab never waits on it.
-    const srcRow = el('div', 'hc info');
-    srcRow.appendChild(el('div', 'hi', 'i'));
-    const srcText = el('div', 'hm', 'Built from your rule files<span>Checking...</span>');
-    srcRow.appendChild(srcText);
-    panel.appendChild(srcRow);
-    sb.rulesState().then((st) => {
-      const t = rulesSourceSummary(st);
-      srcRow.className = 'hc ' + t.tone;
-      srcRow.firstChild.innerHTML = t.tone === 'ok' ? MARK.ok : 'i';
-      srcText.innerHTML = 'Built from your rule files<span>' + esc(t.text) + '</span>';
-      if (st && st.sources && st.sources.length) {
-        const syncBtn = el('button', 'btn', 'Sync now');
-        syncBtn.addEventListener('click', async () => {
-          syncBtn.disabled = true;
-          try {
-            const r = await sb.rulesSync();
-            const failed = r && Array.isArray(r.targets) ? r.targets.filter((t) => t.action === 'failed') : [];
-            toast(r && r.error ? r.error
-              : failed.length ? 'Could not write ' + failed.length + ' rules file' + (failed.length === 1 ? '' : 's') + ': ' + failed.map((t) => t.file).join(', ')
-              : 'Rules synced to every tool.');
-          } catch (e) {
-            toast(mcpError(e));
-          } finally {
-            renderMcp();
-          }
-        });
-        srcRow.appendChild(syncBtn);
-      }
-    }).catch(() => { srcText.innerHTML = 'Built from your rule files<span>Could not read the rules state.</span>'; });
+    // The shared folder answer already carries the rule file list, so a computer with
+    // none gets "Set up" at once instead of a line that says "Checking..." first.
+    const knownOff = Boolean(sharedState && Array.isArray(sharedState.rulesSources) && !sharedState.rulesSources.length);
+    if (knownOff) {
+      panel.appendChild(rulesSetupRow());
+      if (rulesSetupOpen) panel.appendChild(rulesSetupBox(setupPlan));
+    } else {
+      // Whether every tool's rules file matches the rule files: filled in once the dry run
+      // answers, so the tab never waits on it.
+      const srcRow = el('div', 'hc info');
+      srcRow.appendChild(el('div', 'hi', 'i'));
+      const srcText = el('div', 'hm', 'Built from your rule files<span>Checking...</span>');
+      srcRow.appendChild(srcText);
+      panel.appendChild(srcRow);
+      sb.rulesState().then((st) => {
+        const t = rulesSourceSummary(st);
+        if (t.off) {
+          // The shared folder answer did not arrive, so Set up was not drawn above: with
+          // it open, the box is drawn here, or pressing Set up would only hide its button.
+          const setupRow = rulesSetupRow();
+          srcRow.replaceWith(setupRow);
+          if (rulesSetupOpen) setupRow.after(rulesSetupBox(setupPlan));
+          return;
+        }
+        srcRow.className = 'hc ' + t.tone;
+        srcRow.firstChild.innerHTML = t.tone === 'ok' ? MARK.ok : 'i';
+        srcText.innerHTML = 'Built from your rule files<span>' + esc(t.text) + '</span>';
+        if (st && st.sources && st.sources.length) {
+          const syncBtn = el('button', 'btn', 'Sync now');
+          syncBtn.addEventListener('click', async () => {
+            syncBtn.disabled = true;
+            try {
+              const r = await sb.rulesSync();
+              const failed = r && Array.isArray(r.targets) ? r.targets.filter((t) => t.action === 'failed') : [];
+              toast(r && r.error ? r.error
+                : failed.length ? 'Could not write ' + failed.length + ' rules file' + (failed.length === 1 ? '' : 's') + ': ' + failed.map((t) => t.file).join(', ')
+                : 'Rules synced to every tool.');
+            } catch (e) {
+              toast(mcpError(e));
+            } finally {
+              renderMcp();
+            }
+          });
+          srcRow.appendChild(syncBtn);
+        }
+      }).catch(() => { srcText.innerHTML = 'Built from your rule files<span>Could not read the rules state.</span>'; });
+    }
     // The shared AI folder is chosen here and nowhere else; Settings, Backup links here.
     if (sharedState) panel.appendChild(sharedFolderSection(sharedState));
-    panel.appendChild(el('div', 'grouphead', 'Each tool\'s rules file (' + filteredRules.length + ')'));
-    for (const rf of filteredRules) {
+    panel.appendChild(el('div', 'grouphead', 'Each tool\'s rules file (' + rulesList.length + ')'));
+    if (!rulesList.length) {
+      const tools = el('button', 'btn', 'Open Tools');
+      tools.type = 'button';
+      tools.addEventListener('click', () => openTab('providers'));
+      panel.appendChild(addonsEmptyRow('rules', '', tools));
+    }
+    for (const rf of rulesList) {
       const row = el('div', 'hc ' + (rf.exists ? 'ok' : 'info'));
       row.appendChild(el('div', 'hi', rf.exists ? MARK.ok : 'i'));
       const summary = rf.exists
         ? rf.sizeBytes + ' bytes' + (rf.preview ? ' &middot; ' + esc(rf.preview.slice(0, 110)) : '')
         : 'Not created yet in ' + esc(rf.path);
       row.appendChild(el('div', 'hm', esc(rf.clientName) + ' (' + esc(rf.fileName) + ')<span>' + summary + '</span>'));
-      const openBtn = el('button', 'btn', 'Open folder');
-      openBtn.addEventListener('click', () => sb.openPath(rf.path));
-      row.appendChild(openBtn);
+      // It opens the file itself, so it says so, and a file that is not there yet has
+      // nothing to open.
+      if (rf.exists) {
+        const openBtn = el('button', 'btn', 'Open file');
+        openBtn.addEventListener('click', () => sb.openPath(rf.path));
+        row.appendChild(openBtn);
+      }
       panel.appendChild(row);
     }
 
-    const filteredAgents = agentsList.filter((a) => matchesQuery([a.name, a.title, a.description].join(' ')));
-    if (filteredAgents.length) {
-      panel.appendChild(el('div', 'grouphead', 'Custom Agents (' + filteredAgents.length + ')'));
-      for (const a of filteredAgents) {
-        const row = el('div', 'hc ok');
-        row.appendChild(el('div', 'hi', MARK.ok));
-        row.appendChild(el('div', 'hm', esc(a.title || a.name) + '<span>model: ' + esc(a.model || 'inherit') + (a.description ? ' &middot; ' + esc(a.description) : '') + '</span>'));
-        row.appendChild(customizationProviderControl(a, custClients, async (client, nextEnabled, btn, opts) => {
-          btn.disabled = true;
-          try {
-            await sb.customizationsSetAgent(a.name, client.id, nextEnabled);
-            if (!opts || !opts.silent) {
-              toast('Turned the agent ' + a.name + (nextEnabled ? ' on' : ' off') + ' in ' + client.name + '.');
-            }
-          } catch (e) {
-            toast(mcpError(e));
-          } finally {
-            if (!opts || !opts.silent) renderMcp();
+    panel.appendChild(el('div', 'grouphead', 'Custom agents (' + agentsList.length + ')'));
+    if (!agentsList.length) panel.appendChild(addonsEmptyRow('agents', ''));
+    for (const a of agentsList) {
+      const row = el('div', 'hc ok');
+      row.appendChild(el('div', 'hi', MARK.ok));
+      row.appendChild(el('div', 'hm', esc(a.title || a.name) + '<span>model: ' + esc(a.model || 'inherit') + (a.description ? ' &middot; ' + esc(a.description) : '') + '</span>'));
+      row.appendChild(customizationProviderControl(a, custClients, async (client, nextEnabled, btn, opts) => {
+        btn.disabled = true;
+        try {
+          await sb.customizationsSetAgent(a.name, client.id, nextEnabled);
+          if (!opts || !opts.silent) {
+            toast('Turned the agent ' + a.name + (nextEnabled ? ' on' : ' off') + ' in ' + client.name + '.');
           }
-        }, renderMcp));
-        panel.appendChild(row);
-      }
+        } catch (e) {
+          toast(mcpError(e));
+        } finally {
+          if (!opts || !opts.silent) renderMcp();
+        }
+      }, renderMcp));
+      panel.appendChild(row);
     }
   }
 
   // 4. MCP servers section
   if (mcpView === 'mcp') {
+    if (mcpLastAdd) {
+      panel.insertBefore(mcpAddResultBox(mcpLastAdd, () => { mcpLastAdd = null; renderMcp(); }), panel.children[1] || null);
+    }
     const filteredServers = servers.filter((s) => matchesQuery([s.name, s.label, s.title, s.description, s.url, s.command].join(' ')));
     panel.appendChild(el('div', 'grouphead', 'MCP servers (' + filteredServers.length + ')'));
-    panel.appendChild(el('p', 'panelnote', 'Connections that let an AI tool use another service, such as Jira. Add one here and switch it on for the tools you choose.'));
+    // "Add one here" only where the page can: with no tool that takes MCP servers there is
+    // no way to add one, and the line under it says why.
+    panel.appendChild(el('p', 'panelnote', usable.length
+      ? 'Connections that let an AI tool use another service, such as Jira. Add one here and switch it on for the tools you choose.'
+      : 'Connections that let an AI tool use another service, such as Jira.'));
     if (!usable.length) panel.appendChild(el('div', 'empty', 'No tool that takes MCP servers was found on this computer.'));
+    for (const row of mcpUnreadableRows(state.unreadable)) panel.appendChild(row);
 
     if (!filteredServers.length && usable.length) {
-      const row = el('div', 'hc info');
-      row.appendChild(el('div', 'hi', 'i'));
-      row.appendChild(el('div', 'hm', 'No servers switched on<span>No tool has one switched on yet. Browse to add one, or add your own below.</span>'));
       const go = el('button', 'btn primary', 'Browse');
+      go.type = 'button';
       go.addEventListener('click', () => openTab('mcp:browse-mcp'));
-      row.appendChild(go);
-      panel.appendChild(row);
+      panel.appendChild(addonsEmptyRow('mcp', servers.length ? query : '', go));
     }
 
     const localNames = new Set(local.map((s) => s.name));
@@ -6431,44 +7285,36 @@ async function renderMcp() {
       panel.appendChild(mcpRow(s, usable, renderMcp, { forgettable: localNames.has(s.name), togglable: true }));
     }
 
-    for (const c of missing) {
-      const row = el('div', 'hc info');
-      row.appendChild(el('div', 'hi', 'i'));
-      row.appendChild(el('div', 'hm', esc(c.name) + '<span>Not installed on this computer.</span>'));
-      if (c.site) {
-        const get = el('button', 'btn', 'Get it');
-        get.addEventListener('click', () => sb.openExternal(c.site));
-        row.appendChild(get);
+    // With a tool here, the ones that are not wait in a folded row; with none, they are the
+    // way forward, so they stay open.
+    if (missing.length && usable.length) panel.appendChild(mcpMissingShelf(missing));
+    else {
+      for (const c of missing) {
+        const row = el('div', 'hc info');
+        row.appendChild(el('div', 'hi', 'i'));
+        row.appendChild(el('div', 'hm', esc(c.name) + '<span>Not installed on this computer.</span>'));
+        if (c.site) {
+          const get = el('button', 'btn', 'Get it');
+          get.addEventListener('click', () => sb.openExternal(c.site));
+          row.appendChild(get);
+        }
+        panel.appendChild(row);
       }
-      panel.appendChild(row);
     }
 
-    const foot = el('div', 'healthfoot');
-    foot.style.flexWrap = 'wrap';
-    foot.style.gap = '6px';
-    const nameIn = el('input');
-    nameIn.placeholder = 'name (e.g. my-tracker)';
-    nameIn.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:1 1 140px;min-width:120px;max-width:100%';
-    const urlIn = el('input');
-    urlIn.placeholder = 'https://.../mcp, or a local command such as node';
-    urlIn.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:1 1 180px;min-width:140px;max-width:100%';
-    const argsIn = el('input');
-    argsIn.placeholder = 'arguments for a local command (optional)';
-    argsIn.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:1 1 140px;min-width:120px;max-width:100%';
-    const add = el('button', 'btn primary', 'Add server');
-    add.addEventListener('click', async () => {
-      try {
-        await sb.mcpAdd(mcpAddPayload(nameIn.value, urlIn.value, argsIn.value));
-        renderMcp();
-      } catch (e) {
-        toast(e.message || String(e));
-      }
-    });
-    foot.appendChild(nameIn);
-    foot.appendChild(urlIn);
-    foot.appendChild(argsIn);
-    foot.appendChild(add);
-    panel.appendChild(foot);
+    // Your own server: put on Switchboard's list, then into your tools in the same press.
+    if (usable.length) {
+      panel.appendChild(el('div', 'grouphead', 'Add your own'));
+      const foot = el('div', 'healthfoot mcp-add-form');
+      // Bases wide enough that no hint is cut off in the narrow window: name and address
+      // share the first line, arguments and the buttons the second.
+      const nameIn = addonsInput('Name, such as my-tracker', '1 1 180px');
+      const urlIn = addonsInput('https://.../mcp, or a command', '2 1 280px');
+      const argsIn = addonsInput('Arguments for a command (optional)', '1 1 240px');
+      foot.append(nameIn, urlIn, argsIn);
+      foot.appendChild(mcpAddControl(null, usable, mcpOwnServerStart(() => [nameIn.value, urlIn.value, argsIn.value])));
+      panel.appendChild(foot);
+    }
   }
 
   realPanel.replaceChildren(...panel.childNodes);
@@ -6481,38 +7327,95 @@ async function renderMcp() {
   }
 }
 
+// Browse: one search for both catalogues, and the Type it shows ('all', 'skill', 'plugin'
+// or 'mcp'). Kept while the window is open.
+let browseType = 'all';
+let browseQuery = '';
+let browseSearchTimer = null;
+
+/** The Type an old page name asks for: the Marketplace opened on everything, the MCP Catalog on servers. */
+function browseTypeFor(kind) {
+  const TYPES = { market: 'all', catalog: 'mcp', plugin: 'plugin', skill: 'skill', mcp: 'mcp', all: 'all' };
+  return Object.hasOwn(TYPES, kind) ? TYPES[kind] : 'all';
+}
+
 /**
- * Add-ons, Browse: the two places to find something to add, on one sub-page. The Type
- * list picks which catalogue is shown, skills and plugins or MCP servers; each keeps its
- * own search and filters below it.
+ * Which lists Browse shows for a Type. Skills and plugins come from the trusted catalogue;
+ * MCP servers come from the MCP catalogue, which holds every server the trusted catalogue
+ * has as well and says which of your tools has each, so they are listed there only once.
+ */
+function browseSections(type) {
+  return {
+    market: type !== 'mcp',
+    catalog: type === 'all' || type === 'mcp',
+    marketKind: type === 'skill' || type === 'plugin' ? type : 'skills-and-plugins',
+  };
+}
+
+/**
+ * Add-ons, Browse: one page over both catalogues, with one Type list (All, Skills,
+ * Plugins, MCP servers) and one search box. Skills and plugins keep their source filter,
+ * MCP servers their category filter, each beside its own heading.
  */
 async function renderAddonsBrowse(panel, mcpClients, custClients) {
+  panel.appendChild(el('p', 'panelnote', 'Ready-made skills, plugins and MCP servers you can add.'));
   const bar = el('div', 'mcpfilters browse-type');
+  const q = el('input');
+  q.placeholder = 'Search skills, plugins and MCP servers...';
+  q.value = browseQuery;
   const label = el('label', null, 'Type');
   label.htmlFor = 'browseType';
   label.style.cssText = 'align-self:center;font-size:.82rem;color:var(--muted)';
   const type = el('select');
   type.id = 'browseType';
-  type.appendChild(new Option('Skills & plugins', 'market'));
-  type.appendChild(new Option('MCP servers', 'catalog'));
-  type.value = mcpBrowseKind;
-  type.addEventListener('change', () => openTab(type.value === 'catalog' ? 'mcp:catalog' : 'mcp:marketplace'));
-  bar.append(label, type);
-  panel.appendChild(el('p', 'panelnote', 'Ready-made skills, plugins and MCP servers you can add.'));
+  for (const [val, text] of [['all', 'All'], ['skill', 'Skills'], ['plugin', 'Plugins'], ['mcp', 'MCP servers']]) {
+    type.appendChild(new Option(text, val));
+  }
+  type.value = browseType;
+  type.addEventListener('change', () => { browseType = type.value; renderMcp(); });
+  bar.append(q, label, type);
   panel.appendChild(bar);
-  if (mcpBrowseKind === 'catalog') await renderMcpBrowse(panel, mcpClients);
-  else await renderCustomizationsMarketplace(panel, mcpClients, custClients);
+
+  const show = browseSections(browseType);
+  const painters = [];
+  if (show.market) painters.push(await renderCustomizationsMarketplace(panel, mcpClients, custClients, show.marketKind));
+  if (show.catalog) painters.push(await renderMcpBrowse(panel, mcpClients));
+  q.addEventListener('input', () => {
+    browseQuery = q.value;
+    clearTimeout(browseSearchTimer);
+    browseSearchTimer = setTimeout(() => { for (const paint of painters) paint(); }, 120);
+  });
 }
 
-async function renderCustomizationsMarketplace(panel, mcpClients, custClients) {
+/** Skills and plugins on Browse. Returns its painter, so the shared search box can redraw it. */
+async function renderCustomizationsMarketplace(panel, mcpClients, custClients, kind) {
+  const head = el('div', 'browse-head');
+  const heading = el('h2', 'grouphead', 'Skills and plugins');
+  const srcSelect = el('select');
+  srcSelect.setAttribute('aria-label', 'Where from');
+  for (const [val, text] of [
+    ['all', 'All Trusted Sources'],
+    ['google', 'Google Antigravity'],
+    ['anthropic', 'Anthropic Claude'],
+    ['openai', 'OpenAI Codex'],
+    ['mcp-registry', 'Official MCP Registry'],
+  ]) {
+    srcSelect.appendChild(new Option(text, val));
+  }
+  srcSelect.value = mktSource;
+  head.append(heading, srcSelect);
+  panel.appendChild(head);
+
   const ghBar = el('div', 'healthfoot');
   ghBar.style.flexWrap = 'wrap';
   ghBar.style.gap = '6px';
-  ghBar.style.marginBottom = '10px';
-  const ghInput = el('input');
-  ghInput.placeholder = 'Install any Skill or Plugin from GitHub (e.g. owner/repo or https://github.com/...)';
-  ghInput.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:1 1 240px;background:var(--card);color:var(--ink)';
-  const ghBtn = el('button', 'btn primary', 'Install from GitHub');
+  ghBar.style.marginTop = '0';
+  ghBar.style.marginBottom = '8px';
+  const ghInput = addonsInput('GitHub owner/repo or link', '1 1 240px');
+  ghInput.style.background = 'var(--card)';
+  ghInput.style.color = 'var(--ink)';
+  // Outlined: Browse has no single next step, and every card's Install is outlined too.
+  const ghBtn = el('button', 'btn', 'Install from GitHub');
   ghBtn.addEventListener('click', async () => {
     const spec = ghInput.value.trim();
     if (!spec) { toast('Enter a GitHub owner/repo or URL first.'); return; }
@@ -6535,39 +7438,7 @@ async function renderCustomizationsMarketplace(panel, mcpClients, custClients) {
   ghBar.appendChild(ghBtn);
   panel.appendChild(ghBar);
 
-  const filters = el('div', 'mcpfilters');
-  const q = el('input');
-  q.placeholder = 'Search trusted plugins, skills, and MCP servers...';
-  q.value = mktQuery;
-  const srcSelect = el('select');
-  for (const [val, label] of [
-    ['all', 'All Trusted Sources'],
-    ['google', 'Google Antigravity'],
-    ['anthropic', 'Anthropic Claude'],
-    ['openai', 'OpenAI Codex'],
-    ['mcp-registry', 'Official MCP Registry'],
-  ]) {
-    srcSelect.appendChild(new Option(label, val));
-  }
-  srcSelect.value = mktSource;
-
-  const kindSelect = el('select');
-  for (const [val, label] of [
-    ['all', 'All Types'],
-    ['plugin', 'Plugins'],
-    ['skill', 'Skills'],
-    ['mcp', 'MCP servers'],
-  ]) {
-    kindSelect.appendChild(new Option(label, val));
-  }
-  kindSelect.value = mktKind;
-
-  filters.appendChild(q);
-  filters.appendChild(srcSelect);
-  filters.appendChild(kindSelect);
-  panel.appendChild(filters);
-
-  const count = el('div', 'mcpcount', 'Loading trusted catalogs...');
+  const count = el('div', 'mcpcount', 'Loading&hellip;');
   panel.appendChild(count);
   const grid = el('div', 'mkt-grid');
   panel.appendChild(grid);
@@ -6575,33 +7446,34 @@ async function renderCustomizationsMarketplace(panel, mcpClients, custClients) {
   const paint = async () => {
     const seq = beginRender('custmkt');
     const data = await sb.customizationsMarketplace({
-      query: mktQuery,
+      query: browseQuery,
       source: mktSource,
-      kind: mktKind,
+      kind,
     });
     if (!isCurrentRender('custmkt', seq)) return;
-    count.textContent = data.matched + ' of ' + data.total + ' trusted items from Google Antigravity, Anthropic Claude, OpenAI Codex, and Official MCP Registry';
-    grid.replaceChildren(...(data.items || []).map((item) => customizationMarketplaceRow(
+    const filtered = Boolean(browseQuery.trim()) || mktSource !== 'all';
+    const total = data.kindTotal ?? data.total;
+    // The noun follows the total and the verb follows what matched: "1 of 1 skill matches".
+    const nouns = kind === 'skill' ? ['skill', 'skills'] : kind === 'plugin' ? ['plugin', 'plugins'] : ['skill or plugin', 'skills and plugins'];
+    const what = nouns[total === 1 ? 0 : 1];
+    count.textContent = filtered ? data.matched + ' of ' + total + ' ' + what + (data.matched === 1 ? ' matches' : ' match') : total + ' ' + what;
+    const items = data.items || [];
+    if (!items.length) {
+      grid.replaceChildren(addonsEmptyRow('market', filtered ? (browseQuery.trim() || true) : ''));
+      return;
+    }
+    grid.replaceChildren(...items.map((item) => customizationMarketplaceRow(
       item,
       async (picked, btn) => {
         btn.disabled = true;
         btn.textContent = 'Installing...';
         try {
-          if (String(picked.kind || '').startsWith('mcp')) {
-            const targetClients = mcpClients.filter((c) => c.available);
-            for (const c of targetClients) {
-              try { await sb.mcpRegister(c.id, picked.name); } catch { /* skip unsupported */ }
-            }
-            toast('Added MCP server ' + (picked.title || picked.name) + '.');
-          } else {
-            const res = await sb.customizationsInstall({
-              target: picked.name,
-              clients: custClients.map((c) => c.id),
-            });
-            toast('Installed ' + (picked.title || res.name) + ' into ' + (res.clients || []).length + ' tools.');
-          }
-          // Show it where it now lives: an MCP server on its own sub-page, the rest on skills.
-          openTab(String(picked.kind || '').startsWith('mcp') ? 'mcp:mcp' : 'mcp:skills');
+          const res = await sb.customizationsInstall({
+            target: picked.name,
+            clients: custClients.map((c) => c.id),
+          });
+          toast('Installed ' + (picked.title || res.name) + ' into ' + (res.clients || []).length + ' tools.');
+          openTab('mcp:skills');
         } catch (e) {
           toast(mcpError(e));
           btn.disabled = false;
@@ -6614,53 +7486,48 @@ async function renderCustomizationsMarketplace(panel, mcpClients, custClients) {
     )));
   };
 
-  q.addEventListener('input', () => {
-    mktQuery = q.value;
-    clearTimeout(mktSearchTimer);
-    mktSearchTimer = setTimeout(paint, 120);
-  });
   srcSelect.addEventListener('change', () => { mktSource = srcSelect.value; paint(); });
-  kindSelect.addEventListener('change', () => { mktKind = kindSelect.value; paint(); });
   await paint();
+  return paint;
 }
 
+/** MCP servers on Browse. Returns its painter, so the shared search box can redraw it. */
 async function renderMcpBrowse(panel, clients) {
-  const filters = el('div', 'mcpfilters');
-  const q = el('input');
-  q.placeholder = 'Search servers...';
-  q.value = mcpQuery;
+  const head = el('div', 'browse-head');
+  head.appendChild(el('h2', 'grouphead', 'MCP servers'));
   const cat = el('select');
-  filters.appendChild(q);
-  filters.appendChild(cat);
-  panel.appendChild(filters);
-  const count = el('div', 'mcpcount', 'Loading...');
+  cat.setAttribute('aria-label', 'Category');
+  head.appendChild(cat);
+  panel.appendChild(head);
+  const count = el('div', 'mcpcount', 'Loading&hellip;');
   panel.appendChild(count);
   const list = el('div');
   panel.appendChild(list);
 
   const paint = async () => {
     const seq = beginRender('mcpbrowse');
-    const data = await sb.mcpBrowse({ query: mcpQuery, category: mcpCategory });
+    const data = await sb.mcpBrowse({ query: browseQuery, category: mcpCategory });
     if (!isCurrentRender('mcpbrowse', seq)) return;
     if (!cat.options.length) {
       cat.appendChild(new Option('All categories', ''));
       for (const c of data.categories) cat.appendChild(new Option(c.name + ' (' + c.count + ')', c.name));
       cat.value = mcpCategory;
     }
-    const filtered = Boolean(mcpQuery.trim() || mcpCategory);
+    const filtered = Boolean(browseQuery.trim() || mcpCategory);
     count.textContent = filtered
       ? data.matched + ' of ' + data.total + ' servers match'
       : data.total + ' servers';
-    list.replaceChildren(...data.servers.map((s) => mcpRow(s, clients, paint, { showCategory: true })));
+    const unknown = mcpUnreadableRows(data.unreadable);
+    if (!data.servers.length) {
+      list.replaceChildren(...unknown, addonsEmptyRow('catalog', filtered ? (browseQuery.trim() || true) : ''));
+      return;
+    }
+    list.replaceChildren(...unknown, ...data.servers.map((s) => mcpRow(s, clients, paint, { showCategory: true })));
   };
 
-  q.addEventListener('input', () => {
-    mcpQuery = q.value;
-    clearTimeout(mcpSearchTimer);
-    mcpSearchTimer = setTimeout(paint, 120);
-  });
   cat.addEventListener('change', () => { mcpCategory = cat.value; paint(); });
   await paint();
+  return paint;
 }
 
 /**
@@ -6674,10 +7541,20 @@ function automationRunNote(a) {
   return `Run noted at ${when}; nothing runs saved prompts yet`;
 }
 
+/** "Daily (24h)" for a timer core has a name for, "every 90 minutes" for one it has not. */
+function automationIntervalLabel(minutes, presets) {
+  const known = (presets || []).find((p) => Number(p.minutes) === Number(minutes));
+  if (known) return known.label;
+  return 'every ' + minutes + ' minute' + (Number(minutes) === 1 ? '' : 's');
+}
+
+// Why Run now cannot be pressed, shown under the heading where it can be read, not only on hover.
+const RUN_NOW_OFF = 'Run now is switched off until Switchboard can really start a saved prompt.';
+
 async function renderCustomizationsAutomations(panel) {
   const note = el('div', 'hc info');
   note.appendChild(el('div', 'hi', 'i'));
-  note.appendChild(el('div', 'hm', 'Scheduled prompts<span>Not working yet: nothing runs a saved prompt today. A scheduled prompt is a prompt saved to run on a timer.</span>'));
+  note.appendChild(el('div', 'hm', 'Scheduled prompts.<span>Not working yet: nothing runs a saved prompt today. A scheduled prompt is a prompt saved to run on a timer.</span>'));
   panel.appendChild(note);
 
   let data = { automations: [], presets: [] };
@@ -6686,14 +7563,12 @@ async function renderCustomizationsAutomations(panel) {
   }
   const list = data.automations || [];
   panel.appendChild(el('div', 'grouphead', 'Scheduled prompts (' + list.length + ')'));
-  if (!list.length) {
-    const empty = el('div', 'hc info');
-    empty.appendChild(el('div', 'hi', 'i'));
-    empty.appendChild(el('div', 'hm', 'No scheduled prompts yet<span>Add one below.</span>'));
-    panel.appendChild(empty);
-  }
+  if (!list.length) panel.appendChild(addonsEmptyRow('scheduled', ''));
+  else panel.appendChild(el('p', 'panelnote', RUN_NOW_OFF));
   for (const a of list) {
-    const row = el('div', 'hc ' + (a.enabled ? 'ok' : 'off'));
+    // Not green when switched on: green reads as "this is working", and nothing runs a
+    // saved prompt yet. The tick still says it is switched on.
+    const row = el('div', 'hc ' + (a.enabled ? 'info' : 'off'));
     const tog = el('button', 'hi', a.enabled ? MARK.ok : '&ndash;');
     tog.title = a.enabled ? 'Enabled. Click to pause.' : 'Paused. Click to enable.';
     tog.addEventListener('click', async () => {
@@ -6705,22 +7580,19 @@ async function renderCustomizationsAutomations(panel) {
       }
     });
     row.appendChild(tog);
-    const bits = ['every ' + a.intervalMinutes + 'm'];
+    const bits = [esc(automationIntervalLabel(a.intervalMinutes, data.presets))];
     if (a.cwd) bits.push(esc(a.cwd));
     bits.push(esc(a.prompt.slice(0, 110)));
     const runNote = automationRunNote(a);
     if (runNote) bits.push(esc(runNote));
     row.appendChild(el('div', 'hm', esc(a.name) + '<span>' + bits.join(' &middot; ') + '</span>'));
-    const runBtn = el('button', 'btn', 'Run now');
-    runBtn.addEventListener('click', async () => {
-      try {
-        await sb.automationsRun(a.id);
-        toast('Noted a run of "' + a.name + '". Nothing runs saved prompts yet.');
-        renderMcp();
-      } catch (e) {
-        toast(mcpError(e));
-      }
-    });
+    // Shown, so the place it will live is known, but not clickable: pressing it used to
+    // only write a note, which read as a run that never happened. The reason is in plain
+    // sight above the list; the hover says it again.
+    const runBtn = el('button', 'btn btn-off', 'Run now');
+    runBtn.type = 'button';
+    runBtn.disabled = true;
+    runBtn.title = RUN_NOW_OFF;
     row.appendChild(runBtn);
     const delBtn = el('button', 'btn ghost', 'Remove');
     delBtn.addEventListener('click', async () => {
@@ -6739,12 +7611,8 @@ async function renderCustomizationsAutomations(panel) {
   const foot = el('div', 'healthfoot');
   foot.style.flexWrap = 'wrap';
   foot.style.gap = '6px';
-  const nameIn = el('input');
-  nameIn.placeholder = 'Name (for example Daily skill check)';
-  nameIn.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:1 1 150px';
-  const promptIn = el('input');
-  promptIn.placeholder = 'The prompt to run';
-  promptIn.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:2 1 220px';
+  const nameIn = addonsInput('Name, such as Daily check', '1 1 180px');
+  const promptIn = addonsInput('The prompt to run', '2 1 220px');
   const intSelect = el('select');
   intSelect.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px';
   for (const p of (data.presets && data.presets.length ? data.presets : [
@@ -6756,7 +7624,8 @@ async function renderCustomizationsAutomations(panel) {
     intSelect.appendChild(new Option(p.label, String(p.minutes)));
   }
   intSelect.value = '1440';
-  const addBtn = el('button', 'btn primary', '+ Add scheduled prompt');
+  // Outlined: saving a prompt that nothing will run is not the page's next step.
+  const addBtn = el('button', 'btn', '+ Add scheduled prompt');
   addBtn.addEventListener('click', async () => {
     try {
       await sb.automationsAdd({
