@@ -760,10 +760,11 @@ export function proveScript(wrapperFiles = [], { timeoutSeconds = 150, model = '
 
 /**
  * prove output into [{ file, ok, cooling, code, detail }]. A run is ok when it exited 0 and said
- * ok. Exit 75 is the wrapper being told that nothing can be lent right now. That is an account at
- * its limit, but also one with no approval, one that is not on the list, and a Switchboard that
- * does not answer, so the proof could not run. It is reported as cooling rather than as a failure,
- * and the words shown for it must not claim that the setup is fine.
+ * ok. Exit 75 is the wrapper being told that the account cannot be lent right now. A setup only
+ * proves accounts that are on the list and approved, so the causes it can meet are an account at
+ * its limit and one whose sign-in on this computer has run out (and a Switchboard that does not
+ * answer). It is reported as cooling rather than as a failure, and the words shown for it must
+ * not claim that the setup is fine.
  */
 export function parseProve(text, wrapperFiles = []) {
   const raw = parseMarkedOutput(text);
@@ -1030,7 +1031,7 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
     const cooling = report.proof.filter((r) => r.cooling);
     if (bad.length) step(`Proof: ${bad.length} of ${report.proof.length} accounts did not answer.`);
     else step(`Proof: ${report.proof.length - cooling.length} of ${report.proof.length} accounts answered through Switchboard.`);
-    if (cooling.length) step(`Not proven, because Switchboard had no account ready to lend right now (an account at its limit, none approved, or none on the switching list): ${cooling.map((r) => r.label).join(', ')}.`);
+    if (cooling.length) step(`Not proven, because Switchboard had no account ready to lend right now (an account at its limit, or one whose sign-in on this computer has run out): ${cooling.map((r) => r.label).join(', ')}.`);
     report.ok = bad.length === 0;
   } else {
     if (!refreshOnly) step('Skipped the proof run.');

@@ -728,7 +728,7 @@ export async function setupLocalT3Environment(deps, { prove = true, refreshOnly 
     const cooling = report.proof.filter((r) => r.cooling);
     if (bad.length) step(`Proof: ${bad.length} of ${report.proof.length} entries did not answer.`);
     else step(`Proof: ${report.proof.length - cooling.length} of ${report.proof.length} entries answered through Switchboard.`);
-    if (cooling.length) step(`Not proven, because Switchboard had no account ready to lend right now (an account at its limit, none approved, or none on the switching list): ${cooling.map((r) => r.label).join(', ')}.`);
+    if (cooling.length) step(`Not proven, because Switchboard had no account ready to lend right now (an account at its limit, or one whose sign-in on this computer has run out): ${cooling.map((r) => r.label).join(', ')}.`);
     report.ok = bad.length === 0;
   } else {
     if (!refreshOnly) step('Skipped the proof run.');

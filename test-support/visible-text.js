@@ -17,7 +17,8 @@
 // script never uses outside such a place. This is how a test tells "shown in plain sight"
 // from "only in hover text" and from "written down but never drawn". It does not follow a
 // value through a function call or a condition, so a hover text chosen by `a ? 'x' : 'y'`
-// still counts as drawn.
+// still counts as drawn, and so does a line handed over as data (a card's subtitle, a table
+// entry) whatever the code that reads it does with it.
 //
 // It is a heuristic by design. It is tuned so that a retired word in a sentence is found
 // and a retired word in an identifier is not; a test that uses it should fail loudly on a

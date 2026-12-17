@@ -2799,9 +2799,10 @@ function t3SetupSummary(res) {
     lines.push(`${r.target}: ${r.ok ? 'ready' : 'NOT ready'}${r.error ? ` (${r.error})` : ''}`);
     for (const p of r.proof ?? []) {
       if (p.ok) continue;
-      // The lending server answers 503 for every refused loan (an account at its limit, none
-      // approved, none on the switching list), and the switchboard-lease command turns each
-      // into the same exit code, so this line claims only what is common to all of them.
+      // The lending server answers 503 for every refused loan (for an account the setup proves:
+      // one at its limit, or one whose sign-in on this computer has run out), and the
+      // switchboard-lease command turns each into the same exit code, so this line claims only
+      // what is common to all of them.
       if (p.cooling) lines.push(`  ${p.label} not proven: Switchboard had no account ready to lend right now`);
       else lines.push(`  ${p.label} did not answer: ${String(p.detail || '').split('\n').filter(Boolean).pop() || `exit ${p.code}`}`);
     }

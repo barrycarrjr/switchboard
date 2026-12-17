@@ -74,6 +74,9 @@ It does not check:
   somewhere on the page: text between tags, or a string that is not hover text, not a hint
   in a box and not a named text that nothing draws. A hover text chosen by a condition
   (`a ? 'x' : 'y'`) or handed to a helper still counts as drawn.
+- What the page does with a line it is handed as data. A card's subtitle, a tab's purpose line
+  or a table entry counts as drawn whatever reads it, so a card that cuts its subtitle short
+  and keeps the rest in hover text is not caught. So does a line shown only in a confirm box.
 - Whether a word is used in the right sense. It only proves that a retired word is absent.
 
 ## Tabs and pages
