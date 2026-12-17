@@ -370,18 +370,28 @@ export function verifyGatewayKey(settings, presentedToken, remoteAddress) {
   };
 }
 
+/** The kinds of address classifyRemoteAddress names, the ones a key's use is kept under. */
+const USE_PLACES = ['localhost', 'wsl', 'lan'];
+
 /**
- * Record a successful or attempted request on a client key.
+ * Record a successful or attempted request on a client key. `from` is where the request came
+ * from, as classifyRemoteAddress names it; the time is kept under that name in `lastUsedFrom`,
+ * because Switchboard puts one key into this computer and WSL at once, so a key's last use
+ * alone cannot say whether the other computer it was made for has ever used it. A record
+ * from before this was kept has no `lastUsedFrom`, which reads as "not known".
  */
-export function recordGatewayKeyUse(settings, keyId, { accountId = null, laneId = null, now = Date.now() } = {}) {
+export function recordGatewayKeyUse(settings, keyId, { accountId = null, laneId = null, from = null, now = Date.now() } = {}) {
   const existing = { ...(settings?.gatewayKeys ?? {}) };
   const entry = existing[keyId];
   if (!entry) return settings;
   const day = todayStamp(now);
   const prevCount = entry.dayStamp === day ? (Number(entry.requestsToday) || 0) : 0;
+  const before = entry.lastUsedFrom && typeof entry.lastUsedFrom === 'object' ? entry.lastUsedFrom : null;
+  const usedFrom = USE_PLACES.includes(from) ? { ...(before ?? {}), [from]: now } : before;
   existing[keyId] = {
     ...entry,
     lastUsedAt: now,
+    ...(usedFrom ? { lastUsedFrom: usedFrom } : {}),
     lastAccountId: accountId ?? entry.lastAccountId ?? null,
     lastLaneId: laneId ?? entry.lastLaneId ?? null,
     requestsToday: prevCount + 1,

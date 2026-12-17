@@ -1,5 +1,6 @@
 import { laneTokenState, laneTokenIdentityMatches } from './lane-tokens.js';
-import { LENDING_SCOPE_WORDS, listGatewayKeys, normalizeGatewaySettings } from './gateway-keys.js';
+import { DEFAULT_GATEWAY_SCOPE, GATEWAY_SCOPES, LENDING_SCOPE_WORDS, listGatewayKeys, normalizeGatewaySettings } from './gateway-keys.js';
+import { gatewayRequestKind } from './gateway.js';
 import { toolName } from './providers.js';
 import { readClaudeAccountIdentity } from './quota.js';
 import { startWithWindowsNote } from './startup.js';
@@ -31,6 +32,24 @@ const LEASE_COMMAND = '~/.local/bin/switchboard-lease';
 
 /** What a key for another computer says until that computer has used it. */
 export const KEY_WAITING = 'Waiting for the first request from that computer.';
+
+/**
+ * What a key for another computer says when it has been used but the record is from before
+ * Switchboard kept where each use came from, so whether that computer used it is not known.
+ */
+export const KEY_WHERE_UNKNOWN = 'This key has been used, but Switchboard cannot tell yet whether that computer used it. It can after the next request.';
+
+/** What to do with a key for another computer: the line goes there, by hand. */
+export const KEY_FOR_ANOTHER = 'Copy puts the line that connects that computer on the clipboard; paste it into a terminal there.';
+
+/**
+ * A key for another computer is put into WSL too (every key WSL may use is), in place of the
+ * key WSL had, so the box says so rather than leave it to be found out.
+ */
+export const KEY_ALSO_IN_WSL = 'It was also put into WSL on this computer, in place of any key there, so WSL can use it too.';
+
+/** A key made with Only this computer: WSL is refused with it, so it is not put there. */
+export const KEY_THIS_COMPUTER = 'This key lets in only this computer, so it was not put into WSL, and WSL and other computers are refused with it.';
 
 /** What a key that was just put into WSL says to do there. */
 export const KEY_IN_WSL = `The key was put into WSL for you. In WSL, start Claude Code with ${LEASE_COMMAND} where you would type claude.`;
@@ -67,16 +86,58 @@ export function connectLineFor(settings, keyId, endpointUrl) {
   return { ok: true, line: connectLine(endpointUrl, entry.token), keyLabel: entry.label };
 }
 
+/** A key's Who may connect as lending checks it: a stored key with none valid gets the default. */
+function keyScopeOf(entry) {
+  return GATEWAY_SCOPES.includes(entry?.scope) ? entry.scope : DEFAULT_GATEWAY_SCOPE;
+}
+
+/** When a stored key was last used from one kind of address ('localhost', 'wsl', 'lan'), or 0. */
+function usedFrom(entry, place) {
+  return Number(entry?.lastUsedFrom?.[place]) || 0;
+}
+
+/** Whether a stored key's record says where its uses came from (recordGatewayKeyUse's `lastUsedFrom`). */
+function knowsWhere(entry) {
+  return Boolean(entry?.lastUsedFrom && typeof entry.lastUsedFrom === 'object');
+}
+
 /**
- * What How to connect shows for each access key, by key id: the line with the key's masked
- * hint, and, for a key that lets my network in and has never been used, that Switchboard is
- * waiting for that computer. `keys` as listGatewayKeys lists them.
+ * What a key for another computer says about that computer: nothing once a request with it
+ * came from my network; that the place is not known for a key used before Switchboard kept
+ * where; and otherwise that it is waiting. A use from this computer or WSL never counts,
+ * because Switchboard puts the same key into both.
  */
-export function keyConnectViews(keys, endpointUrl) {
-  return Object.fromEntries((Array.isArray(keys) ? keys : []).filter((k) => k && typeof k.id === 'string').map((k) => [k.id, {
-    line: connectLine(endpointUrl, k.hint),
-    waiting: k.scope === 'lan' && !(Number(k.lastUsedAt) > 0) ? KEY_WAITING : null,
-  }]));
+function farKeyWaiting(entry) {
+  if (usedFrom(entry, 'lan') > 0) return null;
+  if (Number(entry?.lastUsedAt) > 0 && !knowsWhere(entry)) return KEY_WHERE_UNKNOWN;
+  return KEY_WAITING;
+}
+
+/**
+ * What How to connect and the box after a new key show for each access key, by key id: the
+ * line with the key's masked hint; for a key that lets my network in, whether Switchboard is
+ * still waiting for that computer; whether WSL may use the key (`wsl`, which decides whether
+ * Put this key into WSL again is offered and how How to connect begins); and what the box
+ * says after the key is made (`made`), for when WSL took it and when none did. `keys` as
+ * listGatewayKeys lists them, `settings` as loadSettings reads them (for where each key was
+ * used from, which the listed keys leave out).
+ */
+export function keyConnectViews(keys, endpointUrl, settings = {}) {
+  const stored = settings?.gatewayKeys ?? {};
+  return Object.fromEntries((Array.isArray(keys) ? keys : []).filter((k) => k && typeof k.id === 'string').map((k) => {
+    const entry = Object.hasOwn(stored, k.id) ? stored[k.id] : k;
+    const scope = keyScopeOf(k);
+    const wsl = scope !== 'localhost';
+    const made = scope === 'lan' ? { tookWsl: [KEY_FOR_ANOTHER, KEY_ALSO_IN_WSL], noWsl: [KEY_FOR_ANOTHER] }
+      : wsl ? { tookWsl: [KEY_IN_WSL], noWsl: [KEY_NOT_IN_WSL] }
+        : { tookWsl: [KEY_THIS_COMPUTER], noWsl: [KEY_THIS_COMPUTER] };
+    return [k.id, {
+      line: connectLine(endpointUrl, k.hint),
+      waiting: scope === 'lan' ? farKeyWaiting(entry) : null,
+      wsl,
+      made,
+    }];
+  }));
 }
 
 /**
@@ -206,9 +267,15 @@ function lendingStep(place, { running, scope, rows, approve }) {
   if (place === 'another') lines.push('Windows Firewall must also allow Switchboard, or that computer cannot reach it.');
   if (place === 't3' && !running) lines.push('Set up in step 5 turns it on for you.');
   step.note = lines.join(' ');
+  const question = `${placeName} can connect only with ${LENDING_SCOPE_WORDS[needs]} under Who may connect. Change it to that now?${place === 'another' ? ' Windows Firewall must also allow Switchboard.' : ''}`;
   if (!running) {
-    const ask = fits ? null : `${placeName} can connect only with ${LENDING_SCOPE_WORDS[needs]} under Who may connect. Change it to that now?${place === 'another' ? ' Windows Firewall must also allow Switchboard.' : ''} If you say no, lending is turned on as it is.`;
+    const ask = fits ? null : `${question} If you say no, lending is turned on as it is.`;
     step.action = { kind: 'lending', on: true, label: 'Turn lending on', widen: ask ? { to: needs, ask } : null };
+  } else if (!fits) {
+    // Lending is on but shuts the place out: what is missing is the wider setting, so the
+    // step's one button asks for it (and changes nothing on a no). Turn lending off would stop
+    // lending for every place and move this one no nearer.
+    step.action = { kind: 'widen', to: needs, toLabel: LENDING_SCOPE_WORDS[needs], ask: question, label: place === 'another' ? 'Let my network connect' : 'Let WSL connect' };
   } else {
     step.action = { kind: 'lending', on: false, label: 'Turn lending off', widen: null };
   }
@@ -234,21 +301,42 @@ function runningStep(startWithWindows) {
   };
 }
 
-/** The access keys a place's own key could be: readable, not one a T3 Code setup made for itself. */
-function placeKeys(settings, wanted) {
-  return Object.values(settings?.gatewayKeys ?? {})
-    .filter((e) => e && typeof e === 'object' && typeof e.token === 'string' && e.token.length > 0 && !e.unreadable && e.purpose !== 't3-environment')
-    .filter((e) => wanted.includes(e.scope))
-    .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
+/** Whether a stored key can be presented at all: it has a key this computer can read. */
+function readableKey(e) {
+  return Boolean(e && typeof e === 'object' && typeof e.token === 'string' && e.token.length > 0 && !e.unreadable);
 }
 
 /**
- * Step 5: connect the place. WSL is done once a key that WSL may use exists, because
- * Switchboard puts every key it makes into WSL itself. Another computer is done only once
- * that computer has borrowed with its key, because the key has to be carried there by hand.
- * T3 Code is done once one of its environments is set up and working.
+ * The access keys a place's own key could be: readable, not one a T3 Code setup made for
+ * itself, with a Who may connect (as lending checks it) the place is in.
  */
-function connectStep(place, { settings, t3Environments }) {
+function placeKeys(settings, wanted) {
+  return Object.values(settings?.gatewayKeys ?? {})
+    .filter((e) => readableKey(e) && e.purpose !== 't3-environment')
+    .filter((e) => wanted.includes(keyScopeOf(e)))
+    .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
+}
+
+/** Most recently used from one kind of address first. */
+function byUseFrom(place) {
+  return (a, b) => usedFrom(b, place) - usedFrom(a, place);
+}
+
+/**
+ * Step 5: connect the place, ticked only from what belongs to that place.
+ *
+ * WSL: done once WSL has borrowed with a key it may use (lending records where each use came
+ * from), or once the key Switchboard last put into WSL is still there and lets WSL in. That
+ * key is read from this computer's own key file, which is written together with every WSL
+ * distro's copy (`clientKey`, its first line; it is matched here and never handed on). Not
+ * done when no WSL was found (`wslDistros`, as the main process lists them; null when not
+ * read), when that key was cancelled, or when it lets in only this computer.
+ *
+ * Another computer: done only once a request with its key came from my network, because the
+ * same key is also put into this computer and WSL, so a use from either says nothing about
+ * that computer. T3 Code: done once one of its environments is set up and working.
+ */
+function connectStep(place, { settings, t3Environments, wslDistros, clientKey }) {
   if (place === 't3') {
     const envs = Array.isArray(t3Environments) ? t3Environments : [];
     const ok = envs.filter((e) => e?.state === 'ok');
@@ -262,27 +350,48 @@ function connectStep(place, { settings, t3Environments }) {
   const key = KEY_FOR[place];
   const make = { kind: 'make-key', label: 'Make access key', keyLabel: key.keyLabel, keyScope: key.keyScope };
   if (place === 'wsl') {
-    const have = placeKeys(settings, ['localhost-wsl', 'lan']);
-    if (have.length) {
-      return { id: 'connect', title: '5. Connect WSL', done: true, note: `Access key made: ${have[0].label}. In WSL, start Claude Code with ${LEASE_COMMAND} where you would type claude.`, action: null };
+    const title = '5. Connect WSL';
+    const start = `In WSL, start Claude Code with ${LEASE_COMMAND} where you would type claude.`;
+    const borrowed = placeKeys(settings, ['localhost-wsl', 'lan']).filter((e) => usedFrom(e, 'wsl') > 0).sort(byUseFrom('wsl'));
+    if (borrowed.length) {
+      return { id: 'connect', title, done: true, note: `WSL has borrowed with the access key ${borrowed[0].label}. ${start}`, action: null };
     }
-    return { id: 'connect', title: '5. Connect WSL', done: false, note: `Make a key and Switchboard puts it into WSL for you. Then start Claude Code there with ${LEASE_COMMAND}`, action: make };
+    const makeNote = `Make a key and Switchboard puts it into WSL for you. Then start Claude Code there with ${LEASE_COMMAND}`;
+    if (Array.isArray(wslDistros) && !wslDistros.length) {
+      return { id: 'connect', title, done: false, note: 'No WSL was found on this computer. Install WSL first; then Make access key puts the key into it.', action: make };
+    }
+    const file = typeof clientKey === 'string' ? clientKey.trim() : '';
+    if (!file) return { id: 'connect', title, done: false, note: makeNote, action: make };
+    const held = Object.values(settings?.gatewayKeys ?? {}).find((e) => readableKey(e) && e.token === file) ?? null;
+    if (!held) {
+      return { id: 'connect', title, done: false, note: 'The key Switchboard last put into WSL was cancelled, so WSL is refused. Make a new key and Switchboard puts it into WSL for you.', action: make };
+    }
+    if (held.purpose === 't3-environment') {
+      // T3 Code on this computer wrote its own key in the same file, so which key WSL holds
+      // is not known here; the step says so rather than guess.
+      return { id: 'connect', title, done: false, note: `Switchboard cannot tell which key WSL holds: T3 Code on this computer put its own key in the same place. This step ticks once WSL borrows. ${makeNote}`, action: make };
+    }
+    if (keyScopeOf(held) === 'localhost') {
+      return { id: 'connect', title, done: false, note: `The key Switchboard last put into WSL, ${held.label}, lets in only this computer, so WSL is refused. ${makeNote}`, action: make };
+    }
+    return { id: 'connect', title, done: true, note: `Access key put into WSL: ${held.label}. ${start}`, action: null };
   }
+  const title = '5. Connect another computer';
   const have = placeKeys(settings, ['lan']);
-  const used = have.find((e) => Number(e.lastUsedAt) > 0);
-  if (used) return { id: 'connect', title: '5. Connect another computer', done: true, note: `That computer has borrowed with the access key ${used.label}.`, action: null };
+  const used = have.filter((e) => usedFrom(e, 'lan') > 0).sort(byUseFrom('lan'))[0];
+  if (used) return { id: 'connect', title, done: true, note: `That computer has borrowed with the access key ${used.label}.`, action: null };
   if (have.length) {
     // Copy hands the whole line to the clipboard through the main process, so the key is
     // never drawn on the screen (connectLine below).
     return {
       id: 'connect',
-      title: '5. Connect another computer',
+      title,
       done: false,
-      note: `Access key made: ${have[0].label}. Copy puts the line that connects that computer on the clipboard; paste it into a terminal there. ${KEY_WAITING}`,
+      note: `Access key made: ${have[0].label}. ${KEY_FOR_ANOTHER} ${farKeyWaiting(have[0])}`,
       action: { kind: 'copy-line', keyId: have[0].id, keyLabel: have[0].label, label: 'Copy' },
     };
   }
-  return { id: 'connect', title: '5. Connect another computer', done: false, note: 'Make a key for that computer, then put it there with How to connect under Access keys.', action: make };
+  return { id: 'connect', title, done: false, note: 'Make a key for that computer, then put it there with How to connect under Access keys.', action: make };
 }
 
 /**
@@ -301,7 +410,7 @@ function listFacts({ settings, accounts }) {
 
 /** The five steps for one place, the count, and which button is the one next step. */
 function placeView(place, input) {
-  const { settings, running, startWithWindows, t3Environments, identityOf } = input;
+  const { settings, running, startWithWindows, t3Environments, identityOf, wslDistros, clientKey } = input;
   const { claude, rows, scope } = listFacts(input);
   const approve = approveStep(claude, rows, settings, identityOf);
   const steps = [
@@ -309,14 +418,19 @@ function placeView(place, input) {
     approve,
     lendingStep(place, { running, scope, rows, approve }),
     runningStep(startWithWindows),
-    connectStep(place, { settings, t3Environments }),
+    connectStep(place, { settings, t3Environments, wslDistros, clientKey }),
   ].map(({ waiting, approved, ...step }) => step);
-  // Only the first step still to do has the filled button, and only when its control is a
-  // button that can be pressed: one next step on the screen.
-  const next = steps.find((s) => !s.done);
-  if (next?.action && !next.action.disabled) next.action.primary = true;
+  // The next step is the first one still to do, except a step a later one covers: for T3
+  // Code, its own Set up (step 5) turns lending on, so step 3 being off is not the next
+  // thing to do. Only the next step has the filled button, and only when its control is a
+  // button that can be pressed and moves the step toward done: one next step on the screen,
+  // and never Turn lending off.
+  const covered = (s) => place === 't3' && s.id === 'lending' && !running;
+  const next = steps.find((s) => !s.done && !covered(s)) ?? null;
+  const towardDone = (a) => a && !a.disabled && !(a.kind === 'lending' && a.on === false);
+  if (towardDone(next?.action)) next.action.primary = true;
   const done = steps.filter((s) => s.done).length;
-  return { place, steps, done, total: LENDING_STEP_COUNT, countText: `${done} of ${LENDING_STEP_COUNT} done` };
+  return { place, steps, next: next?.id ?? null, done, total: LENDING_STEP_COUNT, countText: `${done} of ${LENDING_STEP_COUNT} done` };
 }
 
 /** "1 account needs approval." or "3 accounts need approval.", or nothing. */
@@ -389,8 +503,14 @@ function lendingCards({ t3Environments, keys, events }) {
     : !used ? `${count}, not used yet.`
       : list.length === 1 ? `${count}, used.` : `${count}, ${used} used so far.`;
   const seen = Array.isArray(events) ? events : [];
-  const refused = seen.filter((e) => Number(e?.status) >= 400).length;
-  const refusedNote = refused ? `, ${refused} refused` : '';
+  // A request Switchboard handed on to the AI service with an account lent (a pay per use
+  // row) can come back with any error from that service; Switchboard did not refuse it, so
+  // it is counted apart, as the table under the card words it.
+  const failed = seen.filter((e) => Number(e?.status) >= 400);
+  const handedOn = (e) => gatewayRequestKind(e?.path).passThrough && Boolean(e?.accountId || e?.accountLabel);
+  const errors = failed.filter(handedOn).length;
+  const refused = failed.length - errors;
+  const refusedNote = [refused ? `, ${refused} refused` : '', errors ? `, ${errors} with an error from the AI service` : ''].join('');
   const activity = !seen.length ? 'Nothing yet.'
     : seen.length >= MAX_SHOWN_REQUESTS ? `The last ${MAX_SHOWN_REQUESTS} requests${refusedNote}.`
       : `${seen.length} request${seen.length === 1 ? '' : 's'} since Switchboard started${refusedNote}.`;
@@ -407,10 +527,12 @@ const MAX_SHOWN_REQUESTS = 50;
  * `running` whether lending answers now, `startWithWindows` the start-up entry reading
  * (startupReader), `t3Environments` the T3 Code environments as currentT3Status lists them,
  * `identityOf` who a Claude Code folder is signed in as now, `route` lending's reading of
- * what it would lend first (the Claude Code part of resolveGatewayRoutes; optional) and
- * `events` the requests lending recorded.
+ * what it would lend first (the Claude Code part of resolveGatewayRoutes; optional),
+ * `events` the requests lending recorded, `wslDistros` the WSL distros on this computer (null
+ * when not read) and `clientKey` the first line of this computer's own key file
+ * (readLocalClientKey), which only step 5 reads and nothing here hands on.
  */
-export function lendingSetup({ settings = {}, accounts = [], running = false, startWithWindows = null, t3Environments = [], identityOf = (a) => (a?.home ? readClaudeAccountIdentity(a.home) : null), route = null, events = [], now = Date.now() } = {}) {
+export function lendingSetup({ settings = {}, accounts = [], running = false, startWithWindows = null, t3Environments = [], identityOf = (a) => (a?.home ? readClaudeAccountIdentity(a.home) : null), route = null, events = [], wslDistros = null, clientKey = null, now = Date.now() } = {}) {
   // Who a folder is signed in as is read once per account, however many places and lines
   // ask, because each reading opens a file.
   const known = new Map();
@@ -419,12 +541,11 @@ export function lendingSetup({ settings = {}, accounts = [], running = false, st
     if (!known.has(id)) known.set(id, identityOf(a));
     return known.get(id);
   };
-  const input = { settings, accounts: Array.isArray(accounts) ? accounts : [], running: running === true, startWithWindows, t3Environments, identityOf: identity, route };
+  const input = { settings, accounts: Array.isArray(accounts) ? accounts : [], running: running === true, startWithWindows, t3Environments, identityOf: identity, route, wslDistros, clientKey };
   return {
     places: LENDING_PLACES.map((p) => ({ ...p })),
     views: Object.fromEntries(LENDING_PLACES.map((p) => [p.id, placeView(p.id, input)])),
     status: lendingStatus(input),
-    keyWords: { inWsl: KEY_IN_WSL, notInWsl: KEY_NOT_IN_WSL },
     cards: lendingCards({ t3Environments, keys: listGatewayKeys(settings, now), events }),
   };
 }

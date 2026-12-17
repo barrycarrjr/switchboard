@@ -20,6 +20,7 @@ import {
   DEFAULT_GATEWAY_SCOPE,
   GATEWAY_SCOPES,
   classifyRemoteAddress,
+  createGatewayKey,
   detectGatewayHostIp,
   listGatewayKeys,
   normalizeGatewayPort,
@@ -1250,6 +1251,7 @@ export function createGatewayServer({
           const updated = recordGatewayKeyUse(latest, verification.key.id, {
             accountId: result.accountId,
             laneId: result.laneId,
+            from: classifyRemoteAddress(remoteAddress),
             now,
           });
           setSettings(updated);
@@ -1591,6 +1593,7 @@ export function createGatewayServer({
       const updated = recordGatewayKeyUse(latest, verification.key.id, {
         accountId: chosen.lane.accountId,
         laneId: chosen.lane.id,
+        from: classifyRemoteAddress(remoteAddress),
         now,
       });
       setSettings(updated);
@@ -1887,7 +1890,9 @@ async function installWrapperInDistro(distro, leaseScript, { replaceSymlink = fa
  * the wrapper (installed, updated, unchanged, symlink-kept, replaced, failed, or
  * not-provided when no wrapper file was given). `wslDistros` and `wslBinaryPath` stay as
  * the Gateway tab reads them. `replaceSymlink` replaces a symlinked wrapper with a copy;
- * by default it is kept and reported with its target.
+ * by default it is kept and reported with its target. `wsl: false` writes this computer's
+ * key file only, for a key WSL would be refused with: putting it into WSL would replace a key
+ * that works there with one that does not.
  */
 export async function provisionLocalAndWslClient({
   token,
@@ -1896,6 +1901,7 @@ export async function provisionLocalAndWslClient({
   platform = process.platform,
   spawnImpl = spawn,
   replaceSymlink = false,
+  wsl = true,
 } = {}) {
   const cleanToken = String(token ?? '').trim();
   if (!cleanToken.startsWith('sb-key-')) {
@@ -1910,7 +1916,7 @@ export async function provisionLocalAndWslClient({
   const leaseScript = readLeaseScript(leaseScriptPath);
   const distros = [];
 
-  if (platform === 'win32') {
+  if (platform === 'win32' && wsl !== false) {
     for (const distro of await listWslDistros(spawnImpl)) {
       const entry = { name: distro, key: 'failed', wrapper: leaseScript ? 'failed' : 'not-provided', path: null, target: null };
       try {
@@ -1940,6 +1946,42 @@ export async function provisionLocalAndWslClient({
     wslBinaryPath: provisioned.find((d) => d.path)?.path || '~/.local/bin/switchboard-lease',
     distros,
   };
+}
+
+/**
+ * Make an access key for the window: save it, then put it into this computer's key file and,
+ * for a key WSL may use, into every WSL distro. `save(settings)` stores the new settings
+ * before anything is put in place, so a borrow right after it is accepted; `provision` is
+ * provisionLocalAndWslClient (a fake in tests). The answer names the key and where it went
+ * and never carries the key itself: the window gets the line with the key only through Copy,
+ * which the main process puts on the clipboard. The command line makes its keys with
+ * createGatewayKey and prints its own.
+ */
+export async function makeAccessKeyForWindow(settings, { label, scope } = {}, { save, provision, leaseScriptPath } = {}) {
+  const { settings: next, key, secret } = createGatewayKey(settings, { label, scope });
+  save(next);
+  let provisioned = null;
+  try {
+    provisioned = await provision({ token: secret, leaseScriptPath, wsl: key?.scope !== 'localhost' });
+  } catch {
+    provisioned = null;
+  }
+  return { key, provisioned };
+}
+
+/**
+ * The access key this computer's own key file holds (`~/.config/switchboard/client-key`, the
+ * first line), or null when there is none. provisionLocalAndWslClient writes it together with
+ * every WSL distro's copy, so it says which key Switchboard last put into WSL. Only the main
+ * process reads it, to tell the setup steps which stored key that is; it is never shown.
+ */
+export function readLocalClientKey(homeDir = os.homedir(), readFile = fs.readFileSync) {
+  try {
+    const first = String(readFile(path.join(homeDir, '.config', 'switchboard', 'client-key'), 'utf8')).split(/\r?\n/)[0].trim();
+    return first || null;
+  } catch {
+    return null;
+  }
 }
 
 /**

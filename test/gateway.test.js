@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withoutComments } from '../test-support/code-only.js';
 import { tempDir } from '../test-support/tempdir.js';
 import { createGatewayKey } from '../core/gateway-keys.js';
-import { applyLeaseReport, createGatewayServer, parseWslDistroList, provisionLocalAndWslClient, parseWrapperInstallOutput, wrapperInstallScript, syncWslLeaseWrapper, createSettingsWatcher } from '../core/gateway.js';
+import { applyLeaseReport, createGatewayServer, parseWslDistroList, provisionLocalAndWslClient, makeAccessKeyForWindow, parseWrapperInstallOutput, wrapperInstallScript, syncWslLeaseWrapper, createSettingsWatcher } from '../core/gateway.js';
 import { writeSharedQuota } from '../core/quota-cache.js';
 import { loadSettings, saveSettings } from '../core/settings.js';
 
@@ -668,6 +668,51 @@ test('provisionLocalAndWslClient writes local client-key and pipes key + wrapper
   for (const call of calls) {
     assert.ok(!call.args.join(' ').includes(secret));
   }
+});
+
+test('a key made in the window is saved first, never handed back, and put into WSL only when WSL may use it', async () => {
+  const order = [];
+  const provisioned = [];
+  const deps = {
+    save: (s) => order.push(['save', Object.keys(s.gatewayKeys)]),
+    provision: async (opts) => { order.push(['provision']); provisioned.push(opts); return { ok: true, wslDistros: opts.wsl ? ['Ubuntu'] : [] }; },
+    leaseScriptPath: 'lease',
+  };
+  const res = await makeAccessKeyForWindow({}, { label: 'WSL box', scope: 'localhost-wsl' }, deps);
+  assert.deepEqual(order, [['save', ['wsl-box']], ['provision']], 'saved before it is put in place');
+  assert.equal(res.key.id, 'wsl-box');
+  assert.deepEqual(res.provisioned, { ok: true, wslDistros: ['Ubuntu'] });
+  assert.ok(!('secret' in res));
+  assert.ok(!JSON.stringify(res).includes(provisioned[0].token), 'the key itself is not in the answer');
+  assert.match(provisioned[0].token, /^sb-key-/);
+  assert.equal(provisioned[0].wsl, true);
+  assert.equal(provisioned[0].leaseScriptPath, 'lease');
+  // A key for this computer only is not put into WSL, where it would replace one that works.
+  await makeAccessKeyForWindow({}, { label: 'Here', scope: 'localhost' }, deps);
+  assert.equal(provisioned[1].wsl, false);
+  await makeAccessKeyForWindow({}, { label: 'Far', scope: 'lan' }, deps);
+  assert.equal(provisioned[2].wsl, true);
+  // A failure to put it in place still answers with the key's record.
+  const failed = await makeAccessKeyForWindow({}, { label: 'X' }, { ...deps, provision: async () => { throw new Error('no'); } });
+  assert.equal(failed.provisioned, null);
+  assert.equal(failed.key.label, 'X');
+});
+
+test('provisionLocalAndWslClient with wsl off writes this computer\'s key file and asks WSL nothing', async () => {
+  const dir = tempDir('sb-gw-');
+  const calls = [];
+  const res = await provisionLocalAndWslClient({
+    token: 'sb-key-0123456789abcdef0123456789abcdef01234567',
+    leaseScriptPath: path.join(dir, 'none'),
+    homeDir: dir,
+    platform: 'win32',
+    spawnImpl: (...a) => { calls.push(a); throw new Error('WSL must not be asked'); },
+    wsl: false,
+  });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.wslDistros, []);
+  assert.deepEqual(calls, []);
+  assert.equal(fs.readFileSync(res.localKeyPath, 'utf8'), 'sb-key-0123456789abcdef0123456789abcdef01234567\n');
 });
 
 // The fake wsl.exe for the wrapper tests: answers the distro list, accepts the key file,

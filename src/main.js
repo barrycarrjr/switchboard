@@ -64,14 +64,14 @@ import { readUserEnv, readMachineEnv } from '../core/env.js';
 import { dataDir, samePath, writeJsonAtomic } from '../core/paths.js';
 import { CONFIG_SIZE_LIMIT, buildBackupConfig, configSummary, keepLocalEnv, parseSwitchboardConfig, settingsFromConfig } from '../core/config.js';
 import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
-import { createGatewayServer, gatewayRecordFacts, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
+import { createGatewayServer, gatewayRecordFacts, makeAccessKeyForWindow, provisionLocalAndWslClient, readLocalClientKey, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
 import { createRulesWatcher, loadRulesSources, planRulesSetup, saveRulesSources, sourcesOutsideSharedFolder, syncRules } from '../core/rules-sync.js';
 import { createSkillsWatcher, setSkillState, syncSkills } from '../core/skills-sync.js';
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
 import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached } from '../core/t3env-run.js';
-import { createGatewayKey, updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
+import { updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { connectLineFor, keyConnectViews, lendingSetup } from '../core/lending-steps.js';
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
 import { writeGettingStarted } from '../core/getting-started.js';
@@ -2921,18 +2921,29 @@ ipcMain.handle('sb:gatewayState', async () => {
   // The status line under the box and the folded cards' statuses come from the same call,
   // with lending's own reading of what it would lend first, so "ready" is never said while
   // lending would refuse.
+  // Step 5 for WSL also needs the WSL distros (the same cached list Connect T3 Code reads,
+  // so no new wsl.exe call) and which key this computer's own key file holds; that key is
+  // matched in core and never sent to the window. A T3 Code reading that throws leaves the
+  // steps without environments rather than the whole tab blank.
+  const settings = loadSettings();
+  let t3Environments = [];
+  try { t3Environments = currentT3Status(); } catch { t3Environments = []; }
+  let wslDistros = null;
+  try { wslDistros = await wslDistrosCached(); } catch { wslDistros = null; }
   const setup = lendingSetup({
-    settings: loadSettings(),
+    settings,
     accounts: registry().accounts,
     running: status.running === true,
     startWithWindows: (await startup.fresh({ maxAgeMs: STARTUP_PAGE_MAX_AGE_MS })) ?? STARTUP_UNREAD,
-    t3Environments: currentT3Status(),
+    t3Environments,
     route: status.routes?.claude ?? null,
     events: status.events ?? [],
+    wslDistros,
+    clientKey: readLocalClientKey(),
   });
   // How to connect shows each key's line with its masked hint only; Copy fetches the real
   // line through sb:gatewayCopyConnectLine.
-  const connect = keyConnectViews(status.keys, status.endpointUrl);
+  const connect = keyConnectViews(status.keys, status.endpointUrl, settings);
   return { ...status, scopeWords: LENDING_SCOPE_WORDS, events: (status.events ?? []).map((ev) => ({ ...ev, ...gatewayRecordFacts(ev) })), setup, connect };
 });
 
@@ -3001,21 +3012,22 @@ ipcMain.handle('sb:gatewaySetPort', async (_e, port) => {
 
 ipcMain.handle('sb:gatewayCreateKey', async (_e, { label, scope } = {}) => {
   try {
-    const { settings, key, secret } = createGatewayKey(loadSettings(), { label, scope });
-    saveSettings(settings);
-    // Every scope, `lan` included: a LAN gateway's own WSL distros and local callers use
-    // the same key file and wrapper, and leaving them out made a `lan` key a hand install.
-    let provisioned = null;
-    try {
-      provisioned = await provisionLocalAndWslClient({
-        token: secret,
-        leaseScriptPath: path.join(here, '..', 'bin', 'switchboard-lease'),
-      });
-    } catch {
-      provisioned = null;
-    }
+    // const { settings, key, secret } = createGatewayKey(loadSettings(), { label, scope });
+    // saveSettings(settings);
+    // Every scope WSL may use, `lan` included: a LAN gateway's own WSL distros and local
+    // callers use the same key file and wrapper, and leaving them out made a `lan` key a hand
+    // install. A key for this computer only goes into this computer's key file alone, because
+    // in WSL it would replace a key that works there with one WSL is refused with. The key
+    // itself stays in this process (core's makeAccessKeyForWindow answers without it): Copy
+    // on How to connect fetches the line through sb:gatewayCopyConnectLine when a person asks.
+    const { key, provisioned } = await makeAccessKeyForWindow(loadSettings(), { label, scope }, {
+      save: saveSettings,
+      provision: provisionLocalAndWslClient,
+      leaseScriptPath: path.join(here, '..', 'bin', 'switchboard-lease'),
+    });
     const status = await gatewayServer.status();
-    return { ok: true, key, secret, provisioned, status };
+    // return { ok: true, key, secret, provisioned, status };
+    return { ok: true, key, provisioned, status };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
   }
@@ -3030,9 +3042,12 @@ ipcMain.handle('sb:gatewayInstallClient', async (_e, keyId = null) => {
     if (!target || typeof target.token !== 'string') {
       return { ok: false, error: 'There is no access key yet. Make an access key first.' };
     }
+    // As when a key is made: one for this computer only is not put into WSL, where it would
+    // replace a key that works with one that is refused.
     const res = await provisionLocalAndWslClient({
       token: target.token,
       leaseScriptPath: path.join(here, '..', 'bin', 'switchboard-lease'),
+      wsl: target.scope !== 'localhost',
     });
     return { ...res, keyLabel: target.label };
   } catch (e) {

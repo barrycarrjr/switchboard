@@ -234,14 +234,24 @@ Six tabs, each with one line under the strip that says what it is for:
   on (with Who may connect beside it), keep Switchboard running (the Start with Windows
   switch, the same setting as Settings, General), and connect the place (Make access key for
   WSL or another computer; for T3 Code, Set up goes to the Connect T3 Code card). The count
-  at the top says how many are done, and only the first step still to do has a filled
-  button. Turn lending on is never greyed out: with nothing approved it says why WSL and
+  at the top says how many are done, and only the next step has a filled button, never Turn
+  lending off. For T3 Code the next step after steps 1 and 2 is its own Set up, which turns
+  lending on itself. Turn lending on is never greyed out: with nothing approved it says why WSL and
   other computers would get nothing. Another computer needs Who may connect set to "This
   computer, WSL and my network" and Windows Firewall to allow Switchboard; Turn lending on
-  asks before it changes Who may connect, and a no leaves it as it was. Step 5 for WSL is
-  ticked once a key WSL may use exists (Switchboard puts each key it makes into WSL), for
-  another computer only once that computer has borrowed with its key, and for T3 Code once
-  one of its environments works. Codex and Antigravity are not lent; the other place signs
+  asks before it changes Who may connect, and a no leaves it as it was. When lending is
+  already on but Who may connect shuts the chosen place out, step 3 offers "Let my network
+  connect" (or "Let WSL connect"), which asks the same question and changes nothing on a no.
+  Step 5 is ticked only from what belongs to that place. For WSL: once WSL has borrowed
+  with a key it may use, or once the key Switchboard last put into WSL (read from this
+  computer's own `~/.config/switchboard/client-key`, which is written with every WSL copy)
+  is still there and lets WSL in; not when no WSL was found, when that key was cancelled or
+  when it lets in only this computer. For another computer: only once a request with its
+  key came from an address on my network, because Switchboard also puts that key into this
+  computer and WSL, so a use from either says nothing about the other computer (lending
+  keeps, for each key, when it was last used from this computer, WSL and my network; a key
+  used before Switchboard kept that says it cannot tell yet). For T3 Code: once one of its
+  environments works. Codex and Antigravity are not lent; the other place signs
   in to those itself. Under the box one status line says whether Claude Code accounts can
   be lent now, from the same state the steps read and from what lending itself would hand
   out first: "Claude Code: not ready to lend. 0 of 1 accounts on the switching list." with
@@ -249,13 +259,19 @@ Six tabs, each with one line under the strip that says what it is for:
   "Lending is off"; it says ready only when a row on the switching list can be used and
   lending is on. Then three cards folded to one row each, with a grey status and Details:
   Connect T3 Code, Access keys (the address and Copy address are inside, above the keys) and
-  Recent activity. Turn lending on and Who may connect are only in step 3. After a key is
+  Recent activity. Recent activity's status counts as refused only what Switchboard itself
+  refused, and a request it handed on that the AI service answered with an error apart.
+  Turn lending on and Who may connect are only in step 3. After a key is
   made, a box says what to do with it: "The key was put into WSL for you. In WSL, start
   Claude Code with ~/.local/bin/switchboard-lease where you would type claude.", with Put
-  this key into WSL again; a key for another computer shows the line that connects it and
-  "Waiting for the first request from that computer" until it asks. On any key, How to
+  this key into WSL again; a key for another computer leads with the line that connects it,
+  Copy, and "Waiting for the first request from that computer" until a request with it comes
+  from my network, and says when it was also put into WSL. A key made with Only this
+  computer is not put into WSL (WSL would be refused with it, and it would replace a key
+  that works there), and nothing on the page says to use it there. On any key, How to
   connect shows that line with the key masked, and Copy puts the whole line, key included,
-  on the clipboard straight from the main process, so the key is never drawn in the window.
+  on the clipboard straight from the main process, so the key is never drawn in the window
+  and making a key puts nothing on the clipboard by itself.
   The line sets `SWITCHBOARD_URL` and `SWITCHBOARD_CLIENT_KEY`, which the switchboard-lease
   command reads.
 - Health: Checks (sign-in, billing and setup problems, plus the background programs being

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lendingSetup, keyConnectViews } from '../core/lending-steps.js';
-import { loadPage, all, textOf, buttonsOf, buttonNamed } from '../test-support/fake-page.js';
+import { lendingSetup, keyConnectViews, KEY_FOR_ANOTHER, KEY_ALSO_IN_WSL, KEY_THIS_COMPUTER, KEY_WAITING } from '../core/lending-steps.js';
+import { LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
+import { loadPage, makeNode, all, textOf, buttonsOf, buttonNamed } from '../test-support/fake-page.js';
 
 /**
  * What Other places draws under its setup box, by the page's own code, from what core worked
@@ -18,7 +19,8 @@ const wslKey = { id: 'k1', label: 'WSL on this computer', hint: 'sb-key-ab...yz'
 const farKey = { id: 'k2', label: 'Another computer', hint: 'sb-key-cd...wx', scope: 'lan', lastUsedAt: null };
 // The lending state as the main process hands it over: the keys, their lines from core, and
 // the setup box with its words. The real key is never in it.
-const state = (keys, input = {}) => ({ endpointUrl: ADDRESS, keys, connect: keyConnectViews(keys, ADDRESS), setup: coreSetup(input) });
+const state = (keys, input = {}, settings = {}) => ({ endpointUrl: ADDRESS, keys, connect: keyConnectViews(keys, ADDRESS, settings), setup: coreSetup(input) });
+const localKey = { id: 'k3', label: 'Here only', hint: 'sb-key-ef...uv', scope: 'localhost', lastUsedAt: null };
 
 function page({ answers = {}, stored = {} } = {}) {
   const calls = [];
@@ -121,9 +123,13 @@ test('a key for another computer shows the line without the key, waits for that 
   await buttonNamed(box, 'Copy').click();
   assert.deepEqual(p.calls, [['gatewayCopyConnectLine', 'k2']]);
   assert.deepEqual(p.toasts, ['Copied the line for "Another computer". The key is in it, so paste it only into that computer.']);
-  // Once that computer has asked, the box stops waiting.
-  const used = textOf(p.newAccessKeyBox({ id: 'k2', label: 'Another computer', scope: 'lan', wslDistros: [] }, state([{ ...farKey, lastUsedAt: 5 }])));
+  // Once that computer has asked, the box stops waiting; a use from WSL is not that computer.
+  const usedKey = { ...farKey, lastUsedAt: 5 };
+  const stored = (lastUsedFrom) => ({ gatewayKeys: { k2: { ...usedKey, token: 'stored', lastUsedFrom } } });
+  const used = textOf(p.newAccessKeyBox({ id: 'k2', label: 'Another computer', scope: 'lan', wslDistros: [] }, state([usedKey], {}, stored({ lan: 5 }))));
   assert.ok(!used.includes('Waiting for the first request'));
+  const fromWsl = textOf(p.newAccessKeyBox({ id: 'k2', label: 'Another computer', scope: 'lan', wslDistros: [] }, state([usedKey], {}, stored({ wsl: 5 }))));
+  assert.ok(fromWsl.includes('Waiting for the first request from that computer.'));
   // A key cancelled meanwhile draws no box.
   assert.equal(p.newAccessKeyBox({ id: 'gone', label: 'x', wslDistros: [] }, state([farKey])), null);
 });
@@ -150,4 +156,156 @@ test('step 5 for another computer copies the line for the key already made', asy
   assert.ok(textOf(step).includes('Waiting for the first request from that computer.'));
   await buttonNamed(step, 'Copy').click();
   assert.deepEqual(p.calls, [['gatewayCopyConnectLine', 'k2']]);
+});
+
+test('a key for another computer leads with that computer, and says it also went into WSL only when it did', () => {
+  const p = page();
+  const box = p.newAccessKeyBox({ id: 'k2', label: 'Another computer', scope: 'lan', wslDistros: ['Ubuntu'] }, state([farKey]));
+  const lines = all(box).filter((n) => n.className === 'lend-made-line' || n.className === 'gw-code').map((n) => n.innerHTML);
+  assert.deepEqual(lines, [KEY_FOR_ANOTHER, state([farKey]).connect.k2.line.replace(/"/g, '&quot;'), KEY_WAITING, KEY_ALSO_IN_WSL]);
+  assert.ok(!textOf(box).includes('start Claude Code with'), 'no WSL instructions for a key meant for another computer');
+  // No WSL took it: nothing about WSL, and nothing that reads as if it cannot be used elsewhere.
+  const none = textOf(p.newAccessKeyBox({ id: 'k2', label: 'Another computer', scope: 'lan', wslDistros: [] }, state([farKey])));
+  assert.ok(none.startsWith('New access key: Another computer ' + KEY_FOR_ANOTHER));
+  assert.ok(!none.includes('No WSL took the key'), none);
+  assert.ok(!none.includes(KEY_ALSO_IN_WSL), none);
+});
+
+test('a key for this computer only is never said to work in WSL, and is not offered for WSL', () => {
+  const p = page();
+  // Even if the answer says distros took it, WSL is refused with this key.
+  const box = p.newAccessKeyBox({ id: 'k3', label: 'Here only', scope: 'localhost', wslDistros: ['Ubuntu'] }, state([localKey]));
+  const text = textOf(box);
+  assert.ok(text.includes(KEY_THIS_COMPUTER));
+  assert.ok(!text.includes('was put into WSL'));
+  assert.ok(!text.includes('In WSL, start Claude Code'));
+  assert.deepEqual(buttonsOf(box).map((b) => b.innerHTML), ['Dismiss']);
+  const drawer = p.keyConnectDrawer(localKey, state([localKey]));
+  assert.ok(textOf(drawer).startsWith('This key lets in only this computer, so WSL and other computers are refused with it.'));
+  assert.equal(buttonNamed(drawer, 'Put this key into WSL again'), null);
+  // A key WSL may use keeps the button and the steps for the other place.
+  const wslDrawer = p.keyConnectDrawer(wslKey, state([wslKey]));
+  assert.ok(textOf(wslDrawer).startsWith('The steps for putting this key into the other place.'));
+  assert.ok(buttonNamed(wslDrawer, 'Put this key into WSL again'));
+});
+
+// ---- The whole section, drawn by renderGateway with its real helpers against a fake bridge.
+
+const PAGE_NAMES = [
+  'renderSeqs', 'beginRender', 'isCurrentRender', 'safeColor', 'colorDot', 'cardButton', 'cardArea', 'stepMark', 'themeChoiceStep',
+  'gatewayScopeLabel', 'formatGatewayTimeAgo', 'GATEWAY_REFUSALS', 'GATEWAY_ASKED', 'GATEWAY_REPORTS', 'ownWords', 'gatewayEventView', 'passThroughResult',
+  't3EnvStateText', 't3SetupSummary', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox',
+  'DETAILS_ARROW', 'lendingFoldCard', 'lendingStatusRow', 'goToNextLendingStep', 'copyConnectLine', 'putKeyIntoWsl', 'madeKeyFrom', 'newAccessKeyBox',
+  'keyConnectDrawer', 'copyAddress', 'renderGateway',
+];
+
+function wholePage(states, { answers = {} } = {}) {
+  const calls = [];
+  const toasts = [];
+  const clipboard = [];
+  let reads = 0;
+  const sb = new Proxy({}, {
+    get: (_t, name) => async (...args) => {
+      calls.push([name, ...args]);
+      if (name === 'gatewayState') return states[Math.min(reads++, states.length - 1)];
+      if (name === 't3EnvState') return { ok: true, environments: [], distros: ['Ubuntu'], local: true };
+      return answers[name] ?? { ok: true };
+    },
+  });
+  const body = makeNode('body');
+  const tab = makeNode('section');
+  tab.id = 'tab-gateway';
+  body.appendChild(tab);
+  const document = {
+    body,
+    createElement: makeNode,
+    createDocumentFragment: () => makeNode('#fragment'),
+    createTextNode: (t) => { const n = makeNode('#text'); n.textContent = t; return n; },
+    querySelector: (sel) => body.querySelector(sel),
+    querySelectorAll: (sel) => body.querySelectorAll(sel),
+  };
+  const p = loadPage(PAGE_NAMES, ['renderGateway'], {
+    lets: { gatewayTimer: null, lendingPlace: 'wsl', lastLendingSetup: null, lastMadeAccessKey: null, openGatewayQuickConnectKeyId: null, lastT3SetupLines: null, t3SetupBusy: false },
+    globals: {
+      document,
+      sb,
+      localStorage: { getItem: () => null, setItem: () => {} },
+      navigator: { clipboard: { writeText: async (t) => { clipboard.push(t); } } },
+      toast: (t) => toasts.push(t),
+      openTab: () => {},
+      confirm: () => true,
+    },
+  });
+  return { ...p, tab, calls, toasts, clipboard };
+}
+
+const pageState = (keys = [], input = {}) => {
+  const settings = { gatewayKeys: Object.fromEntries(keys.map((k) => [k.id, { ...k, token: 'stored' }])), ...(input.settings ?? {}) };
+  return {
+    running: false,
+    scope: 'localhost-wsl',
+    scopeWords: LENDING_SCOPE_WORDS,
+    endpointUrl: ADDRESS,
+    keys,
+    events: [],
+    connect: keyConnectViews(keys, ADDRESS, settings),
+    setup: lendingSetup({ accounts: [main], startWithWindows: off, identityOf: () => null, ...input, settings }),
+  };
+};
+
+test('the page opens with the setup box, then the status line, then Connect T3 Code, Access keys and Recent activity, each folded with its status', async () => {
+  const st = pageState();
+  const p = wholePage([st]);
+  await p.renderGateway();
+  const grid = p.tab.children[0];
+  assert.ok(grid, 'the section is drawn');
+  const kinds = grid.children.map((c) => {
+    if (c.className.split(' ').includes('lend-setup')) return 'setup';
+    if (c.className.split(' ').includes('lend-status')) return 'status';
+    return c.querySelector('h3')?.id ?? c.className;
+  });
+  assert.deepEqual(kinds, ['setup', 'status', 'gw-t3', 'gw-keys', 'gw-feed']);
+  // The status line says core's words, with Set up.
+  const status = grid.children[1];
+  assert.ok(textOf(status).includes('<b>Claude Code: not ready to lend.</b> <span>0 of 1 accounts on the switching list.</span>'));
+  assert.ok(buttonNamed(status, 'Set up'));
+  // Each card is folded to one row, with core's grey status.
+  const cards = grid.children.slice(2);
+  assert.deepEqual(cards.map((c) => c.classList.contains('compact')), [true, true, true]);
+  assert.deepEqual(cards.map((c) => c.querySelector('.fold-status').innerHTML), [st.setup.cards.t3, st.setup.cards.keys, st.setup.cards.activity]);
+  assert.deepEqual(cards.map((c) => c.querySelector('.fold-status').innerHTML), ['No T3 Code environment set up yet.', 'No keys yet.', 'Nothing yet.']);
+  // One Turn lending on and one Who may connect for lending, both in step 3.
+  const everything = all(p.tab);
+  assert.equal(everything.filter((n) => n.tag === 'button' && n.innerHTML === 'Turn lending on').length, 1);
+  assert.equal(everything.filter((n) => n.className === 'lend-who').length, 1);
+  assert.ok(everything.find((n) => n.className === 'lend-who').closest('.lend-step').dataset.step === 'lending');
+  // The address is inside Access keys, as its first area.
+  const keysCard = cards[1];
+  const areas = keysCard.children.filter((c) => c.className.split(' ').includes('account-area'));
+  assert.equal(areas[1].querySelector('.area-title').innerHTML, 'Address');
+  assert.ok(textOf(areas[1]).includes(ADDRESS));
+  assert.equal(everything.filter((n) => n.className === 'gw-url').length, 1, 'the address is drawn once');
+  // Only the one next step is filled.
+  assert.deepEqual(everything.filter((n) => n.tag === 'button' && n.className.split(' ').includes('primary')).map((b) => b.innerHTML), ['Add Main']);
+});
+
+test('the Access keys card\'s Make access key puts nothing on the clipboard and keeps no key in the page', async () => {
+  const made = { id: 'k9', label: 'Laptop', hint: 'sb-key-zz...zz', scope: 'localhost-wsl', lastUsedAt: null };
+  const p = wholePage([pageState(), pageState([made])], {
+    answers: { gatewayCreateKey: { ok: true, key: made, provisioned: { ok: true, wslDistros: ['Ubuntu'] } } },
+  });
+  await p.renderGateway();
+  const keysCard = p.tab.children[0].children.find((c) => c.querySelector('h3')?.id === 'gw-keys');
+  const input = all(keysCard).find((n) => n.tag === 'input' && n.placeholder.startsWith('Who is it for?'));
+  input.value = 'Laptop';
+  await buttonNamed(keysCard, '+ Make access key').click();
+  assert.deepEqual(p.calls.filter((c) => c[0] === 'gatewayCreateKey'), [['gatewayCreateKey', { label: 'Laptop', scope: 'localhost-wsl' }]]);
+  assert.deepEqual(p.clipboard, [], 'nothing reaches the clipboard without a press on Copy');
+  assert.deepEqual(p.toasts, ['Made a key for "Laptop" and put it into WSL (Ubuntu).']);
+  assert.deepEqual(p.vars().lastMadeAccessKey, { id: 'k9', label: 'Laptop', scope: 'localhost-wsl', wslDistros: ['Ubuntu'] });
+  // The page is drawn again with the box that says what to do with the key, under the steps.
+  await new Promise((r) => setTimeout(r, 0));
+  const grid = p.tab.children[0];
+  assert.ok(grid.children[1].className.split(' ').includes('lend-made'), 'the new key box sits under the setup box');
+  assert.ok(textOf(grid.children[1]).includes('The key was put into WSL for you.'));
 });

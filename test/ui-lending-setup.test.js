@@ -13,7 +13,7 @@ const main = { id: 'claude-main', provider: 'claude', label: 'Main', home: '' };
 const off = { supported: true, on: false, disabledByWindows: false };
 const coreSetup = (input = {}) => lendingSetup({ accounts: [main], startWithWindows: off, identityOf: () => null, ...input });
 
-function page({ place = 'wsl', confirmAnswer = true, answers = {}, roots = [] } = {}) {
+function page({ place = 'wsl', confirmAnswer = true, answers = {}, roots = [], last = null } = {}) {
   const calls = [];
   const toasts = [];
   let redraws = 0;
@@ -24,22 +24,24 @@ function page({ place = 'wsl', confirmAnswer = true, answers = {}, roots = [] } 
     },
   });
   const opened = [];
+  const asked = [];
   const p = loadPage(
-    ['LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'madeKeyFrom', 'copyConnectLine', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox'],
-    ['lendingSetupBox', 'chooseLendingPlace'],
+    ['DETAILS_ARROW', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'madeKeyFrom', 'copyConnectLine', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox', 'lendingFoldCard', 'lendingStatusRow', 'goToNextLendingStep'],
+    ['lendingSetupBox', 'chooseLendingPlace', 'lendingFoldCard', 'lendingStatusRow'],
     {
-      lets: { lendingPlace: place, lastMadeAccessKey: null, openGatewayQuickConnectKeyId: null },
+      lets: { lendingPlace: place, lastLendingSetup: last, lastMadeAccessKey: null, openGatewayQuickConnectKeyId: null },
       roots,
       globals: {
         sb,
+        localStorage: { getItem: () => null, setItem: () => {} },
         toast: (t) => toasts.push(t),
         renderGateway: () => { redraws += 1; },
         openTab: (t) => opened.push(t),
-        confirm: () => confirmAnswer,
+        confirm: (q) => { asked.push(q); return confirmAnswer; },
       },
     },
   );
-  return { ...p, calls, toasts, opened, redraws: () => redraws };
+  return { ...p, calls, toasts, opened, asked, redraws: () => redraws };
 }
 
 const stepRow = (box, id) => all(box).find((n) => n.dataset?.step === id);
@@ -75,16 +77,25 @@ test('the commands in a step are set in code type, and a name from a record is e
   assert.ok(connect.innerHTML.includes('<code>~/.local/bin/switchboard-lease</code>'));
 });
 
-test('choosing another place draws that place\'s steps without a new reading', () => {
-  const p = page();
-  const box = p.lendingSetupBox(coreSetup());
+test('choosing another place draws that place\'s steps without a new reading, and keeps the keyboard on the choice', () => {
+  const setup = coreSetup();
+  const p = page({ last: setup });
+  const box = p.lendingSetupBox(setup);
+  p.document.body.appendChild(box);
   const another = all(box).find((n) => n.dataset?.lendPlace === 'another');
   another.click();
   assert.equal(p.vars().lendingPlace, 'another');
-  assert.equal(p.redraws(), 1);
-  const again = p.lendingSetupBox(coreSetup());
+  assert.equal(p.redraws(), 0, 'the tab is not read and drawn again');
+  const again = p.document.body.querySelector('.lend-setup');
+  assert.notEqual(again, box, 'the box was drawn again in its place');
   assert.ok(textOf(again).includes('5. Connect another computer'));
-  assert.equal(all(again).find((n) => n.dataset?.lendPlace === 'another').getAttribute('aria-checked'), 'true');
+  const chosen = all(again).find((n) => n.dataset?.lendPlace === 'another');
+  assert.equal(chosen.getAttribute('aria-checked'), 'true');
+  assert.equal(chosen.focused, true, 'the arrow keys can go on from here');
+  // With nothing drawn yet, the whole tab is drawn.
+  const bare = page();
+  bare.chooseLendingPlace('t3');
+  assert.equal(bare.redraws(), 1);
 });
 
 test('Add Main puts the account on the switching list as a subscription row', async () => {
@@ -162,24 +173,66 @@ test('Make access key makes a WSL key and keeps what to say about it, never the 
 });
 
 test('T3 Code\'s Set up goes to the Connect T3 Code card, opening it when it is folded', async () => {
-  const card = makeNode('article');
-  card.className = 'acct account-card compact';
-  const title = makeNode('h3');
-  title.id = 'gw-t3';
-  card.appendChild(title);
-  const toggle = makeNode('button');
-  toggle.className = 'account-head-toggle';
-  toggle.addEventListener('click', () => card.classList.remove('compact'));
-  card.appendChild(toggle);
+  const p = page({ place: 't3' });
+  // The card as the page builds it: folded, with Details, and the Set up form inside.
+  const { card } = p.lendingFoldCard({ titleId: 'gw-t3', title: 'Connect T3 Code', status: 'No T3 Code environment set up yet.' });
+  const form = makeNode('section');
+  form.className = 'account-area';
   const select = makeNode('select');
-  card.appendChild(select);
-  const p = page({ place: 't3', roots: [card] });
+  form.appendChild(select);
+  card.appendChild(form);
+  p.document.body.appendChild(card);
+  assert.ok(card.classList.contains('compact'), 'folded to start with');
   await buttonNamed(stepRow(p.lendingSetupBox(coreSetup()), 'connect'), 'Set up').click();
   await settle();
   assert.equal(card.classList.contains('compact'), false, 'the folded card is opened');
+  assert.equal(all(card).find((n) => n.className === 'details-btn').getAttribute('aria-expanded'), 'true');
   assert.equal(select.scrolled, true);
   assert.equal(select.focused, true);
   assert.deepEqual(p.calls, [], 'nothing is set up until a place is picked there');
+});
+
+test('for T3 Code with steps 1 and 2 done, Set up is the filled button, and the status line goes to it', async () => {
+  const on = { supported: true, on: true, disabledByWindows: false };
+  const settings = { lanes: [{ id: 'lane-1', accountId: 'claude-main', harness: 'claude', billing: 'metered' }] };
+  const setup = coreSetup({ settings, startWithWindows: on });
+  const p = page({ place: 't3' });
+  const box = p.lendingSetupBox(setup);
+  p.document.body.appendChild(box);
+  const filled = buttonsOf(box).filter((b) => b.className.split(' ').includes('primary'));
+  assert.deepEqual(filled.map((b) => b.innerHTML), ['Set up']);
+  assert.equal(filled[0].dataset.lendAction, 't3-setup');
+  assert.equal(buttonNamed(stepRow(box, 'lending'), 'Turn lending on').className.split(' ').includes('primary'), false);
+  const status = p.lendingStatusRow(setup.status);
+  await buttonNamed(status, 'Set up').click();
+  assert.equal(buttonNamed(stepRow(box, 'connect'), 'Set up').focused, true, 'the status line\'s Set up goes to step 5, not to Turn lending on');
+  assert.equal(buttonNamed(stepRow(box, 'lending'), 'Turn lending on').focused, false);
+});
+
+test('with lending on but Who may connect too narrow, the filled button asks to widen it and never turns lending off', async () => {
+  const on = { supported: true, on: true, disabledByWindows: false };
+  const settings = { lanes: [{ id: 'lane-1', accountId: 'claude-main', harness: 'claude', billing: 'metered' }], gateway: { enabled: true, scope: 'localhost-wsl' } };
+  const setup = coreSetup({ settings, running: true, startWithWindows: on });
+  const yes = page({ place: 'another', answers: { gatewaySetScope: { ok: true } } });
+  const box = yes.lendingSetupBox(setup);
+  const filled = buttonsOf(box).filter((b) => b.className.split(' ').includes('primary'));
+  assert.deepEqual(filled.map((b) => b.innerHTML), ['Let my network connect']);
+  assert.equal(buttonNamed(box, 'Turn lending off'), null, 'Turn lending off is not offered in that state');
+  await filled[0].click();
+  assert.deepEqual(yes.asked, ['Another computer can connect only with This computer, WSL and my network under Who may connect. Change it to that now? Windows Firewall must also allow Switchboard.']);
+  assert.deepEqual(yes.calls, [['gatewaySetScope', 'lan']], 'only widened, after asking; lending stays on');
+  assert.deepEqual(yes.toasts, ['Who may connect: This computer, WSL and my network.']);
+  // A no changes nothing at all.
+  const no = page({ place: 'another', confirmAnswer: false });
+  await buttonsOf(no.lendingSetupBox(setup)).find((b) => b.innerHTML === 'Let my network connect').click();
+  assert.deepEqual(no.calls, []);
+  // WSL with Only this computer: the same, for WSL.
+  const narrow = coreSetup({ settings: { ...settings, gateway: { enabled: true, scope: 'localhost' } }, running: true, startWithWindows: on });
+  const wsl = page({ place: 'wsl' });
+  const wslFilled = buttonsOf(wsl.lendingSetupBox(narrow)).filter((b) => b.className.split(' ').includes('primary'));
+  assert.deepEqual(wslFilled.map((b) => b.innerHTML), ['Let WSL connect']);
+  await wslFilled[0].click();
+  assert.deepEqual(wsl.calls, [['gatewaySetScope', 'localhost-wsl']]);
 });
 
 test('with no Claude Code account, step 1 opens Accounts', async () => {

@@ -3633,17 +3633,31 @@ const LENDING_SETUP_WORDS = {
 // The place chosen in the setup box. It is only a view of the steps core worked out for all
 // three places, so it is kept by the page and not saved.
 let lendingPlace = 'wsl';
+// What core said for all three places at the last drawing, so choosing a place draws the box
+// again from it with no new reading.
+let lastLendingSetup = null;
 
 /** A step's grey line, escaped, with the commands a person types set in code type. */
 function lendingNoteHtml(text) {
   return esc(text).replace(/~\/\.local\/bin\/switchboard-lease|switchboard run/g, (m) => `<code>${m}</code>`);
 }
 
-/** Choose where the accounts are to be used, and draw the steps for that place. */
+/**
+ * Choose where the accounts are to be used, and draw the steps for that place. Only the box is
+ * drawn again, from what core already said for every place, and the chosen place keeps the
+ * keyboard focus, so the arrow keys can go on moving it.
+ */
 function chooseLendingPlace(id) {
   if (lendingPlace === id) return;
   lendingPlace = id;
-  renderGateway();
+  const box = $('.lend-setup');
+  if (!box || !lastLendingSetup) {
+    renderGateway();
+    return;
+  }
+  const fresh = lendingSetupBox(lastLendingSetup);
+  box.replaceWith(fresh);
+  [...fresh.querySelectorAll('.choice')].find((b) => b.dataset.lendPlace === id)?.focus();
 }
 
 /**
@@ -3673,9 +3687,14 @@ async function runLendingAction(action, button) {
     await copyConnectLine(action.keyId);
     return;
   }
+  // Lending is on but Who may connect shuts the place out: ask, and change nothing on a no.
+  if (action.kind === 'widen' && !confirm(action.ask)) return;
   if (button) button.disabled = true;
   try {
-    if (action.kind === 'add-to-list') {
+    if (action.kind === 'widen') {
+      const res = await sb.gatewaySetScope(action.to);
+      toast(res?.ok ? `Who may connect: ${action.toLabel}.` : 'Could not change who may connect: ' + (res?.error || 'unknown error'));
+    } else if (action.kind === 'add-to-list') {
       const res = await sb.addLane({ accountId: action.accountId, billing: 'subscription' });
       toast(res?.ok ? `Put ${action.accountLabel} on the switching list.` : 'Could not put it on the switching list: ' + (res?.error || 'unknown error'));
     } else if (action.kind === 'approve') {
@@ -3783,6 +3802,8 @@ function lendingSetupBox(setup) {
   const view = views[lendingPlace] ?? views[setup?.places?.[0]?.id] ?? null;
   const card = el('article', 'acct account-card lend-setup');
   card.setAttribute('aria-labelledby', 'lend-title');
+  // Which step core named as the next one, for Set up on the status line.
+  card.dataset.next = view?.next ?? '';
   const head = el('div', 'lend-head');
   const top = el('div', 'lend-top');
   const title = el('h3', 'account-name', esc(LENDING_SETUP_WORDS.title));
@@ -3897,11 +3918,16 @@ function lendingStatusRow(status) {
   return card;
 }
 
-/** Set up on the status line: bring the first step still to do into view, with its control focused. */
+/**
+ * Set up on the status line: bring the next step into view, with its control focused. Core
+ * names it (for T3 Code that is its own Set up, not Turn lending on); with none named, the
+ * first step still to do.
+ */
 function goToNextLendingStep() {
   const box = $('.lend-setup');
   if (!box) return;
-  const next = [...box.querySelectorAll('.lend-step')].find((s) => s.dataset.done !== 'true');
+  const steps = [...box.querySelectorAll('.lend-step')];
+  const next = steps.find((s) => box.dataset.next && s.dataset.step === box.dataset.next) ?? steps.find((s) => s.dataset.done !== 'true');
   const target = next ?? box;
   target.scrollIntoView({ block: 'center' });
   const control = [...target.querySelectorAll('button')].find((b) => !b.disabled) ?? target.querySelector('select') ?? target.querySelector('input');
@@ -3943,30 +3969,32 @@ function madeKeyFrom(res, scope) {
 }
 
 /**
- * The box under the steps after a key is made: what to do with it now. A key that went into
- * WSL says how to start Claude Code there; a key for another computer shows the line that
- * connects it (with the masked key; Copy puts the real one on the clipboard) and waits for
- * that computer's first request. The sentences come from core.
+ * The box under the steps after a key is made: what to do with it now. A key for another
+ * computer leads with that computer: the line that connects it (with the masked key; Copy
+ * puts the real one on the clipboard) and whether Switchboard is still waiting for its first
+ * request. A key that went into WSL says how to start Claude Code there, and a key for this
+ * computer only says WSL is refused with it. The sentences, and whether WSL may use the key,
+ * come from core (keyConnectViews), from the key as it is now.
  */
 function newAccessKeyBox(made, st) {
   const key = (st?.keys ?? []).find((k) => k.id === made.id);
   if (!key) return null;
-  const words = st?.setup?.keyWords ?? {};
+  const connect = st?.connect?.[made.id] ?? null;
   const box = el('div', 'gw-secret-banner lend-made');
   box.dataset.keyId = made.id;
   box.appendChild(el('b', null, esc(`New access key: ${made.label}`)));
   const inWsl = (made.wslDistros ?? []).length > 0;
-  const said = inWsl ? words.inWsl : words.notInWsl;
-  if (said) box.appendChild(el('div', 'lend-made-line', lendingNoteHtml(said)));
-  const connect = st?.connect?.[made.id];
+  const said = (inWsl ? connect?.made?.tookWsl : connect?.made?.noWsl) ?? [];
   const forAnother = key.scope === 'lan';
+  if (said[0]) box.appendChild(el('div', 'lend-made-line', lendingNoteHtml(said[0])));
   if (forAnother && connect) {
     box.appendChild(el('div', 'gw-code', esc(connect.line)));
     if (connect.waiting) box.appendChild(el('div', 'lend-made-line', esc(connect.waiting)));
   }
+  for (const line of said.slice(1)) box.appendChild(el('div', 'lend-made-line', lendingNoteHtml(line)));
   const actions = el('div', 'lend-made-actions');
   if (forAnother) actions.appendChild(cardButton('Copy', () => copyConnectLine(made.id)));
-  actions.appendChild(cardButton('Put this key into WSL again', () => putKeyIntoWsl(made.id)));
+  if (connect?.wsl) actions.appendChild(cardButton('Put this key into WSL again', () => putKeyIntoWsl(made.id)));
   actions.appendChild(cardButton('Dismiss', () => {
     lastMadeAccessKey = null;
     renderGateway();
@@ -3976,15 +4004,19 @@ function newAccessKeyBox(made, st) {
 }
 
 /**
- * How to connect, under one key's row: put it into WSL again, copy the command and the
- * address, and the line that connects another computer. The line on screen carries the
- * key's masked hint; Copy puts the whole line, the key in it, on the clipboard.
+ * How to connect, under one key's row: put it into WSL again (only for a key WSL may use),
+ * copy the command and the address, and the line that connects another computer. The line on
+ * screen carries the key's masked hint; Copy puts the whole line, the key in it, on the
+ * clipboard. Whether WSL may use the key comes from core (keyConnectViews).
  */
 function keyConnectDrawer(k, st) {
+  const connect = st?.connect?.[k.id] ?? null;
   const box = el('div', 'gw-drawer-box');
-  box.appendChild(el('div', 'muted', 'The steps for putting this key into the other place. In the other place, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.'));
+  // A key for this computer only cannot be put into another place, so its first line says so.
+  if (connect?.wsl === false) box.appendChild(el('div', 'muted', 'This key lets in only this computer, so WSL and other computers are refused with it.'));
+  else box.appendChild(el('div', 'muted', 'The steps for putting this key into the other place. In the other place, start Claude Code with ~/.local/bin/switchboard-lease where you would type claude.'));
   const actionsRow = el('div', 'gw-drawer-actions');
-  actionsRow.appendChild(cardButton('Put this key into WSL again', () => putKeyIntoWsl(k.id)));
+  if (connect?.wsl) actionsRow.appendChild(cardButton('Put this key into WSL again', () => putKeyIntoWsl(k.id)));
   actionsRow.appendChild(cardButton('Copy the switchboard-lease command', async () => {
     const p = '~/.local/bin/switchboard-lease';
     try {
@@ -3996,7 +4028,6 @@ function keyConnectDrawer(k, st) {
   }));
   actionsRow.appendChild(cardButton('Copy address', () => copyAddress(st.endpointUrl)));
   box.appendChild(actionsRow);
-  const connect = st?.connect?.[k.id];
   if (connect) {
     const snippetBox = el('div', 'gw-snippet');
     const snippetCode = el('span', '', esc(connect.line));
@@ -4038,6 +4069,7 @@ async function renderGateway() {
   // of each; the address and Copy address are under Access keys. The old lending block is
   // kept below, switched off.
   const grid = el('div', 'account-grid one-column lend-grid');
+  lastLendingSetup = st.setup ?? null;
   if (st.setup) grid.appendChild(lendingSetupBox(st.setup));
   const made = lastMadeAccessKey ? newAccessKeyBox(lastMadeAccessKey, st) : null;
   if (made) grid.appendChild(made);
@@ -4286,7 +4318,8 @@ async function renderGateway() {
       // 4. Last lent and Today cells
       const routeTd = el('td');
       routeTd.style.color = 'var(--muted)';
-      routeTd.innerHTML = `${routeText}<br>${Number(k.requestsToday) || 0} today`;
+      const today = Number(k.requestsToday) || 0;
+      routeTd.innerHTML = `${routeText}<br>${today} request${today === 1 ? '' : 's'} today`;
       tr.appendChild(routeTd);
 
       // const todayTd = el('td');
@@ -4413,12 +4446,15 @@ async function renderGateway() {
     const wslNote = res.provisioned?.wslDistros?.length
       ? ` and put it into WSL (${res.provisioned.wslDistros.join(', ')})`
       : (res.provisioned?.ok ? ' and saved it to ~/.config/switchboard/client-key' : '');
-    try {
-      await navigator.clipboard.writeText(res.secret);
-      toast(`Made a key for "${res.key.label}"${wslNote}. Copied the key to the clipboard.`);
-    } catch {
-      toast(`Made a key for "${res.key.label}"${wslNote}.`);
-    }
+    // The key is never handed to the window, so nothing is put on the clipboard here: the box
+    // under the steps and How to connect offer Copy, which goes through the main process.
+    // try {
+      // await navigator.clipboard.writeText(res.secret);
+      // toast(`Made a key for "${res.key.label}"${wslNote}. Copied the key to the clipboard.`);
+    // } catch {
+      // toast(`Made a key for "${res.key.label}"${wslNote}.`);
+    // }
+    toast(`Made a key for "${res.key.label}"${wslNote}.`);
     renderGateway();
   }));
   // }, { primary: true }));
