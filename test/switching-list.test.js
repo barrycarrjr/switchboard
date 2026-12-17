@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { approvalFix, laneApproval } from '../core/lane-tokens.js';
 import { tempDir } from '../test-support/tempdir.js';
-import { addLane } from '../core/lane-admin.js';
+import { addLane, resolveAllAccounts } from '../core/lane-admin.js';
 import {
   ADD_TO_LIST, BILLING_CHOICES, PUT_ON_LIST, REMOVE_ROW_CONFIRM, SWITCHING_LIST_EMPTY, SWITCHING_LIST_FOOT, SWITCHING_LIST_LEAD,
   accountsOffList, putAccountsOnList, putOnListFromWindow, readWhen, resetWhen, switchingListView, toolSummaries, toolSummary,
@@ -279,6 +279,34 @@ test('an Antigravity row says Usage not reported where its card does: the deskto
   assert.deepEqual(row.state, { tone: 'unknown', text: card.title, action: null });
   assert.equal(card.title, USAGE_NOT_REPORTED);
   assert.equal(card.note, ANTIGRAVITY_NO_CLI_NOTE);
+});
+
+test('an Antigravity row built from the presence read for its drawing says what its card says, after agy is installed or Antigravity signed in', async () => {
+  // stateSnapshot reads the presence once and hands that one read to the row's sign-in
+  // (resolveAllAccounts) and to whether its usage is reported (switchingListView), as the
+  // card is drawn from a fresh read of its own. Each step below is a later drawing.
+  const rowFor = async (presence, antigravityQuota) => {
+    const laneAccounts = await resolveAllAccounts({ accounts: [] }, { antigravityImpl: async () => presence, presenceImpl: async () => [], installedImpl: async () => [] });
+    return switchingListView({
+      settings: { lanes: [lane('lane-ag', 'antigravity', 'antigravity', 'google')] },
+      accounts: [], laneAccounts, quotas: usageReadings({ antigravityQuota }), now: NOW, antigravity: presence,
+    }).rows[0].state.text;
+  };
+  const steps = [
+    [{ appInstalled: true, cliInstalled: false, signedIn: true }, { error: 'unavailable' }, USAGE_NOT_REPORTED],
+    // Install CLI: the card now reads the usage, and the row waits for it too.
+    [{ appInstalled: true, cliInstalled: true, signedIn: true }, null, 'Usage unknown \u00b7 not read yet'],
+    [{ appInstalled: true, cliInstalled: true, signedIn: true }, { error: 'unavailable' }, 'Usage unknown'],
+    // Signed out, then signed in again from the card.
+    [{ appInstalled: true, cliInstalled: true, signedIn: false }, null, 'Not signed in'],
+    [{ appInstalled: true, cliInstalled: true, signedIn: true }, null, 'Usage unknown \u00b7 not read yet'],
+  ];
+  for (const [presence, reading, text] of steps) {
+    const row = await rowFor(presence, reading);
+    assert.equal(row, text, JSON.stringify(presence));
+    const card = antigravityForWindow(presence).usage;
+    if (presence.signedIn) assert.equal(row === USAGE_NOT_REPORTED, card.reported === false, 'the row and the card agree');
+  }
 });
 
 test('a Claude Code folder\'s sign-in is read only for a row that holds a live approval', () => {

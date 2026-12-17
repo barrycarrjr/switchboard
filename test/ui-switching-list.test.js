@@ -24,7 +24,7 @@ const lift = lifter(HTML);
 
 const HELPERS = ['el', 'esc', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
   'switchingRuleLine', 'switchingSettingLink', 'switchingUses', 'switchingRow', 'switchingAction', 'switchingDrag', 'putOnListButton',
-  'switchingAddForm', 'switchingListPage', 'switchingWatch', 'switchingBusy', 'editingIn', 'shouldPollUsage', 'USAGE_POLL_MS'];
+  'switchingAddForm', 'switchingListPage', 'switchingWatch', 'switchingBusy', 'editingIn', 'keepFocus', 'shouldPollUsage', 'USAGE_POLL_MS'];
 
 /** The helpers above, with a stand-in bridge and page, all recording what they were asked in `calls`. */
 function load({ sb: sbOver = {}, page: pageOver = {}, real = [] } = {}) {
@@ -692,7 +692,10 @@ test('a change held while a menu or the add form was open is drawn when it close
   byClass(page.panel, 'menu')[0].classList.remove('open');
   page.switchingHoldOver();
   await settle();
-  assert.equal(page.document.activeElement, toggle, 'the "..." button kept the focus');
+  // The keyboard keeps its place: the same row's "..." button in the new drawing (keepFocus).
+  assert.notEqual(page.document.activeElement, toggle, 'the old button went with the old drawing');
+  assert.equal(page.document.activeElement, byClass(page.panel, 'kebab')[0]);
+  assert.deepEqual(page.document.activeElement.focusOptions, { preventScroll: true });
   assert.notEqual(state(), 'Not signed in');
 
   const form = landingPage();
@@ -707,6 +710,38 @@ test('a change held while a menu or the add form was open is drawn when it close
   await cancel.click();
   await settle();
   assert.notEqual(form.state(), 'Not signed in');
+});
+
+test('a drawing of the Switching list puts the keyboard back on the same row\'s control without scrolling, and leaves it alone when that control is gone', async () => {
+  const view = (workLogin, personalWeek) => switchingListView({
+    settings: { lanes: [lane('lane-1', 'claude-work', 'claude', 'anthropic'), lane('lane-2', 'claude-personal', 'claude', 'anthropic')], quotaWatch: 'auto' },
+    accounts: [{ ...work, login: workLogin }, personal],
+    quotas: { 'claude-personal': reading(personalWeek, 5 * DAY) },
+    now: NOW,
+  });
+  let current = view({ signedIn: false }, 30);
+  const page = load({ real: ['renderLanes', 'refreshLanesIfChanged'], sb: { state: async () => ({ switchingList: current, t3Colors: {} }) } });
+  page.panel.classList.add('on');
+  await page.renderLanes();
+  const row = (id) => walk(page.panel).find((n) => n.attrs?.['aria-labelledby'] === `lane-${id}`);
+  assert.ok(button(row('lane-1'), 'Approve') && button(row('lane-2'), 'Approve'), 'both rows offer Approve');
+  // On Personal's Approve when Personal's reading changes.
+  const approve = button(row('lane-2'), 'Approve');
+  approve.focus();
+  current = view({ signedIn: false }, 95);
+  assert.equal(await page.refreshLanesIfChanged(), true);
+  await settle();
+  assert.notEqual(page.document.activeElement, approve, 'the focus is not left on the button the drawing threw away');
+  assert.equal(page.document.activeElement, button(row('lane-2'), 'Approve'), 'Personal\'s Approve, not Work\'s');
+  assert.deepEqual(page.document.activeElement.focusOptions, { preventScroll: true });
+  // On Work's Sign in when its sign-in lands: there is no Sign in to go back to.
+  const signIn = button(row('lane-1'), 'Sign in');
+  signIn.focus();
+  current = view(signedIn, 95);
+  assert.equal(await page.refreshLanesIfChanged(), true);
+  await settle();
+  assert.equal(button(row('lane-1'), 'Sign in'), undefined);
+  assert.equal(page.document.activeElement, signIn, 'the focus is left where the drawing put it');
 });
 
 test('a refresh, the window coming back and leaving the page reach the Switching list', () => {
@@ -737,9 +772,14 @@ test('main.js sends the summaries and the page from core, and the bridge has its
   const snapshot = main.slice(from, main.indexOf('\n}\n', from));
   assert.ok(main.includes("import { putOnListFromWindow, switchingListView, toolSummaries } from '../core/switching-list.js';\n"));
   assert.ok(snapshot.includes('    toolSummaries: toolSummaries({ providers, accounts, mode: settings.quotaWatch, lanes: settings.lanes }),\n'));
-  assert.ok(snapshot.includes('    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt, antigravity: trayFacts.antigravity }),\n'));
-  // The Antigravity row takes the presence its card is given, and the card's own reading.
-  assert.ok(main.includes('    trayFacts.antigravity = antigravity;\n'));
+  assert.ok(snapshot.includes('    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt, antigravity }),\n'));
+  // The Antigravity row takes Antigravity's presence from one read made for this drawing, the
+  // same read its sign-in comes from and as fresh as the card's own (sb:antigravity), never a
+  // copy kept from start-up, which went stale after the card's Install CLI or Sign in.
+  assert.ok(snapshot.includes('  const antigravity = await antigravityPresence().catch(() => null);\n  const allAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });\n'));
+  assert.doesNotMatch(main, /trayFacts\.antigravity\b(?!Quota)/, 'no kept copy of the presence is read or written');
+  assert.ok(main.includes("ipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));\n"), 'the card reads it fresh too');
+  // And the card's own reading.
   assert.ok(main.includes("ipcMain.handle('sb:antigravityQuota', async (_e, force = false) => {\n  const reading = await getAntigravityQuota(force);\n  trayFacts.antigravityQuota = reading;\n  return reading;\n});\n"));
   // Whether a tool reports usage, and the words for one that does not, are one answer for the
   // cards, the list and the tray (usageReporting), and the Antigravity reading the list gets

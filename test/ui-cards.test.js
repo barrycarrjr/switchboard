@@ -31,6 +31,7 @@ function makeDom() {
       innerHTML: '',
       textContent: '',
       title: '',
+      dataset: {},
       style: { setProperty(k, v) { this[k] = v; } },
       attrs: {},
       children: [],
@@ -53,10 +54,13 @@ function makeDom() {
   return { document: { createElement, createTextNode: (text) => ({ tag: '#text', textContent: text, className: '' }) } };
 }
 
+// Each time a list or form on Accounts says it has closed (accountsHoldOver), in order.
+const holdOvers = [];
+
 function load(names, exports) {
   const { document } = makeDom();
   const src = [lift('el'), lift('esc'), lift('safeColor'), lift('colorDot'), lift('accountDot'), lift('cardStartsFolded'), lift('setCardFolded'), lift('detailsCardShell'), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
-  return new Function('document', src)(document);
+  return new Function('document', 'accountsHoldOver', src)(document, () => holdOvers.push('closed'));
 }
 
 const PROVIDERS = [{ id: 'claude', name: 'Claude Code' }, { id: 'codex', name: 'Codex' }, { id: 'gemini', name: 'Gemini CLI' }];
@@ -174,13 +178,17 @@ test('the shelf lists only the tools you do not have, and the button opens it', 
   assert.deepEqual(list.children.map((row) => row.children[0].children[0].innerHTML), ['Qwen Code']);
   assert.equal(list.children[0].children[0].children[1].innerHTML, 'Signs in with Qwen OAuth.');
 
+  assert.equal(list.dataset.drawnOpen, 'false', 'so a drawing would close it again once opened');
+  holdOvers.length = 0;
   toggle.click();
   assert.equal(list.classList.contains('open'), true);
   assert.equal(toggle.attrs['aria-expanded'], 'true');
   assert.equal(toggle.textContent, 'Hide other tools');
+  assert.deepEqual(holdOvers, [], 'opening it ends no hold');
   toggle.click();
   assert.equal(list.classList.contains('open'), false);
   assert.equal(toggle.attrs['aria-expanded'], 'false');
+  assert.deepEqual(holdOvers, ['closed'], 'closing it lets a change held back be drawn');
 });
 
 test('with nothing registered the shelf opens itself, because it is the whole page', () => {
@@ -188,7 +196,7 @@ test('with nothing registered the shelf opens itself, because it is the whole pa
   const [toggle, list] = shelfSection([{ id: 'claude', name: 'Claude Code', note: null }], true).children;
   assert.equal(list.classList.contains('open'), true);
   assert.equal(toggle.innerHTML, 'Hide other tools');
-  assert.equal(toggle.attrs['aria-expanded'], 'true');
+  assert.equal(toggle.attrs['aria-expanded'], 'true');  assert.equal(list.dataset.drawnOpen, 'true', 'a drawing opens it again, so it holds nothing');
 });
 
 test('the usage area is present on every card, filled or not', () => {
@@ -389,8 +397,8 @@ test('adding an account asks for a name, makes the account, and opens its sign-i
     addAccount: async () => { calls.push(['pick']); return { ok: false }; },
   };
   const toasts = [];
-  const { addAccountForm } = new Function('document', 'sb', 'toast', 'pollUntil', 'renderAccounts', 'addToolAccount', src)(
-    document, sb, (m) => toasts.push(m), () => calls.push(['poll']), () => calls.push(['draw']), () => sb.addAccount(),
+  const { addAccountForm } = new Function('document', 'sb', 'toast', 'pollUntil', 'renderAccounts', 'addToolAccount', 'accountsHoldOver', src)(
+    document, sb, (m) => toasts.push(m), () => calls.push(['poll']), () => calls.push(['draw']), () => sb.addAccount(), () => calls.push(['closed']),
   );
   const slot = { replaced: null };
   const button = { replaceWith: (form) => { slot.replaced = form; } };
@@ -417,7 +425,7 @@ test('adding an account asks for a name, makes the account, and opens its sign-i
   assert.match(existing.innerHTML, /already has a login/);
   existing.click();
   assert.equal(slot.replaced, button, 'picking a folder instead puts the add button back');
-  assert.deepEqual(calls.at(-1), ['pick']);
+  assert.deepEqual(calls.slice(-2), [['closed'], ['pick']], 'and the form says it has closed, so a change held back meanwhile is drawn');
 });
 test('a colored account gets the top bar and a dot after its name, and nothing moves', () => {
   const { cardShell } = load(['cardArea', 'cardShell'], ['cardShell']);

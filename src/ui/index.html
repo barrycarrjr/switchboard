@@ -1696,7 +1696,12 @@ function addAccountForm(p, button) {
   const input = el('input', 'account-name-input');
   input.placeholder = 'Name, for example Work';
   input.setAttribute('aria-label', `Name for the new ${p.name} account`);
-  const close = () => form.replaceWith(button);
+  // const close = () => form.replaceWith(button);
+  // Closing the form ends the hold it put on drawing the page (refreshAccountsIfChanged).
+  const close = () => {
+    form.replaceWith(button);
+    accountsHoldOver();
+  };
   const create = async () => {
     const label = input.value.trim();
     if (!label) { input.focus(); return; }
@@ -2477,6 +2482,12 @@ function foldRow(open, { closedLabel, openLabel }) {
 function shelfSection(absent, open, accounts = []) {
   const section = el('section', 'provider-section');
   const { toggle, list } = foldRow(open, { closedLabel: '+ Add another tool', openLabel: 'Hide other tools' });
+  // A list the person opened holds the page back from drawing, which would close it again
+  // (refreshAccountsIfChanged); closing it ends the hold.
+  list.dataset.drawnOpen = open ? 'true' : 'false';
+  toggle.addEventListener('click', () => {
+    if (!list.classList.contains('open')) accountsHoldOver();
+  });
   for (const p of absent) {
     const row = el('div', 'tool-row');
     const text = el('div', 'tool-row-text');
@@ -2885,7 +2896,9 @@ async function renderAccounts() {
 
   if (!isCurrentRender('accounts', seq)) return;
   if (!$('#ver').querySelector('button')) $('#ver').textContent = 'v' + state.version;
+  const putFocusBack = keepFocus(realPanel);
   realPanel.replaceChildren(...panel.childNodes);
+  putFocusBack();
   gettingStartedShow = gs?.show ?? null;
   if (realPanel.classList.contains('on')) $('#purpose').hidden = !purposeShown('accounts', gettingStartedShow);
   drawnSignIns = signInSignature(state.accounts);
@@ -2938,11 +2951,47 @@ function editingIn(host) {
 }
 
 /**
+ * Keep the keyboard's place through a drawing of `area`: call it just before the drawing
+ * replaces what is in `area`, and call what it gives back just after. When the focus was on a
+ * control inside `area` that the drawing replaced, it goes to the control in the new drawing
+ * with the same key, without scrolling. The key is the control's kind and label (its
+ * aria-label, else its words) inside the nearest card, row or section around it, named by
+ * that one's aria-labelledby, which each builds from its account's, row's or tool's id. A
+ * control that is gone, or a focus the person has already moved elsewhere, is left alone.
+ * This never holds a drawing back: a focused button must not stop one (editingIn).
+ */
+function keepFocus(area) {
+  const before = document.activeElement;
+  if (!before || before === document.body || before === area || !area.contains(before)) return () => {};
+  const keyOf = (node) => {
+    let scope = '';
+    for (let at = node.parentElement; at && at !== area; at = at.parentElement) {
+      const id = at.getAttribute?.('aria-labelledby');
+      if (id) {
+        scope = id;
+        break;
+      }
+    }
+    return `${scope}|${node.getAttribute?.('aria-label') || String(node.textContent ?? '').trim()}`;
+  };
+  const key = keyOf(before);
+  return () => {
+    if (area.contains(before)) return;
+    const now = document.activeElement;
+    if (now && now !== document.body && now !== before) return;
+    const match = [...area.querySelectorAll('*')].find((node) => node.tagName === before.tagName && keyOf(node) === key);
+    if (match) match.focus({ preventScroll: true });
+  };
+}
+
+/**
  * Redraw the Accounts page when any sign-in, or the order accounts are listed in, has
  * changed since it was drawn. The main process caches each check and drops the cache the
- * moment a credential file changes, so a tick costs nothing at the vendor. Someone mid-way
- * through a form on the page, or with a "..." menu open, is left alone, because a redraw
- * would throw away what they typed or were choosing (editingIn); the next tick tries again.
+ * moment a credential file changes, so a tick costs nothing at the vendor. The page is left
+ * alone while a drawing would throw away something the person has open: an "+ Add ...
+ * account" form (with the name typed in it) or a "+ Add another tool" list they opened,
+ * whatever has the focus, a "..." menu, or typing in a box (editingIn). A change held back
+ * that way is drawn when the form or the list closes (accountsHoldOver), or at the next tick.
  */
 async function refreshAccountsIfChanged(seq) {
   let state;
@@ -2956,9 +3005,31 @@ async function refreshAccountsIfChanged(seq) {
   const panel = $('#tab-accounts');
   // const focused = document.activeElement;
   // if (focused && focused !== document.body && panel.contains(focused)) return false;
-  if (editingIn(panel) || [...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) return false;
+  // if (editingIn(panel) || [...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) return false;
+  // A tool list drawn open (nothing registered yet) is drawn open again, so only one the
+  // person opened is lost to a drawing.
+  const opened = panel.querySelectorAll('.add-account-form').length > 0
+    || [...panel.querySelectorAll('.tool-shelf')].some((list) => list.classList.contains('open') && list.dataset.drawnOpen === 'false');
+  if (opened || editingIn(panel) || [...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) {
+    accountsWatch.held = true;
+    return false;
+  }
   renderAccounts();
   return true;
+}
+
+/** Whether a change to Accounts was held back while something was open (refreshAccountsIfChanged). */
+const accountsWatch = { held: false };
+
+/**
+ * An add form or a tool list on Accounts has closed: draw the change held back while it was
+ * open, if there was one and nothing else still holds it, rather than leave it until the
+ * minute check.
+ */
+function accountsHoldOver() {
+  if (!accountsWatch.held) return;
+  accountsWatch.held = false;
+  refreshAccountsIfChanged(renderSeqs['accounts']);
 }
 
 /**
@@ -3012,7 +3083,10 @@ function refreshVisibleUsage() {
     if (typeof host.refreshUsage !== 'function') continue;
     // if (host.contains(document.activeElement)) continue;
     if (editingIn(host)) continue;
-    host.refreshUsage();
+    // host.refreshUsage();
+    // A card read again is drawn again; the keyboard keeps its place on it (keepFocus).
+    const putFocusBack = keepFocus(host);
+    Promise.resolve(host.refreshUsage()).then(putFocusBack, putFocusBack);
   }
 }
 
@@ -3659,7 +3733,9 @@ async function renderLanes() {
     const state = await sb.state();
     if (!isCurrentRender('lanes', seq)) return;
     t3Colors = state.t3Colors ?? {};
+    const putFocusBack = keepFocus(realPanel);
     realPanel.replaceChildren(...switchingListPage(state.switchingList).childNodes);
+    putFocusBack();
     switchingWatch.drawn = JSON.stringify(state.switchingList);
     watchSwitchingList(seq);
   } catch (e) {

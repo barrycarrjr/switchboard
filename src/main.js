@@ -316,7 +316,13 @@ async function stateSnapshot(forceAuthAccountId = null) {
       runOutLine: runOut.toolLines[p.id] ?? null,
     };
   }
-  const allAccounts = await resolveAllAccounts(reg);
+  // const allAccounts = await resolveAllAccounts(reg);
+  // Antigravity's presence, read once for this drawing: the Antigravity row's sign-in and
+  // whether its usage is reported both come from it, as fresh as the read its card is drawn
+  // from (sb:antigravity). A copy kept from start-up went stale after the card's own Install
+  // CLI or Sign in, and the row then said "Usage not reported" beside a card reading usage.
+  const antigravity = await antigravityPresence().catch(() => null);
+  const allAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });
   // Login state travels with each account so the Accounts page can say why its
   // sign-in link is there, rather than offering it identically in every state.
   const accounts = await Promise.all(reg.accounts.map(async (a) => ({
@@ -421,7 +427,8 @@ async function stateSnapshot(forceAuthAccountId = null) {
     // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),
     // The list reads the same readings the tray menu shows, Antigravity's included.
     // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),
-    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt, antigravity: trayFacts.antigravity }),
+    // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt, antigravity: trayFacts.antigravity }),
+    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt, antigravity }),
     theme: themeInfo.theme,
     effectiveTheme: themeInfo.effectiveTheme,
     version: app.getVersion(),
@@ -727,7 +734,7 @@ async function getAntigravityQuota(force = false) {
 // installedProviders starts null, meaning "not yet detected": the menu shows every
 // provider until the first detect lands, rather than briefly hiding tools that are there.
 let trayFacts = {
-  terminals: [], alsoSignedIn: [], notes: {}, quotas: {}, signedIn: {}, update: null, installedProviders: null, antigravityQuota: null, antigravity: null,
+  terminals: [], alsoSignedIn: [], notes: {}, quotas: {}, signedIn: {}, update: null, installedProviders: null, antigravityQuota: null,
 };
 
 async function refreshTrayFacts() {
@@ -744,9 +751,11 @@ async function refreshTrayFacts() {
       antigravityPresence(),
     ]);
     trayFacts.terminals = terminalChips(terminalRows({ tools, accounts: reg.accounts, activeHomes }));
+    // The Switching list's Antigravity row now takes a fresh presence at each drawing
+    // (stateSnapshot), as its card does, so no copy is kept here.
     // Kept for the Switching list, whose Antigravity row says whether its usage is reported
     // from the same presence its card is given (antigravityUsage).
-    trayFacts.antigravity = antigravity;
+    // trayFacts.antigravity = antigravity;
     // Tools that hold one sign-in for the whole machine. There is nothing to pick
     // between, so these are shown as lines to read rather than things to click.
     const rows = presence.map((t) => ({ name: t.name, who: t.who, signedIn: t.signedIn }));

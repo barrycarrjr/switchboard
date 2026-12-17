@@ -321,7 +321,7 @@ Six tabs, each with one line under the strip that says what it is for:
   unknown · last read 2:10 PM" ("Usage unknown · not read yet" before the first reading, and
   just "Usage unknown" when the last reading failed without saying when), "Usage not
   reported" for a tool Switchboard reads no usage for (Gemini CLI, Qwen Code, and Antigravity
-  without its command-line tool or signed out), the words its account card uses, "Sign-in not known · checked 3:47 AM", "Not signed in" with Sign in,
+  without its command-line tool), the words its account card uses, "Sign-in not known · checked 3:47 AM", "Not signed in" with Sign in,
   "No spending limit, so this row is skipped" with "Set spending limit", or "Cannot be
   picked: the account is no longer on Switchboard's list" with Remove (such a row says
   nothing about lending). A Claude Code row also says "Approved for lending", "Not approved for lending" with Approve ("Approve again"
@@ -337,9 +337,13 @@ Six tabs, each with one line under the strip that says what it is for:
   it changes. It holds off only while the add form or a "..." menu is open, while a row is
   being dragged and while someone is typing or choosing in a box on the page, and draws the
   change once that ends (a button that keeps the focus after a click, such as Sign in, never
-  holds it off). An Antigravity row reads the same usage the tray menu shows and the card
-  last read, and is judged nearly at its limit on its own five-hour and weekly windows, the
-  same marks as any other account. Whether a tool reports usage at all is one answer in
+  holds it off). After a drawing the keyboard is put back on the same button of the same row
+  where that button is still there, without scrolling, as it is on Accounts and on a usage
+  card read again. Accounts likewise waits to draw itself again while an "+ Add ... account"
+  form is open or someone has opened "+ Add another tool", and draws the change once it
+  closes. An Antigravity row reads the same usage the tray menu shows and the card last read,
+  and is judged nearly at its limit on its own five-hour and weekly windows, the same marks
+  as any other account. Whether a tool reports usage at all is one answer in
   `core/usage-reading.js` that the account cards, the Antigravity card, the list and the tray
   menu share; the "Other tool accounts" cards are all tools it reads no usage for, and
   `switchboard status` words it in its own way. The row's "..." menu has Color, "Set spending limit" for a

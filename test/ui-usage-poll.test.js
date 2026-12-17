@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { button, byClass, lifter, makeDocument } from '../test-support/fake-card-page.js';
 
 /**
  * The usage cards live in the single-file UI, so there is nothing to import. These
@@ -169,7 +170,7 @@ test('each tick checks the sign-in lines as well as the usage figures', () => {
 /* -------------------------- which cards get re-read ------------------------- */
 
 test('every drawn usage card is re-read, and only a card someone is typing in is left alone', () => {
-  const { refreshVisibleUsage, document, createElement } = load(['editingIn', 'refreshVisibleUsage'], ['refreshVisibleUsage']);
+  const { refreshVisibleUsage, document, createElement } = load(['editingIn', 'keepFocus', 'refreshVisibleUsage'], ['refreshVisibleUsage']);
   const calls = [];
   const card = (name) => {
     const host = createElement('div');
@@ -223,7 +224,7 @@ function loadSignIns({ fresh, current = true, focused = null, menus = [] }) {
   // A node counts as on the page when it says so; `menus` are the "..." menus drawn there.
   const panel = { contains: (node) => node?.inside === true, querySelectorAll: (sel) => (sel === '.menu' ? menus : []) };
   const api = load(
-    ['editingIn', 'signInSignature', 'listOrderSignature', 'refreshAccountsIfChanged'],
+    ['editingIn', 'signInSignature', 'listOrderSignature', 'accountsWatch', 'refreshAccountsIfChanged'],
     ['signInSignature', 'listOrderSignature', 'refreshAccountsIfChanged', 'setDrawn'],
     {
       sb: { state: async () => { if (fresh instanceof Error) throw fresh; return fresh; } },
@@ -303,6 +304,178 @@ test('a button a click left the focus on does not stop the page showing a sign-i
   const closed = { classList: { contains: () => false } };
   const api = withDrawn(loadSignIns({ fresh: { accounts: [signedIn] }, menus: [closed] }), [signedOut]);
   assert.equal(await api.refreshAccountsIfChanged(1), true, 'a closed menu is no reason to wait');
+});
+
+/* ------------- what the person has open, and the keyboard's place ------------ */
+
+const settle = async () => { for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r)); };
+
+/**
+ * The real add form, tool list and minute check of Accounts, on the small page in
+ * test-support/fake-card-page.js, with a bridge whose sign-ins have changed since the page
+ * was drawn. `renderAccounts` is a stand-in that records being asked.
+ */
+function accountsPage() {
+  const document = makeDocument();
+  const calls = [];
+  const panel = document.createElement('div');
+  const seqs = { accounts: 1 };
+  const names = ['el', 'esc', 'cardButton', 'ADD_ACCOUNT_NOTE', 'addAccountForm', 'foldRow', 'shelfNote', 'shelfSection',
+    'editingIn', 'signInSignature', 'listOrderSignature', 'accountsWatch', 'refreshAccountsIfChanged', 'accountsHoldOver'];
+  const pull = lifter(HTML);
+  const src = `let drawnSignIns = null;\nlet drawnOrder = null;\n${names.map(pull).join('\n')}\nreturn { ${names.join(', ')}, setDrawn(a, o) { drawnSignIns = a; drawnOrder = o; } };`;
+  const page = {
+    sb: { state: async () => ({ accounts: [signedOut] }) },
+    toast: () => {},
+    renderAccounts: () => calls.push('redraw'),
+    addToolAccount: () => calls.push('addToolAccount'),
+    isCurrentRender: (key, seq) => seqs[key] === seq,
+    renderSeqs: seqs,
+    $: (sel) => (sel === '#tab-accounts' ? panel : null),
+  };
+  const api = new Function('document', ...Object.keys(page), src)(document, ...Object.values(page));
+  api.setDrawn(api.signInSignature([signedIn]), api.listOrderSignature(undefined));
+  return { ...api, document, panel, calls };
+}
+
+test('an open "+ Add ... account" form keeps its typed name through the minute check, whatever has the focus, and the change is drawn once it closes', async () => {
+  const page = accountsPage();
+  const section = page.document.createElement('section');
+  const add = page.el('button', 'addbtn', '+ Add Claude Code account');
+  section.appendChild(add);
+  page.panel.appendChild(section);
+  // A Details button on another card, somewhere else on the page.
+  const elsewhere = page.panel.appendChild(page.cardButton('Details', () => {}));
+  page.addAccountForm({ id: 'claude', name: 'Claude Code' }, add);
+  const form = byClass(page.panel, 'add-account-form')[0];
+  byClass(form, 'account-name-input')[0].value = 'Work';
+  for (const [where, focus] of [['Add and sign in', () => button(form, 'Add and sign in').focus()], ['Details', () => elsewhere.focus()], ['nothing', () => { page.document.activeElement = null; }]]) {
+    focus();
+    assert.equal(await page.refreshAccountsIfChanged(1), false, `held with the focus on ${where}`);
+  }
+  assert.deepEqual(page.calls, [], 'nothing drawn while the form is open');
+  assert.equal(byClass(page.panel, 'add-account-form')[0], form, 'the form is still there');
+  assert.equal(byClass(form, 'account-name-input')[0].value, 'Work', 'with the name typed in it');
+  await button(form, 'Cancel').click();
+  await settle();
+  assert.deepEqual(page.calls, ['redraw'], 'Cancel draws the change held back, once');
+  assert.equal(byClass(page.panel, 'add-account-form').length, 0);
+});
+
+test('a "+ Add another tool" list the person opened holds the minute check until it is closed, and one drawn open does not', async () => {
+  const page = accountsPage();
+  const shelf = page.panel.appendChild(page.shelfSection([{ id: 'qwen', name: 'Qwen Code', note: null }], false, []));
+  const [toggle, list] = shelf.children;
+  await toggle.click();
+  assert.equal(list.classList.contains('open'), true);
+  button(list, 'Add account').focus();
+  assert.equal(await page.refreshAccountsIfChanged(1), false, 'held with the focus on a button in the list');
+  page.document.activeElement = null;
+  assert.equal(await page.refreshAccountsIfChanged(1), false, 'held with the focus nowhere');
+  assert.deepEqual(page.calls, []);
+  await toggle.click();
+  await settle();
+  assert.deepEqual(page.calls, ['redraw'], 'closing it draws the change held back, once');
+
+  // With nothing registered the list is drawn open, and a drawing opens it again, so it holds nothing.
+  const fresh = accountsPage();
+  fresh.panel.appendChild(fresh.shelfSection([{ id: 'qwen', name: 'Qwen Code', note: null }], true, []));
+  assert.equal(await fresh.refreshAccountsIfChanged(1), true);
+  assert.deepEqual(fresh.calls, ['redraw']);
+});
+
+test('a drawing of Accounts puts the keyboard back on the same card\'s control without scrolling; a control that is gone, or a focus moved on, is left alone', () => {
+  const document = makeDocument();
+  const { keepFocus } = new Function('document', `${lifter(HTML)('keepFocus')}\nreturn { keepFocus };`)(document);
+  const panel = document.createElement('div');
+  // One tool's section with two cards, as renderAccounts draws them: each card and section is
+  // named by its aria-labelledby, and both cards have a Details button.
+  const drawing = (offerSignIn) => {
+    const section = document.createElement('section');
+    section.setAttribute('aria-labelledby', 'provider-claude');
+    for (const id of ['work', 'personal']) {
+      const card = section.appendChild(document.createElement('article'));
+      card.setAttribute('aria-labelledby', `account-claude-${id}`);
+      card.appendChild(document.createElement('button', 'Details'));
+      if (offerSignIn) card.appendChild(document.createElement('button', 'Sign in'));
+    }
+    section.appendChild(document.createElement('button', '+ Add Claude Code account'));
+    return [document.createElement('button', 'Show details'), section];
+  };
+  const draw = (offerSignIn = false) => {
+    const putFocusBack = keepFocus(panel);
+    panel.replaceChildren(...drawing(offerSignIn));
+    putFocusBack();
+  };
+  const card = (id) => panel.children[1].children.find((c) => c.attrs['aria-labelledby'] === `account-claude-${id}`);
+  draw(true);
+  const details = card('personal').children[0];
+  details.focus();
+  draw(true);
+  assert.notEqual(document.activeElement, details);
+  assert.equal(document.activeElement, card('personal').children[0], 'Personal\'s Details, not Work\'s');
+  assert.deepEqual(document.activeElement.focusOptions, { preventScroll: true });
+  for (const label of ['Show details', '+ Add Claude Code account']) {
+    const control = [panel.children[0], panel.children[1].children[2]].find((n) => n.textContent === label);
+    control.focus();
+    draw(true);
+    assert.equal(document.activeElement.textContent, label);
+    assert.ok(panel.contains(document.activeElement), label);
+  }
+  // Work's Sign in is not in the next drawing: the focus is left where it was.
+  const signIn = card('work').children[1];
+  signIn.focus();
+  draw(false);
+  assert.equal(document.activeElement, signIn);
+  // The person moved on while the page was being drawn.
+  draw(true);
+  card('work').children[0].focus();
+  const putFocusBack = keepFocus(panel);
+  const other = document.createElement('button', 'A tab');
+  other.focus();
+  panel.replaceChildren(...drawing(true));
+  putFocusBack();
+  assert.equal(document.activeElement, other);
+  // Nothing on the page had the focus: nothing to do.
+  assert.doesNotThrow(() => draw(true));
+  assert.equal(document.activeElement, other);
+  // renderAccounts draws through it.
+  assert.ok(lifter(HTML)('renderAccounts').includes('  const putFocusBack = keepFocus(realPanel);\n  realPanel.replaceChildren(...panel.childNodes);\n  putFocusBack();\n'));
+});
+
+test('a usage card read again by the minute check keeps the keyboard on the button it was on, without scrolling', async () => {
+  const document = makeDocument();
+  const names = ['el', 'esc', 'setUsageSummary', 'showUsageState', 'editingIn', 'keepFocus', 'refreshVisibleUsage'];
+  const api = new Function('document', `${names.map(lifter(HTML)).join('\n')}\nreturn { ${names.join(', ')} };`)(document);
+  const panel = document.createElement('div');
+  const host = panel.appendChild(document.createElement('div'));
+  host.className = 'usage-content';
+  const summary = document.createElement('span');
+  document.querySelectorAll = (sel) => (sel === '#tab-accounts .usage-content' ? [host] : []);
+  let actions = ['Sign in again', 'Retry'];
+  const draw = () => api.showUsageState(host, summary, { title: 'Usage authorization failed', detail: 'Sign in again.', tone: 'warn', actions: actions.map((label) => ({ label, onClick() {} })) });
+  let reads = 0;
+  host.refreshUsage = async () => {
+    reads += 1;
+    await null;
+    draw();
+  };
+  draw();
+  const signIn = button(host, 'Sign in again');
+  signIn.focus();
+  api.refreshVisibleUsage();
+  await settle();
+  assert.equal(reads, 1, 'the card is read again, as before');
+  assert.notEqual(document.activeElement, signIn, 'the focus is not left on the button the drawing threw away');
+  assert.equal(document.activeElement, button(host, 'Sign in again'));
+  assert.deepEqual(document.activeElement.focusOptions, { preventScroll: true });
+  // The next reading offers no such button: the focus is left alone.
+  const kept = document.activeElement;
+  actions = ['Retry'];
+  api.refreshVisibleUsage();
+  await settle();
+  assert.equal(reads, 2);
+  assert.equal(document.activeElement, kept);
 });
 
 /* --------------------- the reading against the clock ------------------------ */
