@@ -270,7 +270,11 @@ actions ("26 actions"). On Skills & plugins, a tool that several accounts share 
   config could not be read afterwards. The box never shows what the tool itself printed,
   because that can carry a key; where the tool had something to say, the line ends "To
   see Codex's own message, add the server inside Codex.", and `switchboard mcp register`
-  still prints the tool's own reason in the terminal. A tool whose config cannot be read
+  still prints the tool's own reason in the terminal. One limit: the window runs each
+  tool's own command with the settings Switchboard started with, so after the default
+  Codex account is switched while Switchboard is running, "Add to my tools" puts the server
+  into the account that was in use when Switchboard started, not the one the window then
+  shows. A tool whose config cannot be read
   gets a line of its own at the top of MCP servers and Browse ("Not known which MCP
   servers Codex has"; for Claude Code when some of its several configs were read and
   others could not be, "Not known which other MCP servers Claude Code has", ending "could
@@ -280,7 +284,7 @@ actions ("26 actions"). On Skills & plugins, a tool that several accounts share 
   to have: it is not counted in "On in N of M", its entry in that list cannot be pressed,
   and "Turn on for all" leaves it out. "Add to my tools" still tries it and says what it
   found. `switchboard mcp list` shows that tool's state as `unknown` in the same places
-  (`codex:unknown`). A server some tool
+  (`codex:unknown`); its `--json` keeps `off` there. A server some tool
   already has keeps the row's "On in N of M" list, which
   turns it on in one more tool or, with "Turn on for all", in every tool that does not
   have it yet, through the same piece and with the same lines; removing it from one tool
@@ -380,12 +384,6 @@ Codex account says "registered" for a server added to that account. Found in eit
 "registered". Found in neither, with both read, is a failure ("Codex said it added it, but
 its config does not list it."), and found in neither with one that cannot be read prints
 "not known whether it was added." without failing.
-
-The window's "Add to my tools" runs each tool's own command with that tool's folder
-(`CODEX_HOME`, `CLAUDE_CONFIG_DIR` or `GEMINI_HOME`) set to the one the window reads at
-that moment, and reads that folder back. So after the default account is switched while
-Switchboard is running, the server goes to the account the window shows and new terminals
-use, not the one in use when Switchboard started.
 
 ## Add-ons and scheduled prompts
 

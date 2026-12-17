@@ -51,7 +51,6 @@ import {
   commandConfigFiles,
   addFailureReason,
   addServerToTools,
-  windowCommandEnv,
   mcpWindowState,
   mcpBrowseState,
   unreadableConfigLines,
@@ -1274,42 +1273,123 @@ test('a tool folder set machine-wide only moves no MCP list: mcp list, its sync 
   assert.equal(fs.readFileSync(machineClaude, 'utf8'), machineClaudeText, 'and opening the page writes nothing there');
 });
 
-test('the window runs a tool\'s command with the folders it reads now, not the ones Switchboard started with', () => {
-  const base = { PATH: 'p', CODEX_HOME: 'stale-codex', CLAUDE_CONFIG_DIR: 'stale-claude' };
-  const env = windowCommandEnv({ base, reader: (name) => (name === 'CODEX_HOME' ? 'saved-codex' : null) });
-  assert.deepEqual(env, { PATH: 'p', CODEX_HOME: 'saved-codex' }, 'the saved value replaces the stale one, and no saved value means the home folder');
-  assert.equal(base.CODEX_HOME, 'stale-codex', 'Switchboard\'s own environment is left as it is');
+// The window and the command line add through one piece of core (registerAndConfirm, by
+// way of addServerToTools for the window), each with its own process's environment, so on
+// the same input they must give the same answer. Each run below starts Switchboard (or the
+// terminal) on a second Codex folder (m.second), which is what a window started before an
+// account switch, or a terminal opened on a second account, holds.
+test('the window\'s Add to my tools and switchboard mcp register give the same answer on the same input, a command environment on a second Codex folder included', () => {
+  const cases = [
+    { name: 'no saved value', saved: null, writes: true, answer: 'added' },
+    { name: 'no saved value, a Codex that writes nothing', saved: null, writes: false, answer: 'not-listed' },
+  ];
+  // The saved per-user value is a Windows registry value, which only the stand-in registry
+  // can answer; elsewhere readUserEnv reads the process's own environment.
   if (process.platform === 'win32') {
-    assert.deepEqual(windowCommandEnv({ base: { codex_home: 'stale' }, reader: () => null }), {}, 'a variable written in other letters is the same variable on Windows');
+    cases.push({ name: 'a saved value in a third folder (the default switched after start)', saved: 'saved-codex', writes: true, answer: 'added' });
+    cases.push({ name: 'a saved value, a Codex that writes nothing', saved: 'saved-codex', writes: false, answer: 'not-listed' });
+  }
+  const cliRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'cli.js');
+  // The window's side runs the sb:mcpAddToTools handler's own function, lifted from
+  // src/main.js, with core's exports in scope, so whatever that line hands to core (an
+  // environment of its own included) is what is tested; Electron cannot run here.
+  const mainText = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main.js'), 'utf8');
+  const handler = mainText.match(/^ipcMain\.handle\('sb:mcpAddToTools', (.+)\);$/m)?.[1];
+  assert.ok(handler, 'the sb:mcpAddToTools handler is one line in src/main.js');
+  for (const c of cases) {
+    const setUp = () => {
+      const m = mcpCliMachine();
+      const saved = c.saved ? path.join(m.root, c.saved) : null;
+      if (saved) fs.mkdirSync(saved, { recursive: true });
+      const extra = {
+        ...(saved ? { SB_TEST_REGISTRY: JSON.stringify({ user: { CODEX_HOME: saved } }) } : {}),
+        ...(c.writes ? {} : { FAKE_CODEX_WRITES: 'no' }),
+      };
+      const seen = m.guard(extra);
+      for (const f of seen.files) assert.ok(path.resolve(f).startsWith(path.resolve(m.root)), `${c.name}: ${f} is inside the scratch folder`);
+      if (saved) assert.equal(seen.userCodex, saved, `${c.name}: the stand-in registry answers the saved value`);
+      const savedConfig = path.join(saved ?? path.join(m.home, '.codex'), 'config.toml');
+      return { m, extra, savedConfig };
+    };
+
+    const cli = setUp();
+    assert.equal(cli.m.cli('mcp', 'add', 'demo-srv', 'https://mcp.example.com/mcp').status, 0);
+    const r = cli.m.node([cliRoot, 'mcp', 'register', 'demo-srv', 'codex'], cli.extra);
+
+    const win = setUp();
+    const out = win.m.probe([
+      "const server = { name: 'demo-srv', url: 'https://mcp.example.com/mcp' };",
+      "const clients = [{ id: 'codex', name: 'Codex', available: true }];",
+      'const names = Object.keys(mcp);',
+      `const handle = new Function(...names, 'resolveServer', 'cachedMcpClients', ${JSON.stringify(`return (${handler});`)})(...names.map((n) => mcp[n]), () => server, async () => clients);`,
+      "const added = await handle(null, 'demo-srv', null);",
+      "const state = mcp.mcpWindowState({ registry: { servers: [server] }, clients, sync: () => {} });",
+      "console.log(JSON.stringify({ results: added.results, row: state.servers.find((s) => s.name === 'demo-srv')?.state }));",
+    ].join('\n'), win.extra);
+    assert.equal(out.results.length, 1);
+    const [w] = out.results;
+
+    if (c.answer === 'added') {
+      assert.equal(r.status, 0, `${c.name}: ${r.stderr}`);
+      assert.match(r.stdout, /^codex: registered demo-srv$/m, `${c.name}: the command line says registered`);
+      assert.equal(w.outcome, 'added', `${c.name}: and the window says added`);
+      assert.match(w.line, /^Codex: added/);
+    } else {
+      assert.equal(r.status, 1, c.name);
+      assert.match(r.stderr, /Codex could not add demo-srv: Codex said it added it, but its config does not list it\./, `${c.name}: the command line fails`);
+      assert.equal(w.outcome, 'failed', `${c.name}: and the window says could not add it`);
+      assert.equal(w.reason, addFailureReason('not-listed', 'Codex'), `${c.name}: for the same reason`);
+    }
+    // Both ran Codex's command with their own process's environment, so both wrote into
+    // the second folder that environment named, and neither into the saved one.
+    for (const [who, run] of [['command line', cli], ['window', win]]) {
+      const second = path.join(run.m.second, 'config.toml');
+      if (c.writes) assert.match(fs.readFileSync(second, 'utf8'), /\[mcp_servers\.demo-srv\]/, `${c.name}: the ${who} added it to the second Codex folder`);
+      else assert.equal(fs.existsSync(second), false, `${c.name}: the ${who}'s Codex wrote nothing`);
+      assert.equal(fs.existsSync(run.savedConfig), false, `${c.name}: the ${who} wrote nothing into the saved folder`);
+    }
+    // The known limit README states: the window's rows read the saved folder, so a server
+    // added to the folder Switchboard started with is not shown as on there.
+    assert.deepEqual(out.row, { codex: 'off' }, `${c.name}: the row reads the saved folder`);
   }
 });
 
-test('after the default Codex account is switched while Switchboard runs, Add to my tools puts the server where the window then looks, and says added', () => {
-  const m = mcpCliMachine();
-  // Switchboard's own CODEX_HOME (m.second) is the account in use when it started; the
-  // saved per-user value, what the rows read and new terminals get, is another folder.
-  const saved = path.join(m.root, 'saved-codex');
-  fs.mkdirSync(saved, { recursive: true });
-  const extra = { SB_TEST_REGISTRY: JSON.stringify({ user: { CODEX_HOME: saved } }) };
-  const seen = m.guard(extra);
-  for (const f of seen.files) assert.ok(path.resolve(f).startsWith(path.resolve(m.root)), `${f} is inside the scratch folder`);
-  if (process.platform !== 'win32') return; // the saved per-user value is a Windows registry value
-  assert.equal(seen.userCodex, saved, 'the stand-in registry answers the saved value');
+test('the window\'s add and the command line\'s register read back the same two places and agree in every state', async () => {
+  const dir = tmp();
+  const saved = path.join(dir, 'saved', 'config.toml');
+  const second = path.join(dir, 'second');
+  fs.mkdirSync(path.dirname(saved), { recursive: true });
+  fs.mkdirSync(second, { recursive: true });
+  const env = { CODEX_HOME: second };
+  const server = { name: 'tracker', url: 'https://mcp.example.com/mcp' };
+  const entry = '[mcp_servers.tracker]\nurl = "https://mcp.example.com/mcp"\n';
+  const states = [
+    { name: 'listed in the saved config afterwards', write: () => fs.writeFileSync(saved, entry), cli: 'confirmed', win: 'added' },
+    { name: 'listed only in the second folder the command was pointed at', write: () => fs.writeFileSync(path.join(second, 'config.toml'), entry), cli: 'confirmed', win: 'added' },
+    { name: 'listed in neither', write: () => {}, cli: 'not-listed', win: 'failed' },
+    { name: 'the second folder\'s config cannot be read', write: () => fs.mkdirSync(path.join(second, 'config.toml')), cli: 'unknown', win: 'unknown' },
+  ];
+  const reset = () => {
+    fs.writeFileSync(saved, '[mcp_servers.other]\nurl = "https://mcp.example.com/other"\n');
+    fs.rmSync(path.join(second, 'config.toml'), { recursive: true, force: true });
+  };
+  for (const s of states) {
+    const readList = (id, files) => readServerNames(id, files ?? [saved]);
+    const register = async () => { s.write(); return { ok: true, client: 'codex', server: 'tracker', output: '' }; };
 
-  const out = m.probe([
-    "const server = { name: 'demo-srv', url: 'https://mcp.example.com/mcp' };",
-    "const clients = [{ id: 'codex', name: 'Codex', available: true }];",
-    // As the sb:mcpAddToTools handler calls it.
-    "const opts = typeof mcp.windowCommandEnv === 'function' ? { env: mcp.windowCommandEnv() } : {};",
-    'const added = await mcp.addServerToTools(server, clients, null, opts);',
-    "const state = mcp.mcpWindowState({ registry: { servers: [server] }, clients, sync: () => {} });",
-    "console.log(JSON.stringify({ lines: added.results.map((r) => r.line), row: state.servers.find((s) => s.name === 'demo-srv')?.state }));",
-  ].join('\n'), extra);
-  assert.equal(out.lines.length, 1);
-  assert.match(out.lines[0], /^Codex: added/);
-  assert.deepEqual(out.row, { codex: 'on' }, 'the row agrees with the line');
-  assert.match(fs.readFileSync(path.join(saved, 'config.toml'), 'utf8'), /\[mcp_servers\.demo-srv\]/, 'the server is in the saved account\'s config');
-  assert.equal(fs.existsSync(path.join(m.second, 'config.toml')), false, 'and not in the folder Switchboard started with');
+    reset();
+    let cli;
+    try {
+      const res = await registerAndConfirm('codex', server, { register, readList, env });
+      cli = res.confirmed === null ? 'unknown' : 'confirmed';
+    } catch (e) {
+      cli = e.kind;
+    }
+    reset();
+    const win = await addServerToTools(server, [{ id: 'codex', available: true }], null, { register, readList, env, readAuth: () => null });
+    assert.equal(cli, s.cli, `${s.name}: the command line`);
+    assert.equal(win.results[0].outcome, s.win, `${s.name}: the window`);
+  }
 });
 
 test('switchboard mcp list prints a tool whose config cannot be read as unknown, and its --json keeps off', () => {
@@ -2252,8 +2332,8 @@ test('each MCP bridge handler is one line that hands its work to core', () => {
   const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   assert.match(main, /ipcMain\.handle\('sb:mcpState', async \(\) => mcpWindowState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\) \}\)\);/);
   assert.match(main, /ipcMain\.handle\('sb:mcpBrowse', async \(_e, \{ query = '', category = '' \} = \{\}\) => mcpBrowseState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\), query, category \}\)\);/);
-  assert.match(main, /ipcMain\.handle\('sb:mcpAddToTools', async \(_e, name, clientIds = null\) => addServerToTools\(resolveServer\(name\), await cachedMcpClients\(\), clientIds, \{ env: windowCommandEnv\(\) \}\)\);/, 'the window adds with the folders it reads now');
-  assert.match(main, /ipcMain\.handle\('sb:mcpRegister', \(_e, clientId, name\) => registerAndConfirm\(clientId, resolveServer\(name\), \{ env: windowCommandEnv\(\) \}\)\);/);
+  assert.match(main, /ipcMain\.handle\('sb:mcpAddToTools', async \(_e, name, clientIds = null\) => addServerToTools\(resolveServer\(name\), await cachedMcpClients\(\), clientIds\)\);/, 'the window adds with Switchboard\'s own environment, as the command line does');
+  assert.match(main, /ipcMain\.handle\('sb:mcpRegister', \(_e, clientId, name\) => registerAndConfirm\(clientId, resolveServer\(name\)\)\);/);
 });
 
 test('Add to my tools reports one honest line per tool, from what happened and what can be read afterwards', async () => {

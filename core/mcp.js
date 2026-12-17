@@ -299,36 +299,6 @@ export function commandConfigFiles(clientId, env = process.env, home = os.homedi
   return [];
 }
 
-// The variables that move a tool's config folder, one for each tool whose own command
-// writes its MCP list.
-const TOOL_FOLDER_VARS = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GEMINI_HOME'];
-
-/**
- * The environment the window runs a tool's own MCP command with: Switchboard's own, with
- * each tool's folder variable set to the folder Switchboard reads at that moment (the
- * saved per-user value), or taken out when there is none, so the tool uses its home
- * folder as the rows do.
- *
- * Switchboard's own environment is the one it started with: switching the default account
- * changes the saved value, never a running program's. Run with that, a tool's command put
- * the server into the folder of the account in use when Switchboard started, and reading
- * that folder back said "added" for a server the window's rows, and every new terminal,
- * did not have. The window hands this to registerAndConfirm, which runs the command and
- * reads back with it, so the add lands where the window then looks. The command line
- * keeps its terminal's own environment. `base` and `reader` exist for the tests.
- */
-export function windowCommandEnv({ base = process.env, reader = readUserEnv } = {}) {
-  const env = {};
-  for (const [k, v] of Object.entries(base ?? {})) {
-    if (!TOOL_FOLDER_VARS.includes(process.platform === 'win32' ? k.toUpperCase() : k)) env[k] = v;
-  }
-  for (const name of TOOL_FOLDER_VARS) {
-    const value = reader(name);
-    if (value) env[name] = String(value);
-  }
-  return env;
-}
-
 /**
  * Claude Code keeps user-scope servers in `.claude.json`, but where that file lives
  * depends on CLAUDE_CONFIG_DIR: set, and it sits inside that folder; unset, and it sits
@@ -926,20 +896,16 @@ function client(clientId) {
 const MCP_CLI_TIMEOUT_MS = 60000;
 const execOpts = { windowsHide: true, timeout: MCP_CLI_TIMEOUT_MS };
 
-// `env`, when given, is the whole environment the command runs with (windowCommandEnv);
-// without it the command inherits this process's own, as it always did.
-function runMcpCli(bin, rawArgs, env) {
-  const withEnv = env ? { env } : {};
+function runMcpCli(bin, rawArgs) {
   if (process.platform === 'win32') {
     const quoted = quoteWinShellArgs([bin, ...rawArgs], 'win32').join(' ');
     return run('cmd.exe', ['/d', '/s', '/v:off', '/c', `"${quoted}"`], {
       ...execOpts,
-      ...withEnv,
       shell: false,
       windowsVerbatimArguments: true,
     });
   }
-  return run(bin, rawArgs, { ...execOpts, ...withEnv, shell: false });
+  return run(bin, rawArgs, { ...execOpts, shell: false });
 }
 
 /**
@@ -1090,13 +1056,16 @@ export function addFailureReason(kind, clientName) {
  * failed register. Found in neither, with one that could not be read: `confirmed: null`
  * with the reason, which is not a failure, because nobody knows.
  *
- * `env` is the environment the tool's command runs with, and the one read back: this
- * process's own by default, which is a terminal's for the command line; the window hands
- * in windowCommandEnv(). `register` and `readList` exist for the tests, which must not
- * reach a real tool or a real config file.
+ * The window and the command line both call this with no `env`, so both run the tool's
+ * command with this process's own environment and read back the same two places: for the
+ * command line that is its terminal's, for the window the one Switchboard started with.
+ * So a window started before a Codex account switch adds to the account it started with,
+ * and says so truly, while its rows read the account new terminals use. `register`,
+ * `readList` and `env` exist for the tests, which must not reach a real tool or a real
+ * config file; `env` stands for the environment the command inherits.
  */
 export async function registerAndConfirm(clientId, server, { register = registerServer, readList = readServerNames, env = process.env } = {}) {
-  const res = await register(clientId, server, { env });
+  const res = await register(clientId, server);
   const name = CLIENTS[clientId]?.name ?? String(clientId);
   const readBack = (...args) => {
     try { return readList(clientId, ...args); } catch { return { names: [], unreadable: true }; }
@@ -1368,10 +1337,9 @@ function removeFromClientMirrorFiles(clientId, name, files = clientConfigFiles(c
  * Every error thrown carries a `kind` (see addFailureReason), so the window can say which
  * kind of failure it was without repeating the message, which holds the tool's own words.
  * `run` and `files` exist for the tests, as for unregisterServer: the client's CLI and the
- * lists it reads can be replaced, so no real CLI or config is reached. `env` is the
- * environment the client's CLI runs with (see runMcpCli).
+ * lists it reads can be replaced, so no real CLI or config is reached.
  */
-export async function registerServer(clientId, server, { run = runMcpCli, files, env } = {}) {
+export async function registerServer(clientId, server, { run = runMcpCli, files } = {}) {
   const c = client(clientId);
   try {
     assertValidServer(server);
@@ -1398,13 +1366,13 @@ export async function registerServer(clientId, server, { run = runMcpCli, files,
   const lists = files ?? clientConfigFiles(c.id);
   const wasThere = registeredNames(c.id, lists).includes(server.name);
   try {
-    const { stdout, stderr } = await run(c.bin, c.addArgs(server), env);
+    const { stdout, stderr } = await run(c.bin, c.addArgs(server));
     if (c.entry) addToClientMirrorFiles(c.id, server.name, c.entry(server), lists);
     return { ok: true, client: c.id, server: server.name, output: `${stdout ?? ''}${stderr ?? ''}`.trim() };
   } catch (e) {
     if (!wasThere && registeredNames(c.id, lists).includes(server.name) && c.removeArgs) {
       try {
-        await run(c.bin, c.removeArgs(server), env);
+        await run(c.bin, c.removeArgs(server));
       } catch { /* best effort: the reported failure matters more than a tidy rollback */ }
     }
     const err = new Error(`${c.name} could not add ${server.name}: ${cleanCliError(e?.stderr || e?.message || e)}`);
