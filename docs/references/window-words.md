@@ -103,7 +103,7 @@ It does not check:
 | A bot or script | Background programs (on Health, Checks) | A bot or script with no window. Switchboard shows whether it is running. | |
 | Rules, skills and MCP servers | Add-ons | Rules, skills and MCP servers. Set them up once here and switch them on for the tools you choose. | `switchboard customizations` |
 | Instructions each tool reads | Shared rules | The instructions each AI tool reads when it starts (CLAUDE.md, AGENTS.md), built from one set of files you choose. | `switchboard rules` |
-| Turning shared rules on | Shared rules: off, with the button Set up, which lists every file that will change and then offers Choose a rule file... | This replaces the current rules file of each tool. A copy of the old one is kept. | `switchboard rules sources` |
+| Turning shared rules on | Shared rules: off, with the button Set up, which lists the files that will change (when one already exists: "This replaces the current rules file of each tool. A copy of the old one is kept.") and then offers Choose a rule file... | Each tool reads its own rules file (CLAUDE.md, AGENTS.md). | `switchboard rules sources` |
 | The shared folder | Shared AI folder | One folder for the rules and skills that all your AI tools share. | |
 | Saved slash commands | Skills, Short name | Saved instructions an AI tool runs when you type a slash and the name. | `switchboard skills` |
 | Connections to other services | MCP servers (On in 4 of 5; Turn on for (the 5 programs that take MCP servers); what one lets a tool do is counted in actions, such as 26 actions) | Connections that let an AI tool use another service, such as Jira. Add one here and switch it on for the tools you choose. | `switchboard mcp` |

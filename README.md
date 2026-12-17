@@ -200,30 +200,36 @@ Six tabs, each with one line under the strip that says what it is for:
 - Tools: Command-line tools (install and update) and Desktop apps (Open terminal, which
   starts a tool on one account, and the app launchers). Command-line tools shows what is
   on this computer first: under "On this computer" one card per installed tool, with Open
-  terminal (a new terminal on the account new terminals use) and, on the four tools marked
+  terminal (a new terminal on the account new terminals use, or on the tool's first
+  account when new terminals use a folder that is not one of its accounts) and, on the
+  four tools marked
   "Several accounts" (Claude Code, Codex, Gemini CLI, Qwen Code), Add account, which opens
-  the Accounts tab at that tool's add form. The card's "..." button holds the rest:
+  the Accounts tab at that tool's add form (for a tool with no account yet, inside the
+  "+ Add another tool" fold, which it opens). The card's "..." button holds the rest:
   Reinstall, Uninstall, Vendor site, and a terminal on any other account of that tool. A
   card says "Installed, up to date" in green only when the update check answered for that
-  tool; otherwise it says "update status unknown" in grey, and with an update waiting it
-  says so and offers Update. Every tool that is not installed waits in one folded row
-  ("12 more tools you can add"), each with an Install button, together with the note on
-  how installs run. No button on the Tools pages is filled blue, because none of them has
-  one next step.
+  tool; otherwise it says "update status unknown" in grey (also for a copy winget did not
+  install, which winget cannot check), and with an update waiting it says so and offers
+  Update. Every tool that is not installed waits in one folded row ("12 more tools you can
+  add"), each with an Install button where the vendor has an automatic install (Cursor CLI
+  says it has none and links to its site), together with the note on how installs run;
+  with every tool installed that note follows the cards. No button on the Tools pages is
+  filled blue, because none of them has one next step.
 - Add-ons: Rules (shared rules, the shared AI folder and its rule files, each tool's rules
   file, custom agents), Skills & plugins, MCP servers, Browse (ready-made skills, plugins
   and MCP servers, picked with a Type list) and Scheduled. Each page shows what you have
   first. A section with nothing in it says in one sentence what it is for and offers at
   most one button (for example "No plugins yet. Plugins add ready-made skills to your
-  tools." with Browse); "Nothing matches" appears only when a typed filter hides
-  everything. Only the one next step on a screen is a filled blue button.
+  tools." with Browse); "Nothing matches" appears only when a filter hides everything
+  (something typed, or a kind, source or category chosen). Only the one next step on a screen is a filled blue button.
 - Other places: lending the Claude Code accounts signed in here to WSL, T3 Code or another
   computer (`switchboard gateway`, `switchboard t3`).
 - Health: Checks (sign-in, billing and setup problems, plus the background programs being
   watched) and Service status (each AI service's public status page). The Ollama check is
-  there only when Ollama is installed, in the window and in `switchboard doctor` alike.
-  Service status shows the services of the tools installed here, and "Show all 14" adds
-  the rest for as long as the window stays open. The tab shows a small
+  there only when Ollama is installed (or when Switchboard cannot tell what is installed),
+  in the window and in `switchboard doctor` alike. Service status shows the services of
+  the tools installed here (and any whose install state could not be read), and "Show
+  all 14" adds the rest for as long as the window stays open. The tab shows a small
   amber dot while a check is a warning or a failure; the tray's "Run health checks" and the
   notices that point at problems open Checks.
 - Settings: General (the tray icon clicks and Appearance: Light, Dark or Match Windows),
@@ -241,18 +247,28 @@ Code, Codex, Antigravity, Junie and VS Code are supported today. The MCP servers
 what is switched on right now, with a chip per tool, including anything a tool was given
 outside Switchboard. With none yet, it says "No MCP servers yet." and its Browse button
 opens Browse with Type set to MCP servers: a catalogue of public servers with search and
-categories, and a short suggested list at the top of it. Each row says how many actions
-(the things a server lets a tool do) it offers, and a tool row reads "Claude Code
-(4 accounts)" when several accounts share it.
+categories, and a short suggested list at the top of it. Each row says what the server is
+and where it points (its address, or the program the tool starts), and its Details opens
+the full description, the catalogue that lists it and that address or command. Once a
+tool on this computer has listed what a server lets it do, its row also counts those
+actions ("26 actions"). On Skills & plugins, a tool that several accounts share reads
+"Claude Code (4 accounts)".
 
-- Adding a server has one way in: "Add to my tools", with a small "Choose tools" beside it
-  that opens a tick per tool. A tool that cannot take the server is greyed out with the
-  reason under its name. Afterwards a box at the top of MCP servers says what happened in
-  each tool, one line each, built from what the tool's config says after the attempt:
-  "Codex: added, sign-in not known." (the tool cannot report its sign-in), "Claude Code:
-  added. Sign in to it inside Claude Code the first time it connects.", "already had it",
-  "cannot use it." with the reason, or "could not add it." with the tool's own error.
-  Removing a server from one tool stays on the row's "On in N of M" list.
+- Adding a server to a tool goes through one piece of Switchboard: "Add to my tools", with
+  a small "Choose tools" beside it that opens a tick per tool. A tool that cannot take the
+  server is greyed out with the reason under its name. Afterwards a box at the top of MCP
+  servers says what happened in each tool, one line each. "added" is said only once the
+  server's name reads back from that tool's config: "Codex: added, sign-in not known."
+  (the tool cannot report its sign-in), "Claude Code: added. Sign in to it inside Claude
+  Code the first time it connects.". The other lines are "already had it", "cannot use
+  it." with the reason, "could not add it." with the reason the tool gave (or, when its
+  config does not list the server afterwards, that), and "not known whether it was
+  added." when its config could not be read afterwards. A reason never repeats the tool's
+  command line, and any address query string, environment value or sign-in header in it
+  is taken out. A server some tool already has keeps the row's "On in N of M" list, which
+  turns it on in one more tool or, with "Turn on for all", in every tool that does not
+  have it yet, through the same piece and with the same lines; removing it from one tool
+  is on that list too.
 - A server is either remote (an https address) or local (a program the tool starts
   itself, with optional arguments and environment values, for example `node` and the path
   to a script). The "Add your own" form at the foot of the page takes either: an address
@@ -358,8 +374,8 @@ below).
   Plugins, MCP servers). Skills and plugins come from the trusted catalogs of Google
   Antigravity, Anthropic Claude Code and OpenAI Codex, with a list to narrow them to one
   source, and can also be installed from any GitHub `owner/repo`. MCP servers come from
-  the MCP catalogue, with a category list, and are added with the same "Add to my tools"
-  as on the MCP servers page.
+  the MCP catalogue, with a category list, show their address or command with a Details
+  button, and are added with the same "Add to my tools" as on the MCP servers page.
 - Scheduled prompts (Add-ons, Scheduled; `switchboard automations`) are saved with a timer,
   but nothing runs them yet. The page says "Scheduled prompts. Not working yet: nothing
   runs a saved prompt today.", and each prompt's Run now button is shown but switched off,
@@ -415,10 +431,11 @@ switchboard rules sync [--dry-run] [--json]   build every tool's rules file from
   not generate is replaced, a copy is kept beside it as `<file>.before-switchboard-rules`
   and never pruned; the ordinary backups keep only the newest three.
 - In the window, Add-ons, Rules says "Shared rules: off." while there is no rule file,
-  with a Set up button. Set up first lists every rules file that will change, one line per
-  file ("Codex: ~/.codex/AGENTS.md is replaced", or "is made" where none exists yet), says
-  "This replaces the current rules file of each tool. A copy of the old one is kept.", and
-  only then offers "Choose a rule file...". Nothing is written before a file is chosen.
+  with a Set up button. Set up first lists the rules files that will change, one line per
+  file ("Codex: ~/.codex/AGENTS.md is replaced", or "is made" where none exists yet). When
+  every listed file exists it says "This replaces the current rules file of each tool. A
+  copy of the old one is kept." (when only some do, that those are replaced; when none
+  does, that nothing is replaced), and only then offers "Choose a rule file...". Nothing is written before a file is chosen.
   Each tool's rules file is listed under it, with Open file once the file exists.
 
 #### Rule file history

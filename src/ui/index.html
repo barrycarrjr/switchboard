@@ -281,7 +281,7 @@
   .prov.tool-card .pm b{display:inline}
   .prov.tool-card .pm .ext{margin-left:-4px}
   .prov.tool-card .pm .src-pill{font-size:.68rem;color:var(--muted);white-space:nowrap}
-  .prov.tool-card .pm .chip{margin:0}
+  .prov.tool-card .pm .chip{margin:0;white-space:nowrap}
   .prov.tool-card .tool-actions{grid-column:3;grid-row:1;display:flex;align-items:center;gap:5px}
   .prov.tool-card .tool-actions .btn{min-height:32px;padding:4px 9px}
   .prov.tool-card .tool-status{grid-column:2 / span 2;grid-row:2;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.77rem;line-height:1.45}
@@ -416,6 +416,7 @@
   .mcp-added-line.bad .hi{background:var(--bad-bg);color:var(--bad)}
   .mcp-added-line.info .hi{background:var(--info-bg);color:var(--info)}
   .healthfoot.mcp-add-form{flex-wrap:wrap;gap:6px;align-items:flex-start}
+  .hm .linkbtn.mcp-details{display:inline-block;font-size:.74rem;padding:0;margin-top:2px}
   /* Shared rules, Set up: what will change, before anything does. */
   .rules-setup{background:var(--card);border:1px solid var(--accent);border-radius:8px;padding:10px 12px;margin:6px 0 10px;font-size:.82rem;line-height:1.45}
   .rules-setup ul{margin:6px 0 8px 18px;padding:0}
@@ -491,6 +492,14 @@
   .gw-feed-outcome{font-size:.72rem;font-weight:600;padding:2px 7px;border-radius:99px;background:var(--ok-bg);color:var(--ok)}
   .gw-feed-outcome.failover{background:var(--warn-bg);color:var(--warn)}
   .gw-feed-outcome.err{background:var(--bad-bg);color:var(--bad)}
+  /* Recent activity: a place label stays on one line, and an account's dot keeps clear of
+     the name after it. A result label is one rounded block: a short one stays on one line,
+     and a long one (some are whole sentences, such as why a request was refused) wraps
+     inside its own block. Forcing those onto one line pushed the end of the sentence past
+     the edge of the card in a window of normal width, where nobody could read it. */
+  .gw-scope-badge{white-space:nowrap}
+  .gw-feed-outcome{display:inline-block;line-height:1.35;border-radius:10px}
+  .gw-table td > .color-dot{margin-right:6px}
   .prov-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:8px;margin:6px 0}
   .prov-grid .prov{margin:0;align-items:flex-start}
   .gw-drawer-row td{background:var(--subtle);padding:10px 12px;border-bottom:1px solid var(--line)}
@@ -2123,6 +2132,8 @@ function shelfSection(absent, open, accounts = []) {
   });
   for (const p of absent) {
     const row = el('div', 'tool-row');
+    // So "Add account" on the Tools tab can find this tool's row when it has no section.
+    row.setAttribute('data-tool', p.id);
     const text = el('div', 'tool-row-text');
     text.appendChild(el('b', null, esc(p.name)));
     const note = shelfNote(p, accounts);
@@ -2421,27 +2432,64 @@ function toolStatusView(tool, update, accountCount) {
 /**
  * "Add account" on a tool card opens the form "+ Add <tool> account" opens on the Accounts
  * tab, there, so adding an account has one form and not a second copy of it. The Accounts
- * page is drawn once and kept, so it is drawn first only when the tool's section is not
- * on it yet.
+ * page is drawn once and kept, so it is drawn first only when the tool is not on it yet.
+ *
+ * A tool with no account and no folder found yet has no section of its own: it is a row
+ * inside the "+ Add another tool" fold. That is exactly the first-account case this button
+ * is for, so the fold is opened and the same form opens in that row. `tool` is the card's
+ * tool ({ id, name }), which is all the form needs.
  */
-async function openAddAccount(toolId) {
+async function openAddAccount(tool) {
   openTab('accounts');
-  let target = addAccountTarget(toolId);
+  let target = addAccountTarget(tool.id);
   if (!target) {
     await renderAccounts();
-    target = addAccountTarget(toolId);
+    target = addAccountTarget(tool.id);
   }
-  if (!target) return;
-  target.scrollIntoView({ block: 'center' });
-  if (target.matches('button')) target.click();
-  else target.querySelector('input')?.focus();
+  if (!target) {
+    toast(`${tool.name} is not on the Accounts tab yet. Reopen Tools once it has finished installing.`);
+    return;
+  }
+  if (target.fold && target.fold.getAttribute('aria-expanded') !== 'true') target.fold.click();
+  target.node.scrollIntoView({ block: 'center' });
+  if (target.node.classList.contains('add-account-form')) target.node.querySelector('input')?.focus();
+  else if (target.inSection) target.node.click();
+  else addAccountForm(tool, target.node);
 }
 
-/** The "+ Add <tool> account" button of one tool on the Accounts page, or its open form. */
+/**
+ * Where "Add account" lands on the Accounts page for one tool: the "+ Add <tool> account"
+ * button of its section (or the form already open there), or, for a tool with no section,
+ * its row's button inside the "+ Add another tool" fold, with the fold's own button so it
+ * can be opened first. Null when the tool is on neither.
+ */
 function addAccountTarget(toolId) {
-  const section = document.querySelector(`#tab-accounts section[aria-labelledby="provider-${CSS.escape(String(toolId))}"]`);
-  if (!section) return null;
-  return [...section.children].find((c) => c.classList.contains('addbtn') || c.classList.contains('add-account-form')) || null;
+  const id = CSS.escape(String(toolId));
+  const section = document.querySelector(`#tab-accounts section[aria-labelledby="provider-${id}"]`);
+  if (section) {
+    const node = [...section.children].find((c) => c.classList.contains('addbtn') || c.classList.contains('add-account-form')) || null;
+    return node ? { node, inSection: true, fold: null } : null;
+  }
+  const row = document.querySelector(`#tab-accounts .tool-row[data-tool="${id}"]`);
+  if (!row) return null;
+  const node = row.querySelector('.add-account-form') || row.querySelector('button');
+  if (!node) return null;
+  const shelf = row.closest('.provider-section');
+  const fold = shelf ? [...shelf.children].find((c) => c.classList.contains('addbtn')) || null : null;
+  return { node, inSection: false, fold };
+}
+
+/**
+ * The hover on a tool card's Open terminal. It names the account new terminals use only
+ * when that is really the one opened: with none of the tool's accounts marked as the
+ * default (new terminals use a folder that is not one of them), core opens the first
+ * account instead, and the hover says that.
+ */
+function openTerminalTitle(t, chip) {
+  if (!chip || !chip.openLabel) return `Opens ${t.name} on this computer's own sign-in`;
+  const opened = (chip.accounts || []).find((a) => a.id === chip.openAccountId);
+  if (opened && opened.isDefault === true) return `Opens ${t.name} on ${chip.openLabel}, the account new terminals use`;
+  return `Opens ${t.name} on ${chip.openLabel}, its first account`;
 }
 
 /**
@@ -2464,9 +2512,7 @@ function installedToolCard(t, chip) {
   const actions = el('div', 'tool-actions');
   const open = el('button', 'btn', 'Open terminal');
   open.type = 'button';
-  open.title = chip && chip.openLabel
-    ? `Opens ${t.name} on ${chip.openLabel}, the account new terminals use`
-    : `Opens ${t.name} on this computer's own sign-in`;
+  open.title = openTerminalTitle(t, chip);
   open.addEventListener('click', async () => {
     try {
       await sb.openTerminal(t.bin, chip ? chip.openAccountId : null);
@@ -2479,7 +2525,7 @@ function installedToolCard(t, chip) {
     const add = el('button', 'btn', 'Add account');
     add.type = 'button';
     add.title = `Opens the Accounts tab at "+ Add ${t.name} account"`;
-    add.addEventListener('click', () => openAddAccount(t.id));
+    add.addEventListener('click', () => openAddAccount({ id: t.id, name: t.name }));
     actions.appendChild(add);
   }
 
@@ -2572,6 +2618,11 @@ function absentToolCard(t) {
   return card;
 }
 
+// How installs, updates and the "Update available" answer work. It sits inside the folded
+// row, because it is about installing; with every tool installed there is no folded row,
+// so it follows the cards instead of going missing.
+const TOOLS_INSTALL_NOTE = 'Install, update, and uninstall run in a visible terminal through the vendor\'s own mechanism (winget, npm, pip). "Update available" comes from asking that same mechanism; Switchboard never guesses, and it never wires a button to an unverified package. The &#8599; icon opens the vendor site. Re-detect by reopening this tab.';
+
 // Whether the folded row of tools you can add is open. Kept while the window is open, so
 // a redraw (an install finishing, a return to the tab) does not fold it again. Null until
 // the person chooses, and then the row starts open only when nothing is installed.
@@ -2600,7 +2651,7 @@ function toolShelf(absent, anyInstalled) {
     toggle.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
   });
   for (const t of absent) list.appendChild(absentToolCard(t));
-  list.appendChild(el('p', 'panelnote', 'Install, update, and uninstall run in a visible terminal through the vendor\'s own mechanism (winget, npm, pip). "Update available" comes from asking that same mechanism; Switchboard never guesses, and it never wires a button to an unverified package. The &#8599; icon opens the vendor site. Re-detect by reopening this tab.'));
+  list.appendChild(el('p', 'panelnote', TOOLS_INSTALL_NOTE));
   wrap.append(toggle, list);
   return wrap;
 }
@@ -2634,6 +2685,7 @@ async function renderProviders() {
     panel.appendChild(built.card);
   }
   if (absent.length) panel.appendChild(toolShelf(absent, installed.length > 0));
+  else panel.appendChild(el('p', 'panelnote', TOOLS_INSTALL_NOTE));
   realPanel.replaceChildren(...panel.childNodes);
 
   // Second pass: only claim an update when the vendor mechanism reports one. A check that
@@ -5328,10 +5380,7 @@ function mcpChip(server, client, onDone) {
         await sb.mcpUnregister(client.id, server.name);
         toast((server.label || server.title || server.name) + ' removed from ' + client.name + '.');
       } else {
-        await sb.mcpRegister(client.id, server.name);
-        toast(server.url
-          ? 'Added to ' + client.name + '. Sign in from ' + client.name + ' itself when it first connects.'
-          : 'Added ' + (server.label || server.title || server.name) + ' to ' + client.name + '.');
+        await mcpAddToOneTool(server, client);
       }
     } catch (e) {
       toast(mcpError(e));
@@ -5396,18 +5445,19 @@ function mcpProviderControl(server, clients, onDone) {
     const actions = el('div', 'cust-pop-actions');
     const allBtn = el('button', 'linkbtn', 'Turn on for all');
     allBtn.type = 'button';
+    // Another way of adding, so it goes through the same core function as "Add to my
+    // tools" and shows the same line per tool. It used to drop every error and say the
+    // server was on everywhere.
     allBtn.addEventListener('click', async (ev) => {
       ev.stopPropagation();
-      allBtn.disabled = true;
-      for (const c of writableClients) {
-        const st = (server.state && server.state[c.id]) || 'off';
-        if (st === 'off') {
-          try { await sb.mcpRegister(c.id, server.name); } catch { /* ignore unsupported */ }
-        }
-      }
       pop.classList.remove('open');
-      toast('Turned ' + (server.label || server.title || server.name) + ' on in every tool that can use it.');
-      onDone();
+      const missingIds = writableClients.filter((c) => ((server.state && server.state[c.id]) || 'off') === 'off').map((c) => c.id);
+      if (!missingIds.length) {
+        toast((server.label || server.title || server.name) + ' is already on in every tool that can use it.');
+        return;
+      }
+      allBtn.disabled = true;
+      if (!(await mcpAddToMyTools(server.name, missingIds, null))) allBtn.disabled = false;
     });
     actions.appendChild(allBtn);
     head.appendChild(actions);
@@ -5454,10 +5504,7 @@ function mcpProviderControl(server, clients, onDone) {
           await sb.mcpUnregister(c.id, server.name);
           toast((server.label || server.title || server.name) + ' removed from ' + c.name + '.');
         } else {
-          await sb.mcpRegister(c.id, server.name);
-          toast(server.url
-            ? 'Added to ' + c.name + '. Sign in from ' + c.name + ' itself when it first connects.'
-            : 'Added ' + (server.label || server.title || server.name) + ' to ' + c.name + '.');
+          await mcpAddToOneTool(server, c);
         }
       } catch (e) {
         toast(mcpError(e));
@@ -5491,10 +5538,12 @@ let mcpLastAdd = null;
  * How one line after "Add to my tools" is marked: a tick where the tool has the server and
  * nothing more is known to be needed, "!" where the tool says it still needs a sign-in,
  * "i" where the sign-in is not known or the tool cannot use the server, a cross where the
- * tool's own command failed.
+ * tool's own command failed or the server did not read back from its config, and "!"
+ * where its config could not be read afterwards, so nobody knows.
  */
 function mcpAddLineLevel(result) {
   if (!result || result.outcome === 'failed') return 'bad';
+  if (result.outcome === 'unknown') return 'warn';
   if (result.outcome === 'cannot') return 'info';
   if (result.signIn === 'needed') return 'warn';
   if (result.signIn === 'unknown') return 'info';
@@ -5513,7 +5562,8 @@ function mcpAddResultBox(last, onHide) {
   head.appendChild(hide);
   box.appendChild(head);
   const results = Array.isArray(last.results) ? last.results : [];
-  if (!results.length) box.appendChild(el('div', 'mcp-added-line info', '<span class="hi">i</span><span>No tool was chosen, so nothing was added.</span>'));
+  // No lines means no tool was tried: none was chosen, or none here takes MCP servers.
+  if (!results.length) box.appendChild(el('div', 'mcp-added-line info', '<span class="hi">i</span><span>Nothing was added: no tool was chosen, or none of your tools takes MCP servers.</span>'));
   for (const r of results) {
     const level = mcpAddLineLevel(r);
     const line = el('div', 'mcp-added-line ' + level);
@@ -5573,9 +5623,44 @@ async function mcpAddToMyTools(name, clientIds, button) {
 }
 
 /**
+ * Turn a server on in one more tool, from a row's list of tools, through the same core
+ * function as "Add to my tools", and say core's line for it. It used to call the tool's
+ * register directly and say "Added" without reading the tool's config back.
+ */
+async function mcpAddToOneTool(server, client) {
+  const res = await sb.mcpAddToTools(server.name, [client.id]);
+  const lines = (res && Array.isArray(res.results) ? res.results : []).map((r) => r.line);
+  toast(lines.length ? lines.join(' ') : client.name + ' is not on this computer, so nothing was added.');
+}
+
+/**
+ * The "Add your own" form's first step: put the typed server on Switchboard's list, and
+ * hand its name on. A server this form already put on the list is not saved a second
+ * time, so a press that failed after saving (a tool's command, the window's own call) can
+ * be pressed again rather than stopping at "already on the list". `read` returns what is
+ * typed now; the payload is built from it the way mcpAddPayload builds it.
+ */
+function mcpOwnServerStart(read) {
+  let saved = null;
+  return async () => {
+    const payload = mcpAddPayload(...read());
+    if (saved && JSON.stringify(saved) === JSON.stringify(payload)) return payload.name;
+    try {
+      await sb.mcpAdd(payload);
+      saved = payload;
+      return payload.name;
+    } catch (e) {
+      toast(mcpError(e));
+      return null;
+    }
+  };
+}
+
+/**
  * The one way in for adding an MCP server: "Add to my tools", with a small "Choose tools"
  * beside it that opens a tick per tool. `start` runs on the press and returns the server's
- * name, or nothing to stop (the add form puts the server on Switchboard's list first).
+ * name, or nothing to stop (the add form puts the server on Switchboard's list first). The
+ * ticks are checked before `start` runs, so a press with none ticked changes nothing.
  * Outlined, because on Browse it is repeated on every row.
  */
 function mcpAddControl(server, clients, start) {
@@ -5593,13 +5678,51 @@ function mcpAddControl(server, clients, start) {
     choose.textContent = ticks.box.hidden ? 'Choose tools' : 'Use all my tools';
   });
   add.addEventListener('click', async () => {
+    const chosen = ticks.box.hidden ? null : ticks.chosen();
+    if (Array.isArray(chosen) && !chosen.length) {
+      toast('Tick at least one tool first.');
+      return;
+    }
     const name = start ? await start() : server.name;
     if (!name) return;
-    await mcpAddToMyTools(name, ticks.box.hidden ? null : ticks.chosen(), add);
+    await mcpAddToMyTools(name, chosen, add);
   });
   buttons.append(add, choose);
   wrap.append(buttons, ticks.box);
   return wrap;
+}
+
+/** Where a server points, in a row's words: its address, or the program the tool starts. */
+function mcpWhere(server) {
+  if (server && server.url) return String(server.url);
+  if (server && server.command) return 'Started by the tool: ' + server.command;
+  return '';
+}
+
+/**
+ * What the Details window shows for an MCP server. The catalogue's entry is what Details
+ * showed when Browse listed MCP servers among skills and plugins (its full description and
+ * the catalogue that lists it); the row's own address and command win over it, because
+ * those are what the tools use. A server no catalogue lists still opens, from the row.
+ */
+function mcpDetailsItem(server, catalogItem) {
+  const kind = server.runtime === 'docker' ? 'mcp-docker'
+    : (server.runtime === 'stdio' || (!server.url && server.command)) ? 'mcp-stdio' : 'mcp-remote';
+  const own = { ...server, title: server.label || server.title || server.name, kind, sources: [] };
+  if (!catalogItem) return own;
+  return { ...own, ...catalogItem, title: own.title, kind: catalogItem.kind || kind, url: server.url || catalogItem.url, command: server.command || catalogItem.command };
+}
+
+/** Open Details for one MCP server row, with the catalogue's entry for it when there is one. */
+async function mcpOpenDetails(server, clients) {
+  let entry = null;
+  try {
+    const found = await sb.customizationsMarketplace({ query: server.name, kind: 'mcp' });
+    entry = (found && Array.isArray(found.items) ? found.items : []).find((i) => i.name === server.name) || null;
+  } catch {
+    entry = null;
+  }
+  openMarketplaceOverviewModal(mcpDetailsItem(server, entry), clients, [], null);
 }
 
 /** "26 actions": what an MCP server lets a tool do, counted. */
@@ -5632,11 +5755,12 @@ function mcpRow(server, clients, onDone, opts) {
       ? ', kept so it can go back to ' + mcpClientNames(server.disabledClients, clients)
       : ', kept so it can be switched back on'));
   }
-  // A server found in a client's own config has no catalogue description. Its address is
-  // the next most useful thing, and for one the client starts itself, the program it runs.
+  // What it is, then where it points. The address used to give way to a description, and
+  // once Browse listed MCP servers only here, nothing on screen said which address a tool
+  // would connect to.
   if (server.description) bits.push(esc(server.description.slice(0, 150)));
-  else if (server.url) bits.push(esc(server.url));
-  else if (server.command) bits.push('Started by the tool: ' + esc(server.command));
+  const where = mcpWhere(server);
+  if (where) bits.push(esc(where));
   // "Actions", because "tools" already means the AI programs on this computer.
   if (server.toolCount > 0) bits.push(mcpActionsLabel(server.toolCount));
   if (server.note) bits.push(esc(server.note));
@@ -5647,6 +5771,13 @@ function mcpRow(server, clients, onDone, opts) {
   if (opts.showCategory && server.category) bits.push(esc(server.category));
   const title = esc(server.label || server.title || server.name);
   const hm = el('div', 'hm', title + '<span>' + bits.join(' &middot; ') + '</span>');
+  // Details, as every row on Browse had before MCP servers moved to this list: the full
+  // description, the catalogue that lists it, and its address or command.
+  const details = el('button', 'linkbtn mcp-details', 'Details');
+  details.type = 'button';
+  details.title = 'Everything about ' + (server.label || server.title || server.name) + ', with where it points';
+  details.addEventListener('click', () => mcpOpenDetails(server, clients));
+  hm.appendChild(details);
   row.appendChild(hm);
   if (server.toolCount > 0 && typeof sb !== 'undefined' && sb.mcpServerTools) {
     const toolsBtn = el('button', 'btn', mcpActionsLabel(server.toolCount));
@@ -5867,7 +5998,7 @@ function customizationMarketplaceRow(item, onInstall, onDetails) {
   const subBits = [esc(item.kind || 'plugin')];
   if (item.category) subBits.push(esc(item.category));
   if (item.author) subBits.push('by ' + esc(item.author));
-  if (item.sources && item.sources.length) subBits.push('trusted: ' + esc(item.sources.join(' + ')));
+  if (item.sources && item.sources.length) subBits.push('trusted: ' + esc(item.sources.map(marketplaceSourceLabel).join(' + ')));
   titleWrap.appendChild(el('div', 'mkt-sub', subBits.join(' &middot; ')));
   head.appendChild(titleWrap);
   card.appendChild(head);
@@ -6143,21 +6274,17 @@ function addonsEmptyRow(kind, filter, button) {
 let rulesSetupOpen = false;
 
 /**
- * What the Set up box lists, from core's plan (core/rules-sync.js planRulesSetup): one
- * line per rules file the first sync would write, with the tools that read it, and
- * whether it is replaced or made. Nothing has changed when this is shown.
+ * What the Set up box says, from core's plan (core/rules-sync.js planRulesSetup), which
+ * carries its own words: a heading, one line per rules file the first sync would write,
+ * and, only when a file really is replaced, the sentence saying so. Nothing has changed
+ * when this is shown. A plan that could not be read says so, rather than claiming that no
+ * file would change.
  */
 function rulesSetupView(plan) {
-  const targets = Array.isArray(plan) ? plan : [];
-  const items = targets.map((t) => {
-    const who = (t.clientNames && t.clientNames.length ? t.clientNames : [t.clientId]).join(' and ');
-    return who + ': ' + t.shown + (t.action === 'replace' ? ' is replaced' : ' is made (it does not exist yet)');
-  });
-  return {
-    items,
-    replaces: targets.some((t) => t.action === 'replace'),
-    none: !targets.length,
-  };
+  if (!plan || typeof plan !== 'object' || !Array.isArray(plan.items)) {
+    return { title: 'Turning on shared rules', items: [], empty: 'Switchboard could not work out which rules files would change. Cancel and try Set up again.', warning: null, note: '', failed: true };
+  }
+  return { title: plan.title, items: plan.items, empty: plan.empty || null, warning: plan.warning || null, note: plan.note || '', failed: false };
 }
 
 /** Open the Set up box and bring it into view. "Add..." on an empty rule file list comes here too. */
@@ -6191,19 +6318,21 @@ function rulesSetupRow() {
 function rulesSetupBox(plan) {
   const view = rulesSetupView(plan);
   const box = el('div', 'rules-setup');
-  box.appendChild(el('b', null, 'Turning on shared rules changes these files'));
-  if (view.none) {
-    box.appendChild(el('div', 'qnote', 'None of your AI tools that read a rules file is on this computer, so nothing changes until one is.'));
+  box.appendChild(el('b', null, esc(view.title)));
+  if (view.empty) {
+    box.appendChild(el('div', 'qnote', esc(view.empty)));
   } else {
     const list = el('ul');
     for (const item of view.items) list.appendChild(el('li', null, esc(item)));
     box.appendChild(list);
   }
-  box.appendChild(el('div', 'rules-setup-warn', 'This replaces the current rules file of each tool. A copy of the old one is kept.'));
-  box.appendChild(el('div', 'qnote', 'The copy sits beside the file it came from. Next, choose the file you keep your rules in; every tool\'s rules file is then built from it, and more files can be added afterwards under Shared AI folder.'));
+  if (view.warning) box.appendChild(el('div', 'rules-setup-warn', esc(view.warning)));
+  if (view.note) box.appendChild(el('div', 'qnote', esc(view.note)));
   const actions = el('div', 'rules-setup-actions');
   const choose = el('button', 'btn primary', 'Choose a rule file...');
   choose.type = 'button';
+  // With no plan, nothing says what would change, so nothing may be changed yet.
+  if (view.failed) choose.disabled = true;
   choose.addEventListener('click', async () => {
     choose.disabled = true;
     try {
@@ -6282,7 +6411,8 @@ async function renderMcp() {
     sb.customizationsState ? sb.customizationsState().catch(() => null) : Promise.resolve(null),
     mcpView === 'rules' && sb.sharedFolderState ? sb.sharedFolderState().catch(() => null) : Promise.resolve(null),
     // Asked for only while the Set up box is open: it reads every tool's rules file.
-    mcpView === 'rules' && rulesSetupOpen && sb.rulesSetupPlan ? sb.rulesSetupPlan().catch(() => []) : Promise.resolve(null),
+    // A plan that cannot be read is null, and the box says so rather than "nothing changes".
+    mcpView === 'rules' && rulesSetupOpen && sb.rulesSetupPlan ? sb.rulesSetupPlan().catch(() => null) : Promise.resolve(null),
   ]);
   if (!isCurrentRender('mcp', seq)) return;
   const servers = state.servers;
@@ -6500,7 +6630,11 @@ async function renderMcp() {
       sb.rulesState().then((st) => {
         const t = rulesSourceSummary(st);
         if (t.off) {
-          srcRow.replaceWith(rulesSetupRow());
+          // The shared folder answer did not arrive, so Set up was not drawn above: with
+          // it open, the box is drawn here, or pressing Set up would only hide its button.
+          const setupRow = rulesSetupRow();
+          srcRow.replaceWith(setupRow);
+          if (rulesSetupOpen) setupRow.after(rulesSetupBox(setupPlan));
           return;
         }
         srcRow.className = 'hc ' + t.tone;
@@ -6624,16 +6758,7 @@ async function renderMcp() {
       const urlIn = addonsInput('https://.../mcp, or a command', '2 1 280px');
       const argsIn = addonsInput('Arguments for a command (optional)', '1 1 240px');
       foot.append(nameIn, urlIn, argsIn);
-      foot.appendChild(mcpAddControl(null, usable, async () => {
-        const payload = mcpAddPayload(nameIn.value, urlIn.value, argsIn.value);
-        try {
-          await sb.mcpAdd(payload);
-          return payload.name;
-        } catch (e) {
-          toast(mcpError(e));
-          return null;
-        }
-      }));
+      foot.appendChild(mcpAddControl(null, usable, mcpOwnServerStart(() => [nameIn.value, urlIn.value, argsIn.value])));
       panel.appendChild(foot);
     }
   }

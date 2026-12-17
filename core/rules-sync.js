@@ -248,10 +248,13 @@ function rulesTargetFiles({ clientIds = null, home = os.homedir(), envReader = r
  * hold every chosen file is left alone by the sync. Which files those are is only known
  * once they are chosen, so such an account is listed here as one that would change.
  *
- * @returns {Array<{clientId: string, clientNames: string[], file: string, shown: string, action: 'replace'|'create', handWritten: boolean}>}
+ * The answer also carries the words the window shows for it (describeRulesSetup), so
+ * the sentence about replacing files is said only when a file really is replaced.
+ *
+ * @returns {{targets: Array<{clientId: string, clientNames: string[], file: string, shown: string, action: 'replace'|'create', handWritten: boolean}>, title: string, items: string[], empty: string|null, warning: string|null, note: string}}
  */
 export function planRulesSetup({ home = os.homedir(), ...opts } = {}) {
-  return rulesTargetFiles({ home, ...opts }).map((e) => {
+  const targets = rulesTargetFiles({ home, ...opts }).map((e) => {
     let current = null;
     try { current = fs.readFileSync(e.file, 'utf8'); } catch { current = null; }
     return {
@@ -263,6 +266,44 @@ export function planRulesSetup({ home = os.homedir(), ...opts } = {}) {
       handWritten: current !== null && !current.includes(GENERATED_MARK),
     };
   });
+  return { targets, ...describeRulesSetup(targets) };
+}
+
+/**
+ * The words the window's Set up box shows for a plan: a heading, one line per file, and
+ * what happens to the old text. "This replaces the current rules file of each tool" was
+ * once said for every plan, also when every file was new or no tool read one at all, so
+ * each case has its own sentence here and the window keeps no copy of its own.
+ */
+export function describeRulesSetup(targets) {
+  const list = Array.isArray(targets) ? targets : [];
+  const replaced = list.filter((t) => t.action === 'replace').length;
+  const next = 'Next, choose the file you keep your rules in; every tool\'s rules file is then built from it, and more files can be added afterwards under Shared AI folder.';
+  const items = list.map((t) => {
+    const who = (t.clientNames && t.clientNames.length ? t.clientNames : [t.clientId]).join(' and ');
+    return `${who}: ${t.shown} ${t.action === 'replace' ? 'is replaced' : 'is made (it does not exist yet)'}`;
+  });
+  if (!list.length) {
+    return {
+      title: 'Turning on shared rules changes no file yet',
+      items,
+      empty: 'None of your AI tools that read a rules file is on this computer, so nothing changes until one is.',
+      warning: null,
+      note: next,
+    };
+  }
+  if (!replaced) {
+    return { title: 'Turning on shared rules makes these files', items, empty: null, warning: null, note: `Each of these files is new, so nothing is replaced. ${next}` };
+  }
+  return {
+    title: 'Turning on shared rules changes these files',
+    items,
+    empty: null,
+    warning: replaced === list.length
+      ? 'This replaces the current rules file of each tool. A copy of the old one is kept.'
+      : 'This replaces the rules files marked "is replaced"; the others are new. A copy of each old one is kept.',
+    note: `The copy sits beside the file it came from. ${next}`,
+  };
 }
 
 /**

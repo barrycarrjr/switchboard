@@ -204,9 +204,25 @@ export async function detectToolById(id) {
   return detectTool(tool);
 }
 
+/**
+ * What winget's own "nothing to do" messages mean, or null when the text is neither.
+ *
+ * "No applicable upgrade" is an answer: winget knows the package and has nothing newer.
+ * "No installed package found" is not: winget does not know this copy at all (it came
+ * from the vendor's own installer, or from npm), so it cannot say whether a newer version
+ * exists. Reading that as "up to date" showed a green "Installed, up to date" for a tool
+ * whose updates nobody had checked.
+ */
+function wingetNothingToDo(text) {
+  if (/No applicable up(grade|date)/i.test(text)) return { updateAvailable: false, latest: null };
+  if (/No installed package/i.test(text)) return { updateAvailable: null, latest: null };
+  return null;
+}
+
 /** Pure parser for `winget upgrade --id X` output. Exported for tests. */
 export function parseWingetUpgrade(stdout, id) {
-  if (/No applicable up(grade|date)|No installed package/i.test(stdout)) return { updateAvailable: false, latest: null };
+  const settled = wingetNothingToDo(stdout);
+  if (settled) return settled;
   const row = stdout.split(/\r?\n/).find((l) => l.includes(id));
   if (!row) return { updateAvailable: null, latest: null }; // unparseable: claim nothing
   const versions = row.match(/\d+[\w.-]*\.\d+[\w.-]*/g) || [];
@@ -256,7 +272,8 @@ export async function checkUpdate(tool, installedVersion, state = {}) {
   } catch (e) {
     // winget exits non-zero when no upgrade applies; read its message before giving up
     const text = String(e.stdout || e.message || '');
-    if (/No applicable up(grade|date)|No installed package/i.test(text)) return { updateAvailable: false, latest: null };
+    const settled = wingetNothingToDo(text);
+    if (settled) return settled;
   }
   return { updateAvailable: null, latest: null };
 }

@@ -42,6 +42,9 @@ import {
   registrationMatrix,
   cannotAddReason,
   addServerToClients,
+  withCannotReasons,
+  scrubSecrets,
+  cliFailureReason,
   searchCatalog,
   categoriesOf,
   catalogServers,
@@ -830,6 +833,64 @@ test('an empty failure still says something', () => {
   assert.match(cleanCliError(undefined), /without saying why/);
 });
 
+// The values below are made up for the test; none is a real key.
+const MADE_UP_KEY = 'abc123notarealkey';
+
+test('a failure with nothing after the command line never repeats the command line', () => {
+  // How Node words a failed command when the tool printed nothing on standard error.
+  const raw = `Command failed: cmd.exe /d /s /v:off /c "claude mcp add -t stdio -s user tracker -e API_TOKEN=${MADE_UP_KEY} -- node server.mjs"\n`;
+  const out = cleanCliError(raw);
+  assert.ok(!out.includes(MADE_UP_KEY), 'the environment value is gone');
+  assert.doesNotMatch(out, /claude mcp add|cmd\.exe|Command failed/, 'and so is the command line');
+  assert.match(out, /without saying why/, 'what is left is the plain fact that it failed');
+  const oneLine = `Command failed: codex mcp add tracker --url https://mcp.example.com/mcp?key=${MADE_UP_KEY}`;
+  assert.ok(!cleanCliError(oneLine).includes(MADE_UP_KEY), 'on one line too, with no "Error:" after it');
+});
+
+test('a reason keeps its plain words while keys, environment values and sign-in headers are taken out', () => {
+  assert.equal(
+    scrubSecrets(`could not reach https://mcp.example.com/mcp?key=${MADE_UP_KEY}&x=1 (refused)`),
+    'could not reach https://mcp.example.com/mcp?(hidden) (refused)',
+  );
+  assert.equal(scrubSecrets(`API_TOKEN=${MADE_UP_KEY} is not valid`), 'API_TOKEN=(hidden) is not valid');
+  assert.equal(scrubSecrets(`header Authorization: Bearer ${MADE_UP_KEY} refused`), 'header Authorization: (hidden) refused');
+  assert.equal(scrubSecrets(`https://someone:${MADE_UP_KEY}@mcp.example.com/mcp is down`), 'https://mcp.example.com/mcp is down');
+  assert.equal(scrubSecrets('Dynamic client registration not supported'), 'Dynamic client registration not supported');
+});
+
+test('the reason for a failed command comes from what the tool printed, or says it timed out', () => {
+  const quiet = Object.assign(new Error(`Command failed: codex mcp add t --env API_TOKEN=${MADE_UP_KEY}`), { stderr: '', stdout: 'Error: the server name is taken' });
+  assert.equal(cliFailureReason(quiet), 'the server name is taken', 'a tool that prints its error on standard output is read there');
+  const slow = Object.assign(new Error(`Command failed: codex mcp add t --env API_TOKEN=${MADE_UP_KEY}`), { killed: true, signal: 'SIGTERM', stderr: '' });
+  assert.equal(cliFailureReason(slow), 'it did not answer within a minute');
+});
+
+test('Add to my tools never shows a key or a command line, whatever the tool\'s command failed with', async () => {
+  const server = { name: 'tracker', command: 'node', args: ['server.mjs'], env: { API_TOKEN: MADE_UP_KEY } };
+  // Fails the way registerServer reports a command that printed nothing on standard error.
+  const register = async () => {
+    const e = new Error(`Command failed: cmd.exe /d /s /v:off /c "claude mcp add -t stdio -s user tracker -e API_TOKEN=${MADE_UP_KEY} -- node server.mjs"`);
+    e.stderr = '';
+    throw new Error(`Claude Code could not add tracker: ${cliFailureReason(e)}`);
+  };
+  const [line] = await addServerToClients(server, ['claude'], { register, readNames: () => [], readAuth: () => null });
+  assert.equal(line.outcome, 'failed');
+  assert.ok(!line.line.includes(MADE_UP_KEY), line.line);
+  assert.doesNotMatch(line.line, /mcp add|cmd\.exe/);
+  // An error that reaches the line some other way is cleaned there as well.
+  const raw = async () => { throw new Error(`Claude Code could not add tracker: refused at https://mcp.example.com/mcp?token=${MADE_UP_KEY}`); };
+  const [other] = await addServerToClients({ name: 'tracker', url: 'https://mcp.example.com/mcp' }, ['claude'], { register: raw, readNames: () => [], readAuth: () => null });
+  assert.ok(!other.line.includes(MADE_UP_KEY), other.line);
+});
+
+test('an invalid address is echoed without the key in its query string', () => {
+  assert.throws(() => assertValidServer({ name: 'tracker', url: `http://mcp.example.com/mcp?key=${MADE_UP_KEY}` }), (e) => {
+    assert.ok(!e.message.includes(MADE_UP_KEY), e.message);
+    assert.match(e.message, /invalid server url/);
+    return true;
+  });
+});
+
 // ---- Taking a server back out ----
 
 // Removing was held to the rule for CREATING a server, which demands a plain https url.
@@ -1589,9 +1650,20 @@ test('a server that cannot go into a tool says why, naming the part that is the 
 });
 
 test('each server the window shows carries the reason for every tool that cannot take it', () => {
-  const [row] = registrationMatrix([FEATURED.find((s) => s.name === 'slack')], ['claude', 'codex'], { names: () => [], auth: () => null, tools: () => 0 });
+  const rows = registrationMatrix([FEATURED.find((s) => s.name === 'slack')], ['claude', 'codex'], { names: () => [], auth: () => null, tools: () => 0 });
+  const [row] = withCannotReasons(rows, ['claude', 'codex']);
   assert.deepEqual(Object.keys(row.cannot), ['codex'], 'only the tools that cannot');
   assert.match(row.cannot.codex, /approved in advance/);
+});
+
+// `switchboard mcp list --json` prints registrationMatrix rows as they are (bin/cli.js),
+// so these keys are that command's `--json` shape for each server. A key the window needs
+// goes on the window's own copy (withCannotReasons), never here.
+test('the rows `switchboard mcp list --json` prints keep exactly the keys they had', () => {
+  const server = { name: 'sentry', url: 'https://mcp.sentry.dev/mcp', label: 'Sentry' };
+  const [row] = registrationMatrix([server], ['claude', 'codex'], { names: () => [], auth: () => null, tools: () => 0 });
+  assert.deepEqual(Object.keys(row).sort(), [...Object.keys(server), 'runtime', 'toolCount', 'addable', 'state'].sort());
+  assert.deepEqual(Object.keys(row.state), ['claude', 'codex']);
 });
 
 test('Add to my tools reports one honest line per tool, from what happened and what can be read afterwards', async () => {
@@ -1602,7 +1674,8 @@ test('Add to my tools reports one honest line per tool, from what happened and w
     if (id === 'vscode') throw new Error(`VS Code could not add ${s.name}: the settings file will not parse`);
     registered.push(id);
   };
-  const readNames = (id) => (id === 'antigravity' ? ['tracker'] : []);
+  // A tool lists the server once its command has added it, as a real config would.
+  const readNames = (id) => (id === 'antigravity' || registered.includes(id) ? ['tracker'] : []);
   // Claude Code records its sign-ins where Switchboard can read them; the rest do not.
   const readAuth = (id) => (id === 'claude' ? ['https://other.example.com/mcp'] : null);
   const results = await addServerToClients(server, ['claude', 'codex', 'junie', 'vscode', 'antigravity'], { register, readNames, readAuth });
@@ -1619,9 +1692,29 @@ test('Add to my tools reports one honest line per tool, from what happened and w
 
 test('a tool already signed in, and a server with nothing to sign in to, are said as they are', async () => {
   const remote = { name: 'tracker', url: 'https://mcp.example.com/mcp' };
-  const [signedIn] = await addServerToClients(remote, ['claude'], { register: async () => {}, readNames: () => [], readAuth: () => [remote.url] });
+  // A config that lists whatever the fake command added.
+  const fakeTool = () => {
+    const names = [];
+    return { register: async (_id, s) => { names.push(s.name); }, readNames: () => [...names] };
+  };
+  const [signedIn] = await addServerToClients(remote, ['claude'], { ...fakeTool(), readAuth: () => [remote.url] });
   assert.equal(signedIn.line, 'Claude Code: added, and already signed in.');
   const local = { name: 'workspace', command: 'node', args: ['server.mjs'] };
-  const [started] = await addServerToClients(local, ['claude'], { register: async () => {}, readNames: () => [], readAuth: () => [] });
+  const [started] = await addServerToClients(local, ['claude'], { ...fakeTool(), readAuth: () => [] });
   assert.equal(started.line, 'Claude Code: added.', 'a program the tool starts itself has no sign-in to mention');
+});
+
+// README says the lines come from what each tool's config says after the attempt. A tool's
+// command can exit cleanly and still have written where Switchboard does not read (Codex
+// started with an older CODEX_HOME, for one), and then "added" would be a guess.
+test('"added" is said only once the server reads back from that tool\'s config', async () => {
+  const server = { name: 'tracker', url: 'https://mcp.example.com/mcp' };
+  const [missing] = await addServerToClients(server, ['codex'], { register: async () => {}, readNames: () => [], readAuth: () => null });
+  assert.equal(missing.outcome, 'failed');
+  assert.equal(missing.line, 'Codex: could not add it. Codex said it added it, but its config does not list it.');
+  let reads = 0;
+  const unreadable = () => { reads += 1; if (reads > 1) throw new Error('the config will not parse'); return []; };
+  const [unknown] = await addServerToClients(server, ['codex'], { register: async () => {}, readNames: unreadable, readAuth: () => null });
+  assert.equal(unknown.outcome, 'unknown', 'a config that cannot be read afterwards is neither added nor failed');
+  assert.equal(unknown.line, 'Codex: not known whether it was added. Codex said it added it, but its config could not be read afterwards.');
 });

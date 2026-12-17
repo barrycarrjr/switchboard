@@ -615,7 +615,9 @@ export function assertValidServer(server) {
   }
   if (hasUrl) {
     if (!isValidHttpUrl(server.url)) {
-      throw new Error(`invalid server url: ${server.url}. Use a plain https address.`);
+      // Echoed without its query string: an address typed with a key in it would
+      // otherwise sit in the message that a toast or a terminal shows.
+      throw new Error(`invalid server url: ${scrubSecrets(server.url)}. Use a plain https address.`);
     }
     return server;
   }
@@ -988,14 +990,25 @@ export function addOutcomeLine(result) {
   if (result.outcome === 'added') return `${who}: added${signIn}`;
   if (result.outcome === 'already') return `${who}: already had it${signIn}`;
   if (result.outcome === 'cannot') return `${who}: cannot use it. ${result.reason}`;
+  if (result.outcome === 'unknown') return `${who}: not known whether it was added. ${result.reason}`;
   return `${who}: could not add it. ${result.reason}`;
+}
+
+/** A reason that starts a sentence on a line: a capital first, a stop last, nothing secret. */
+function asSentence(text, fallback) {
+  const raw = scrubSecrets(String(text ?? '').trim()) || fallback;
+  const why = raw.charAt(0).toUpperCase() + raw.slice(1);
+  return /[.!?]$/.test(why) ? why : `${why}.`;
 }
 
 /**
  * Put one server into several tools and say, for each, what happened. A tool that
  * cannot take the server is never tried (its line gives the reason), one that already
  * has it is left alone, and one whose own command fails is reported with that command's
- * reason without stopping the others. Each result carries the line the window shows.
+ * reason without stopping the others. "Added" is said only once the server's name reads
+ * back from that tool's config: a tool's command can exit cleanly and still have written
+ * somewhere Switchboard does not read (another account's folder, for one). Each result
+ * carries the line the window shows, with anything that may be a secret taken out.
  *
  * `register`, `readNames` and `readAuth` exist for the tests, which must not reach a
  * real tool or a real config file.
@@ -1019,16 +1032,27 @@ export async function addServerToClients(server, clientIds, {
       if (had) {
         result = { ...base, outcome: 'already', signIn: signInState(server, id, readAuth) };
       } else {
+        let failure = null;
         try {
           await register(id, server);
-          result = { ...base, outcome: 'added', signIn: signInState(server, id, readAuth) };
         } catch (e) {
+          failure = e;
+        }
+        if (failure) {
           // registerServer words its failure as "<tool> could not add <server>: <why>"; the
           // line says the first half itself, so only the why is kept.
-          // The why starts a sentence on the line, so it starts with a capital and ends with a stop.
-          const raw = String(e?.message ?? e).replace(/^.*? could not add [^:]*:\s*/, '').trim() || 'its own command failed without saying why';
-          const why = raw.charAt(0).toUpperCase() + raw.slice(1);
-          result = { ...base, outcome: 'failed', reason: /[.!?]$/.test(why) ? why : `${why}.` };
+          const raw = String(failure?.message ?? failure).replace(/^.*? could not add [^:]*:\s*/, '');
+          result = { ...base, outcome: 'failed', reason: asSentence(raw, 'its own command failed without saying why') };
+        } else {
+          let listed = null;
+          try { listed = readNames(id).includes(server.name); } catch { listed = null; }
+          if (listed === true) {
+            result = { ...base, outcome: 'added', signIn: signInState(server, id, readAuth) };
+          } else if (listed === false) {
+            result = { ...base, outcome: 'failed', reason: asSentence(`${clientName} said it added it, but its config does not list it`) };
+          } else {
+            result = { ...base, outcome: 'unknown', reason: asSentence(`${clientName} said it added it, but its config could not be read afterwards`) };
+          }
         }
       }
     }
@@ -1047,15 +1071,60 @@ export async function addServerToClients(server, clientIds, {
  * prefixes bury the one clause that matters.
  */
 export function cleanCliError(text) {
-  let s = String(text ?? '').replace(/\r/g, ' ').replace(/\n+/g, ' ').trim();
-  s = s.replace(/^Command failed:\s*\S+(?:\s+\S+)*?(?=\s+Error:)/i, '').trim();
+  let s = String(text ?? '').replace(/\r/g, '');
+  // Node words a failed child process as "Command failed: <the whole command line>", then
+  // what the tool printed on the lines after it. The command line can carry an
+  // environment value or an address with a key in it, so it goes whole, whether or not
+  // the tool said anything after it. On one line, only a following "Error:" says where
+  // the command line ends; without one, all of it is the command line.
+  if (/^\s*Command failed:/i.test(s)) {
+    const nl = s.indexOf('\n');
+    if (nl >= 0) s = s.slice(nl + 1);
+    else {
+      const at = s.search(/\s+Error:/i);
+      s = at >= 0 ? s.slice(at) : '';
+    }
+  }
+  s = s.replace(/\n+/g, ' ').trim();
   s = s.replace(/^(?:Error:\s*)+/i, '').trim();
   // The tools stack their own prefixes; the last clause is the actual reason.
   const parts = s.split(/:\s+/).map((p) => p.trim()).filter(Boolean);
   const seen = new Set();
   const kept = parts.filter((p) => (seen.has(p.toLowerCase()) ? false : seen.add(p.toLowerCase())));
-  const out = (kept.length ? kept[kept.length - 1] : s).trim();
+  const out = scrubSecrets((kept.length ? kept[kept.length - 1] : s).trim());
   return out || 'the command failed without saying why';
+}
+
+/**
+ * The reason a tool's own command failed, from the error Node gives for it, in words a
+ * person can read and safe to show. Some tools print their error on standard output and
+ * leave standard error empty, so that is read next; a command stopped by the time limit
+ * says so rather than echoing what was run.
+ */
+export function cliFailureReason(e) {
+  if (e && typeof e === 'object') {
+    if (e.killed === true) return 'it did not answer within a minute';
+    const told = [e.stderr, e.stdout].map((x) => String(x ?? '').trim()).find(Boolean);
+    return cleanCliError(told || e.message || '');
+  }
+  return cleanCliError(e);
+}
+
+/**
+ * Take out of a sentence anything that may be a secret: the query string and the sign-in
+ * part of an address, a sign-in header's value, and the value of every NAME=value pair
+ * (how environment values and `--env` flags are written). README tells people an
+ * environment value often holds an API key, and a failure line is the kind of text that
+ * ends up in a screenshot or a bug report. The rest of the sentence, the plain reason, is
+ * left as it was.
+ */
+export function scrubSecrets(text) {
+  return String(text ?? '')
+    .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@'"]+@/gi, '$1')
+    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#'"]*)\?[^\s#'"]*/gi, '$1?(hidden)')
+    .replace(/\b(authorization|proxy-authorization|cookie|x-api-key|api-key|apikey|x-auth-token)(\s*:\s*)(?:(?:bearer|basic|token)\s+)?[^\s,;'"]+/gi, '$1$2(hidden)')
+    .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 (hidden)')
+    .replace(/\b([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|[^\s'"]+)/g, '$1=(hidden)');
 }
 
 /**
@@ -1240,7 +1309,7 @@ export async function registerServer(clientId, server) {
         await runMcpCli(c.bin, c.removeArgs(server));
       } catch { /* best effort: the reported failure matters more than a tidy rollback */ }
     }
-    const err = new Error(`${c.name} could not add ${server.name}: ${cleanCliError(e?.stderr || e?.message || e)}`);
+    const err = new Error(`${c.name} could not add ${server.name}: ${cliFailureReason(e)}`);
     err.rolledBack = !wasThere;
     throw err;
   }
@@ -1277,7 +1346,8 @@ export async function unregisterServer(clientId, server, { run = runMcpCli, file
     // The CLI only sees the active account's list, and fails when the server lives in
     // another one. The lists are removed from directly below either way, so for a client
     // that keeps several, that failure is not the answer.
-    if (c.id !== 'claude' && c.id !== 'antigravity') throw e;
+    // Reported in words, never as Node's own message, which repeats the command line.
+    if (c.id !== 'claude' && c.id !== 'antigravity') throw new Error(`${c.name} could not remove ${server.name}: ${cliFailureReason(e)}`);
   }
   removeFromClientMirrorFiles(c.id, server.name, lists);
   if (registeredNames(c.id, lists).includes(server.name)) {
@@ -1545,9 +1615,6 @@ export function registrationMatrix(servers, clientIds = Object.keys(CLIENTS), re
     // address, or a local command that passes the same checks as one typed in. A loopback
     // http address is shown where it is and offered nowhere else.
     addable: canRegister(s),
-    // Why each client cannot take it, for the window's greyed entries: one sentence per
-    // client that cannot, worded here so the window keeps no copy of its own.
-    cannot: Object.fromEntries(clientIds.map((id) => [id, cannotAddReason(s, id)]).filter(([, why]) => why)),
     state: Object.fromEntries(clientIds.map((id) => {
       if (!names[id].has(s.name)) return [id, 'off'];
       if (s.disabled) return [id, 'on-despite-disabled'];
@@ -1557,6 +1624,20 @@ export function registrationMatrix(servers, clientIds = Object.keys(CLIENTS), re
       if (auth[id] === null || !isValidHttpUrl(s.url)) return [id, 'on'];
       return [id, auth[id].has(s.url) ? 'ready' : 'needs-auth'];
     })),
+  }));
+}
+
+/**
+ * The window's copy of registrationMatrix rows: each row also carries `cannot`, one
+ * sentence (cannotAddReason) for every client that cannot take that server, for its
+ * greyed entries and its ticks. Kept apart from registrationMatrix because
+ * `switchboard mcp list --json` prints those rows as they are, and a `--json` shape does
+ * not change for the window's sake.
+ */
+export function withCannotReasons(rows, clientIds = Object.keys(CLIENTS)) {
+  return (rows ?? []).map((s) => ({
+    ...s,
+    cannot: Object.fromEntries(clientIds.map((id) => [id, cannotAddReason(s, id)]).filter(([, why]) => why)),
   }));
 }
 
@@ -1758,7 +1839,7 @@ export async function disableServer(name, {
       await remove(id, { name });
       kept[id] = stash;
     } catch (e) {
-      failed.push(`${CLIENTS[id].name}: ${cleanCliError(e?.stderr || e?.message || e)}`);
+      failed.push(`${CLIENTS[id].name}: ${cliFailureReason(e)}`);
     }
   }
   if (!Object.keys(kept).length) {

@@ -4,7 +4,13 @@ import { parseWingetUpgrade, isNewerVersion } from '../core/providers.js';
 
 test('parseWingetUpgrade: no applicable upgrade reads as up to date', () => {
   assert.deepEqual(parseWingetUpgrade('No applicable upgrade found.', 'Vendor.Tool'), { updateAvailable: false, latest: null });
-  assert.deepEqual(parseWingetUpgrade('No installed package found matching input criteria.', 'Vendor.Tool'), { updateAvailable: false, latest: null });
+});
+
+// A copy winget did not install (the vendor's own installer, npm) is unknown to winget, so
+// it cannot say whether a newer version exists. Read as "up to date", the Tools card showed
+// a green "Installed, up to date" for updates nobody had checked.
+test('parseWingetUpgrade: a package winget does not know claims nothing either way', () => {
+  assert.deepEqual(parseWingetUpgrade('No installed package found matching input criteria.', 'Vendor.Tool'), { updateAvailable: null, latest: null });
 });
 
 test('parseWingetUpgrade: a listed row means an upgrade, with the Available version', () => {

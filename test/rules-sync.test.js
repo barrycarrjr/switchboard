@@ -8,6 +8,7 @@ import {
   composeRules,
   loadRulesSources,
   planRulesSetup,
+  describeRulesSetup,
   planRulesSync,
   saveRulesSources,
   syncRules,
@@ -250,7 +251,7 @@ test('the setup plan lists every rules file the first sync would write, before a
   const m = machine({ tools: ['.codex', '.gemini'] });
   const codexFile = path.join(m.home, '.codex', 'AGENTS.md');
   fs.writeFileSync(codexFile, '# My own Codex rules\n', 'utf8');
-  const plan = planRulesSetup(m.opts());
+  const plan = planRulesSetup(m.opts()).targets;
   const codex = plan.find((t) => t.file === codexFile);
   assert.ok(codex, 'the Codex file is listed');
   assert.equal(codex.action, 'replace', 'a file that is there is replaced');
@@ -270,11 +271,47 @@ test('what the setup plan promises about the old file is what the first sync doe
   const m = machine({ tools: ['.codex'] });
   const codexFile = path.join(m.home, '.codex', 'AGENTS.md');
   fs.writeFileSync(codexFile, '# My own Codex rules\n', 'utf8');
-  const [planned] = planRulesSetup(m.opts());
+  const [planned] = planRulesSetup(m.opts()).targets;
   assert.equal(planned.action, 'replace');
   syncRules(m.opts({ sources: [m.source('global.md', '# Shared\n')] }));
   assert.equal(read(`${codexFile}.before-switchboard-rules`), '# My own Codex rules\n', 'a copy of the old one is kept');
   assert.equal(backupsOf(codexFile).length, 1, 'beside the timed backup every replaced file gets');
-  const [again] = planRulesSetup(m.opts());
+  const [again] = planRulesSetup(m.opts()).targets;
   assert.equal(again.handWritten, false, 'a file an earlier sync wrote is not a person\'s own');
+});
+
+// The Set up box once said "This replaces the current rules file of each tool" for every
+// plan, beside a list where each file "is made" because none existed yet. The words come
+// from core with the plan, one case each.
+test('Set up says a file is replaced only when one really is, and says what is true otherwise', () => {
+  const replace = { clientId: 'codex', clientNames: ['Codex'], shown: '~/.codex/AGENTS.md', action: 'replace' };
+  const create = { clientId: 'claude', clientNames: ['Claude Code'], shown: '~/.claude/CLAUDE.md', action: 'create' };
+  const all = describeRulesSetup([replace]);
+  assert.equal(all.warning, 'This replaces the current rules file of each tool. A copy of the old one is kept.', 'the plan\'s own words when every file is replaced');
+  assert.match(all.note, /^The copy sits beside the file it came from\./);
+  assert.deepEqual(all.items, ['Codex: ~/.codex/AGENTS.md is replaced']);
+
+  const fresh = describeRulesSetup([create]);
+  assert.equal(fresh.warning, null, 'nothing is replaced, so nothing says so');
+  assert.doesNotMatch(fresh.note, /copy/i, 'and no copy is promised');
+  assert.match(fresh.note, /^Each of these files is new, so nothing is replaced\./);
+  assert.equal(fresh.title, 'Turning on shared rules makes these files');
+
+  const mixed = describeRulesSetup([replace, create]);
+  assert.match(mixed.warning, /marked "is replaced"; the others are new/, 'only the files listed as replaced');
+
+  const none = describeRulesSetup([]);
+  assert.equal(none.warning, null);
+  assert.match(none.empty, /nothing changes until one is/);
+  assert.equal(none.title, 'Turning on shared rules changes no file yet');
+});
+
+test('the setup plan carries its own words, worked out from the files it found', () => {
+  const m = machine({ tools: ['.codex'] });
+  const plan = planRulesSetup(m.opts());
+  assert.equal(plan.targets.length, 1);
+  assert.equal(plan.targets[0].action, 'create');
+  assert.equal(plan.warning, null, 'a computer where no rules file exists yet is not told one is replaced');
+  fs.writeFileSync(path.join(m.home, '.codex', 'AGENTS.md'), '# Mine\n', 'utf8');
+  assert.match(planRulesSetup(m.opts()).warning, /^This replaces the current rules file of each tool\./);
 });

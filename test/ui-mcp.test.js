@@ -59,7 +59,7 @@ const CLIENTS = [
   { id: 'codex', name: 'Codex', canRemove: true },
 ];
 
-const rowParts = ['MARK', 'MCP_CHIP', 'mcpStillOn', 'mcpWhyNotAddable', 'mcpRemoveQuestion', 'mcpDisableQuestion', 'mcpClientNames', 'mcpError', 'mcpToggle', 'mcpChip', 'mcpProviderControl', 'mcpToolTicks', 'mcpAddControl', 'mcpActionsLabel', 'mcpRow'];
+const rowParts = ['MARK', 'MCP_CHIP', 'mcpStillOn', 'mcpWhyNotAddable', 'mcpRemoveQuestion', 'mcpDisableQuestion', 'mcpClientNames', 'mcpError', 'mcpToggle', 'mcpChip', 'mcpProviderControl', 'mcpToolTicks', 'mcpAddControl', 'mcpWhere', 'mcpDetailsItem', 'mcpActionsLabel', 'mcpRow'];
 const loadRow = () => load(rowParts, ['mcpRow', 'mcpChip', 'mcpProviderControl', 'mcpWhyNotAddable', 'mcpToggle', 'mcpClientNames', 'mcpDisableQuestion', 'mcpRemoveQuestion']);
 
 /** The words a row shows, buttons included. */
@@ -84,12 +84,15 @@ test('a remote server shows its address when the catalogue has no description', 
   assert.ok(readRow(row).text.includes('http://127.0.0.1:64410/stream'));
 });
 
-test('a description is preferred over the raw address', () => {
+// Once Browse listed MCP servers only on these rows, a row that showed its description in
+// place of its address left nothing on screen saying where a tool would connect.
+test('a row says what a server is and then where it points', () => {
   const { mcpRow } = loadRow();
   const row = mcpRow({ name: 'sentry', url: 'https://mcp.sentry.dev/mcp', description: 'Error tracking', addable: true, state: {} }, CLIENTS, () => {});
   const { text } = readRow(row);
-  assert.ok(text.includes('Error tracking'));
-  assert.ok(!text.includes('https://mcp.sentry.dev/mcp'), 'the url would only crowd the line');
+  assert.ok(text.includes('Error tracking &middot; https://mcp.sentry.dev/mcp'), 'the description, then the address');
+  const local = readRow(mcpRow({ name: 'workspace', command: 'node', description: 'A local helper', addable: true, state: {} }, CLIENTS, () => {})).text;
+  assert.ok(local.includes('A local helper &middot; Started by the tool: node'), 'and for a program the tool starts, the program');
 });
 
 test('browse marks a suggestion as suggested, above its own category', () => {

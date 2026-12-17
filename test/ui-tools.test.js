@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TOOLS, holdsSeveralAccounts } from '../core/providers.js';
+import { loadPage, makeNode, textOf, buttonNamed } from '../test-support/fake-page.js';
 
 /**
  * The Tools tab and Health, Service status live in the single-file UI, so there is nothing
@@ -29,6 +30,7 @@ const toolShelfHint = make('toolShelfHint');
 const toolStatusView = make('toolStatusView');
 const serviceStatusView = make('serviceStatusView');
 const phFoot = make('phFoot');
+const openTerminalTitle = make('openTerminalTitle');
 
 // The shape sb.providers() sends for each tool (core/providers.js detectTool), for a new
 // person who has Claude Code and Codex and nothing else.
@@ -130,4 +132,153 @@ test('the Tools pages and Service status have no filled blue button, because non
   for (const name of ['renderProviders', 'installedToolCard', 'absentToolCard', 'toolShelf', 'renderApps', 'providerHealthSection', 'providerHealthCard']) {
     assert.doesNotMatch(lift(name), /btn primary|primary: true/, `${name} draws only outlined buttons`);
   }
+});
+
+// ---- The code that draws the Tools page, run on a small fake page ----
+//
+// The tests above run the decisions. These run the drawing code itself, so a page that
+// drops the grey line, renames the heading, puts "Add account" on every tool, never shows
+// Update or sends "Add account" nowhere fails here.
+
+const TOOL_PAGE = ['renderSeqs', 'beginRender', 'isCurrentRender', 'TOOL_COLORS', 'TOOL_NOTE', 'TOOLS_INSTALL_NOTE',
+  'splitToolsForPage', 'toolShelfTitle', 'toolShelfHint', 'toolStatusView', 'openTerminalTitle', 'installedToolCard',
+  'absentToolCard', 'toolShelf', 'renderProviders'];
+
+function toolsPage({ installedIds, updates = {}, terminals = [] }) {
+  const calls = { opened: [], installs: [] };
+  const panel = makeNode('div');
+  panel.id = 'tab-providers';
+  const globals = {
+    sb: {
+      providers: async () => detected(installedIds),
+      terminals: async () => terminals,
+      updates: async () => updates,
+      install: async (id, how) => { calls.installs.push([id, how]); return { cmd: 'not run' }; },
+      openTerminal: async () => {},
+      openExternal: () => {},
+    },
+    tabSubtabs: () => makeNode('nav'),
+    attachMenu: () => {},
+    toast: () => {},
+    watchTool: () => {},
+    confirm: () => false,
+    openAddAccount: (tool) => { calls.opened.push(tool); },
+  };
+  const page = loadPage(TOOL_PAGE, ['renderProviders', 'installedToolCard'], { globals, lets: { toolShelfOpen: null }, roots: [panel] });
+  return { ...page, panel, calls };
+}
+
+test('Command-line tools draws its grey line, the "On this computer" heading and one card per installed tool', async () => {
+  const { renderProviders, panel } = toolsPage({ installedIds: ['claude', 'codex'], updates: { claude: { updateAvailable: false }, codex: { updateAvailable: null } } });
+  await renderProviders();
+  const words = textOf(panel);
+  assert.ok(words.includes('You only need the ones you already use.'), 'the line under the sub-page buttons');
+  assert.ok(panel.querySelector('.grouphead').innerHTML === 'On this computer (2)', 'the heading, with the count');
+  assert.equal(panel.querySelectorAll('.tool-card').length - panel.querySelector('.tool-shelf').querySelectorAll('.tool-card').length, 2, 'two cards above the fold');
+  assert.ok(words.includes('12 more tools you can add'), 'and the folded row');
+  assert.ok(words.includes('Installed, up to date'), 'a tool the check answered for');
+  assert.ok(words.includes('update status unknown'), 'and one it did not, in words');
+});
+
+test('with every tool installed, the note on how installs run still shows under the cards', async () => {
+  const { renderProviders, panel } = toolsPage({ installedIds: TOOLS.map((t) => t.id) });
+  await renderProviders();
+  assert.equal(panel.querySelector('.tool-shelf'), null, 'there is nothing to fold');
+  assert.ok(textOf(panel).includes('Install, update, and uninstall run in a visible terminal'), 'and the note is not lost with the fold');
+});
+
+test('Add account is only on the tools that can hold several accounts, and it goes to that tool\'s add form', async () => {
+  const { installedToolCard, calls } = toolsPage({ installedIds: [] });
+  const [claude, copilot, ollama] = detected(['claude', 'copilot', 'ollama']).filter((t) => t.installed);
+  assert.ok(buttonNamed(installedToolCard(claude, null).card, 'Add account'), 'Claude Code has it');
+  assert.equal(buttonNamed(installedToolCard(copilot, null).card, 'Add account'), null, 'Copilot CLI has one sign-in per computer');
+  assert.equal(buttonNamed(installedToolCard(ollama, null).card, 'Add account'), null, 'Ollama has none');
+  await buttonNamed(installedToolCard(claude, null).card, 'Add account').click();
+  assert.deepEqual(calls.opened, [{ id: 'claude', name: 'Claude Code' }]);
+});
+
+test('a card offers Update only once the check says a newer version is out, and Update runs the update', async () => {
+  const { installedToolCard, calls } = toolsPage({ installedIds: [] });
+  const [codex] = detected(['codex']).filter((t) => t.installed);
+  const { card, setStatus } = installedToolCard(codex, null);
+  assert.equal(buttonNamed(card, 'Update'), null, 'nothing while the check runs');
+  setStatus({ updateAvailable: false });
+  assert.equal(buttonNamed(card, 'Update'), null, 'nothing when it is up to date');
+  setStatus({ updateAvailable: true, latest: '9.9.9' });
+  const update = buttonNamed(card, 'Update');
+  assert.ok(update, 'Update appears');
+  assert.ok(textOf(card).includes('Installed, update available: 9.9.9'));
+  await update.click();
+  assert.deepEqual(calls.installs, [['codex', 'update']]);
+  setStatus({ updateAvailable: false });
+  assert.equal(buttonNamed(card, 'Update'), null, 'and goes again when a later answer says there is none');
+});
+
+test('Open terminal names the account new terminals use only when that is the account it opens', () => {
+  const t = { id: 'codex', name: 'Codex' };
+  const real = { openAccountId: 'a', openLabel: 'Work', accounts: [{ id: 'a', label: 'Work', isDefault: true }] };
+  assert.equal(openTerminalTitle(t, real), 'Opens Codex on Work, the account new terminals use');
+  const standIn = { openAccountId: 'a', openLabel: 'Work', accounts: [{ id: 'a', label: 'Work', isDefault: false }, { id: 'b', label: 'Home', isDefault: false }] };
+  assert.equal(openTerminalTitle(t, standIn), 'Opens Codex on Work, its first account', 'core picked the first account; new terminals use a folder that is not one of them');
+  assert.equal(openTerminalTitle(t, null), "Opens Codex on this computer's own sign-in");
+});
+
+// ---- "Add account" lands on a form, also for a tool with no account yet ----
+
+const ADD_ACCOUNT = ['toolSection', 'shelfNote', 'shelfSection', 'addAccountTarget', 'openAddAccount'];
+
+function accountsPage(build) {
+  const tab = makeNode('div');
+  tab.id = 'tab-accounts';
+  const calls = { forms: [], toasts: [], tabs: [], renders: 0 };
+  const globals = {
+    openTab: (name) => calls.tabs.push(name),
+    renderAccounts: async () => { calls.renders += 1; build(tab, page); },
+    addAccountForm: (p, button) => calls.forms.push({ id: p.id, name: p.name, button }),
+    addToolAccount: () => { throw new Error('the folder picker is not the add form'); },
+    cardButton: (label, onClick) => { const b = makeNode('button'); b.className = 'btn'; b.innerHTML = label; b.addEventListener('click', onClick); return b; },
+    toast: (m) => calls.toasts.push(m),
+  };
+  const page = loadPage(ADD_ACCOUNT, ['toolSection', 'shelfSection', 'openAddAccount'], { globals, roots: [tab] });
+  return { page, tab, calls };
+}
+
+test('Add account on a tool with no account yet opens the fold on the Accounts tab and the add form in that tool\'s row', async () => {
+  const gemini = { id: 'gemini', name: 'Gemini CLI' };
+  const { page, tab, calls } = accountsPage((root, p) => {
+    root.replaceChildren(p.shelfSection([gemini, { id: 'qwen', name: 'Qwen Code' }], false, []));
+  });
+  await page.openAddAccount(gemini);
+  assert.deepEqual(calls.tabs, ['accounts']);
+  assert.equal(calls.renders, 1, 'the page is drawn once, since the tool was not on it');
+  const fold = tab.querySelector('.addbtn');
+  assert.equal(fold.getAttribute('aria-expanded'), 'true', 'the fold is opened');
+  assert.equal(calls.forms.length, 1, 'and the add form opens');
+  assert.deepEqual([calls.forms[0].id, calls.forms[0].name], ['gemini', 'Gemini CLI']);
+  assert.equal(calls.forms[0].button.parent.getAttribute('data-tool'), 'gemini', 'in Gemini CLI\'s own row, not another tool\'s');
+  assert.deepEqual(calls.toasts, []);
+});
+
+test('Add account on a tool with its own section presses that section\'s "+ Add" button', async () => {
+  const claude = { id: 'claude', name: 'Claude Code' };
+  let pressed = 0;
+  const { page, calls } = accountsPage((root, p) => {
+    const section = p.toolSection('claude', 'Claude Code', '');
+    const add = makeNode('button');
+    add.className = 'addbtn';
+    add.innerHTML = '+ Add Claude Code account';
+    add.addEventListener('click', () => { pressed += 1; });
+    section.appendChild(add);
+    root.replaceChildren(section);
+  });
+  await page.openAddAccount(claude);
+  assert.equal(pressed, 1);
+  assert.equal(calls.forms.length, 0, 'the section\'s own button opens its form');
+});
+
+test('Add account on a tool the Accounts tab does not list says so instead of doing nothing', async () => {
+  const { page, calls } = accountsPage((root) => { root.replaceChildren(); });
+  await page.openAddAccount({ id: 'qwen', name: 'Qwen Code' });
+  assert.equal(calls.toasts.length, 1);
+  assert.match(calls.toasts[0], /Qwen Code is not on the Accounts tab yet/);
 });

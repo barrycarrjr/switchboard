@@ -25,7 +25,7 @@ import { appRunning, bridgeProblem, bridgeRunning, candidateBridgeProcesses, lis
 import { terminalRows, terminalChips } from '../core/terminals.js';
 import { matchT3Colors, readT3Instances } from '../core/t3colors.js';
 import { checkAppUpdate, downloadUpdate, validRepoSlug } from '../core/updatecheck.js';
-import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools, addServerToClients } from '../core/mcp.js';
+import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools, addServerToClients, withCannotReasons } from '../core/mcp.js';
 import {
   MARKETPLACE_SOURCES,
   customizationsSnapshot,
@@ -2003,7 +2003,9 @@ ipcMain.handle('sb:mcpState', async () => {
   // Only ask about clients that are actually here; reading a config for a tool that is
   // not installed would report nothing anyway and just muddies the panel.
   const usable = clients.filter((c) => c.available).map((c) => c.id);
-  return { servers: registrationMatrix(activeServers(reg, usable), usable), local: reg.servers, clients };
+  // The window's rows also say why each tool cannot take a server (withCannotReasons);
+  // `switchboard mcp list --json` prints registrationMatrix rows without that.
+  return { servers: withCannotReasons(registrationMatrix(activeServers(reg, usable), usable), usable), local: reg.servers, clients };
 });
 
 /** The browse screen: the whole catalogue, filtered, with the categories to filter by. */
@@ -2020,7 +2022,7 @@ ipcMain.handle('sb:mcpBrowse', async (_e, { query = '', category = '' } = {}) =>
     // The catalogue ships with the application and is a few dozen rows, so it is sent
     // whole. It was once capped at sixty, which hid four servers behind a search box on a
     // screen whose whole job is to show what is available.
-    servers: registrationMatrix(matched, usable),
+    servers: withCannotReasons(registrationMatrix(matched, usable), usable),
   };
 });
 
