@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HTML, loadPage, makeNode, textOf, buttonNamed, buttonsOf, all } from '../test-support/fake-page.js';
 import path from 'node:path';
-import { localModelsState, rememberOllamaHandover, checkOllama, dropOllamaHandover } from '../core/ollama.js';
+import { localModelsState, rememberOllamaHandover, checkOllama, dropOllamaHandover, mergePi } from '../core/ollama.js';
 import { writeJsonAtomic } from '../core/paths.js';
 import { tempDir } from '../test-support/tempdir.js';
 import fs from 'node:fs';
@@ -584,9 +584,9 @@ test('the This computer row and the fallback section read the same fact, so they
     assert.ok(textOf(panel.querySelector('.lm-fallback-why')).includes(why), why);
     assert.equal(ticks(panel).find((t) => t.value === 'local').checked, ticked, `ticked: ${ticked}`);
   }
-  const ready = page({ settings: { ollamaEndpoint: ORIGIN, ollamaFallback: 'qwen-7b' }, local: true, pi: ORIGIN, check: await coreCheck() });
+  const ready = page({ settings: { ollamaEndpoint: ORIGIN, ollamaFallback: 'qwen-7b' }, local: true, home: withT3Entry(piHome(ORIGIN)), check: await coreCheck() });
   await ready.renderLocalModels();
-  assert.ok(lineOf(ready.panel, 'This computer').includes('Both models are here, for the saved server address.'));
+  assert.ok(lineOf(ready.panel, 'This computer').includes('Both models are here, for the saved server address.'), 'Pi has them and T3 Code here lists Ollama VM');
   assert.equal(ready.panel.querySelector('.lm-fallback-why'), null, 'and the fallback can run on them');
   assert.ok(radios(ready.panel).every((r) => !r.disabled));
   assert.equal(ticks(ready.panel).find((t) => t.value === 'local').checked, false);
@@ -782,10 +782,10 @@ test('after this computer\'s add fails at its last steps, its row says so with t
       assert.deepEqual(loadSettings().ollamaHandovers.local, { at: loadSettings().ollamaHandovers.local.at, ok: false, origin, error: reason }, 'the record of the failed try');
       assert.equal(localPiState(origin, { home }).ready, true, 'Pi here has its model list for the saved address');
       assert.equal(fs.readFileSync(t3, 'utf8').includes('pi_sb_ollama'), false, 'but T3 Code was never given the models');
-      const row = `Pi here has both models for the saved server address, but the last try to add them to T3 Code did not finish (just now): ${reason}`;
+      const row = `Pi here is set up for the saved server address, but T3 Code here does not list Ollama VM yet. The last try did not finish (just now): ${reason}`;
       for (const when of ['after the add', 'on the next opening']) {
         assert.ok(lineOf(p.panel, 'This computer').includes(row), `${when}: ${lineOf(p.panel, 'This computer')}`);
-        assert.doesNotMatch(lineOf(p.panel, 'This computer'), /Both models are here/, when);
+        assert.doesNotMatch(lineOf(p.panel, 'This computer'), /Both models are here|has both models/, when);
         assert.equal(here().checked, false, `${when}: offered again, ticked only if the person ticks it`);
         assert.equal(here().disabled, false, `${when}: and it can be ticked`);
         assert.deepEqual(filled(p.panel), [], `${when}: a failed try never makes Add the filled button`);
@@ -800,7 +800,18 @@ test('after this computer\'s add fails at its last steps, its row says so with t
       await buttonNamed(line, 'Clear').click();
       assert.equal(loadSettings().ollamaHandovers.local, undefined, 'Clear dropped the record');
       assert.equal(p.calls.toasts.at(-1), 'Cleared the failed try on This computer. Only Switchboard\'s own record of that try was dropped; T3 Code, account lending and that computer were not changed.');
-      assert.ok(lineOf(p.panel, 'This computer').includes('Both models are here, for the saved server address.'), 'and the row reads Pi alone again');
+      for (const when of ['after Clear', 'on the next opening']) {
+        assert.equal(fs.readFileSync(t3, 'utf8').includes('pi_sb_ollama'), false, `${when}: T3 Code still has no Ollama VM`);
+        assert.ok(lineOf(p.panel, 'This computer').includes('Pi here is set up for the saved server address, but T3 Code here does not list Ollama VM yet. Add the models again to finish.'), `${when}: ${lineOf(p.panel, 'This computer')}`);
+        assert.doesNotMatch(lineOf(p.panel, 'This computer'), /Both models are here/, `${when}: never both models here while T3 Code lacks them`);
+        if (when === 'after Clear') {
+          assert.equal(here().checked, false, `${when}: a redraw keeps the ticks as they were`);
+          await p.renderLocalModels();
+        } else {
+          assert.equal(here().checked, true, `${when}: ticked for Add, now that no failed try stands`);
+          assert.deepEqual(filled(p.panel).map((b) => b.innerHTML), ['Add the models to T3 Code'], `${when}: and Add is the next step`);
+        }
+      }
     }
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
@@ -882,4 +893,102 @@ test('after choosing a fallback, the minute redraw still moves the ages on, and 
   assert.notEqual(p.document.activeElement, chosen, 'the old choice went with the old drawing');
   assert.equal(p.document.activeElement, radios(p.panel).find((r) => r.value === 'qwen-7b'), 'the same choice in the new drawing has it');
   assert.deepEqual(p.document.activeElement.focusOptions, { preventScroll: true });
+});
+
+// ---- Round 4: this computer needs T3 Code's entry as well as Pi's list; failed tries for an older address ----
+
+/** Give a home folder T3 Code settings that carry the Ollama VM entry exactly as setup writes it, and answer the home. */
+function withT3Entry(home) {
+  const base = path.join(home, '.local', 'share', 'switchboard', 'pi-ollama');
+  writeJsonAtomic(path.join(home, '.t3', 'userdata', 'settings.json'), mergePi({}, path.join(base, process.platform === 'win32' ? 'pi.cmd' : 'pi.js'), path.join(base, 'pi.js')));
+  return home;
+}
+
+test('an add to this computer that finishes says both models added, and a T3 Code that loses its entry afterwards is said as Pi alone and offered again, with the real installer', async () => {
+  const server = http.createServer((req, res) => {
+    if (req.url === '/api/tags') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ models: [{ name: M7 }, { name: M14 }] })); return; }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const saved = { APPDATA: process.env.APPDATA, USERPROFILE: process.env.USERPROFILE, HOME: process.env.HOME };
+  try {
+    const { home, t3 } = homeWithStandInPi(() => `console.log(${JSON.stringify(`${M14} ${M7}`)});\n`);
+    Object.assign(process.env, { APPDATA: tempDir('sb-ollama-'), USERPROFILE: home, HOME: home });
+    saveSettings({ ...loadSettings(), ollamaEndpoint: origin });
+    const p = page({
+      local: true,
+      home,
+      check: await coreCheck(),
+      sb: {
+        localModels: async () => localModelsState({ settings: loadSettings(), local: true, home }),
+        localModelsHandOver: (ids) => handOverModels(ids, { resolve: (specs) => resolveTargets(specs, { wslDistros: [], settings: loadSettings() }) }),
+        localModelsDrop: async (id, how) => dropOllamaHandover(id, how, { local: true, home }),
+      },
+    });
+    await p.renderLocalModels();
+    const here = () => ticks(p.panel).find((t) => t.value === 'local');
+    assert.ok(lineOf(p.panel, 'This computer').includes('The models are not on this computer yet.'));
+    here().checked = true;
+    for (const fn of here().handlers.change) fn();
+    await buttonNamed(p.panel, 'Add the models to T3 Code').click();
+    await until(() => p.panel.querySelector('.mcp-added') && p.calls.toasts.length, 'the add to end');
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(loadSettings().ollamaHandovers.local.ok, true, textOf(p.panel.querySelector('.mcp-added-line')));
+    assert.equal(JSON.parse(fs.readFileSync(t3, 'utf8')).providerInstances.pi_sb_ollama.displayName, 'Ollama VM', 'the installer gave T3 Code the entry');
+    for (const when of ['after the add', 'on the next opening']) {
+      assert.ok(lineOf(p.panel, 'This computer').includes('Both models added just now.'), `${when}: ${lineOf(p.panel, 'This computer')}`);
+      assert.equal(here().checked, false, `${when}: nothing left to add`);
+      if (when === 'after the add') await p.renderLocalModels();
+    }
+    // T3 Code is set up again and its settings start over: Pi still has the models, T3 Code does not.
+    fs.writeFileSync(t3, '{}');
+    await p.renderLocalModels();
+    assert.ok(lineOf(p.panel, 'This computer').includes('Pi here is set up for the saved server address, but T3 Code here does not list Ollama VM yet. Add the models again to finish.'), lineOf(p.panel, 'This computer'));
+    assert.equal(here().checked, true, 'offered again, ticked');
+    assert.deepEqual(filled(p.panel).map((b) => b.innerHTML), ['Add the models to T3 Code']);
+    assert.ok(radios(p.panel).every((r) => !r.disabled), 'the fallback, which runs Pi alone, can still be chosen');
+    // With no T3 Code settings at all, Pi alone is said with that, and not ticked.
+    fs.rmSync(t3);
+    await p.renderLocalModels();
+    assert.ok(lineOf(p.panel, 'This computer').includes('Pi here is set up for the saved server address, but no T3 Code settings were found here, so T3 Code may not be installed.'), lineOf(p.panel, 'This computer'));
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('after Check and save of a new address, rows whose last try failed for the old one stay unticked, keep Clear, and never fill Add', async () => {
+  const NEW = 'http://new-host:11434';
+  let settings = { ollamaEndpoint: ORIGIN, t3Environments: { 'ssh:worker': ENVS['ssh:worker'] } };
+  settings = rememberOllamaHandover(settings, 'local', { ok: false, error: 'Pi could not list both models.', origin: ORIGIN }, Date.now() - 60000);
+  settings = rememberOllamaHandover(settings, 'wsl:docker-desktop', { ok: false, error: 'bash: line 1: node: command not found', origin: ORIGIN }, Date.now() - 60000);
+  settings = rememberOllamaHandover(settings, 'ssh:worker', { ok: false, error: 'Missing models: x', origin: ORIGIN }, Date.now() - 60000);
+  const p = page({
+    settings,
+    distros: ['docker-desktop'],
+    local: true,
+    check: async (address) => {
+      if (address === null) return coreCheck();
+      p.setSettings({ ollamaEndpoint: NEW });
+      return { ...(await coreCheck()), origin: NEW, typed: true, saved: true };
+    },
+  });
+  await p.renderLocalModels();
+  await buttonNamed(p.panel, 'Change address').click();
+  const input = p.panel.querySelector('.lm-form input');
+  input.value = NEW;
+  for (const fn of input.handlers.input) fn();
+  await buttonNamed(p.panel, 'Check and save').click();
+  assert.equal(p.calls.toasts.at(-1), 'Saved. Both models are on the server.');
+  for (const opening of ['after the save', 'on the next opening']) {
+    assert.ok(textOf(p.panel).includes(`<b>${NEW}</b>`), `${opening}: the new address is saved`);
+    assert.deepEqual(ticks(p.panel).map((t) => [t.value, t.checked]), [['local', false], ['wsl:docker-desktop', false], ['ssh:worker', false]], `${opening}: a failed try for the old address ticks nothing`);
+    assert.deepEqual(filled(p.panel), [], `${opening}: and Add is not the filled button`);
+    for (const label of ['This computer', 'WSL: docker-desktop', 'Another computer: worker']) {
+      const line = all(p.panel).find((n) => n.tag === 'b' && n.innerHTML === label).closest('.lm-target');
+      assert.deepEqual(buttonsOf(line).map((b) => b.innerHTML), ['Clear'], `${opening}: ${label} can still clear its failed try`);
+    }
+    if (opening === 'after the save') await p.renderLocalModels();
+  }
 });

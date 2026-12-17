@@ -74,6 +74,8 @@ import { checkOllama, modelState, problemKind, savedFallback, setOllamaFallback,
   promptAfterDashes, localPiState, fallbackAvailability, runArgsOfDryRun, runNodeModule, savedFallbackNow, fallbackCannotRunLine, dropOllamaHandover } from '../core/ollama.js';
 import { EventEmitter } from 'node:events';
 import { runT3Setup, handOverModels, resolveTargets, forgetT3 } from '../core/t3env-run.js';
+import { piFolder, localT3State } from '../core/ollama.js';
+import { t3SettingsFile } from '../core/t3colors.js';
 import { loadSettings, saveSettings, settingsFile } from '../core/settings.js';
 import http from 'node:http';
 
@@ -528,18 +530,18 @@ test('the saved fallback and whether it can run here come as one answer, and a c
 test('this computer\'s row carries core\'s own reading of its Pi, the very fact the fallback reads, and is suggested only where T3 Code is known to be', () => {
   const settings = { ollamaEndpoint: origin };
   const local = (s, home) => localModelsState({ settings: s, local: true, home }).targets.find((t) => t.id === 'local');
-  for (const [home, ready, reason] of [[piHome(origin), true, null], [piHome(null), false, 'missing'], [piHome('http://before.test:11434'), false, 'older']]) {
+  for (const [home, pi, reason] of [[piHome(origin), true, null], [piHome(null), false, 'missing'], [piHome('http://before.test:11434'), false, 'older']]) {
     const row = local(settings, home);
     const state = localModelsState({ settings, local: true, home });
-    assert.deepEqual(row.here, { ready, reason });
-    assert.deepEqual([state.fallbackAvailable.can, state.fallbackAvailable.reason], [ready, reason], 'the row and the fallback can never disagree');
+    assert.deepEqual(row.here, { ready: false, pi, reason, t3: 'not-found' }, 'no T3 Code settings here, so never both models here');
+    assert.deepEqual([state.fallbackAvailable.can, state.fallbackAvailable.reason], [pi, reason], 'the row\'s Pi and the fallback can never disagree');
   }
   assert.equal(local(settings, piHome(null)).suggested, false, 'only found here, with no record: T3 Code may not be installed, so not ticked');
   assert.equal(local(settings, piHome('http://before.test:11434')).suggested, true, 'set up for an older address: T3 Code was there, so ticked');
   const setUp = { ...settings, t3Environments: { local: { id: 'local', kind: 'local', name: 'this computer' } } };
   assert.equal(local(setUp, piHome(null)).suggested, true, 'set up from Other places and missing the models');
   const given = rememberOllamaHandover(setUp, 'local', { ok: true, origin }, 1);
-  assert.equal(local(given, piHome(origin)).suggested, false, 'the models are here');
+  assert.equal(local(given, withT3Entry(piHome(origin))).suggested, false, 'the models are here, for Pi and for T3 Code');
   assert.equal(local(given, piHome(null)).suggested, true, 'a record says they were added, but they are not here now: the reading wins');
   assert.equal(localModelsState({ settings: { ...setUp, ollamaEndpoint: undefined }, local: true, home: piHome(null) }).targets[0].suggested, false, 'nothing before a server is saved');
 });
@@ -590,4 +592,65 @@ test('this computer\'s add without Node says so plainly, not as a raw spawn erro
   };
   const res = await runNodeModule('1', { spawnChild, timeoutMs: 5000 });
   assert.deepEqual([res.code, res.stderr], [1, 'Node.js was not found on this computer, and adding the models here needs it.']);
+});
+
+// ---- Round 4: this computer needs both facts the installer checks; failed tries for an older address ----
+
+/** Give a home folder T3 Code settings that carry the Ollama VM entry exactly as setup writes it, and answer the home. */
+function withT3Entry(home, binary = path.join(piFolder(home), process.platform === 'win32' ? 'pi.cmd' : 'pi.js')) {
+  writeJsonAtomic(t3SettingsFile(home), mergePi({ theme: 'dark' }, binary, path.join(piFolder(home), 'pi.js')));
+  return home;
+}
+
+test('this computer has both models only when Pi has them for the saved address and T3 Code\'s settings here carry the Ollama VM entry, read without writing', () => {
+  const settings = { ollamaEndpoint: origin, ollamaFallback: 'qwen-7b' };
+  const read = (home) => {
+    const state = localModelsState({ settings, local: true, home });
+    const row = state.targets.find((t) => t.id === 'local');
+    return { ...row.here, suggested: row.suggested, fallback: state.fallbackAvailable.can };
+  };
+  const home = piHome(origin);
+  assert.deepEqual(read(home), { ready: false, pi: true, reason: null, t3: 'not-found', suggested: false, fallback: true },
+    'Pi alone, with no T3 Code settings here: not both, not ticked (T3 Code may not be installed), and the fallback, which needs Pi only, can run');
+  const file = t3SettingsFile(home);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, '{"providerInstances":{}}');
+  assert.deepEqual(read(home), { ready: false, pi: true, reason: null, t3: 'not-listed', suggested: true, fallback: true },
+    'Pi alone, and T3 Code here without the entry: ticked for Add');
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"providerInstances":{}}', 'T3 Code\'s settings are only read');
+  withT3Entry(home);
+  assert.deepEqual(read(home), { ready: true, pi: true, reason: null, t3: 'listed', suggested: false, fallback: true }, 'both facts: here, nothing to add');
+  withT3Entry(home, path.join(piFolder(home), 'pi.js'));
+  assert.equal(read(home).t3, 'listed', 'started through the launcher, which the installer also takes as its own');
+  withT3Entry(home, path.join(tempDir('sb-ollama-'), 'pi.cmd'));
+  assert.deepEqual([read(home).ready, read(home).t3], [false, 'not-listed'], 'an entry that starts another Pi is not the one setup writes');
+  fs.writeFileSync(file, JSON.stringify({ providerInstances: { pi_sb_ollama: { driver: 'codex', config: { binaryPath: path.join(piFolder(home), 'pi.cmd') } } } }));
+  assert.equal(read(home).t3, 'not-listed', 'nor is one with another driver');
+  fs.writeFileSync(file, '[]');
+  assert.equal(read(home).t3, 'not-found', 'a file that is not T3 Code\'s settings is as good as none');
+  const noPi = withT3Entry(piHome(null));
+  assert.deepEqual(read(noPi), { ready: false, pi: false, reason: 'missing', t3: 'listed', suggested: false, fallback: false }, 'T3 Code\'s entry without Pi\'s models is not both either');
+  assert.deepEqual(localT3State({ home: tempDir('sb-ollama-') }), { t3: 'not-found' });
+});
+
+test('a failed try for an older address, as every record is right after Check and save of a new one, still never makes a row suggested and can still be cleared', () => {
+  const before = 'http://before.test:11434';
+  const worker = { id: 'ssh:worker', kind: 'ssh', name: 'worker' };
+  let settings = { ollamaEndpoint: origin, t3Environments: { 'ssh:worker': worker } };
+  for (const id of ['local', 'wsl:docker-desktop', 'ssh:worker', 'ssh:gpu-bx']) {
+    settings = rememberOllamaHandover(settings, id, { ok: false, error: 'bash: line 1: node: command not found', origin: before }, 1);
+  }
+  for (const home of [piHome(null), piHome(before), withT3Entry(piHome(before))]) {
+    const state = localModelsState({ settings, distros: ['docker-desktop'], local: true, home });
+    assert.deepEqual(state.targets.map((t) => [t.id, t.handover.current, t.suggested, t.dropRecord]), [
+      ['local', false, false, 'clear'],
+      ['wsl:docker-desktop', false, false, 'clear'],
+      ['ssh:gpu-bx', false, false, 'remove'],
+      ['ssh:worker', false, false, 'clear'],
+    ], 'this computer, a found distro, a set-up computer and a typed one');
+  }
+  let held = { ...settings };
+  const io = { distros: ['docker-desktop'], local: true, home: piHome(null), load: () => ({ ...held }), save: (next) => { held = next; } };
+  for (const id of ['local', 'wsl:docker-desktop', 'ssh:worker']) assert.deepEqual(dropOllamaHandover(id, 'clear', io), { ok: true, dropped: true }, id);
+  assert.deepEqual(Object.keys(held.ollamaHandovers), ['ssh:gpu-bx'], 'each cleared record went, and only those');
 });

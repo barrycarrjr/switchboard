@@ -5313,11 +5313,11 @@ function localModelsNextStep(state, check, editing) {
 /**
  * What Switchboard last did for one T3 Code environment, with its age. With no record of its
  * own, Switchboard does not know: 0.36.11 gave the models out and kept no record, and so does
- * anything done by hand. This computer is read directly as well (core's `here`, the reading the
- * fallback section words too), so its row and the fallback can never disagree. A last try that
- * failed is said on every row, with its reason, the same record the Last add box was worded
- * from: Pi's model list is written before the add's last steps, so on this computer a failed
- * add can leave Pi ready while T3 Code never got the models.
+ * anything done by hand. This computer is read directly as well (core's `here`): its Pi, the
+ * reading the fallback section words too, so the two can never disagree, and T3 Code's own
+ * settings here. "Both models are here" needs both; Pi's model list is written before T3
+ * Code's entry, so Pi ready alone is said as only that. A last try that failed is said on
+ * every row, with its reason, the same record the Last add box was worded from.
  */
 function localModelsTargetText(target, now) {
   const h = target.handover;
@@ -5326,8 +5326,11 @@ function localModelsTargetText(target, now) {
   const here = target.here;
   if (here && here.reason !== 'not-set') {
     const failed = h && !h.ok ? ` The last try did not finish (${age}): ${h.error || 'no reason given'}` : '';
-    if (here.ready && failed) return `Pi here has both models for the saved server address, but the last try to add them to T3 Code did not finish (${age}): ${h.error || 'no reason given'}`;
-    if (here.ready) return h && h.ok && h.current ? `Both models added ${age}.` : 'Both models are here, for the saved server address.';
+    if (here.ready) return h && h.ok && h.current ? `Both models added ${age}.` : 'Both models are here, for the saved server address.' + failed;
+    if (here.pi) {
+      const t3 = here.t3 === 'not-found' ? 'no T3 Code settings were found here, so T3 Code may not be installed.' : 'T3 Code here does not list Ollama VM yet.';
+      return 'Pi here is set up for the saved server address, but ' + t3 + (failed || (here.t3 === 'not-found' ? '' : ' Add the models again to finish.'));
+    }
     if (here.reason === 'older') return 'The models here are for an older server address. Add them again to use the saved one.' + failed;
     return 'The models are not on this computer yet.' + (failed || unset);
   }

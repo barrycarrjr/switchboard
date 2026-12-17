@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { ensureDir, writeJsonAtomic } from './paths.js';
+import { ensureDir, samePath, writeJsonAtomic } from './paths.js';
 import { loadSettings, saveSettings } from './settings.js';
+import { t3SettingsFile } from './t3colors.js';
 
 // These lanes require an explicit choice. They never enter the account failover pool.
 export const ollamaLanes = ['14b', '7b'].map(size => ({
@@ -84,6 +85,29 @@ export function localPiState(value, { home = os.homedir() } = {}) {
     return { ready: false, reason: 'older', message: 'This computer has the models for another server address. ' + LOCAL_PI_FIX };
   }
   return { ready: true, reason: null, message: null };
+}
+
+/**
+ * Whether T3 Code's own settings on this computer carry the Ollama VM entry setup writes, the
+ * second fact an add here leaves behind (Pi's model list is the first, and is written before
+ * this one). Read the way the installer reads them (installPi: `.t3/userdata/settings.json` in
+ * the home folder, an object) and the entry taken as the installer takes one already there
+ * (mergePi: driver pi, started through this computer's own Pi). A file read only, never a
+ * write. `t3` is listed, not-listed (a settings file without that entry) or not-found (no
+ * settings file T3 Code could have written, so T3 Code may not be installed here).
+ */
+export function localT3State({ home = os.homedir() } = {}) {
+  let settings;
+  try {
+    settings = JSON.parse(fs.readFileSync(t3SettingsFile(home), 'utf8'));
+  } catch {
+    return { t3: 'not-found' };
+  }
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return { t3: 'not-found' };
+  const entry = settings.providerInstances?.pi_sb_ollama;
+  const binary = entry?.config?.binaryPath;
+  const ours = ['pi.cmd', 'pi.js'].some(name => samePath(binary, path.join(piFolder(home), name)));
+  return { t3: entry?.driver === 'pi' && ours ? 'listed' : 'not-listed' };
 }
 
 export async function runQwen(value, { lane, prompt }, { execute = spawnSync, request = fetch, home = os.homedir() } = {}) {
@@ -323,13 +347,19 @@ function targetFromId(id) {
  * `handover` is Switchboard's own record of the last time it gave that environment the
  * models, or null when it has none: then whether they are there is not known (0.36.11 gave
  * them out and kept no record). This computer is the exception: `here` is core's own reading
- * of whether its Pi has both models for the saved address, the very fact that decides whether
- * the fallback can run (fallbackAvailable), so the two can never disagree.
+ * of the two facts an add here leaves, the ones the installer itself checks. `pi` says whether
+ * its Pi has both models for the saved address (with `reason` not-set, missing or older when
+ * not), the very fact that decides whether the fallback can run (fallbackAvailable), so the two
+ * can never disagree; the fallback runs Pi alone and needs nothing more. `t3` says whether T3
+ * Code's own settings here carry the Ollama VM entry (localT3State). `ready`, both models here
+ * for T3 Code, needs both: Pi's list is written before T3 Code's entry, so an add that stopped
+ * between them, or a T3 Code set up again since, leaves Pi ready and T3 Code without them.
  *
  * `suggested` marks the ones known to lack both models for the saved address where T3 Code is
  * known to be there: for this computer `here` says so and it was set up, given the models
- * before, or holds them for an older address; elsewhere the record says the models were added
- * for another address. Never one with no record, and never one whose last try failed, whatever
+ * before, holds them for an older address, or has Pi ready while T3 Code's settings here lack
+ * the entry; elsewhere the record says the models were added for another address. Never one
+ * with no record, and never one whose last try failed, whatever
  * kind of row it is: a failed try says nothing about T3 Code being there (a computer without it
  * would be tried again on every add), so it is offered again but never ticked for the person.
  * `onlyRecord` marks one listed for no reason but Switchboard's record. `dropRecord` says what
@@ -351,9 +381,11 @@ export function localModelsState({ settings, distros = [], local = false, home =
   for (const t of found) ids.add(t.id);
   // Listed for no reason but the record: neither set up nor found on this computer.
   const recorded = Object.keys(handovers).map(targetFromId).filter(t => t && !ids.has(t.id));
-  // One reading of this computer's Pi, for its row and for the fallback alike.
+  // One reading of this computer's Pi, for its row and for the fallback alike, and of T3
+  // Code's settings here for the row only.
   const now = savedFallbackNow(settings, { home });
-  const here = { ready: now.can, reason: now.reason };
+  const { t3 } = localT3State({ home });
+  const here = { ready: now.can && t3 === 'listed', pi: now.can, reason: now.reason, t3 };
   const targets = [
     ...known,
     ...recorded.map(t => ({ ...t, setUp: false, onlyRecord: true })),
@@ -371,7 +403,7 @@ export function localModelsState({ settings, distros = [], local = false, home =
       if (!endpointNow || failed) {
         suggested = false;
       } else if (t.kind === 'local') {
-        suggested = !here.ready && (t.setUp || Boolean(handover) || here.reason === 'older');
+        suggested = !here.ready && (t.setUp || Boolean(handover) || here.reason === 'older' || (here.pi && here.t3 === 'not-listed'));
       } else {
         suggested = Boolean(handover) && !handover.current;
       }

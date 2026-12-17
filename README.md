@@ -1018,10 +1018,13 @@ setup <target> --ollama-only`), this computer and each WSL distro found, each wi
 Switchboard last did there ("Both models added 2 hours ago.", or why the last try did not
 finish). Where Switchboard has no record of its own (0.36.11 kept none), it says that
 whether the models are there is not known, and does not tick it. This computer is read
-directly as well: its row says whether both models are here for the saved address, the same
-reading the fallback below goes by, so the two always agree, and when the last add here did
-not finish it says so with the reason, also where Pi already has the models (the add writes
-Pi's model list before its last steps). A row whose last try did not finish, of any kind, is
+directly as well, from the two things an add here leaves: Pi's model list and T3 Code's own
+settings. Its row says both models are here only when Pi has them for the saved address and
+T3 Code here lists Ollama VM. When only Pi has them (the add writes Pi's model list first, so
+an add that stopped before its last step, or a T3 Code set up again since, leaves that), the
+row says exactly that and is ticked for Add. The fallback below runs Pi alone, so it reads
+Pi's model list alone, the same reading as the row. When the last add here did not finish,
+the row says so with the reason. A row whose last try did not finish, of any kind, is
 never ticked for you and never makes Add the models to T3 Code the filled button: tick it to
 try again, or press Clear, which drops only Switchboard's record of that try. Another
 computer (ssh) takes a computer that already runs T3 Code by its ssh host (`worker01` or
