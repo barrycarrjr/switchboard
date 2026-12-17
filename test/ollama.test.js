@@ -70,9 +70,11 @@ test('a worker receives the adapter and both profiles and reports a failed insta
 
 // ---- The window's Local models page and `switchboard t3 ollama` share these ----
 
-import { checkOllama, modelState, problemKind, savedFallback, setOllamaFallback, savedFallbackChoice, rememberOllamaHandover, localModelsState } from '../core/ollama.js';
-import { runT3Setup, handOverModels } from '../core/t3env-run.js';
-import { loadSettings, saveSettings } from '../core/settings.js';
+import { checkOllama, modelState, problemKind, savedFallback, setOllamaFallback, savedFallbackChoice, rememberOllamaHandover, localModelsState,
+  promptAfterDashes, localPiState, fallbackAvailability, runArgsOfDryRun, runNodeModule } from '../core/ollama.js';
+import { runT3Setup, handOverModels, resolveTargets, forgetT3 } from '../core/t3env-run.js';
+import { loadSettings, saveSettings, settingsFile } from '../core/settings.js';
+import http from 'node:http';
 
 // runT3Setup reads and writes the settings file, so this file keeps its own data folder even
 // when it is run on its own, outside npm test.
@@ -97,6 +99,13 @@ function ollama({ tags = [], ps = null, status = 200 } = {}) {
 }
 const M14 = 'qwen2.5-coder:14b-t3';
 const M7 = 'qwen2.5-coder:7b-t3';
+
+/** A home folder whose own Pi was set up for this address (null: none set up), as installPi leaves it. */
+function piHome(address = origin) {
+  const home = tempDir('sb-ollama-');
+  if (address) writeJsonAtomic(path.join(home, '.local/share/switchboard/pi-ollama/agent/models.json'), { providers: { 'ollama-vm': { baseUrl: address + '/v1' } } });
+  return home;
+}
 
 test('a typed address is saved only once both models are on that server, and a check of the saved one saves nothing', async () => {
   const none = memory();
@@ -144,33 +153,126 @@ test('a check that fails says which kind of failure, and keeps the words the com
   assert.equal(problemKind(new TypeError('fetch failed, maybe')), 'unexpected', 'matched on the exact message, not on a word in it');
 });
 
+/** fetch's own error for a connection that failed this way. */
+function fetchFailed(cause) {
+  return new TypeError('fetch failed', { cause: Object.assign(new Error(cause.message ?? 'x'), cause.code ? { code: cause.code } : {}) });
+}
+
+test('nothing answering, a redirect, and https typed for a plain http server each get a kind of their own, from real servers on this computer', async () => {
+  const redirect = http.createServer((req, res) => { res.writeHead(302, { location: 'http://127.0.0.1:9/' }); res.end(); });
+  await new Promise((r) => redirect.listen(0, '127.0.0.1', r));
+  const closed = http.createServer();
+  await new Promise((r) => closed.listen(0, '127.0.0.1', r));
+  const closedPort = closed.address().port;
+  await new Promise((r) => closed.close(r));
+  const port = redirect.address().port;
+  try {
+    const kindOf = async (address) => (await checkOllama(address, { ...memory() })).problem.kind;
+    assert.equal(await kindOf(`http://127.0.0.1:${port}`), 'redirect');
+    assert.equal(await kindOf(`https://127.0.0.1:${port}`), 'plain-http');
+    assert.equal(await kindOf(`http://127.0.0.1:${closedPort}`), 'unreachable');
+  } finally {
+    await new Promise((r) => redirect.close(r));
+  }
+  assert.equal(problemKind(fetchFailed({ code: 'ENOTFOUND' })), 'unreachable');
+  assert.equal(problemKind(fetchFailed({ code: 'DEPTH_ZERO_SELF_SIGNED_CERT' })), 'certificate');
+  assert.equal(problemKind(fetchFailed({ message: 'bad port' })), 'failed', 'a cause it does not know is not called "nothing answered"');
+});
+
 test('the fallback is off until someone chooses a model, needs a saved server, and can be switched off again', () => {
   assert.equal(savedFallback({}), null, 'off by default');
   assert.equal(savedFallback({ ollamaFallback: 'qwen-99b' }), null, 'a value it does not know reads as off');
+  const home = piHome();
   const store = memory();
-  assert.throws(() => setOllamaFallback('qwen-7b', store), /Configure Ollama first/);
+  assert.throws(() => setOllamaFallback('qwen-7b', { ...store, home }), /Configure Ollama first/);
   assert.equal(store.now().ollamaFallback, undefined, 'nothing saved');
   const ready = memory({ ollamaEndpoint: origin });
-  assert.deepEqual(setOllamaFallback('qwen-14b', ready), { fallback: 'qwen-14b' });
+  assert.deepEqual(setOllamaFallback('qwen-14b', { ...ready, home }), { fallback: 'qwen-14b' });
   assert.equal(savedFallback(ready.now()), 'qwen-14b');
-  assert.throws(() => setOllamaFallback('qwen-99b', ready), /Choose qwen-14b, qwen-7b or off/);
-  assert.deepEqual(setOllamaFallback('off', ready), { fallback: null });
+  assert.throws(() => setOllamaFallback('qwen-99b', { ...ready, home }), /Choose qwen-14b, qwen-7b or off/);
+  assert.deepEqual(setOllamaFallback('off', { ...ready, home }), { fallback: null });
   assert.equal(savedFallback(ready.now()), null);
-  assert.deepEqual(setOllamaFallback('off', memory()), { fallback: null }, 'off needs no server');
+  assert.deepEqual(setOllamaFallback('off', { ...memory(), home: piHome(null) }), { fallback: null }, 'off needs no server and no Pi here');
 });
 
-test('only a plain prompt goes to the saved fallback, and an explicit choice is read before it', () => {
+test('a blank or loose fallback choice is refused rather than read as off', () => {
+  const ready = memory({ ollamaEndpoint: origin, ollamaFallback: 'qwen-7b' });
+  for (const choice of ['', '  ', ' qwen-7b', 'OFF', null, undefined, 7]) {
+    assert.throws(() => setOllamaFallback(choice, { ...ready, home: piHome() }), /Choose qwen-14b, qwen-7b or off\./, String(choice));
+  }
+  assert.equal(ready.now().ollamaFallback, 'qwen-7b', 'and the saved choice is untouched');
+});
+
+test('a fallback model can be chosen only once this computer\'s own Pi has the models for the saved address, since the fallback runs Pi here', () => {
+  const none = memory({ ollamaEndpoint: origin });
+  assert.throws(() => setOllamaFallback('qwen-7b', { ...none, home: piHome(null) }), /^Error: This computer does not have the models yet\. Run t3 setup local --ollama-only first\.$/);
+  assert.throws(() => setOllamaFallback('qwen-7b', { ...none, home: piHome('http://before.test:11434') }), /^Error: This computer has the models for another server address\. Run t3 setup local --ollama-only first\.$/);
+  assert.equal(none.now().ollamaFallback, undefined, 'nothing saved either time');
+  assert.deepEqual(fallbackAvailability({}, { home: piHome() }), { can: false, reason: 'not-set', message: 'Configure Ollama first with t3 ollama <url>.' });
+  assert.deepEqual(fallbackAvailability({ ollamaEndpoint: origin }, { home: piHome(null) }).reason, 'missing');
+  assert.deepEqual(fallbackAvailability({ ollamaEndpoint: origin }, { home: piHome(origin) }), { can: true, reason: null, message: null });
+  assert.deepEqual(localPiState(origin, { home: piHome(origin) }), { ready: true, reason: null, message: null });
+});
+
+test('a run with no Pi set up here says what to run, never a raw missing-file error', async () => {
+  const choice = qwenChoice(['--lane', 'qwen-7b', '--', 'hello']);
+  const execute = () => { throw new Error('Pi must not start'); };
+  await assert.rejects(runQwen(origin, choice, { home: piHome(null), request: available(M7), execute }), /^Error: Run t3 setup local --ollama-only first\.$/);
+  await assert.rejects(runQwen(origin, choice, { home: piHome('http://before.test:11434'), request: available(M7), execute }), /^Error: Run t3 setup local --ollama-only first\.$/);
+});
+
+test('a blank typed address is refused as the released command line refused it, never read as the saved one', async () => {
+  const store = memory({ ollamaEndpoint: origin });
+  const asked = [];
+  const request = async (url) => { asked.push(url); throw new Error('not asked'); };
+  const empty = await checkOllama('', { ...store, request });
+  assert.deepEqual([empty.ok, empty.typed, empty.problem.kind, empty.problem.message], [false, true, 'address', 'Configure Ollama first with t3 ollama <url>.']);
+  const spaces = await checkOllama('   ', { ...store, request });
+  assert.deepEqual([spaces.ok, spaces.problem.kind, spaces.problem.message], [false, 'address', 'Invalid URL']);
+  assert.deepEqual(asked, [], 'the saved server is not asked in its place');
+});
+
+test('only a run that is nothing but one quoted prompt of several words goes to the saved fallback, and an explicit choice is read before it', () => {
   const settings = { ollamaEndpoint: origin, ollamaFallback: 'qwen-7b' };
-  const choice = savedFallbackChoice(settings, ['--', 'explain', 'this']);
-  assert.deepEqual([choice.lane.id, choice.prompt, choice.fallback], ['qwen-7b', 'explain this', true]);
-  assert.equal(savedFallbackChoice({ ollamaEndpoint: origin }, ['--', 'hello']), null, 'off: nothing moves');
-  assert.equal(savedFallbackChoice(settings, ['--spec', 'x.json', '--', 'hello']), null, 'a run with its own options stays as it was');
-  assert.equal(savedFallbackChoice(settings, ['--', '-p', 'hello']), null, 'a tool flag is not a prompt');
-  assert.equal(savedFallbackChoice(settings, ['--']), null);
+  const choice = savedFallbackChoice(settings, ['--', 'explain this project']);
+  assert.deepEqual([choice.lane.id, choice.prompt, choice.fallback], ['qwen-7b', 'explain this project', true]);
+  assert.equal(savedFallbackChoice({ ollamaEndpoint: origin }, ['--', 'explain this']), null, 'off: nothing moves');
+  for (const [args, why] of [
+    [['--spec', 'x.json', '--', 'explain this'], 'a run with its own options'],
+    [['--', '-p', 'hello'], 'a tool flag'],
+    [['--', 'fix the failing tests', '--model', 'opus'], 'a prompt followed by a tool flag'],
+    [['--', 'claude', '-p', 'hi'], 'a tool name and its flags'],
+    [['--', 'mcp', 'list'], 'a tool subcommand'],
+    [['--', 'update'], 'one word, which a tool reads as its own command'],
+    [['--', 'explain', 'this'], 'several arguments, which the tool gets one by one'],
+    [['--', '  -p hi'], 'one argument that is a flag'],
+    [['--'], 'nothing at all'],
+  ]) {
+    assert.equal(savedFallbackChoice(settings, args), null, why);
+  }
   assert.equal(qwenChoice(['--fallback-lane', 'qwen-14b', '--', 'hello']).lane.id, 'qwen-14b', 'the explicit flag keeps its own model');
 });
 
-test('the page lists the environments set up before, this computer and each WSL distro, and suggests the set-up ones without both models for the saved address', () => {
+test('one judge reads the words after -- for both fallbacks, and --fallback-lane still takes what it took when released', () => {
+  assert.deepEqual(promptAfterDashes(['fix the failing tests', '--model', 'opus']), { prompt: 'fix the failing tests --model opus', plain: false });
+  assert.deepEqual(promptAfterDashes(['explain this project']), { prompt: 'explain this project', plain: true });
+  assert.deepEqual(promptAfterDashes(['-p', 'hi']), { prompt: null, plain: false });
+  assert.deepEqual(promptAfterDashes([]), { prompt: null, plain: false });
+  // --fallback-lane joins the words and hands that one prompt to an account lane too, so these
+  // stay as released: a prompt on either.
+  assert.equal(qwenChoice(['--fallback-lane', 'qwen-7b', '--', 'claude', '-p', 'hi']).prompt, 'claude -p hi');
+  assert.equal(qwenChoice(['--fallback-lane', 'qwen-7b', '--', 'update']).prompt, 'update');
+  assert.throws(() => qwenChoice(['--fallback-lane', 'qwen-7b', '--', '-p', 'hi']), /Usage: run/);
+  assert.throws(() => qwenChoice(['--lane', 'qwen-7b', '--']), /Usage: run/);
+});
+
+test('dry-run judges the same arguments run would get, without its own flags', () => {
+  assert.deepEqual(runArgsOfDryRun(['--json', '--with-token', '--', 'explain this']), ['--', 'explain this']);
+  assert.deepEqual(runArgsOfDryRun(['--json', '--harnesses', 'claude', '--', 'x y']), ['--harnesses', 'claude', '--', 'x y']);
+  assert.deepEqual(runArgsOfDryRun(['--', 'x y', '--json']), ['--', 'x y', '--json'], 'after -- every word is the run\'s own');
+});
+
+test('the page lists the environments set up before, this computer and each WSL distro, and suggests the ones Switchboard\'s record says lack both models for the saved address', () => {
   let settings = {
     ollamaEndpoint: origin,
     ollamaFallback: 'qwen-14b',
@@ -183,7 +285,7 @@ test('the page lists the environments set up before, this computer and each WSL 
   settings = rememberOllamaHandover(settings, 'wsl:Ubuntu', { ok: true, origin }, 5000);
   settings = rememberOllamaHandover(settings, 'ssh:old', { ok: true, origin: 'http://before.test:11434' }, 4000);
   settings = rememberOllamaHandover(settings, 'ssh:worker', { ok: false, error: 'Missing models: x', origin }, 3000);
-  const state = localModelsState({ settings, distros: ['Ubuntu', 'Debian'], local: true });
+  const state = localModelsState({ settings, distros: ['Ubuntu', 'Debian'], local: true, home: piHome(null) });
   assert.equal(state.endpoint, origin);
   assert.equal(state.fallback, 'qwen-14b');
   assert.deepEqual(state.models.map((m) => m.name), ['Qwen2.5-Coder 14B', 'Qwen2.5-Coder 7B']);
@@ -199,10 +301,31 @@ test('the page lists the environments set up before, this computer and each WSL 
   assert.equal(byId['ssh:old'].current, false, 'added for an older address');
   assert.deepEqual(byId['ssh:worker'], { at: 3000, ok: false, error: 'Missing models: x', current: true });
   assert.equal(byId.local, null);
-  const unset = localModelsState({ settings: { t3Environments: settings.t3Environments }, distros: [], local: false });
+  assert.deepEqual(state.fallbackAvailable, { can: false, reason: 'missing' }, 'no Pi on this computer, so no fallback model yet');
+  assert.deepEqual(localModelsState({ settings, home: piHome() }).fallbackAvailable, { can: true, reason: null });
+  const unset = localModelsState({ settings: { t3Environments: settings.t3Environments }, distros: [], local: false, home: piHome(null) });
   assert.equal(unset.endpoint, null);
   assert.equal(unset.fallback, null);
   assert.ok(unset.targets.every((t) => !t.suggested), 'nothing is suggested before a server is saved');
+});
+
+test('an environment with no record of being given the models is not known to have them, and is never suggested', () => {
+  // As 0.36.11 left a machine: a server saved and environments set up, and no record at all.
+  const settings = { ollamaEndpoint: origin, t3Environments: { 'wsl:Ubuntu': { id: 'wsl:Ubuntu', kind: 'wsl', name: 'Ubuntu' }, 'ssh:worker': { id: 'ssh:worker', kind: 'ssh', name: 'worker' } } };
+  const state = localModelsState({ settings, distros: ['Ubuntu'], local: true, home: piHome(null) });
+  assert.deepEqual(state.targets.map((t) => [t.id, t.handover, t.suggested]), [['local', null, false], ['wsl:Ubuntu', null, false], ['ssh:worker', null, false]]);
+});
+
+test('an environment given the models from the command line alone is listed, as setup names it', () => {
+  let settings = { ollamaEndpoint: origin };
+  settings = rememberOllamaHandover(settings, 'ssh:gpu-box', { ok: true, origin }, 5000);
+  settings = rememberOllamaHandover(settings, 'wsl:Debian', { ok: false, error: 'Missing models: x', origin }, 6000);
+  settings = rememberOllamaHandover(settings, 'not an id', { ok: true, origin }, 7000);
+  const state = localModelsState({ settings, distros: ['Debian'], local: false, home: piHome(null) });
+  assert.deepEqual(state.targets.map((t) => [t.id, t.label, t.setUp, t.suggested]), [
+    ['wsl:Debian', 'WSL: Debian', false, true],
+    ['ssh:gpu-box', 'Another computer: gpu-box', false, false],
+  ], 'listed once each, a record of a failed try suggested again, and a record that names nothing left out');
 });
 
 test('giving the models to T3 Code remembers each environment\'s outcome for the saved address', async () => {
@@ -223,6 +346,102 @@ test('giving the models to T3 Code remembers each environment\'s outcome for the
   assert.deepEqual(lines, ['Setting up Pi on ssh:worker', 'Setting up Pi on ssh:other']);
 });
 
+test('t3 setup <ssh host> --ollama-only is remembered by the same function, and the page lists that computer', async () => {
+  saveSettings({ ...loadSettings(), ollamaEndpoint: origin, ollamaHandovers: {}, t3Environments: {} });
+  const [target] = await resolveTargets(['ssh:gpu-box'], { wslDistros: [], settings: {} });
+  const reports = await runT3Setup([target], { ollamaOnly: true, run: async () => ({ code: 0, stdout: '[{"id":"qwen-14b"}]\n', stderr: '' }) });
+  assert.equal(reports[0].ok, true);
+  const settings = loadSettings();
+  assert.deepEqual(settings.t3Environments, {}, 'nothing else was set up');
+  const listed = localModelsState({ settings, home: piHome(null) }).targets.find((t) => t.id === 'ssh:gpu-box');
+  assert.deepEqual([listed.label, listed.handover.ok, listed.handover.current], ['Another computer: gpu-box', true, true]);
+});
+
+test('a settings file that cannot be written costs only the record: every environment is still tried and each says its own outcome', async (t) => {
+  saveSettings({ ...loadSettings(), ollamaEndpoint: origin, ollamaHandovers: {} });
+  const file = settingsFile();
+  fs.chmodSync(file, 0o444);
+  try {
+    let writable = true;
+    try { saveSettings(loadSettings()); } catch { writable = false; }
+    if (writable) { t.skip('this file system lets a read-only settings file be replaced'); return; }
+    const ran = [];
+    const one = { id: 'ssh:one', kind: 'ssh', name: 'one' };
+    const two = { id: 'ssh:two', kind: 'ssh', name: 'two' };
+    const reports = await runT3Setup([one, two], {
+      ollamaOnly: true,
+      run: async (target) => { ran.push(target.id); return target === one ? { code: 0, stdout: '[]\n', stderr: '' } : { code: 1, stdout: '', stderr: 'Missing models: x\n' }; },
+    });
+    assert.deepEqual(ran, ['ssh:one', 'ssh:two'], 'the second environment was still tried');
+    assert.deepEqual(reports.map((r) => [r.target, r.ok, r.error ?? null]), [['ssh:one', true, null], ['ssh:two', false, 'Ollama: Missing models: x']]);
+    for (const r of reports) {
+      assert.equal(r.notes.length, 1, r.target);
+      assert.match(r.notes[0], /^Switchboard could not note this in its settings, so the window may not show it: /);
+    }
+  } finally {
+    fs.chmodSync(file, 0o644);
+    for (const f of fs.readdirSync(path.dirname(file))) if (f.startsWith(path.basename(file) + '.tmp-')) fs.rmSync(path.join(path.dirname(file), f), { force: true });
+  }
+});
+
+test('forgetting an environment drops its record too, and one known only by its record can be forgotten', () => {
+  let settings = { ...loadSettings(), ollamaEndpoint: origin, t3Environments: { 'wsl:Ubuntu': { id: 'wsl:Ubuntu', kind: 'wsl', name: 'Ubuntu' } }, ollamaHandovers: {} };
+  settings = rememberOllamaHandover(settings, 'wsl:Ubuntu', { ok: true, origin }, 1);
+  settings = rememberOllamaHandover(settings, 'ssh:gpu-box', { ok: true, origin }, 2);
+  saveSettings(settings);
+  forgetT3('wsl:Ubuntu');
+  assert.deepEqual([Object.keys(loadSettings().t3Environments), Object.keys(loadSettings().ollamaHandovers)], [[], ['ssh:gpu-box']]);
+  forgetT3('ssh:gpu-box');
+  assert.deepEqual(loadSettings().ollamaHandovers, {});
+  assert.throws(() => forgetT3('ssh:never'), /no T3 environment "ssh:never" is remembered/, 'one never known is still refused as before');
+});
+
+test('adding the models with an empty, missing or non-list choice does nothing and says so, with the real resolver', async () => {
+  const seen = [];
+  const resolve = (specs) => resolveTargets(specs, { wslDistros: ['Ubuntu', 'Debian'], settings: {} });
+  const setup = async (targets) => { seen.push(targets.map((t) => t.id)); return targets.map((t) => ({ target: t.id, ok: true })); };
+  const lock = async (fn) => ({ busy: false, value: await fn() });
+  for (const choice of [[], undefined, null, 'ssh:worker', [''], ['  '], [7]]) {
+    assert.deepEqual(await handOverModels(choice, { resolve, setup, lock }), { ok: false, error: 'No T3 Code environment was chosen.' }, JSON.stringify(choice));
+  }
+  assert.deepEqual(seen, [], 'no distro was set up for an empty choice');
+  assert.deepEqual(await resolve([]).then((t) => t.map((x) => x.id)), ['wsl:Ubuntu', 'wsl:Debian'], 'which the real resolver reads as every distro');
+  const done = await handOverModels(['wsl:ubuntu'], { resolve, setup, lock });
+  assert.equal(done.ok, true);
+  assert.deepEqual(seen, [['wsl:Ubuntu']]);
+});
+
+test('this computer gets the models from a Node of its own, so the asking process keeps answering', async () => {
+  const sent = [];
+  const target = { id: 'local', kind: 'local', name: 'this computer' };
+  const answer = await distributePi(target, origin, async () => { throw new Error('ssh is not used for this computer'); }, {
+    runLocal: async (source, opts) => { sent.push([source, opts]); return { code: 0, stdout: 'npm noise\n[{"id":"qwen-14b"}]\n', stderr: '' }; },
+  });
+  assert.deepEqual(answer, [{ id: 'qwen-14b' }]);
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0][0].includes('async function installPi('), 'the same installer another computer gets');
+  assert.ok(sent[0][0].includes('await installPi(...' + JSON.stringify([origin, ollamaLanes]).slice(0, -1)), 'for the saved address and both models');
+  assert.ok(!sent[0][0].includes('SB_PI'), 'with no shell around it');
+  assert.equal(sent[0][1].timeoutMs, 200000);
+  await assert.rejects(distributePi(target, origin, null, { runLocal: async () => ({ code: 1, stdout: '', stderr: 'Missing models: x\n' }) }), /^Error: Missing models: x$/);
+});
+
+test('a Node module run on this computer does not hold up the process that started it', async () => {
+  let ticks = 0;
+  const timer = setInterval(() => { ticks += 1; }, 20);
+  try {
+    // The child waits 600 ms without giving way, as an npm install started with spawnSync would.
+    const res = await runNodeModule("Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600); console.log('done');", { timeoutMs: 20000 });
+    assert.deepEqual([res.code, res.stdout.trim()], [0, 'done'], res.stderr);
+  } finally {
+    clearInterval(timer);
+  }
+  assert.ok(ticks >= 10, `this process kept running meanwhile (${ticks} ticks)`);
+  const slow = await runNodeModule('setTimeout(() => {}, 10000);', { timeoutMs: 300 });
+  assert.equal(slow.code, 1);
+  assert.match(slow.stderr, /took too long and was stopped/);
+});
+
 test('adding the models runs the setup that leaves lending alone, on the environments named, one setup at a time', async () => {
   const seen = [];
   const resolve = async (specs) => specs.map((id) => ({ id }));
@@ -231,10 +450,9 @@ test('adding the models runs the setup that leaves lending alone, on the environ
   const done = await handOverModels(['wsl:Ubuntu', 'ssh:worker'], { resolve, setup, lock });
   assert.equal(done.ok, true);
   assert.deepEqual(seen, [[['wsl:Ubuntu', 'ssh:worker'], { ollamaOnly: true }]]);
-  assert.deepEqual(await handOverModels([], { resolve, setup, lock }), { ok: false, error: 'No T3 Code environment was chosen.' });
   const busy = await handOverModels(['local'], { resolve, setup, lock: async () => ({ busy: true }) });
   assert.match(busy.error, /already running/);
   const refused = await handOverModels(['bad name'], { resolve: async () => { throw new Error('"bad name" is not a usable environment name'); }, setup, lock });
   assert.deepEqual(refused, { ok: false, error: '"bad name" is not a usable environment name' });
-  assert.equal(seen.length, 1, 'nothing ran for the empty, busy or refused ones');
+  assert.equal(seen.length, 1, 'nothing ran for the busy or refused ones');
 });

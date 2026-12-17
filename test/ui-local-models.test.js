@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HTML, loadPage, makeNode, textOf, buttonNamed, buttonsOf, all } from '../test-support/fake-page.js';
+import path from 'node:path';
 import { localModelsState, rememberOllamaHandover, checkOllama } from '../core/ollama.js';
+import { writeJsonAtomic } from '../core/paths.js';
+import { tempDir } from '../test-support/tempdir.js';
 
 /**
  * Tools, Local models: the Ollama server, its two Qwen models, giving them to T3 Code and the
@@ -19,15 +22,24 @@ const PAGE = ['renderSeqs', 'beginRender', 'isCurrentRender', 'cardButton', 'LOC
   'localModelsAddView', 'localModelsNextStep', 'localModelsTargetText', 'localModelsResultLines', 'localModelsSaveNote',
   'localModelsForm', 'localModelsServerSection', 'localModelsModelsSection', 'localModelsT3Section', 'localModelsFallbackSection',
   'drawLocalModels', 'localModelsRedraw', 'localModelsAsk', 'localModelsSave', 'localModelsAdd', 'localModelsChooseFallback',
-  'renderLocalModels'];
+  'renderLocalModels', 'localModelsChosen', 'localModelsFallbackWhy', 'localModelsWindowShown'];
 const LETS = {
   localModelsCheck: null, localModelsShown: null, localModelsEditing: false, localModelsTyped: '', localModelsFormNote: null,
   localModelsSaving: false, localModelsPicked: null, localModelsBusy: false, localModelsResult: null, localModelsProbeSeq: 0,
+  localModelsHost: '', localModelsShownAt: 0,
 };
 
+/** A home folder whose own Pi was set up for this address (null: none), so core can say whether a fallback can run here. */
+function piHome(address) {
+  const home = tempDir('sb-ollama-');
+  if (address) writeJsonAtomic(path.join(home, '.local/share/switchboard/pi-ollama/agent/models.json'), { providers: { 'ollama-vm': { baseUrl: address + '/v1' } } });
+  return home;
+}
+
 /** core's check of a fake server with these models, these of them loaded. */
-async function coreCheck({ tags = [M7, M14], ps = null, at = Date.now() } = {}) {
+async function coreCheck({ tags = [M7, M14], ps = null, at = Date.now(), fail = null } = {}) {
   const request = async (url) => {
+    if (fail) throw fail;
     if (url.endsWith('/api/tags')) return { ok: true, status: 200, json: async () => ({ models: tags.map((name) => ({ name })) }) };
     if (!ps) return { ok: false, status: 404, json: async () => ({}) };
     return { ok: true, status: 200, json: async () => ({ models: ps.map((name) => ({ name })) }) };
@@ -40,11 +52,20 @@ const ENVS = {
   'ssh:worker': { id: 'ssh:worker', kind: 'ssh', name: 'worker' },
 };
 
+/** Both environments set up, with Switchboard's record that each still lacks the models for ORIGIN. */
+function needingModels(extra = {}) {
+  let settings = { ollamaEndpoint: ORIGIN, t3Environments: ENVS, ...extra };
+  settings = rememberOllamaHandover(settings, 'wsl:Ubuntu', { ok: false, error: 'Pi could not list both models.', origin: ORIGIN }, Date.now() - 3600000);
+  settings = rememberOllamaHandover(settings, 'ssh:worker', { ok: true, origin: 'http://old-host:11434' }, Date.now() - 7200000);
+  return settings;
+}
+
 /**
  * The page on a fake panel. `settings` is what core reads; `check` is what sb.localModelsCheck
  * answers (a function of the address, or a value). Every bridge call is recorded.
  */
-function page({ settings = {}, distros = [], local = false, check = null, handOver = null, fallback = null } = {}) {
+function page({ settings = {}, distros = [], local = false, check = null, handOver = null, fallback = null, pi = null } = {}) {
+  const home = piHome(pi);
   const calls = { state: 0, checks: [], fallback: [], handOver: [], toasts: [], tabs: [] };
   const panel = makeNode('div');
   panel.id = 'tab-local-models';
@@ -52,7 +73,7 @@ function page({ settings = {}, distros = [], local = false, check = null, handOv
   let held = { ...settings };
   const globals = {
     sb: {
-      localModels: async () => { calls.state += 1; return localModelsState({ settings: held, distros, local }); },
+      localModels: async () => { calls.state += 1; return localModelsState({ settings: held, distros, local, home }); },
       localModelsCheck: async (address) => { calls.checks.push(address); return typeof check === 'function' ? check(address) : check; },
       localModelsFallback: async (choice) => {
         calls.fallback.push(choice);
@@ -66,7 +87,7 @@ function page({ settings = {}, distros = [], local = false, check = null, handOv
     toast: (m) => calls.toasts.push(m),
     openTab: (name) => calls.tabs.push(name),
   };
-  const p = loadPage(PAGE, ['renderLocalModels', 'drawLocalModels', 'localModelsAge', 'localModelsTargetText', 'localModelsResultLines'], { globals, lets: LETS, roots: [panel] });
+  const p = loadPage(PAGE, ['renderLocalModels', 'drawLocalModels', 'localModelsAge', 'localModelsTargetText', 'localModelsResultLines', 'localModelsWindowShown', 'localModelsProblemText', 'localModelsFallbackWhy'], { globals, lets: LETS, roots: [panel] });
   return { ...p, panel, calls, setSettings: (s) => { held = { ...held, ...s }; } };
 }
 
@@ -74,6 +95,7 @@ const filled = (node) => buttonsOf(node).filter((b) => String(b.className).split
 const rowOf = (panel, id) => panel.querySelectorAll('.lm-model').find((r) => r.dataset.model === id);
 const ticks = (panel) => all(panel).filter((n) => n.tag === 'input' && n.type === 'checkbox');
 const radios = (panel) => all(panel).filter((n) => n.tag === 'input' && n.type === 'radio');
+const hostInput = (panel) => all(panel).find((n) => n.tag === 'input' && n.attrs['aria-label'] === 'Another computer, by its ssh host or alias') ?? null;
 
 test('with no server set up, the page says what it is for, offers the address box with the one filled button, and asks the server nothing', async () => {
   const { renderLocalModels, panel, calls } = page({ settings: { t3Environments: ENVS } });
@@ -85,8 +107,9 @@ test('with no server set up, the page says what it is for, offers the address bo
   assert.deepEqual(filled(panel).map((b) => b.innerHTML), ['Check and save'], 'the next step, and the only filled button');
   assert.equal(buttonNamed(panel, 'Cancel'), null, 'there is no address to go back to');
   for (const id of ['qwen-14b', 'qwen-7b']) assert.ok(textOf(rowOf(panel, id)).includes('Not checked. Set up the server first.'));
-  assert.ok(radios(panel).every((r) => r.disabled), 'no fallback can be chosen yet');
+  assert.deepEqual(radios(panel).map((r) => [r.value, r.disabled]), [['off', false], ['qwen-14b', true], ['qwen-7b', true]], 'no model can be chosen yet');
   assert.equal(radios(panel).find((r) => r.checked).value, 'off', 'and it is off');
+  assert.ok(words.includes('Not available yet: set up the server first.'));
   assert.equal(buttonNamed(panel, 'Add the models to T3 Code').disabled, true);
   assert.ok(ticks(panel).every((t) => !t.checked && t.disabled));
   assert.ok(words.includes('Set up the server first.'));
@@ -95,8 +118,7 @@ test('with no server set up, the page says what it is for, offers the address bo
 test('opened with a server saved, it asks once, says it is checking, then shows each model loaded and ready and fills the Add button', async () => {
   let answer;
   const pending = new Promise((resolve) => { answer = resolve; });
-  const settings = { ollamaEndpoint: ORIGIN, t3Environments: ENVS };
-  const { renderLocalModels, panel, calls } = page({ settings, check: () => pending });
+  const { renderLocalModels, panel, calls } = page({ settings: needingModels(), check: () => pending });
   const opening = renderLocalModels();
   await new Promise((r) => setImmediate(r));
   assert.ok(textOf(panel).includes('Checking the server…'), 'while the check runs nothing is claimed');
@@ -108,7 +130,7 @@ test('opened with a server saved, it asks once, says it is checking, then shows 
   for (const id of ['qwen-14b', 'qwen-7b']) assert.ok(textOf(rowOf(panel, id)).includes('<span>Loaded and ready</span>'), id);
   assert.ok(textOf(panel).includes('Loaded and ready means the server has the model in memory, so it answers at once.'), 'and says what that means');
   assert.deepEqual(filled(panel).map((b) => b.innerHTML), ['Add the models to T3 Code'], 'the next step is giving them to T3 Code');
-  assert.deepEqual(ticks(panel).filter((t) => t.checked).map((t) => t.value), ['wsl:Ubuntu', 'ssh:worker'], 'the environments set up before are ticked');
+  assert.deepEqual(ticks(panel).filter((t) => t.checked).map((t) => t.value), ['wsl:Ubuntu', 'ssh:worker'], 'the environments the record says lack the models are ticked');
 });
 
 test('a model missing from the server says what the server needs, and adding waits for it with the reason', async () => {
@@ -126,7 +148,7 @@ test('a model missing from the server says what the server needs, and adding wai
 test('a server that cannot be reached is said with why and when, and each model reads Not known, never a clean value', async () => {
   const at = Date.now() - 3 * 60000;
   const down = { ok: false, typed: false, origin: ORIGIN, lanes: [], states: {}, complete: false, saved: false, checkedAt: at, problem: { kind: 'unreachable', message: 'fetch failed', status: null } };
-  const { renderLocalModels, panel } = page({ settings: { ollamaEndpoint: ORIGIN, t3Environments: ENVS }, check: down });
+  const { renderLocalModels, panel } = page({ settings: needingModels(), check: down });
   await renderLocalModels();
   assert.ok(panel.querySelector('.lm-server').className.includes('warn'));
   assert.ok(textOf(panel).includes('Nothing answered at that address. Check that the server is on and that the address is right. Checked 3 min ago.'));
@@ -140,7 +162,7 @@ test('a server that cannot be reached is said with why and when, and each model 
 });
 
 test('with the fallback on, its model is chosen, and choosing another saves it through core and draws again without asking the server', async () => {
-  const { renderLocalModels, panel, calls } = page({ settings: { ollamaEndpoint: ORIGIN, ollamaFallback: 'qwen-7b' }, check: await coreCheck() });
+  const { renderLocalModels, panel, calls } = page({ settings: { ollamaEndpoint: ORIGIN, ollamaFallback: 'qwen-7b' }, check: await coreCheck(), pi: ORIGIN });
   await renderLocalModels();
   assert.deepEqual(radios(panel).map((r) => [r.value, r.checked, r.disabled]), [['off', false, false], ['qwen-14b', false, false], ['qwen-7b', true, false]]);
   assert.deepEqual(panel.querySelector('.lm-box[role="radiogroup"]').querySelectorAll('b').map((b) => b.innerHTML), ['Off', 'Qwen2.5-Coder 14B', 'Qwen2.5-Coder 7B'], 'named as core names the models');
@@ -150,12 +172,13 @@ test('with the fallback on, its model is chosen, and choosing another saves it t
   assert.deepEqual(calls.fallback, ['qwen-14b']);
   assert.deepEqual(calls.toasts, ['Saved. A job no account can take now goes to Qwen2.5-Coder 14B.']);
   assert.equal(radios(panel).find((r) => r.checked).value, 'qwen-14b', 'drawn again from core\'s state');
+  assert.equal(radios(panel).find((r) => r.checked).focused, true, 'and the choice in use has the focus back, for the arrow keys');
   assert.equal(calls.checks.length, 1, 'only the opening asked the server');
   assert.equal(calls.state, 2);
 });
 
 test('a refused fallback says why and keeps what core holds', async () => {
-  const { renderLocalModels, panel, calls } = page({ settings: { ollamaEndpoint: ORIGIN }, check: await coreCheck(), fallback: () => ({ ok: false, error: 'Configure Ollama first with t3 ollama <url>.' }) });
+  const { renderLocalModels, panel, calls } = page({ settings: { ollamaEndpoint: ORIGIN }, check: await coreCheck(), pi: ORIGIN, fallback: () => ({ ok: false, error: 'Configure Ollama first with t3 ollama <url>.' }) });
   await renderLocalModels();
   const seven = radios(panel).find((r) => r.value === 'qwen-7b');
   for (const fn of seven.handlers.change) { seven.checked = true; await fn(); }
@@ -236,7 +259,7 @@ test('Check and save keeps a typed address that was not saved and says why, and 
 });
 
 test('Change address opens the box on the saved address, with Cancel, and its Check and save is the filled button', async () => {
-  const { renderLocalModels, panel } = page({ settings: { ollamaEndpoint: ORIGIN, t3Environments: ENVS }, check: await coreCheck() });
+  const { renderLocalModels, panel } = page({ settings: needingModels(), check: await coreCheck() });
   await renderLocalModels();
   await buttonNamed(panel, 'Change address').click();
   assert.equal(panel.querySelector('.lm-form input').value, ORIGIN);
@@ -248,10 +271,10 @@ test('Change address opens the box on the saved address, with Cancel, and its Ch
 
 test('Add the models to T3 Code sends only the ticked environments and says what happened in each', async () => {
   const handOver = (ids) => ({ ok: false, reports: ids.map((id) => (id === 'ssh:worker' ? { target: id, ok: false, error: 'Ollama: Missing models: <b>x</b>' } : { target: id, ok: true })) });
-  const { renderLocalModels, panel, calls } = page({ settings: { ollamaEndpoint: ORIGIN, t3Environments: ENVS }, distros: ['Debian'], local: true, check: await coreCheck(), handOver });
+  const { renderLocalModels, panel, calls } = page({ settings: needingModels(), distros: ['Debian'], local: true, check: await coreCheck(), handOver });
   await renderLocalModels();
   assert.deepEqual(ticks(panel).map((t) => [t.value, t.checked]), [['local', false], ['wsl:Debian', false], ['wsl:Ubuntu', true], ['ssh:worker', true]]);
-  assert.ok(textOf(panel).includes('Not added yet. T3 Code here was not set up from Other places, so it may not be installed.'), 'a place only found here says so');
+  assert.ok(textOf(panel).includes('Switchboard has no record of adding the models here, so whether they are here is not known. T3 Code here was not set up from Other places, so it may not be installed.'), 'a place only found here says so');
   const ubuntu = ticks(panel).find((t) => t.value === 'wsl:Ubuntu');
   ubuntu.checked = false;
   for (const fn of ubuntu.handlers.change) fn();
@@ -270,7 +293,7 @@ test('with nothing ticked the Add button waits and says why', async () => {
   const { renderLocalModels, panel } = page({ settings: { ollamaEndpoint: ORIGIN }, local: true, check: await coreCheck() });
   await renderLocalModels();
   assert.equal(buttonNamed(panel, 'Add the models to T3 Code').disabled, true);
-  assert.ok(textOf(panel).includes('Tick at least one environment.'));
+  assert.ok(textOf(panel).includes('Tick at least one environment, or type another computer.'));
   assert.deepEqual(filled(panel), [], 'nothing set up before needs them, so no step is filled');
   const here = ticks(panel)[0];
   here.checked = true;
@@ -278,11 +301,12 @@ test('with nothing ticked the Add button waits and says why', async () => {
   assert.equal(buttonNamed(panel, 'Add the models to T3 Code').disabled, false);
 });
 
-test('with no T3 Code environment at all, the section says where they are set up, with one button to Other places', async () => {
+test('with no T3 Code environment at all, the section says where they are set up, with one button to Other places, and still takes a computer by its ssh host', async () => {
   const { renderLocalModels, panel, calls } = page({ settings: { ollamaEndpoint: ORIGIN }, check: await coreCheck() });
   await renderLocalModels();
   assert.ok(textOf(panel).includes('No T3 Code environment found.<span>T3 Code environments are set up on Other places, under Connect T3 Code.'));
-  assert.equal(buttonNamed(panel, 'Add the models to T3 Code'), null);
+  assert.equal(buttonNamed(panel, 'Add the models to T3 Code').disabled, true, 'nothing to send until a host is typed');
+  assert.ok(hostInput(panel));
   await buttonNamed(panel, 'Open Other places').click();
   assert.deepEqual(calls.tabs, ['gateway']);
 });
@@ -330,6 +354,131 @@ test('a state that cannot be read says so instead of drawing a page', async () =
   });
   await renderLocalModels();
   assert.equal(panel.innerHTML, '<div class="empty">Could not read the Local models settings: &lt;no answer&gt;</div>');
+});
+
+
+// ---- What fix round 1 added: every model state's words, records, the ssh box, the fallback's precondition, showing again ----
+
+test('each model state reads in its own words on screen: loaded, on the server but not loaded, on the server with its loaded state unknown, missing, and not known', async () => {
+  const draw = async (check) => {
+    const p = page({ settings: { ollamaEndpoint: ORIGIN }, check });
+    await p.renderLocalModels();
+    return { fourteen: textOf(rowOf(p.panel, 'qwen-14b')), seven: textOf(rowOf(p.panel, 'qwen-7b')) };
+  };
+  const loaded = await draw(await coreCheck({ ps: [M14] }));
+  assert.ok(loaded.fourteen.includes('<span>Loaded and ready</span>'));
+  assert.ok(loaded.seven.includes('<span>On the server, not loaded. It loads when it is first used, so its first answer takes longer.</span>'), loaded.seven);
+  assert.doesNotMatch(loaded.seven, /Loaded and ready/);
+  const silent = await draw(await coreCheck({ ps: null }));
+  for (const row of [silent.fourteen, silent.seven]) {
+    assert.ok(row.includes('<span>On the server. Whether it is loaded is not known: the server did not say.</span>'), row);
+    assert.doesNotMatch(row, /Loaded and ready|not loaded/, 'an unknown is never shown as a clean value');
+  }
+  const half = await draw(await coreCheck({ tags: [M14], ps: [] }));
+  assert.ok(half.fourteen.includes('<span>On the server, not loaded.'));
+  assert.ok(half.seven.includes(`<span>Not on the server. The server needs a model named exactly ${M7}.</span>`));
+  const down = await draw(await coreCheck({ fail: new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) }), at: Date.now() - 120000 }));
+  assert.ok(down.seven.includes('<span>Not known. The server could not be checked 2 min ago.</span>'));
+});
+
+test('a model reading older than a minute says when it was taken', async () => {
+  const { renderLocalModels, panel } = page({ settings: { ollamaEndpoint: ORIGIN }, check: await coreCheck({ ps: [M14], at: Date.now() - 2 * 3600000 }) });
+  await renderLocalModels();
+  assert.ok(textOf(rowOf(panel, 'qwen-14b')).includes('<span>Loaded and ready. Checked 2 hours ago.</span>'));
+  assert.ok(textOf(rowOf(panel, 'qwen-7b')).includes('<span>On the server, not loaded. It loads when it is first used, so its first answer takes longer. Checked 2 hours ago.</span>'));
+});
+
+test('environments with no record of being given the models say it is not known, are not ticked, and do not fill the Add button', async () => {
+  // As 0.36.11 left the settings: a server saved and environments set up, and no record.
+  const { renderLocalModels, panel } = page({ settings: { ollamaEndpoint: ORIGIN, t3Environments: ENVS }, distros: ['Ubuntu'], local: true, check: await coreCheck({ ps: [M14] }) });
+  await renderLocalModels();
+  assert.deepEqual(ticks(panel).map((t) => [t.value, t.checked]), [['local', false], ['wsl:Ubuntu', false], ['ssh:worker', false]]);
+  const words = textOf(panel);
+  const lineOf = (label) => { const b = all(panel).find((n) => n.tag === 'b' && n.innerHTML === label); return b ? textOf(b.parent) : ''; };
+  assert.ok(lineOf('WSL: Ubuntu').includes('Switchboard has no record of adding the models here, so whether they are here is not known.'), 'set up, but no record');
+  assert.doesNotMatch(lineOf('WSL: Ubuntu'), /may not be installed/);
+  assert.ok(lineOf('This computer').includes('Switchboard has no record of adding the models here, so whether they are here is not known. T3 Code here was not set up from Other places, so it may not be installed.'));
+  assert.doesNotMatch(words, /Not added yet/, 'never a clean "no"');
+  assert.deepEqual(filled(panel), [], 'Add is not the next step for places Switchboard knows nothing about');
+});
+
+test('a computer given the models from the command line alone is listed with what Switchboard did there', async () => {
+  const settings = rememberOllamaHandover({ ollamaEndpoint: ORIGIN }, 'ssh:gpu-box', { ok: true, origin: ORIGIN }, Date.now() - 5 * 60000);
+  const { renderLocalModels, panel } = page({ settings, check: await coreCheck() });
+  await renderLocalModels();
+  const b = all(panel).find((n) => n.tag === 'b' && n.innerHTML === 'Another computer: gpu-box');
+  assert.ok(b, 'listed');
+  assert.ok(textOf(b.parent).includes('Both models added 5 min ago.'));
+});
+
+test('a computer typed by its ssh host gets the models with nothing else set up, and the box empties afterwards', async () => {
+  const { renderLocalModels, panel, calls } = page({ settings: { ollamaEndpoint: ORIGIN, t3Environments: ENVS }, check: await coreCheck() });
+  await renderLocalModels();
+  const button = buttonNamed(panel, 'Add the models to T3 Code');
+  assert.equal(button.disabled, true);
+  const host = hostInput(panel);
+  assert.equal(host.placeholder, 'ssh host or alias (e.g. worker01 or me@10.0.0.5)');
+  host.value = ' gpu-box ';
+  for (const fn of host.handlers.input) fn();
+  assert.equal(button.disabled, false, 'a typed host is enough');
+  assert.ok(textOf(panel).includes('A computer typed here gets only the models; account lending there is left alone. T3 Code has to be on it already, and ssh has to sign in with a key.'));
+  await button.click();
+  assert.deepEqual(calls.handOver, [['ssh:gpu-box']]);
+  assert.equal(hostInput(panel).value, '');
+});
+
+test('a fallback model cannot be chosen until this computer has the models, and the page says why and how to fix it', async () => {
+  const missing = page({ settings: { ollamaEndpoint: ORIGIN }, check: await coreCheck(), pi: null });
+  await missing.renderLocalModels();
+  assert.deepEqual(radios(missing.panel).map((r) => [r.value, r.disabled]), [['off', false], ['qwen-14b', true], ['qwen-7b', true]]);
+  assert.ok(textOf(missing.panel).includes('Not available yet: the fallback runs Pi on this computer, and this computer does not have the models. Tick This computer under Use in T3 Code and press Add the models to T3 Code (switchboard t3 setup local --ollama-only). That needs T3 Code on this computer.'));
+  const older = page({ settings: { ollamaEndpoint: ORIGIN, ollamaFallback: 'qwen-7b' }, check: await coreCheck(), pi: 'http://old-host:11434' });
+  await older.renderLocalModels();
+  assert.ok(textOf(older.panel).includes('Qwen2.5-Coder 7B is chosen, but cannot run now: this computer has the models for another server address.'));
+  assert.equal(radios(older.panel).find((r) => r.value === 'off').disabled, false, 'and Off can still be chosen');
+  const ready = page({ settings: { ollamaEndpoint: ORIGIN }, check: await coreCheck(), pi: ORIGIN });
+  await ready.renderLocalModels();
+  assert.ok(radios(ready.panel).every((r) => !r.disabled));
+  assert.equal(ready.panel.querySelector('.lm-fallback-why'), null);
+  assert.ok(textOf(ready.panel).includes(`Pi runs the job here, on this computer, with ${M7} from your Ollama server.`));
+});
+
+test('shown again with the page open, it reads again and asks the server once, keeping the ticks; elsewhere it does nothing', async () => {
+  const { renderLocalModels, localModelsWindowShown, panel, calls } = page({ settings: needingModels(), check: await coreCheck({ ps: [M14] }) });
+  await renderLocalModels();
+  const ubuntu = ticks(panel).find((t) => t.value === 'wsl:Ubuntu');
+  ubuntu.checked = false;
+  for (const fn of ubuntu.handlers.change) fn();
+  const now = Date.now() + 3600000;
+  await localModelsWindowShown(now);
+  assert.deepEqual([calls.state, calls.checks.length], [2, 2], 'read and asked once more');
+  await localModelsWindowShown(now + 1000);
+  assert.deepEqual([calls.state, calls.checks.length], [2, 2], 'the second signal of the same showing counts for nothing');
+  assert.equal(ticks(panel).find((t) => t.value === 'wsl:Ubuntu').checked, false, 'what was ticked stays');
+  panel.className = 'panel';
+  await localModelsWindowShown(now + 60000);
+  assert.deepEqual([calls.state, calls.checks.length], [2, 2], 'another page on screen: nothing is read');
+  // Both signals of a showing reach it: the page becoming visible, and the main process's word.
+  assert.match(HTML, /refreshHealthDot\(\);\n {4}localModelsWindowShown\(\);\n {2}\}\n\}\);/, 'the visibility handler');
+  assert.match(HTML, /\nif \(sb\.onWindowShown\) sb\.onWindowShown\(\(\) => localModelsWindowShown\(\)\);\n/, 'the main process\'s word');
+});
+
+test('nothing answering, a redirect, https typed for a plain http server and a refused certificate read differently', async () => {
+  const { localModelsProblemText } = page();
+  const failed = (code, message = 'x') => new TypeError('fetch failed', { cause: Object.assign(new Error(message), code ? { code } : {}) });
+  const words = async (error) => localModelsProblemText((await coreCheck({ fail: error })).problem);
+  assert.equal(await words(failed('ECONNREFUSED')), 'Nothing answered at that address. Check that the server is on and that the address is right.');
+  assert.equal(await words(failed(null, 'unexpected redirect')), 'Something at that address answered by sending Switchboard to another address. Type the Ollama server\'s own address.');
+  assert.equal(await words(failed('ERR_SSL_PACKET_LENGTH_TOO_LONG')), 'Something answered, but not over https. Ollama answers over plain http unless it was set up otherwise, so try the address with http:// at the start.');
+  assert.equal(await words(failed('CERT_HAS_EXPIRED')), 'Something answered over https, but its certificate was not accepted.');
+  assert.equal(await words(failed(null, 'bad port')), 'The connection to that address did not work.');
+  assert.equal(localModelsProblemText({ kind: 'address' }), 'That is not an address Switchboard can use. Type one such as http://model-host:11434, with no name or password in it and nothing after the port but /v1.');
+});
+
+test('an add whose record could not be kept still reads as added, with the note said apart', () => {
+  const { localModelsResultLines } = page();
+  const lines = localModelsResultLines({ ok: true, reports: [{ target: 'ssh:one', ok: true, notes: ['Switchboard could not note this in its settings, so the window may not show it: EPERM'] }] }, []);
+  assert.deepEqual(lines, [{ ok: true, text: 'ssh:one: added. In a new T3 Code chat, choose Ollama VM, then the model. Switchboard could not note this in its settings, so the window may not show it: EPERM' }]);
 });
 
 // ---- Where the page sits ----
@@ -388,6 +537,12 @@ const STYLE_RUN = [
   '.lm-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 2px 6px}',
   '.lm-foot .btn{flex:0 0 auto;min-height:32px;padding:4px 9px}',
   '.lm-foot span{flex:1 1 200px;min-width:0;color:var(--muted);font-size:.76rem;line-height:1.45}',
+  '.lm-box .lm-host{margin:8px 0 0}',
+  '.lm-box .lm-host input{flex:1 1 200px;min-width:0}',
+  '.lm-box .lm-host.off{opacity:.6}',
+  '.lm-box .lm-host-label{flex:0 0 auto;font-weight:600;font-size:.82rem}',
+  '.lm-box .lm-host-note{color:var(--muted);font-size:.76rem;line-height:1.45;margin:4px 0 0;overflow-wrap:anywhere}',
+  '.lm-fallback-why{color:var(--muted);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}',
 ];
 
 test('every stylesheet rule the Local models page added is in the page exactly as written', () => {

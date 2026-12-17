@@ -383,6 +383,12 @@
   .lm-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 2px 6px}
   .lm-foot .btn{flex:0 0 auto;min-height:32px;padding:4px 9px}
   .lm-foot span{flex:1 1 200px;min-width:0;color:var(--muted);font-size:.76rem;line-height:1.45}
+  .lm-box .lm-host{margin:8px 0 0}
+  .lm-box .lm-host input{flex:1 1 200px;min-width:0}
+  .lm-box .lm-host.off{opacity:.6}
+  .lm-box .lm-host-label{flex:0 0 auto;font-weight:600;font-size:.82rem}
+  .lm-box .lm-host-note{color:var(--muted);font-size:.76rem;line-height:1.45;margin:4px 0 0;overflow-wrap:anywhere}
+  .lm-fallback-why{color:var(--muted);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}
   /* The folded row: the "+ Add another tool" fold, with an arrow at its left that turns
      when it opens, and a taste of what is inside at its right. */
   .addbtn.fold-row{display:flex;align-items:center;gap:8px;text-align:left;padding:8px 12px;margin:8px 0 2px}
@@ -5208,8 +5214,9 @@ async function renderApps() {
 const LOCAL_MODELS_NOTE = 'Qwen coding models that run on your own Ollama server instead of a paid account, for T3 Code to use. Skip this unless you run one.';
 // The one line for "Loaded and ready", the window's words for what Ollama calls a warm model.
 const LOCAL_MODELS_LOADED_NOTE = 'Loaded and ready means the server has the model in memory, so it answers at once. One that is not loaded still works; its first answer takes longer while it loads.';
-// The one line for the fallback, which the command line calls --fallback-lane.
-const LOCAL_MODELS_FALLBACK_NOTE = 'When none of your accounts can start a job from switchboard run, the job goes to the model you choose here instead. Off unless you choose one. Only a job that is just a prompt can move; a job that names a model always uses that model.';
+// The one line for the fallback, which the command line calls `t3 ollama fallback` (and, for
+// one run, --fallback-lane). Which jobs move is core's rule (savedFallbackChoice).
+const LOCAL_MODELS_FALLBACK_NOTE = 'When none of your accounts can start a job from switchboard run, Pi runs it here, on this computer, with the model you choose from your Ollama server. Off unless you choose one. Only a job that is nothing but a prompt of several words in quotes moves; every other job stops as before.';
 
 // The last check of the saved server since the page was opened: null, { checking: true }, or
 // core's answer (checkOllama).
@@ -5225,6 +5232,11 @@ let localModelsPicked = null;
 let localModelsBusy = false;
 let localModelsResult = null;
 let localModelsProbeSeq = 0;
+// The ssh host typed under Use in T3 Code, kept across redraws until an add sends it.
+let localModelsHost = '';
+// When the window was last shown with this page on screen, so the two signals of one showing
+// (the visibility event and the main process's word) read the page once, not twice.
+let localModelsShownAt = 0;
 
 /** How long ago something happened, in words. */
 function localModelsAge(at, now) {
@@ -5240,10 +5252,14 @@ function localModelsAge(at, now) {
 /** Why a check of the server failed, from the kind core gave it (core/ollama.js problemKind). */
 function localModelsProblemText(problem) {
   const kind = problem && problem.kind;
-  if (kind === 'address') return 'That is not an address Switchboard can use. Type one such as http://model-host:11434, with no name, password or anything after the port.';
+  if (kind === 'address') return 'That is not an address Switchboard can use. Type one such as http://model-host:11434, with no name or password in it and nothing after the port but /v1.';
   if (kind === 'not-set') return 'No server address is saved yet.';
   if (kind === 'timeout') return 'It did not answer within 6 seconds.';
   if (kind === 'unreachable') return 'Nothing answered at that address. Check that the server is on and that the address is right.';
+  if (kind === 'redirect') return 'Something at that address answered by sending Switchboard to another address. Type the Ollama server\'s own address.';
+  if (kind === 'plain-http') return 'Something answered, but not over https. Ollama answers over plain http unless it was set up otherwise, so try the address with http:// at the start.';
+  if (kind === 'certificate') return 'Something answered over https, but its certificate was not accepted.';
+  if (kind === 'failed') return 'The connection to that address did not work.';
   if (kind === 'refused') return `It answered with ${problem.status ? `error ${problem.status}` : 'an error'}, so it is not working as an Ollama server.`;
   return 'Something answered, but not the way an Ollama server does.';
 }
@@ -5261,12 +5277,16 @@ function localModelsModelView(model, state, check, now) {
   if (!state.endpoint) return { tone: 'off', icon: '?', label: 'Not checked', text: 'Set up the server first.' };
   if (!check || check.checking) return { tone: 'info', icon: '…', label: 'Checking…', text: '' };
   if (!check.ok) return { tone: 'off', icon: '?', label: 'Not known', text: `The server could not be checked ${localModelsAge(check.checkedAt, now)}.` };
+  // A reading older than a minute says its age: a loaded model is unloaded by the server
+  // after a few idle minutes, so "Loaded and ready" alone would claim more than is known.
+  const seen = check.checkedAt && now - check.checkedAt >= 60000 ? `Checked ${localModelsAge(check.checkedAt, now)}.` : '';
+  const said = (text) => [text, seen].filter(Boolean).join(' ');
   const s = check.states && check.states[model.id];
-  if (s === 'warm') return { tone: 'ok', icon: '✓', label: 'Loaded and ready', text: '' };
-  if (s === 'available') return { tone: 'info', icon: 'i', label: 'On the server, not loaded', text: 'It loads when it is first used, so its first answer takes longer.' };
-  if (s === 'missing') return { tone: 'warn', icon: '!', label: 'Not on the server', text: `The server needs a model named exactly ${model.model}.` };
-  if (s === 'unknown') return { tone: 'info', icon: 'i', label: 'On the server', text: 'Whether it is loaded is not known: the server did not say.' };
-  return { tone: 'off', icon: '?', label: 'Not known', text: 'The check said nothing about this model.' };
+  if (s === 'warm') return { tone: 'ok', icon: '✓', label: 'Loaded and ready', text: said('') };
+  if (s === 'available') return { tone: 'info', icon: 'i', label: 'On the server, not loaded', text: said('It loads when it is first used, so its first answer takes longer.') };
+  if (s === 'missing') return { tone: 'warn', icon: '!', label: 'Not on the server', text: said(`The server needs a model named exactly ${model.model}.`) };
+  if (s === 'unknown') return { tone: 'info', icon: 'i', label: 'On the server', text: said('Whether it is loaded is not known: the server did not say.') };
+  return { tone: 'off', icon: '?', label: 'Not known', text: said('The check said nothing about this model.') };
 }
 
 /** Whether Add the models to T3 Code can run, and the line that says why not. */
@@ -5284,11 +5304,15 @@ function localModelsNextStep(state, check, editing) {
   return null;
 }
 
-/** What Switchboard last did for one T3 Code environment, with its age. */
+/**
+ * What Switchboard last did for one T3 Code environment, with its age. With no record of its
+ * own, Switchboard does not know: 0.36.11 gave the models out and kept no record, and so does
+ * anything done by hand.
+ */
 function localModelsTargetText(target, now) {
   const h = target.handover;
   const unset = target.setUp ? '' : ' T3 Code here was not set up from Other places, so it may not be installed.';
-  if (!h) return 'Not added yet.' + unset;
+  if (!h) return 'Switchboard has no record of adding the models here, so whether they are here is not known.' + unset;
   const age = localModelsAge(h.at, now);
   if (!h.ok) return `The last try did not finish (${age}): ${h.error || 'no reason given'}`;
   if (!h.current) return `Added ${age} for an older server address. Add them again to use the saved one.`;
@@ -5301,8 +5325,11 @@ function localModelsResultLines(res, targets) {
   return res.reports.map((r) => {
     const t = targets.find((x) => x.id === r.target);
     const label = t ? t.label : String(r.target);
-    if (r.ok) return { ok: true, text: label + ': added. In a new T3 Code chat, choose Ollama VM, then the model.' };
-    return { ok: false, text: label + ': not added. ' + String(r.error || 'No reason given.').replace(/^Ollama: /, '') };
+    // A note Switchboard could not keep (its settings file could not be written) is said
+    // apart from the outcome, so a finished install still reads as added.
+    const notes = Array.isArray(r.notes) && r.notes.length ? ' ' + r.notes.map(String).join(' ') : '';
+    if (r.ok) return { ok: true, text: label + ': added. In a new T3 Code chat, choose Ollama VM, then the model.' + notes };
+    return { ok: false, text: label + ': not added. ' + String(r.error || 'No reason given.').replace(/^Ollama: /, '') + notes };
   });
 }
 
@@ -5370,6 +5397,14 @@ function localModelsModelsSection(state, check, now) {
   return wrap;
 }
 
+/** The environments Add the models to T3 Code sends: the ticked ones and a typed ssh host. */
+function localModelsChosen(state, picked, host) {
+  const ids = state.targets.filter((t) => picked.has(t.id)).map((t) => t.id);
+  const typed = String(host || '').trim();
+  if (typed && !ids.includes('ssh:' + typed)) ids.push('ssh:' + typed);
+  return ids;
+}
+
 function localModelsT3Section(state, check, now, actions) {
   const wrap = el('div');
   wrap.appendChild(el('div', 'grouphead', 'Use in T3 Code'));
@@ -5379,9 +5414,9 @@ function localModelsT3Section(state, check, now, actions) {
     row.appendChild(el('div', 'hm', 'No T3 Code environment found.<span>T3 Code environments are set up on Other places, under Connect T3 Code. Each one set up there is listed here.</span>'));
     row.appendChild(cardButton('Open Other places', () => openTab('gateway')));
     wrap.appendChild(row);
-    return wrap;
+  } else {
+    wrap.appendChild(el('p', 'panelnote lead', 'Each T3 Code environment you tick gets both models. In a new T3 Code chat, choose Ollama VM, then the model.'));
   }
-  wrap.appendChild(el('p', 'panelnote lead', 'Each T3 Code environment you tick gets both models. In a new T3 Code chat, choose Ollama VM, then the model.'));
   if (!localModelsPicked) localModelsPicked = new Set(state.targets.filter((t) => t.suggested).map((t) => t.id));
   const add = localModelsAddView(state, check);
   const usable = add.can && !localModelsBusy;
@@ -5391,10 +5426,10 @@ function localModelsT3Section(state, check, now, actions) {
   const button = el('button', 'btn' + (localModelsNextStep(state, check, localModelsEditing) === 'add' ? ' primary' : ''), esc(label));
   button.type = 'button';
   const hint = el('span');
-  const chosen = () => state.targets.filter((t) => localModelsPicked.has(t.id)).map((t) => t.id);
+  const chosen = () => localModelsChosen(state, localModelsPicked, localModelsHost);
   const sync = () => {
     button.disabled = !usable || chosen().length === 0;
-    hint.textContent = add.why || (localModelsBusy || chosen().length ? '' : 'Tick at least one environment.');
+    hint.textContent = add.why || (localModelsBusy || chosen().length ? '' : 'Tick at least one environment, or type another computer.');
   };
   for (const t of state.targets) {
     const opt = el('label', 'opt' + (usable ? '' : ' off'));
@@ -5415,6 +5450,20 @@ function localModelsT3Section(state, check, now, actions) {
     opt.appendChild(text);
     box.appendChild(opt);
   }
+  // A computer that already runs T3 Code gets the models without being set up for lending,
+  // as `switchboard t3 setup ssh:<host> --ollama-only` does.
+  const host = el('div', 'card-form lm-host' + (usable ? '' : ' off'));
+  host.appendChild(el('span', 'lm-host-label', 'Another computer (ssh)'));
+  const hostInput = el('input');
+  hostInput.type = 'text';
+  hostInput.placeholder = 'ssh host or alias (e.g. worker01 or me@10.0.0.5)';
+  hostInput.setAttribute('aria-label', 'Another computer, by its ssh host or alias');
+  hostInput.value = localModelsHost || '';
+  hostInput.disabled = !usable;
+  hostInput.addEventListener('input', () => { localModelsHost = hostInput.value; sync(); });
+  host.appendChild(hostInput);
+  box.appendChild(host);
+  box.appendChild(el('p', 'lm-host-note', 'A computer typed here gets only the models; account lending there is left alone. T3 Code has to be on it already, and ssh has to sign in with a key.'));
   button.addEventListener('click', () => { if (!button.disabled) actions.add(chosen(), button); });
   sync();
   wrap.appendChild(box);
@@ -5438,19 +5487,36 @@ function localModelsT3Section(state, check, now, actions) {
   return wrap;
 }
 
+/**
+ * Why no model can be chosen for the fallback here, or null when one can. The fallback runs
+ * Pi on this computer, so core says whether this computer has it (fallbackAvailability).
+ */
+function localModelsFallbackWhy(state) {
+  const can = state.fallbackAvailable || { can: false, reason: 'not-set' };
+  if (can.can) return null;
+  const chosen = state.fallback ? (state.models.find((m) => m.id === state.fallback) || { name: state.fallback }).name : null;
+  const lead = chosen ? `${chosen} is chosen, but cannot run now: ` : 'Not available yet: ';
+  if (can.reason === 'not-set') return lead + 'set up the server first.';
+  const fix = 'Tick This computer under Use in T3 Code and press Add the models to T3 Code (switchboard t3 setup local --ollama-only). That needs T3 Code on this computer.';
+  if (can.reason === 'older') return lead + 'this computer has the models for another server address. ' + fix;
+  return lead + 'the fallback runs Pi on this computer, and this computer does not have the models. ' + fix;
+}
+
 function localModelsFallbackSection(state, actions) {
   const wrap = el('div');
   wrap.appendChild(el('div', 'grouphead', 'When no account can take a job'));
   wrap.appendChild(el('p', 'panelnote lead', esc(LOCAL_MODELS_FALLBACK_NOTE)));
-  const off = !state.endpoint;
+  const why = localModelsFallbackWhy(state);
   const group = el('div', 'lm-box');
   group.setAttribute('role', 'radiogroup');
   group.setAttribute('aria-label', 'When no account can take a job');
   const choices = [
     { id: 'off', label: 'Off', line: 'The job stops and says that no account could take it.' },
-    ...state.models.map((m) => ({ id: m.id, label: m.name, line: `The job runs on ${m.model} on your Ollama server.` })),
+    ...state.models.map((m) => ({ id: m.id, label: m.name, line: `Pi runs the job here, on this computer, with ${m.model} from your Ollama server.` })),
   ];
   for (const c of choices) {
+    // Off can always be chosen, also to switch off a model that can no longer run here.
+    const off = c.id !== 'off' && Boolean(why);
     const opt = el('label', 'opt' + (off ? ' off' : ''));
     const radio = el('input');
     radio.type = 'radio';
@@ -5458,7 +5524,7 @@ function localModelsFallbackSection(state, actions) {
     radio.value = c.id;
     radio.checked = (state.fallback || 'off') === c.id;
     radio.disabled = off;
-    radio.addEventListener('change', () => { if (radio.checked) actions.fallback(c.id); });
+    radio.addEventListener('change', () => (radio.checked ? actions.fallback(c.id) : null));
     opt.appendChild(radio);
     const text = el('span', 'opt-text');
     text.appendChild(el('b', null, esc(c.label)));
@@ -5467,15 +5533,15 @@ function localModelsFallbackSection(state, actions) {
     group.appendChild(opt);
   }
   wrap.appendChild(group);
-  if (off) wrap.appendChild(el('p', 'panelnote', 'Set up the server first to choose a model here.'));
+  if (why) wrap.appendChild(el('p', 'lm-fallback-why', esc(why)));
   return wrap;
 }
 
 /** Draw the page from what core said, with no read and no check of its own. */
 function drawLocalModels(realPanel, state) {
   const now = Date.now();
-  const typing = realPanel.querySelector('.lm-form input');
-  const hadFocus = Boolean(typing) && typeof document !== 'undefined' && document.activeElement === typing;
+  const focused = typeof document !== 'undefined' ? document.activeElement : null;
+  const typingIn = ['.lm-form input', '.lm-host input'].find((sel) => { const n = realPanel.querySelector(sel); return Boolean(n) && n === focused; });
   const panel = el('div');
   panel.appendChild(tabSubtabs('providers', 'local-models'));
   panel.appendChild(el('p', 'panelnote lead', esc(LOCAL_MODELS_NOTE)));
@@ -5493,9 +5559,9 @@ function drawLocalModels(realPanel, state) {
   panel.appendChild(localModelsFallbackSection(state, actions));
   panel.appendChild(el('p', 'panelnote', 'On the command line, switchboard t3 ollama checks or changes the server, switchboard t3 ollama fallback chooses the model for a job no account can take, and switchboard t3 setup --ollama-only adds the models to T3 Code.'));
   realPanel.replaceChildren(...panel.childNodes);
-  // A check that lands while the address is being typed keeps the typing where it was.
-  if (hadFocus) {
-    const input = realPanel.querySelector('.lm-form input');
+  // A check that lands while an address or a host is being typed keeps the typing where it was.
+  if (typingIn) {
+    const input = realPanel.querySelector(typingIn);
     if (input) input.focus();
   }
 }
@@ -5570,6 +5636,7 @@ async function localModelsAdd(state, ids, button) {
   localModelsBusy = false;
   localModelsResult = localModelsResultLines(res, state.targets);
   localModelsPicked = null;
+  localModelsHost = '';
   toast(res && res.ok ? 'Both models added to T3 Code.' : 'Not every environment got the models. The page says why.');
   await renderLocalModels(false);
 }
@@ -5585,6 +5652,11 @@ async function localModelsChooseFallback(choice) {
   if (r && r.ok) toast(name ? `Saved. A job no account can take now goes to ${name}.` : 'Saved. A job no account can take now stops.');
   else toast('Not saved: ' + ((r && r.error) || 'no answer'));
   await renderLocalModels(false);
+  // The redraw replaces the choices, so the one in use gets the focus back: someone moving
+  // through them with the arrow keys can carry on from there.
+  const panel = $('#tab-local-models');
+  const held = panel ? Array.from(panel.querySelectorAll('input')).find((n) => n.type === 'radio' && n.checked) : null;
+  if (held && typeof held.focus === 'function') held.focus();
 }
 
 /**
@@ -5613,6 +5685,22 @@ async function renderLocalModels(probe = true) {
   localModelsShown = state;
   drawLocalModels(realPanel, state);
   if (probe && state.endpoint) await localModelsAsk();
+}
+
+/**
+ * The window was shown again. With Local models on screen, what it showed may be hours old
+ * (a loaded model is unloaded after a few idle minutes), so it reads again and asks the server
+ * once, as opening the page does, keeping the ticks, the last add and any typing. A showing
+ * sends two signals, so one within a few seconds of the last counts once. Nothing here runs
+ * on a timer.
+ */
+async function localModelsWindowShown(now = Date.now()) {
+  const panel = $('#tab-local-models');
+  if (!panel || !panel.classList.contains('on')) return;
+  if (now - localModelsShownAt < 3000) return;
+  localModelsShownAt = now;
+  await renderLocalModels(false);
+  if (localModelsShown && localModelsShown.endpoint && !localModelsSaving) await localModelsAsk();
 }
 
 /**
@@ -9137,6 +9225,7 @@ document.addEventListener('visibilitychange', () => {
     }
     // Something may have been fixed, or broken, while the window was hidden.
     refreshHealthDot();
+    localModelsWindowShown();
   }
 });
 
@@ -9159,6 +9248,8 @@ sb.onNavigate((hash) => openTab(hash));
 // The main process says when the window is shown. The first show fires no visibility event,
 // so this is what fills the dot in when the window is opened from the tray.
 if (sb.onWindowShown) sb.onWindowShown(() => refreshHealthDot());
+// Local models reads again when the window is shown with it on screen (localModelsWindowShown).
+if (sb.onWindowShown) sb.onWindowShown(() => localModelsWindowShown());
 renderAccounts();
 // After the first page has drawn, so the checks behind the dot never hold it up. Only if the
 // window is really shown: the page reports itself visible even while the window waits hidden

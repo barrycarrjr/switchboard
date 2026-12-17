@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { ensureDir, writeJsonAtomic } from './paths.js';
 import { loadSettings, saveSettings } from './settings.js';
 
@@ -21,21 +21,76 @@ export function endpoint(value) {
   return url.origin;
 }
 
+/**
+ * How `switchboard run` reads the words after `--` for a Pi model, the one judge for both
+ * --fallback-lane and the saved fallback. `prompt` is what --fallback-lane has always taken:
+ * the words joined, as long as the first is not a flag. --fallback-lane hands that same joined
+ * prompt to an account lane too, so a tool's name or a flag inside it means nothing to either.
+ *
+ * `plain` is the narrower shape the saved fallback needs, because a run without
+ * --fallback-lane hands its words to the account's tool one by one: `run -- mcp list` is
+ * Claude Code's `mcp list` command on an account, and it must not become a prompt on Pi when
+ * no account is free. Only one argument that holds more than one word, and does not start
+ * with a dash, reads the same to every tool and to Pi: the tool gets it as one prompt, never
+ * as its own command name or flag.
+ */
+export function promptAfterDashes(rest) {
+  const words = Array.isArray(rest) ? rest.map(String) : [];
+  const prompt = words[0] && !words[0].startsWith('-') ? words.join(' ') : null;
+  const only = words.length === 1 ? words[0].trim() : '';
+  return { prompt, plain: Boolean(only) && !only.startsWith('-') && /\s/.test(only) };
+}
+
 export function qwenChoice(args) {
   if (!['--lane', '--fallback-lane'].includes(args[0])) return null;
   const id = args[1];
   const lane = ollamaLanes.find(l => l.id === id);
-  if (!lane || args[2] !== '--' || !args[3] || args[3].startsWith('-')) {
+  const { prompt } = promptAfterDashes(args.slice(3));
+  if (!lane || args[2] !== '--' || prompt === null) {
     throw new Error('Usage: run [--lane|--fallback-lane] <qwen-7b|qwen-14b> -- <prompt>');
   }
-  return { lane, fallback: args[0] === '--fallback-lane', prompt: args.slice(3).join(' ') };
+  return { lane, fallback: args[0] === '--fallback-lane', prompt };
+}
+
+/** Where setup puts this computer's own Pi and its model list (installPi writes the same). */
+export function piFolder(home = os.homedir()) {
+  return path.join(home, '.local', 'share', 'switchboard', 'pi-ollama');
+}
+
+// The command line's words for a Pi on this computer that is missing or set up for another
+// address; runQwen has always said the second.
+const LOCAL_PI_FIX = 'Run t3 setup local --ollama-only first.';
+
+/**
+ * Whether this computer's own Pi has both models for this server address, the test runQwen
+ * makes before it starts Pi: its model list exists and points at that address. A local file
+ * read, never the network. `reason` is not-set (no address), missing (no model list here) or
+ * older (set up for another address); `message` is what the command line prints for it.
+ */
+export function localPiState(value, { home = os.homedir() } = {}) {
+  let origin;
+  try {
+    origin = endpoint(value);
+  } catch (e) {
+    return { ready: false, reason: 'not-set', message: e.message };
+  }
+  let models = null;
+  try {
+    models = JSON.parse(fs.readFileSync(path.join(piFolder(home), 'agent', 'models.json'), 'utf8'));
+  } catch {
+    return { ready: false, reason: 'missing', message: 'This computer does not have the models yet. ' + LOCAL_PI_FIX };
+  }
+  if (models?.providers?.['ollama-vm']?.baseUrl !== origin + '/v1') {
+    return { ready: false, reason: 'older', message: 'This computer has the models for another server address. ' + LOCAL_PI_FIX };
+  }
+  return { ready: true, reason: null, message: null };
 }
 
 export async function runQwen(value, { lane, prompt }, { execute = spawnSync, request = fetch, home = os.homedir() } = {}) {
   const origin = endpoint(value);
-  const base = path.join(home, '.local', 'share', 'switchboard', 'pi-ollama');
-  const models = JSON.parse(fs.readFileSync(path.join(base, 'agent', 'models.json'), 'utf8'));
-  if (models.providers[lane.provider]?.baseUrl !== origin + '/v1') throw new Error('Run t3 setup local --ollama-only first.');
+  const base = piFolder(home);
+  // A missing model list was a raw "ENOENT ... models.json"; both cases now say what to run.
+  if (!localPiState(origin, { home }).ready) throw new Error(LOCAL_PI_FIX);
   const [status] = await checkModels(origin, [lane], request);
   if (!status.available) throw new Error('Missing model: ' + lane.model);
   const result = execute('node', [path.join(base, 'pi.js'), '--offline', '--no-session', '--model',
@@ -73,10 +128,37 @@ export function modelState(lane) {
  * connection was turned away), or unexpected (it answered, but not with Ollama's model list).
  * Matched on the error's name and on the exact message checkModels writes, never on a word.
  */
+// Node's codes for a connection that nothing at that address took.
+const NOTHING_ANSWERED = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN',
+  'EADDRNOTAVAIL', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT']);
+// What OpenSSL says when https is spoken to a server that answers in plain http, as Ollama
+// does unless someone put https in front of it.
+const PLAIN_HTTP_ANSWER = new Set(['ERR_SSL_PACKET_LENGTH_TOO_LONG', 'ERR_SSL_WRONG_VERSION_NUMBER', 'ERR_SSL_HTTP_REQUEST']);
+const CERTIFICATE_REFUSED = new Set(['DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'UNABLE_TO_GET_ISSUER_CERT', 'CERT_HAS_EXPIRED', 'CERT_NOT_YET_VALID', 'ERR_TLS_CERT_ALTNAME_INVALID']);
+
+/**
+ * Why a check of the server failed, as one kind the window can word: timeout (no answer in
+ * time), refused (it answered with an HTTP error), unreachable (nothing answered), redirect (it
+ * answered by sending the request elsewhere), plain-http (https was typed for a server that
+ * answers in plain http), certificate (an https server whose certificate was not accepted),
+ * failed (the connection failed some other way) or unexpected (it answered, but not with
+ * Ollama's model list). fetch reports every connection failure as "fetch failed", so the kind
+ * is read from its cause: Node's error code, or undici's exact words for a redirect.
+ */
 export function problemKind(error) {
   if (error?.name === 'TimeoutError' || error?.name === 'AbortError') return 'timeout';
   if (/^\/api\/(tags|ps) returned HTTP \d{3}$/.test(String(error?.message ?? ''))) return 'refused';
-  if (error instanceof TypeError && error.message === 'fetch failed') return 'unreachable';
+  if (error instanceof TypeError && error.message === 'fetch failed') {
+    const cause = error.cause;
+    if (!cause) return 'unreachable';
+    if (cause.message === 'unexpected redirect') return 'redirect';
+    const code = String(cause.code ?? '');
+    if (NOTHING_ANSWERED.has(code)) return 'unreachable';
+    if (PLAIN_HTTP_ANSWER.has(code)) return 'plain-http';
+    if (CERTIFICATE_REFUSED.has(code)) return 'certificate';
+    return 'failed';
+  }
   return 'unexpected';
 }
 
@@ -88,14 +170,17 @@ export function problemKind(error) {
  * message is the text the command line has always printed for it.
  */
 export async function checkOllama(value, { load = loadSettings, save = saveSettings, request = fetch, now = () => Date.now() } = {}) {
-  const typed = typeof value === 'string' && value.trim() ? value.trim() : null;
+  // Any string is a typed address, handed to endpoint() as given: a blank one has always been
+  // refused ("Configure Ollama first", or "Invalid URL"), never read as "check the saved one",
+  // so a script whose address variable came out empty still stops.
+  const typed = typeof value === 'string' ? value : null;
   const saved = load().ollamaEndpoint ?? null;
   const base = { typed: typed !== null, origin: null, lanes: [], states: {}, complete: false, saved: false };
   let origin;
   try {
     origin = endpoint(typed ?? saved);
   } catch (e) {
-    return { ...base, ok: false, checkedAt: now(), problem: { kind: typed || saved ? 'address' : 'not-set', message: e.message } };
+    return { ...base, ok: false, checkedAt: now(), problem: { kind: typed !== null || saved ? 'address' : 'not-set', message: e.message } };
   }
   try {
     const lanes = await checkModels(origin, ollamaLanes, request);
@@ -113,39 +198,66 @@ export async function checkOllama(value, { load = loadSettings, save = saveSetti
   }
 }
 
-/** The model `switchboard run` turns to when no account can start a plain prompt, or null: off. */
+/** The model `switchboard run` turns to when no account can start a run savedFallbackChoice takes, or null: off. */
 export function savedFallback(settings) {
   const id = settings?.ollamaFallback;
   return ollamaLanes.some(l => l.id === id) ? id : null;
 }
 
 /**
- * Choose that model, or switch it off ('off'). It is off until someone chooses one, and it
- * needs a saved server first, because a choice that could never run would only look set.
+ * Whether a fallback model can be chosen on this computer, and why not. The fallback runs Pi
+ * here, against the saved server, so it needs a saved address and this computer's own Pi set
+ * up for it (localPiState); a choice that could never run would only look set. Off can always
+ * be chosen. `reason` is not-set, missing or older; `message` is the command line's words.
  */
-export function setOllamaFallback(choice, { load = loadSettings, save = saveSettings } = {}) {
-  const raw = choice == null ? 'off' : String(choice).trim();
-  const id = raw === 'off' || raw === '' ? null : raw;
-  if (id !== null && !ollamaLanes.some(l => l.id === id)) {
+export function fallbackAvailability(settings, { home = os.homedir() } = {}) {
+  if (!settings?.ollamaEndpoint) return { can: false, reason: 'not-set', message: 'Configure Ollama first with t3 ollama <url>.' };
+  const pi = localPiState(settings.ollamaEndpoint, { home });
+  return pi.ready ? { can: true, reason: null, message: null } : { can: false, reason: pi.reason, message: pi.message };
+}
+
+/**
+ * Choose that model, or switch it off ('off'), for the window and `t3 ollama fallback` alike.
+ * Only the exact words are taken: a blank or unknown choice is refused rather than read as
+ * off. A model is refused, with fallbackAvailability's words, until this computer can run it.
+ */
+export function setOllamaFallback(choice, { load = loadSettings, save = saveSettings, home = os.homedir() } = {}) {
+  const known = ['off', ...ollamaLanes.map(l => l.id)];
+  if (typeof choice !== 'string' || !known.includes(choice)) {
     throw new Error('Choose ' + ollamaLanes.map(l => l.id).join(', ') + ' or off.');
   }
+  const id = choice === 'off' ? null : choice;
   const settings = load();
-  if (id !== null && !settings.ollamaEndpoint) throw new Error('Configure Ollama first with t3 ollama <url>.');
+  if (id !== null) {
+    const can = fallbackAvailability(settings, { home });
+    if (!can.can) throw new Error(can.message);
+  }
   save({ ...settings, ollamaFallback: id });
   return { fallback: id };
 }
 
 /**
- * What `switchboard run` hands to the saved model when no account can start it: only a plain
- * prompt (`-- <prompt>`), the one shape --fallback-lane takes, because the other run options
- * (a spec, a tool's own flags, an account) mean nothing to that model. Null when it is off or
- * the run is not a plain prompt; an explicit --lane or --fallback-lane is read by qwenChoice
- * before this and always wins.
+ * What `switchboard run` hands to the saved model when no account can start it: only a run
+ * that is nothing but `-- "<prompt of more than one word>"` (promptAfterDashes's plain
+ * shape), because any other run option (a spec, an account, --quiet) or any word a tool reads
+ * as its own command or flag means something else on an account. Null when it is off or the
+ * run is not that shape; an explicit --lane or --fallback-lane is read by qwenChoice before
+ * this and always wins.
  */
 export function savedFallbackChoice(settings, args) {
   const id = savedFallback(settings);
-  if (!id || args[0] !== '--' || !args[1] || args[1].startsWith('-')) return null;
-  return { lane: ollamaLanes.find(l => l.id === id), fallback: true, prompt: args.slice(1).join(' ') };
+  if (!id || args[0] !== '--' || !promptAfterDashes(args.slice(1)).plain) return null;
+  return { lane: ollamaLanes.find(l => l.id === id), fallback: true, prompt: args[1] };
+}
+
+/**
+ * The run arguments `switchboard dry-run` was given, without its own flags (--json,
+ * --with-token), so savedFallbackChoice judges them exactly as `switchboard run` would.
+ */
+export function runArgsOfDryRun(args) {
+  const cut = args.indexOf('--');
+  const head = (cut < 0 ? args : args.slice(0, cut)).filter(a => a !== '--json' && a !== '--with-token');
+  return cut < 0 ? head : [...head, ...args.slice(cut)];
 }
 
 /**
@@ -169,34 +281,56 @@ function targetLabel(target) {
 }
 
 /**
- * Everything the window's Local models page shows that needs no network: the saved server
- * address, the chosen fallback, the two models, and each T3 Code environment it can give
- * them to. Those are the environments set up before (as `t3 setup --all` takes them), plus
- * this computer and each WSL distro found, which T3 Code may or may not be in. `suggested`
- * marks the ones that were set up before and have not had both models for the saved address.
+ * An environment id as setup remembers it (`local`, `wsl:<distro>`, `ssh:<host>`, the ids
+ * parseT3Target makes), as kind and name, or null for anything else.
  */
-export function localModelsState({ settings, distros = [], local = false }) {
+function targetFromId(id) {
+  if (id === 'local') return { id, kind: 'local', name: 'this computer' };
+  const m = /^(wsl|ssh):(.+)$/.exec(String(id));
+  return m ? { id, kind: m[1], name: m[2] } : null;
+}
+
+/**
+ * Everything the window's Local models page shows that needs no network: the saved server
+ * address, the chosen fallback and whether one can be chosen here, the two models, and each
+ * T3 Code environment it can give them to. Those are the environments set up before (as
+ * `t3 setup --all` takes them), every environment Switchboard has given the models to (also
+ * from `t3 setup <target> --ollama-only`, which sets nothing else up), and this computer and
+ * each WSL distro found, which T3 Code may or may not be in.
+ *
+ * `handover` is Switchboard's own record of the last time it gave that environment the
+ * models, or null when it has none: then whether they are there is not known (0.36.11 gave
+ * them out and kept no record). `suggested` marks the ones the record says lack both models
+ * for the saved address (the last try failed, or was for another address), never one with no
+ * record. `home` exists for tests.
+ */
+export function localModelsState({ settings, distros = [], local = false, home = os.homedir() }) {
   const endpointNow = settings?.ollamaEndpoint || null;
-  const handovers = settings?.ollamaHandovers && typeof settings.ollamaHandovers === 'object' ? settings.ollamaHandovers : {};
+  const handovers = settings?.ollamaHandovers && typeof settings.ollamaHandovers === 'object' && !Array.isArray(settings.ollamaHandovers)
+    ? settings.ollamaHandovers : {};
   const known = Object.values(settings?.t3Environments ?? {}).filter(e => e && typeof e.id === 'string')
     .map(e => ({ id: e.id, kind: e.kind, name: e.name, setUp: true }));
   const ids = new Set(known.map(t => t.id));
+  const recorded = Object.keys(handovers).map(targetFromId).filter(t => t && !ids.has(t.id));
+  for (const t of recorded) ids.add(t.id);
   const found = [
     ...(local ? [{ id: 'local', kind: 'local', name: 'this computer' }] : []),
     ...distros.map(d => ({ id: 'wsl:' + d, kind: 'wsl', name: d })),
-  ].filter(t => !ids.has(t.id)).map(t => ({ ...t, setUp: false }));
-  const targets = [...known, ...found]
+  ].filter(t => !ids.has(t.id));
+  const targets = [...known, ...recorded.map(t => ({ ...t, setUp: false })), ...found.map(t => ({ ...t, setUp: false }))]
     .sort((a, b) => (TARGET_ORDER[a.kind] ?? 3) - (TARGET_ORDER[b.kind] ?? 3) || String(a.name).localeCompare(String(b.name)))
     .map(t => {
       const h = handovers[t.id];
       const handover = h && typeof h === 'object'
         ? { at: Number(h.at) || null, ok: h.ok === true, error: h.error ?? null, current: Boolean(endpointNow) && h.origin === endpointNow }
         : null;
-      return { ...t, label: targetLabel(t), handover, suggested: t.setUp && Boolean(endpointNow) && !(handover?.ok && handover.current) };
+      return { ...t, label: targetLabel(t), handover, suggested: Boolean(endpointNow) && Boolean(handover) && !(handover.ok && handover.current) };
     });
+  const can = fallbackAvailability(settings, { home });
   return {
     endpoint: endpointNow,
     fallback: savedFallback(settings),
+    fallbackAvailable: { can: can.can, reason: can.reason },
     models: ollamaLanes.map(({ id, name, model }) => ({ id, name, model })),
     targets,
   };
@@ -300,20 +434,65 @@ async function installPi(origin, lanes, extension) {
   return status;
 }
 
-export async function distributePi(target, value, run) {
-  const origin = endpoint(value);
-  const extension = fs.readFileSync(new URL('./qwen-tools.ts', import.meta.url), 'utf8');
-  if (target.kind === 'local') return installPi(origin, ollamaLanes, extension);
+/**
+ * Run a Node module given as text in a Node of its own on this computer, and answer its exit
+ * code and output once it ends. Started without waiting on it, so the process that asks (the
+ * window's main process, which also draws the tray menu) keeps answering for the minutes an
+ * npm install can take. Stopped after `timeoutMs`.
+ */
+export function runNodeModule(source, { timeoutMs = 200000, spawnChild = spawn } = {}) {
+  return new Promise((resolve) => {
+    let stdout = '';
+    let stderr = '';
+    let done = false;
+    const finish = (code, extra = '') => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve({ code, stdout, stderr: stderr + extra });
+    };
+    let child;
+    try {
+      child = spawnChild('node', ['--input-type=module'], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    } catch (e) {
+      resolve({ code: 1, stdout: '', stderr: String(e?.message || e) });
+      return;
+    }
+    const timer = setTimeout(() => { try { child.kill(); } catch { /* already gone */ } finish(1, 'Pi setup took too long and was stopped.'); }, timeoutMs);
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('error', (e) => finish(1, String(e?.message || e)));
+    child.on('close', (code) => finish(code ?? 1));
+    child.stdin.on('error', () => { /* a child that ends early closes its input; its exit says why */ });
+    child.stdin.end(source);
+  });
+}
+
+/** The installer as one Node module: installPi with what it needs, run on the given address. */
+function installerModule(origin, extension) {
   // Send only the installer and public model configuration. The remote needs no Switchboard checkout.
-  const script = [
-    "umask 077", "node --input-type=module <<'SB_PI'",
+  return [
     "import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';",
     "import { spawnSync } from 'node:child_process';",
     ...[ensureDir, writeJsonAtomic, checkModels, mergePi, installPi].map(fn => fn.toString()),
     'try { console.log(JSON.stringify(await installPi(...' + JSON.stringify([origin, ollamaLanes, extension]) + '))); }',
-    'catch (e) { console.error(e.message); process.exitCode = 1; }', 'SB_PI', '',
+    'catch (e) { console.error(e.message); process.exitCode = 1; }',
   ].join('\n');
-  const res = await run(target, script, { timeoutMs: 200000 });
-  if (res.code !== 0) throw new Error(res.stderr.trim() || 'Pi setup failed.');
-  return JSON.parse(res.stdout.trim().split('\n').at(-1));
+}
+
+/**
+ * Give one environment both models. Every environment runs the same installer module: another
+ * computer or a WSL distro through `run` (ssh or wsl.exe), this computer in a Node of its own
+ * (`runLocal`), never inside the asking process, whose npm install and Pi check wait on child
+ * programs for minutes.
+ */
+export async function distributePi(target, value, run, { runLocal = runNodeModule } = {}) {
+  const origin = endpoint(value);
+  const extension = fs.readFileSync(new URL('./qwen-tools.ts', import.meta.url), 'utf8');
+  const source = installerModule(origin, extension);
+  const res = target.kind === 'local'
+    ? await runLocal(source, { timeoutMs: 200000 })
+    : await run(target, ['umask 077', "node --input-type=module <<'SB_PI'", source, 'SB_PI', ''].join('\n'), { timeoutMs: 200000 });
+  if (res.code !== 0) throw new Error(String(res.stderr ?? '').trim() || 'Pi setup failed.');
+  return JSON.parse(String(res.stdout).trim().split('\n').at(-1));
 }

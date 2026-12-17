@@ -115,17 +115,39 @@ when you want to review commands. Both lanes stay outside automatic account sele
 normal account pool first and uses Pi only when no account can start the run.
 It never replays a partially completed run on Pi. Use a plain prompt with these flags.
 
-`switchboard t3 ollama fallback qwen-7b` saves that lane as the fallback for every
+`switchboard t3 ollama fallback qwen-7b` saves that lane as the fallback for
 `switchboard run -- "<prompt>"`: when no account lane can start the run, the prompt goes to
-Pi on that model, with the same line as `--fallback-lane`. It is off until chosen, needs a
-saved server address, and `off` switches it off again. With no value it prints the choice
-(`Fallback: qwen-7b`, or `Fallback: off`); `--json` prints `{ "fallback": "qwen-7b" }`, with
-`null` for off. Only a plain prompt (`run -- <prompt>`) moves: a run with its own options
-(`--spec`, `--account`, `--quiet`, a tool's own flags) fails as before, and `--lane` and
-`--fallback-lane` keep their own model. The window's Tools, Local models page sets the same
-value, and checks the server, adds the models to T3 Code and changes the address with the
-same code as `t3 ollama` and `t3 setup --ollama-only`. Giving the models to an environment,
-from either, is remembered with its time, address and outcome, which the window shows.
+Pi on this computer, on that model, with the same line as `--fallback-lane`. It is off until
+chosen, and `off` switches it off again. A model is refused until it could run: a server
+address has to be saved ("Configure Ollama first with t3 ollama <url>.") and this
+computer's own Pi has to have the models for that address ("This computer does not have the
+models yet. Run t3 setup local --ollama-only first.", or the same for "another server
+address"). A blank or unknown value is refused ("Choose qwen-14b, qwen-7b or off."), never
+read as off. With no value it prints the choice (`Fallback: qwen-7b`, or `Fallback: off`);
+`--json` prints `{ "fallback": "qwen-7b" }`, with `null` for off.
+
+Only a run that is nothing but one quoted argument of several words after `--` moves
+(`run -- "explain this project"`). Without `--fallback-lane` a run hands its words to the
+account's tool one by one, so anything else could mean the tool's own command or flag
+there: a run with its own options (`--spec`, `--account`, `--quiet`), a tool's flags
+(`run -- "fix it" --model opus`), a tool's command (`run -- mcp list`, `run -- update`), or
+unquoted words (`run -- explain this`) fails as before. `--lane` and `--fallback-lane`
+keep their own model and their released rule (any words after `--` whose first is not a
+flag, joined into one prompt for either lane). `switchboard dry-run` names the saved
+fallback whenever `run` with the same arguments would take it: the text form adds a
+`Fallback: qwen-7b (...)` line under the reason, `--json` adds a `fallback` field
+(`laneId`, `harness`, `model`), and `available` stays false with exit 1, since no account
+lane is free.
+
+The window's Tools, Local models page sets the same value, and checks the server, adds the
+models to T3 Code and changes the address with the same code as `t3 ollama` and
+`t3 setup --ollama-only`. Giving the models to an environment, from either, is remembered
+with its time, address and outcome, and the window lists every environment so remembered
+(an ssh computer given the models with `t3 setup ssh:<host> --ollama-only` too). A
+settings file that cannot be written costs only that note: every environment is still
+tried, and the report adds a line saying the note was not kept. `t3 forget <target>` drops
+the note too, and forgets an environment known only by it. `switchboard t3 ollama ""` and
+an address of spaces are refused as they always were.
 
 - A bare name is a WSL distro when one by that name exists, otherwise an ssh host (an alias
   from `~/.ssh/config` works). With no target, every WSL distro is set up. `--all` sets up

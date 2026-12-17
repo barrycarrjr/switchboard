@@ -4,6 +4,7 @@ import { addLane, VENDOR_NAMES } from './lane-admin.js';
 import { approvalFix, laneApproval } from './lane-tokens.js';
 import { laneStatus, ordersBySoonestReset, soonestResetOrder, tooFullForDefault } from './lanes.js';
 import { gatingWindowsOf, takenAt } from './lanes-util.js';
+import { ollamaLanes, savedFallback } from './ollama.js';
 import { toolName } from './providers.js';
 import { readClaudeAccountIdentity } from './quota.js';
 import { reportsUsage, usageReporting } from './usage-reading.js';
@@ -173,14 +174,24 @@ function newTerminalsUse({ mode, lanes, registered }) {
   return blindLine ? `${picks} ${blindLine}` : picks;
 }
 
-/** What "switchboard run:" says, from the rows in the order they are used. */
-function runUse(ordered) {
-  if (!ordered.length) return 'a job started with this command needs at least one row here.';
-  if (ordered.length === 1) return 'a job runs on the one row here.';
+/**
+ * What "switchboard run:" says, from the rows in the order they are used, and the model
+ * chosen on Local models for a job no row can start (core/ollama.js savedFallbackChoice
+ * decides which jobs that is: only a prompt of several words in quotes).
+ */
+function runUse(ordered, fallbackId = null) {
+  const model = fallbackId ? ollamaLanes.find((l) => l.id === fallbackId) : null;
+  const tail = model ? ` When no row can start a job that is only a prompt of several words in quotes, Pi runs it on this computer with ${model.name} (Tools, Local models).` : '';
+  if (!ordered.length) {
+    return model
+      ? `a job started with this command needs at least one row here, unless it is only a prompt of several words in quotes: Pi then runs it on this computer with ${model.name} (Tools, Local models).`
+      : 'a job started with this command needs at least one row here.';
+  }
+  if (ordered.length === 1) return 'a job runs on the one row here.' + tail;
   const tools = [...new Set(ordered.map((l) => l.harness))].map((id) => toolName(id));
-  if (tools.length === 1) return 'a job moves to the next ready row.';
-  if (tools.length === 2) return `a job moves to the next ready row, also from ${tools[0]} to ${tools[1]}.`;
-  return 'a job moves to the next ready row, also from one tool to another.';
+  if (tools.length === 1) return 'a job moves to the next ready row.' + tail;
+  if (tools.length === 2) return `a job moves to the next ready row, also from ${tools[0]} to ${tools[1]}.` + tail;
+  return 'a job moves to the next ready row, also from one tool to another.' + tail;
 }
 
 /**
@@ -283,7 +294,7 @@ export function switchingListView({ settings = {}, accounts = [], laneAccounts =
       // With no rule line there is nowhere else to change the setting from, so the first
       // line carries the link when it names Do nothing.
       { label: 'New terminals:', text: newTerminalsUse({ mode, lanes, registered: accounts }), link: empty && mode === 'off' ? 'Change' : null },
-      { label: 'switchboard run:', text: runUse(ordered), link: null },
+      { label: 'switchboard run:', text: runUse(ordered, savedFallback(settings)), link: null },
       { label: 'Other places:', text: `${settings.gateway?.enabled === true ? 'lending is on' : 'lending is off'}. Only accounts on this list can be lent.`, link: null },
     ],
     rows,

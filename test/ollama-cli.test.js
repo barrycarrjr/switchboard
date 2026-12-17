@@ -13,13 +13,13 @@ import { checkOllama } from '../core/ollama.js';
 /**
  * `switchboard t3 ollama`, `t3 ollama fallback` and the saved fallback in `switchboard run`,
  * each run for real against an Ollama server this test starts on 127.0.0.1, so no request
- * leaves this computer. Every run gets throwaway data, home and tool folders and the pretend
- * registry (test-support/fake-reg-preload.mjs), so nothing here reaches this computer's own
- * settings. The window's Local models page calls the same core function the command line
+ * leaves this computer. Every run gets throwaway data, home and tool folders and the empty
+ * registry (test-support/no-registry.mjs, which answers reg.exe started either way, with spawn
+ * or with spawnSync), so nothing here reaches this computer's own settings. The window's Local models page calls the same core function the command line
  * does; the last tests hold the two to the same answer.
  */
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PRELOAD = pathToFileURL(path.join(root, 'test-support', 'fake-reg-preload.mjs')).href;
+const PRELOAD = pathToFileURL(path.join(root, 'test-support', 'no-registry.mjs')).href;
 const M14 = 'qwen2.5-coder:14b-t3';
 const M7 = 'qwen2.5-coder:7b-t3';
 
@@ -49,6 +49,7 @@ function machine(settings = null) {
     CLAUDE_CONFIG_DIR: path.join(dir, 'claude'), CODEX_HOME: path.join(dir, 'codex'), GEMINI_HOME: path.join(dir, 'gemini'),
   };
   delete env.SB_TEST_FAKE_REGISTRY;
+  delete env.SB_TEST_REGISTRY;
   // Started without waiting on it, so the server in this process can answer while it runs.
   const run = (...args) => new Promise((resolve) => {
     const child = spawn(process.execPath, ['--import', PRELOAD, path.join(root, 'bin', 'cli.js'), ...args], { env, cwd: dir });
@@ -101,8 +102,23 @@ test('t3 ollama says why a check failed, with the message it has always printed,
   assert.equal(bad.err.trim(), 'Use an HTTP or HTTPS Ollama address without credentials or parameters.');
 });
 
+test('a blank address is refused with the released words and exit code, and the saved server is not checked in its place', async () => {
+  const server = await ollamaServer({ tags: [M7, M14] });
+  try {
+    const m = machine({ ollamaEndpoint: server.origin });
+    const empty = await m.run('t3', 'ollama', '');
+    assert.deepEqual([empty.code, empty.err.trim(), empty.out], [1, 'Configure Ollama first with t3 ollama <url>.', '']);
+    const spaces = await m.run('t3', 'ollama', '   ');
+    assert.deepEqual([spaces.code, spaces.err.trim(), spaces.out], [1, 'Invalid URL', '']);
+    assert.equal(m.saved().ollamaEndpoint, server.origin, 'the saved address stays');
+  } finally {
+    await server.close();
+  }
+});
+
 test('t3 ollama fallback chooses, shows and clears the model, and refuses one it does not know', async () => {
   const m = machine({ ollamaEndpoint: 'http://127.0.0.1:1' });
+  fakePi(m.home, 'http://127.0.0.1:1');
   assert.equal((await m.run('t3', 'ollama', 'fallback')).out.trim(), 'Fallback: off', 'off until someone chooses');
   const set = await m.run('t3', 'ollama', 'fallback', 'qwen-7b');
   assert.equal(set.code, 0, set.err);
@@ -113,11 +129,28 @@ test('t3 ollama fallback chooses, shows and clears the model, and refuses one it
   assert.equal(wrong.code, 1);
   assert.match(wrong.err, /Choose qwen-14b, qwen-7b or off\./);
   assert.equal(m.saved().ollamaFallback, 'qwen-7b', 'a refused choice changes nothing');
+  const blank = await m.run('t3', 'ollama', 'fallback', '');
+  assert.equal(blank.code, 1, 'a blank choice is refused, not read as off');
+  assert.match(blank.err, /Choose qwen-14b, qwen-7b or off\./);
+  assert.equal(m.saved().ollamaFallback, 'qwen-7b');
   assert.deepEqual(JSON.parse((await m.run('t3', 'ollama', 'fallback', 'off', '--json')).out), { fallback: null });
   const noServer = machine();
   const refused = await noServer.run('t3', 'ollama', 'fallback', 'qwen-14b');
   assert.equal(refused.code, 1);
   assert.match(refused.err, /Configure Ollama first/);
+});
+
+test('t3 ollama fallback refuses a model until this computer\'s own Pi has the models for the saved address, as the window does', async () => {
+  const m = machine({ ollamaEndpoint: 'http://127.0.0.1:1' });
+  const none = await m.run('t3', 'ollama', 'fallback', 'qwen-7b');
+  assert.equal(none.code, 1);
+  assert.equal(none.err.trim(), 'This computer does not have the models yet. Run t3 setup local --ollama-only first.');
+  fakePi(m.home, 'http://127.0.0.1:2');
+  const older = await m.run('t3', 'ollama', 'fallback', 'qwen-7b');
+  assert.equal(older.code, 1);
+  assert.equal(older.err.trim(), 'This computer has the models for another server address. Run t3 setup local --ollama-only first.');
+  assert.equal(m.saved().ollamaFallback, undefined, 'nothing was saved');
+  assert.equal((await m.run('t3', 'ollama', 'fallback', 'off')).code, 0, 'off can always be chosen');
 });
 
 /** Pi as runQwen starts it: a launcher that prints what it was given, and the model list setup writes. */
@@ -133,20 +166,55 @@ test('switchboard run hands a plain prompt to the saved fallback when no account
   try {
     const on = machine({ ollamaEndpoint: server.origin, ollamaFallback: 'qwen-7b' });
     fakePi(on.home, server.origin);
-    const moved = await on.run('run', '--', 'hello', 'there');
+    const moved = await on.run('run', '--', 'hello there');
     assert.equal(moved.code, 0, moved.err);
     assert.match(moved.out, /No account lane is available\. Using qwen-7b/);
     assert.match(moved.out, /PI \[.*"--model","ollama-vm\/qwen2\.5-coder:7b-t3","-p","hello there"\]/);
     const explicit = await on.run('run', '--fallback-lane', 'qwen-14b', '--', 'hello');
     assert.match(explicit.out, /Using qwen-14b/, 'an explicit --fallback-lane wins over the saved one');
-    const withOptions = await on.run('run', '--quiet', '--', 'hello');
-    assert.equal(withOptions.code, 1, 'a run with options of its own is not moved');
-    assert.doesNotMatch(withOptions.out + withOptions.err, /PI \[/);
+    for (const args of [
+      ['--quiet', '--', 'hello there'],
+      ['--', 'fix the failing tests', '--model', 'opus'],
+      ['--', 'claude', '-p', 'hi'],
+      ['--', 'mcp', 'list'],
+      ['--', 'update'],
+      ['--', 'hello', 'there'],
+    ]) {
+      const kept = await on.run('run', ...args);
+      assert.equal(kept.code, 1, `not moved: ${args.join(' ')}`);
+      assert.doesNotMatch(kept.out + kept.err, /PI \[|Using qwen/, args.join(' '));
+    }
     const off = machine({ ollamaEndpoint: server.origin });
     fakePi(off.home, server.origin);
     const stays = await off.run('run', '--', 'hello');
     assert.equal(stays.code, 1, 'with the fallback off nothing moves');
     assert.doesNotMatch(stays.out, /PI \[|Using qwen/);
+  } finally {
+    await server.close();
+  }
+});
+
+test('dry-run names the saved fallback whenever run with the same arguments would take it, and only then', async () => {
+  const m = machine({ ollamaEndpoint: 'http://127.0.0.1:1', ollamaFallback: 'qwen-7b' });
+  const said = await m.run('dry-run', '--', 'explain this project');
+  assert.equal(said.code, 1, 'still no account lane');
+  assert.deepEqual(said.out.trim().split(/\r?\n/), ['No lanes are configured.', `Fallback: qwen-7b (switchboard run hands this prompt to Pi on this computer, with ${M7} from your Ollama server)`]);
+  const json = await m.run('dry-run', '--json', '--', 'explain this project');
+  assert.equal(json.code, 1);
+  assert.deepEqual(JSON.parse(json.out), { available: false, reason: 'No lanes are configured.', fallback: { laneId: 'qwen-7b', harness: 'pi', model: M7 } });
+  const tool = await m.run('dry-run', '--json', '--', 'mcp', 'list');
+  assert.deepEqual(JSON.parse(tool.out), { available: false, reason: 'No lanes are configured.' }, 'a run the fallback would not take is answered as before');
+  const off = machine({ ollamaEndpoint: 'http://127.0.0.1:1' });
+  assert.deepEqual(JSON.parse((await off.run('dry-run', '--json', '--', 'explain this project')).out), { available: false, reason: 'No lanes are configured.' });
+});
+
+test('a run on a Pi lane with no Pi set up here says what to run', async () => {
+  const server = await ollamaServer({ tags: [M7, M14] });
+  try {
+    const m = machine({ ollamaEndpoint: server.origin });
+    const res = await m.run('run', '--lane', 'qwen-7b', '--', 'hello');
+    assert.equal(res.code, 1);
+    assert.equal(res.err.trim(), 'Run t3 setup local --ollama-only first.');
   } finally {
     await server.close();
   }

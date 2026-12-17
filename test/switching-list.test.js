@@ -121,6 +121,15 @@ test('the rule names the choice in its own words: Do nothing and Tell me use the
   }
 });
 
+test('with the Ollama fallback chosen, the switchboard run line says which jobs go to it when no row can start them', () => {
+  const run = (view) => view.uses.find((u) => u.label === 'switchboard run:').text;
+  assert.equal(run(mockup({ settings: { ollamaEndpoint: 'http://model-host:11434', ollamaFallback: 'qwen-7b' } })),
+    'a job moves to the next ready row, also from Claude Code to Codex. When no row can start a job that is only a prompt of several words in quotes, Pi runs it on this computer with Qwen2.5-Coder 7B (Tools, Local models).');
+  const empty = switchingListView({ settings: { lanes: [], quotaWatch: 'off', ollamaEndpoint: 'http://model-host:11434', ollamaFallback: 'qwen-14b' }, accounts: [work, main], toolNames: TOOL_NAMES, now: NOW });
+  assert.equal(run(empty), 'a job started with this command needs at least one row here, unless it is only a prompt of several words in quotes: Pi then runs it on this computer with Qwen2.5-Coder 14B (Tools, Local models).');
+  assert.equal(run(mockup({ settings: { ollamaFallback: 'qwen-99b' } })), 'a job moves to the next ready row, also from Claude Code to Codex.', 'a value core does not know is off');
+});
+
 test('an empty list starts with why you may not need it, offers to put your accounts on it, and has no rule line', () => {
   const view = switchingListView({ settings: { lanes: [], quotaWatch: 'off' }, accounts: [work, main], toolNames: TOOL_NAMES, now: NOW });
   assert.equal(view.empty, true);

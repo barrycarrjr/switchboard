@@ -7,7 +7,7 @@ import { runChecks, accountLoginState } from '../core/doctor.js';
 import { lastSharedQuota, sharedProviderQuota } from '../core/quota-cache.js';
 import { collectStatus, formatStatus } from '../core/status.js';
 import { loadSettings, saveSettings } from '../core/settings.js';
-import { ollamaLanes, qwenChoice, runQwen, checkOllama, savedFallback, setOllamaFallback, savedFallbackChoice } from '../core/ollama.js';
+import { ollamaLanes, qwenChoice, runQwen, checkOllama, savedFallback, setOllamaFallback, savedFallbackChoice, runArgsOfDryRun } from '../core/ollama.js';
 import { addLane, removeLane, reorderLanes, setLaneBudget, unknownLaneIds, setLaneToken, removeLaneToken, BILLING_KINDS, resolveAllAccounts } from '../core/lane-admin.js';
 import { laneTokenFor, laneTokenIdentityMatches, validateLaneTokens, mergeLaneTokenResults, extractSetupToken, probeSetupToken, laneTokenState, claudeLanesWithoutToken } from '../core/lane-tokens.js';
 import { readClaudeAccountIdentity } from '../core/quota.js';
@@ -543,7 +543,18 @@ async function main() {
 
       if (!selected) {
         const reason = selectionFailure(pool, filteredPool);
-        out(asJson ? JSON.stringify({ available: false, reason, ...narrowedTo }) : reason);
+        // The model chosen with `t3 ollama fallback`, named whenever `run` with the same
+        // arguments would turn to it, so this answer stays the run's own. Still exit 1 and
+        // available false: no account lane is free, and a caller that reads this to pick an
+        // account's tool must not be handed Pi.
+        const fallback = savedFallbackChoice(settings, runArgsOfDryRun(args));
+        if (fallback) {
+          const said = { laneId: fallback.lane.id, harness: fallback.lane.harness, model: fallback.lane.model };
+          out(asJson ? JSON.stringify({ available: false, reason, ...narrowedTo, fallback: said })
+            : `${reason}\nFallback: ${fallback.lane.id} (switchboard run hands this prompt to Pi on this computer, with ${fallback.lane.model} from your Ollama server)`);
+        } else {
+          out(asJson ? JSON.stringify({ available: false, reason, ...narrowedTo }) : reason);
+        }
         process.exitCode = 1;
         return;
       }
@@ -638,7 +649,8 @@ async function main() {
 
       if (!selected) {
         // An explicit --fallback-lane wins; otherwise the model chosen with
-        // `t3 ollama fallback` (off unless someone chose one) takes a plain prompt.
+        // `t3 ollama fallback` (off unless someone chose one) takes a run that is only
+        // `-- "<prompt of several words>"` (savedFallbackChoice).
         const fallback = choice?.fallback ? choice : savedFallbackChoice(settings, args);
         if (fallback) {
           say('No account lane is available. Using ' + fallback.lane.id);
@@ -2202,8 +2214,9 @@ async function main() {
       const sub = !args[0] || args[0].startsWith('--') ? 'status' : args[0];
       const asJson = args.includes('--json');
       if (sub === 'ollama' && args[1] === 'fallback') {
-        // The model `switchboard run` uses when no account lane can start a plain prompt.
-        // The window's Local models page sets the same value.
+        // The model `switchboard run` uses when no account lane can start a prompt
+        // (savedFallbackChoice says which runs). The window's Local models page sets the same
+        // value, through the same function and its same refusals.
         const value = args.slice(2).find(a => !a.startsWith('--'));
         const result = value === undefined ? { fallback: savedFallback(loadSettings()) } : setOllamaFallback(value);
         if (asJson) out(JSON.stringify(result, null, 2));
@@ -2389,7 +2402,7 @@ async function main() {
       out('  gateway [status|serve|enable|disable|scope|port]   manage the local pass-through API gateway and lease broker');
       out('  gateway provision-client [--label <text>] [--replace-symlink] [--yes] [--json]   broker on, a key with the gateway scope, key file and wrapper here and in every WSL distro');
       out('  t3 ollama [url] [--json]   configure or check the two private Pi lanes');
-      out('  t3 ollama fallback [qwen-7b|qwen-14b|off] [--json]   the Pi lane run uses when no account lane can start a plain prompt (off by default)');
+      out('  t3 ollama fallback [qwen-7b|qwen-14b|off] [--json]   the Pi lane that run -- "<prompt of several words>" uses here when no account lane can start it (off by default)');
       out('  run --lane <qwen-7b|qwen-14b> -- <prompt>   run a specific managed Pi model');
       out('  t3 setup [local|wsl:<distro>|ssh:<host> ...] [--all] [--ollama-only] [--replace-symlink] [--no-proof] [--json]   configure T3 providers (no target: every WSL distro)');
       out('  t3 status [--saved] [--json]   the T3 environments set up so far, their sign-ins asked of each machine now (--saved: last reading, no network)');

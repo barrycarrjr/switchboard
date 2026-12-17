@@ -95,19 +95,31 @@ export async function resolveTargets(specs, { all = false, settings = loadSettin
  */
 export async function runT3Setup(targets, { ollamaOnly = false, replaceSymlink = false, prove = true, refreshOnly = false, onProgress = () => {}, run = runScript, hostIp = null, setupLocal = setupLocalT3Environment } = {}) {
   const origin = loadSettings().ollamaEndpoint;
+  // Remembered so the window can say when each environment last got the models, and why the
+  // last try did not finish. Only a note: a settings file that cannot be written (held by a
+  // sync tool, or read-only) costs the note, said on that environment's report, and never the
+  // install that already happened or the environments still to come.
+  function remember(target, report, outcome) {
+    try {
+      saveSettings(rememberOllamaHandover(loadSettings(), target.id, { ...outcome, origin }));
+    } catch (e) {
+      report.notes = [...(report.notes ?? []), `Switchboard could not note this in its settings, so the window may not show it: ${String(e?.message || e)}`];
+    }
+  }
   async function addPi(target, report) {
+    let outcome;
     try {
       if (!origin) throw new Error('Configure Ollama first with t3 ollama <url>.');
       report.ollama = await distributePi(target, origin, run);
       report.steps.push('Pi verified both Qwen models.');
-      if (origin) saveSettings(rememberOllamaHandover(loadSettings(), target.id, { ok: true, origin }));
+      outcome = { ok: true };
     } catch (e) {
       report.ok = false;
       report.error = 'Ollama: ' + e.message;
-      // Remembered so the window can say when each environment last got the models, and why
-      // the last try did not finish. A run with no address saved changed nothing anywhere.
-      if (origin) saveSettings(rememberOllamaHandover(loadSettings(), target.id, { ok: false, error: e.message, origin }));
+      outcome = { ok: false, error: e.message };
     }
+    // A run with no address saved changed nothing anywhere, so there is nothing to note.
+    if (origin) remember(target, report, outcome);
   }
   if (ollamaOnly) {
     const reports = [];
@@ -207,9 +219,14 @@ export async function withT3Lock(fn) {
  * already running is said rather than waited for.
  */
 export async function handOverModels(specs, { resolve = resolveTargets, setup = runT3Setup, lock = withT3Lock } = {}) {
+  // Refused before the names are resolved, because resolveTargets reads no names as "every
+  // WSL distro" (the command line's rule for `t3 setup` with no target).
+  if (!Array.isArray(specs) || !specs.length || specs.some((s) => typeof s !== 'string' || !s.trim())) {
+    return { ok: false, error: 'No T3 Code environment was chosen.' };
+  }
   try {
     const res = await lock(async () => {
-      const targets = await resolve(Array.isArray(specs) ? specs.map(String) : []);
+      const targets = await resolve(specs.map((s) => s.trim()));
       if (!targets.length) return { ok: false, error: 'No T3 Code environment was chosen.' };
       const reports = await setup(targets, { ollamaOnly: true });
       return { ok: reports.every((r) => r.ok), reports };
@@ -245,9 +262,20 @@ export async function refreshStaleT3Environments({ status = currentT3Status, set
   return res.value ?? [];
 }
 
-/** Stop listing and checking an environment. Nothing on the machine itself is touched. */
+/**
+ * Stop listing and checking an environment. Nothing on the machine itself is touched. The
+ * note of giving it the Ollama models goes too, since the Local models page lists every
+ * environment with such a note; one that has only that note (given the models with
+ * `t3 setup <target> --ollama-only` and never set up) can be forgotten the same way.
+ */
 export function forgetT3(targetId) {
-  saveSettings(forgetT3Environment(loadSettings(), targetId));
+  const settings = loadSettings();
+  const notes = settings.ollamaHandovers && typeof settings.ollamaHandovers === 'object' ? { ...settings.ollamaHandovers } : null;
+  const noted = Boolean(notes && Object.hasOwn(notes, targetId));
+  if (noted) delete notes[targetId];
+  const rest = noted ? { ...settings, ollamaHandovers: notes } : settings;
+  if (noted && !settings.t3Environments?.[targetId]) { saveSettings(rest); return; }
+  saveSettings(forgetT3Environment(rest, targetId));
 }
 
 /**
