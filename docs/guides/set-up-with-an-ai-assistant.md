@@ -243,8 +243,9 @@ than `docker-desktop` and `docker-desktop-data`; if it offers to install WSL, do
    replaces it.
 2. Lane tokens are a step for me, in the Switchboard window, and you must not see it. I
    right-click the tray icon and choose "Run health checks". Each Claude lane without a
-   token has a line "... has no approval (setup token) yet" with a button "Approve". For each
-   one I click the button and confirm. A window opens and my browser asks me to approve. I
+   token has a line "... has no approval (setup token) yet" with a button "Approve" (Approve in
+   step 2 of the setup box on the Other places tab opens the same window, without the
+   confirm). For each one I click the button and confirm. A window opens and my browser asks me to approve. I
    copy the long token that window prints, paste it at the prompt in that same window, and
    close it once it says the token is stored. Without this, WSL and T3 Code get nothing
    from that lane. Switchboard's own messages suggest `switchboard lane-token --missing`:

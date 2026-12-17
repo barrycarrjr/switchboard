@@ -225,7 +225,25 @@ Six tabs, each with one line under the strip that says what it is for:
   tools." with Browse); "Nothing matches" appears only when a filter hides everything
   (something typed, or a kind, source or category chosen). Only the one next step on a screen is a filled blue button.
 - Other places: lending the Claude Code accounts signed in here to WSL, T3 Code or another
-  computer (`switchboard gateway`, `switchboard t3`).
+  computer (`switchboard gateway`, `switchboard t3`). It opens with a setup box, "Use your
+  Claude Code accounts in other places", which asks where you want to use them (WSL on this
+  computer, T3 Code or Another computer) and then shows five steps, each ticked from what
+  Switchboard reads and each with one control: put the accounts on the switching list (Add
+  and the account's name), approve each Claude Code account (Approve, which opens the same
+  window as Health; greyed out until step 1, and a pay per use row needs none), turn lending
+  on (with Who may connect beside it), keep Switchboard running (the Start with Windows
+  switch, the same setting as Settings, General), and connect the place (Make access key for
+  WSL or another computer; for T3 Code, Set up goes to the Connect T3 Code card). The count
+  at the top says how many are done, and only the first step still to do has a filled
+  button. Turn lending on is never greyed out: with nothing approved it says why WSL and
+  other computers would get nothing. Another computer needs Who may connect set to "This
+  computer, WSL and my network" and Windows Firewall to allow Switchboard; Turn lending on
+  asks before it changes Who may connect, and a no leaves it as it was. Step 5 for WSL is
+  ticked once a key WSL may use exists (Switchboard puts each key it makes into WSL), for
+  another computer only once that computer has borrowed with its key, and for T3 Code once
+  one of its environments works. Codex and Antigravity are not lent; the other place signs
+  in to those itself. Everything the tab showed before (the lending switch and address,
+  Access keys, Connect T3 Code and Recent activity) is still there below the box.
 - Health: Checks (sign-in, billing and setup problems, plus the background programs being
   watched) and Service status (each AI service's public status page). The Ollama check is
   there only when Ollama is installed (or when Switchboard cannot tell what is installed),

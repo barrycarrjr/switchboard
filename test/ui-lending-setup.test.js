@@ -1,0 +1,188 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { lendingSetup } from '../core/lending-steps.js';
+import { loadPage, makeNode, all, textOf, buttonsOf, buttonNamed } from '../test-support/fake-page.js';
+
+/**
+ * The setup box at the top of Other places, drawn by the page's own code from what core
+ * worked out (core/lending-steps.js), and each button pressed against a fake bridge that
+ * records what it was asked to do.
+ */
+
+const main = { id: 'claude-main', provider: 'claude', label: 'Main', home: '' };
+const off = { supported: true, on: false, disabledByWindows: false };
+const coreSetup = (input = {}) => lendingSetup({ accounts: [main], startWithWindows: off, identityOf: () => null, ...input });
+
+function page({ place = 'wsl', confirmAnswer = true, answers = {}, roots = [] } = {}) {
+  const calls = [];
+  const toasts = [];
+  let redraws = 0;
+  const sb = new Proxy({}, {
+    get: (_t, name) => async (...args) => {
+      calls.push([name, ...args]);
+      return answers[name] ?? { ok: true, status: { running: true } };
+    },
+  });
+  const opened = [];
+  const p = loadPage(
+    ['LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox'],
+    ['lendingSetupBox', 'chooseLendingPlace'],
+    {
+      lets: { lendingPlace: place, lastCreatedGatewaySecret: null, openGatewayQuickConnectKeyId: null },
+      roots,
+      globals: {
+        sb,
+        toast: (t) => toasts.push(t),
+        renderGateway: () => { redraws += 1; },
+        openTab: (t) => opened.push(t),
+        confirm: () => confirmAnswer,
+      },
+    },
+  );
+  return { ...p, calls, toasts, opened, redraws: () => redraws };
+}
+
+const stepRow = (box, id) => all(box).find((n) => n.dataset?.step === id);
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+test('the box says who it is for, asks where, and draws the five steps for the chosen place', () => {
+  const p = page();
+  const box = p.lendingSetupBox(coreSetup());
+  const text = textOf(box);
+  for (const words of [
+    'Use your Claude Code accounts in other places',
+    '0 of 5 done',
+    'Tools in WSL, in T3 Code or on another computer can borrow the Claude Code accounts signed in here, so you do not sign in again there.',
+    'Codex and Antigravity cannot be lent. The other place uses its own sign-in for those.',
+    'Where do you want to use them?',
+  ]) assert.ok(text.includes(words), `shows: ${words}`);
+  const choices = all(box).filter((n) => n.dataset?.lendPlace);
+  assert.deepEqual(choices.map((c) => c.innerHTML), ['WSL on this computer', 'T3 Code', 'Another computer']);
+  assert.deepEqual(choices.map((c) => c.getAttribute('aria-checked')), ['true', 'false', 'false']);
+  assert.deepEqual(all(box).filter((n) => n.dataset?.step).map((n) => n.dataset.step), ['list', 'approve', 'lending', 'running', 'connect']);
+  assert.ok(text.includes('5. Connect WSL'));
+  // The only filled button is Add Main.
+  assert.deepEqual(buttonsOf(box).filter((b) => b.className.split(' ').includes('primary')).map((b) => b.innerHTML), ['Add Main']);
+});
+
+test('the commands in a step are set in code type, and a name from a record is escaped', () => {
+  const p = page();
+  const box = p.lendingSetupBox(coreSetup({ accounts: [{ ...main, label: '<b>x</b>' }] }));
+  const note = all(stepRow(box, 'list')).find((n) => n.className === 'step-note');
+  assert.ok(note.innerHTML.startsWith('&lt;b&gt;x&lt;/b&gt; (Claude Code)'), 'the name is escaped');
+  assert.ok(note.innerHTML.endsWith('for <code>switchboard run</code>.'));
+  const connect = all(stepRow(box, 'connect')).find((n) => n.className === 'step-note');
+  assert.ok(connect.innerHTML.includes('<code>~/.local/bin/switchboard-lease</code>'));
+});
+
+test('choosing another place draws that place\'s steps without a new reading', () => {
+  const p = page();
+  const box = p.lendingSetupBox(coreSetup());
+  const another = all(box).find((n) => n.dataset?.lendPlace === 'another');
+  another.click();
+  assert.equal(p.vars().lendingPlace, 'another');
+  assert.equal(p.redraws(), 1);
+  const again = p.lendingSetupBox(coreSetup());
+  assert.ok(textOf(again).includes('5. Connect another computer'));
+  assert.equal(all(again).find((n) => n.dataset?.lendPlace === 'another').getAttribute('aria-checked'), 'true');
+});
+
+test('Add Main puts the account on the switching list as a subscription row', async () => {
+  const p = page();
+  const box = p.lendingSetupBox(coreSetup());
+  await buttonNamed(stepRow(box, 'list'), 'Add Main').click();
+  assert.deepEqual(p.calls, [['addLane', { accountId: 'claude-main', billing: 'subscription' }]]);
+  assert.deepEqual(p.toasts, ['Put Main on the switching list.']);
+  assert.equal(p.redraws(), 1);
+});
+
+test('Approve is greyed out before step 1 with the reason under it, and opens the approval window after', async () => {
+  const p = page({ answers: { fix: { ok: true, did: 'A window has opened.' } } });
+  const before = stepRow(p.lendingSetupBox(coreSetup()), 'approve');
+  const greyed = buttonNamed(before, 'Approve');
+  assert.equal(greyed.disabled, true);
+  assert.ok(textOf(before).includes('after step 1'));
+  const after = stepRow(p.lendingSetupBox(coreSetup({ settings: { lanes: [{ id: 'lane-1', accountId: 'claude-main', harness: 'claude', billing: 'subscription' }] } })), 'approve');
+  assert.ok(textOf(after).includes('A window opens and your browser asks you to approve. Copy the code it shows and paste it back into that window.'));
+  await buttonNamed(after, 'Approve').click();
+  assert.deepEqual(p.calls, [['fix', 'mint-lane-token', { laneId: 'lane-1', label: 'Main' }]]);
+  assert.deepEqual(p.toasts, ['A window has opened.']);
+});
+
+test('Turn lending on is never greyed out, and shows the warning instead', () => {
+  const p = page();
+  const row = stepRow(p.lendingSetupBox(coreSetup({ settings: { lanes: [{ id: 'lane-1', accountId: 'claude-main', harness: 'claude', billing: 'subscription' }] } })), 'lending');
+  assert.equal(buttonNamed(row, 'Turn lending on').disabled, false);
+  assert.ok(textOf(row).includes('No Claude Code account is approved yet'));
+  const pick = all(row).find((n) => n.tag === 'select');
+  assert.deepEqual(pick.options.map((o) => o.text), ['Only this computer', 'This computer and WSL', 'This computer, WSL and my network']);
+  assert.equal(pick.value, 'localhost-wsl');
+});
+
+test('for another computer, Turn lending on asks before it widens Who may connect, and a no leaves it as it is', async () => {
+  const yes = page({ place: 'another', confirmAnswer: true });
+  await buttonNamed(stepRow(yes.lendingSetupBox(coreSetup()), 'lending'), 'Turn lending on').click();
+  assert.deepEqual(yes.calls, [['gatewaySetScope', 'lan'], ['gatewayToggle', true]]);
+  const no = page({ place: 'another', confirmAnswer: false });
+  await buttonNamed(stepRow(no.lendingSetupBox(coreSetup()), 'lending'), 'Turn lending on').click();
+  assert.deepEqual(no.calls, [['gatewayToggle', true]], 'only turned on, never widened');
+  const wsl = page({ place: 'wsl', confirmAnswer: true });
+  await buttonNamed(stepRow(wsl.lendingSetupBox(coreSetup()), 'lending'), 'Turn lending on').click();
+  assert.deepEqual(wsl.calls, [['gatewayToggle', true]], 'nothing is asked when the setting already fits');
+});
+
+test('changing Who may connect in step 3 saves it through the bridge', async () => {
+  const p = page();
+  const pick = all(stepRow(p.lendingSetupBox(coreSetup()), 'lending')).find((n) => n.tag === 'select');
+  pick.value = 'localhost';
+  for (const fn of pick.handlers.change) await fn();
+  assert.deepEqual(p.calls, [['gatewaySetScope', 'localhost']]);
+  assert.deepEqual(p.toasts, ['Who may connect: Only this computer.']);
+});
+
+test('the Start with Windows switch in step 4 uses the same setting as Settings', async () => {
+  const p = page({ answers: { setStartWithWindows: { ok: true, on: true } } });
+  const sw = all(stepRow(p.lendingSetupBox(coreSetup()), 'running')).find((n) => n.tag === 'input');
+  assert.equal(sw.getAttribute('role'), 'switch');
+  assert.equal(sw.checked, false);
+  sw.checked = true;
+  for (const fn of sw.handlers.change) await fn();
+  assert.deepEqual(p.calls, [['setStartWithWindows', true]]);
+  assert.deepEqual(p.toasts, ['Switchboard now starts with Windows.']);
+});
+
+test('Make access key makes a WSL key and shows it once, as the Access keys card does', async () => {
+  const p = page({ answers: { gatewayCreateKey: { ok: true, key: { id: 'k1', label: 'WSL on this computer' }, secret: 'shown-once', provisioned: { wslDistros: ['Ubuntu'] } } } });
+  await buttonNamed(stepRow(p.lendingSetupBox(coreSetup()), 'connect'), 'Make access key').click();
+  assert.deepEqual(p.calls, [['gatewayCreateKey', { label: 'WSL on this computer', scope: 'localhost-wsl' }]]);
+  assert.deepEqual(p.vars().lastCreatedGatewaySecret, { id: 'k1', label: 'WSL on this computer', secret: 'shown-once' });
+  assert.equal(p.vars().openGatewayQuickConnectKeyId, 'k1');
+  assert.deepEqual(p.toasts, ['Made a key for "WSL on this computer" and put it into WSL (Ubuntu).']);
+});
+
+test('T3 Code\'s Set up goes to the Connect T3 Code card, opening it when it is folded', async () => {
+  const card = makeNode('article');
+  card.className = 'acct account-card compact';
+  const title = makeNode('h3');
+  title.id = 'gw-t3';
+  card.appendChild(title);
+  const toggle = makeNode('button');
+  toggle.className = 'account-head-toggle';
+  toggle.addEventListener('click', () => card.classList.remove('compact'));
+  card.appendChild(toggle);
+  const select = makeNode('select');
+  card.appendChild(select);
+  const p = page({ place: 't3', roots: [card] });
+  await buttonNamed(stepRow(p.lendingSetupBox(coreSetup()), 'connect'), 'Set up').click();
+  await settle();
+  assert.equal(card.classList.contains('compact'), false, 'the folded card is opened');
+  assert.equal(select.scrolled, true);
+  assert.equal(select.focused, true);
+  assert.deepEqual(p.calls, [], 'nothing is set up until a place is picked there');
+});
+
+test('with no Claude Code account, step 1 opens Accounts', async () => {
+  const p = page();
+  await buttonNamed(stepRow(p.lendingSetupBox(coreSetup({ accounts: [] })), 'list'), 'Accounts').click();
+  assert.deepEqual(p.opened, ['accounts']);
+});

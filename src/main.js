@@ -72,6 +72,7 @@ import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
 import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached } from '../core/t3env-run.js';
 import { createGatewayKey, updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
+import { lendingSetup } from '../core/lending-steps.js';
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
 import { writeGettingStarted } from '../core/getting-started.js';
 import { readStartupEntry, repairStartupEntry, secondStartShowsWindow, startupReader, wasSetUpBefore, writeStartupEntry } from '../core/startup.js';
@@ -2914,7 +2915,17 @@ ipcMain.handle('sb:gatewayState', async () => {
   // something Switchboard refused, and names the tool, so the page keeps no list of names.
   // The Who may connect words come from core for the same reason: the T3 Code setup text
   // names one of them, and the choices on the page must read the same.
-  return { ...status, scopeWords: LENDING_SCOPE_WORDS, events: (status.events ?? []).map((ev) => ({ ...ev, ...gatewayRecordFacts(ev) })) };
+  // The setup box at the top of the tab ticks its steps from the same settings and readings
+  // (core/lending-steps.js). The start-up entry is read at most twice a minute, the rule the
+  // Accounts page keeps, because the tab is drawn again every five seconds while it shows.
+  const setup = lendingSetup({
+    settings: loadSettings(),
+    accounts: registry().accounts,
+    running: status.running === true,
+    startWithWindows: (await startup.fresh({ maxAgeMs: STARTUP_PAGE_MAX_AGE_MS })) ?? STARTUP_UNREAD,
+    t3Environments: currentT3Status(),
+  });
+  return { ...status, scopeWords: LENDING_SCOPE_WORDS, events: (status.events ?? []).map((ev) => ({ ...ev, ...gatewayRecordFacts(ev) })), setup };
 });
 
 ipcMain.handle('sb:gatewayToggle', async (_e, enabled) => {

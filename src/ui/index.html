@@ -121,6 +121,30 @@
   /* The one line the panel shrinks to once steps 1, 3 and 4 are ticked. */
   .gs-line{display:flex;align-items:center;gap:10px;padding:8px 12px}
   .gs-line span{flex:1;font-size:.82rem;line-height:1.42}
+  /* The setup box at the top of Other places: who it is for, where the accounts are to be
+     used, and five steps, each with one control at the right. The rings, titles and grey
+     lines are the Getting started panel's own, so a step looks the same on both pages. */
+  .lend-head{padding:10px 12px 12px}
+  .lend-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .lend-top .account-name{white-space:normal}
+  .lend-count{flex:0 0 auto;color:var(--muted);font-size:.76rem;white-space:nowrap}
+  .lend-text{font-size:.82rem;line-height:1.45;margin:5px 0 0}
+  .lend-grey{color:var(--muted);font-size:.76rem;line-height:1.45;margin:4px 0 0}
+  .lend-q{font-size:.86rem;font-weight:600;margin:11px 0 6px}
+  .lend-pick{display:flex}
+  .account-area.lend-step{display:flex;align-items:flex-start;gap:10px;padding:8px 12px}
+  .lend-step .step-title{display:block}
+  .lend-step .step-note{margin-top:2px}
+  .lend-step .step-note code{font-family:Consolas,ui-monospace,monospace;font-size:.74rem;color:var(--ink);white-space:nowrap}
+  .lend-field{display:flex;align-items:center;gap:7px;margin-top:5px;font-size:.76rem;color:var(--ink)}
+  .lend-field span{flex:0 0 auto;white-space:nowrap}
+  .lend-field select{flex:1 1 auto;min-width:0;font:inherit;font-size:.78rem;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+  .lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--warn)}
+  .lend-act{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:3px;align-self:center}
+  .lend-act .btn{min-height:32px;padding:4px 9px}
+  .lend-act small{color:var(--muted);font-size:.7rem;line-height:1.2}
+  /* The switch is as tall as the title, so it sits on the title's line. */
+  .lend-act.on-title{align-self:flex-start}
   /* The strip never scrolls. Six labels need about 510 px of the 544 px the window has, so
      they sit on one line at the real size. A narrower window first takes the side space
      off every tab (the clamp below: 12 px at full size, down to 4 px), and only past that
@@ -3551,6 +3575,207 @@ function lendingRouteView(key, r) {
   };
 }
 
+// The setup box's fixed words. What changes with the state (each step, the ticks, the count,
+// the places to choose from) comes from core with the lending state (lendingSetup in
+// core/lending-steps.js).
+const LENDING_SETUP_WORDS = {
+  title: 'Use your Claude Code accounts in other places',
+  text: 'Tools in WSL, in T3 Code or on another computer can borrow the Claude Code accounts signed in here, so you do not sign in again there.',
+  grey: 'Codex and Antigravity cannot be lent. The other place uses its own sign-in for those.',
+  question: 'Where do you want to use them?',
+};
+
+// The place chosen in the setup box. It is only a view of the steps core worked out for all
+// three places, so it is kept by the page and not saved.
+let lendingPlace = 'wsl';
+
+/** A step's grey line, escaped, with the commands a person types set in code type. */
+function lendingNoteHtml(text) {
+  return esc(text).replace(/~\/\.local\/bin\/switchboard-lease|switchboard run/g, (m) => `<code>${m}</code>`);
+}
+
+/** Choose where the accounts are to be used, and draw the steps for that place. */
+function chooseLendingPlace(id) {
+  if (lendingPlace === id) return;
+  lendingPlace = id;
+  renderGateway();
+}
+
+/**
+ * What one step's button does. Each calls an action the program already has: put an account
+ * on the switching list, open the approval window, turn lending on or off, make an access
+ * key, or go to Connect T3 Code's own Set up. Turning lending on for a place that Who may
+ * connect shuts out asks before it widens it, and a "no" turns lending on as it is.
+ */
+async function runLendingAction(action, button) {
+  if (!action) return;
+  if (action.kind === 'open-tab') {
+    openTab(action.tab);
+    return;
+  }
+  if (action.kind === 't3-setup') {
+    const card = $('#gw-t3')?.closest('.account-card');
+    // A folded card is opened first, or its form cannot be seen.
+    if (card?.classList.contains('compact')) await card.querySelector('.account-head-toggle')?.click();
+    const pick = card?.querySelector('select');
+    if (pick) {
+      pick.scrollIntoView({ block: 'center' });
+      pick.focus();
+    }
+    return;
+  }
+  if (button) button.disabled = true;
+  try {
+    if (action.kind === 'add-to-list') {
+      const res = await sb.addLane({ accountId: action.accountId, billing: 'subscription' });
+      toast(res?.ok ? `Put ${action.accountLabel} on the switching list.` : 'Could not put it on the switching list: ' + (res?.error || 'unknown error'));
+    } else if (action.kind === 'approve') {
+      const res = await sb.fix('mint-lane-token', { laneId: action.laneId, label: action.accountLabel });
+      toast(res?.did || 'Done.');
+    } else if (action.kind === 'lending') {
+      if (action.on && action.widen && confirm(action.widen.ask)) {
+        const widened = await sb.gatewaySetScope(action.widen.to);
+        if (!widened?.ok) {
+          toast('Could not change who may connect: ' + (widened?.error || 'unknown error'));
+          return;
+        }
+      }
+      const res = await sb.gatewayToggle(action.on);
+      if (!res?.ok) toast(`Could not turn lending ${action.on ? 'on' : 'off'}: ` + (res?.error || 'unknown error'));
+      else toast(res.status?.running ? 'Lending is on.' : 'Lending is off.');
+    } else if (action.kind === 'make-key') {
+      const res = await sb.gatewayCreateKey({ label: action.keyLabel, scope: action.keyScope });
+      if (!res?.ok) {
+        toast('Could not make the key: ' + (res?.error || 'unknown error'));
+        return;
+      }
+      // The key is shown once, in the box under Access keys, as a key made there is.
+      lastCreatedGatewaySecret = { id: res.key.id, label: res.key.label, secret: res.secret };
+      openGatewayQuickConnectKeyId = res.key.id;
+      const wslNote = res.provisioned?.wslDistros?.length ? ` and put it into WSL (${res.provisioned.wslDistros.join(', ')})` : '';
+      toast(`Made a key for "${res.key.label}"${wslNote}.`);
+    }
+  } catch (e) {
+    toast('That did not work: ' + (e.message || e));
+  } finally {
+    renderGateway();
+  }
+}
+
+/** One step of the setup box, drawn from what core said about it. */
+function lendingStepRow(step) {
+  const row = el('section', 'account-area lend-step');
+  row.dataset.step = step.id;
+  row.appendChild(stepMark(step));
+  const body = el('div', 'step-body');
+  body.appendChild(el('b', 'step-title', esc(step.title)));
+  if (step.note) body.appendChild(el('div', 'step-note', lendingNoteHtml(step.note)));
+  if (step.help) body.appendChild(el('div', 'step-note lend-help', esc(step.help)));
+  if (step.choose) {
+    const field = el('label', 'lend-field');
+    field.appendChild(el('span', null, esc(step.choose.label)));
+    const pick = el('select', 'lend-who');
+    for (const c of step.choose.choices ?? []) {
+      const opt = new Option(c.label, c.value);
+      if (c.value === step.choose.value) opt.selected = true;
+      pick.appendChild(opt);
+    }
+    pick.value = step.choose.value;
+    pick.addEventListener('change', async () => {
+      const res = await sb.gatewaySetScope(pick.value);
+      toast(res?.ok ? `Who may connect: ${(step.choose.choices ?? []).find((c) => c.value === pick.value)?.label ?? pick.value}.` : 'Could not change who may connect: ' + (res?.error || 'unknown error'));
+      renderGateway();
+    });
+    field.appendChild(pick);
+    body.appendChild(field);
+  }
+  if (step.warn) body.appendChild(el('div', 'lend-warn', esc(step.warn)));
+  row.appendChild(body);
+  if (step.switch) {
+    const act = el('div', 'lend-act on-title');
+    const label = el('label', 'step-switch');
+    label.appendChild(el('span', null, esc(step.switch.label)));
+    const sw = el('input', 'sw');
+    sw.type = 'checkbox';
+    sw.setAttribute('role', 'switch');
+    sw.checked = step.switch.on === true;
+    sw.disabled = step.switch.disabled === true;
+    sw.addEventListener('change', async () => {
+      sw.disabled = true;
+      try {
+        const r = await sb.setStartWithWindows(sw.checked);
+        toast(r.on ? 'Switchboard now starts with Windows.' : 'Switchboard no longer starts with Windows.');
+      } catch (e) {
+        toast('Could not change Start with Windows: ' + (e.message || e));
+      }
+      renderGateway();
+    });
+    label.appendChild(sw);
+    act.appendChild(label);
+    row.appendChild(act);
+  } else if (step.action) {
+    const act = el('div', 'lend-act');
+    const action = step.action;
+    const button = cardButton(action.label, () => runLendingAction(action, button), { primary: action.primary === true, disabled: action.disabled === true });
+    button.dataset.lendAction = action.kind;
+    act.appendChild(button);
+    if (action.after) act.appendChild(el('small', null, esc(action.after)));
+    row.appendChild(act);
+  }
+  return row;
+}
+
+/** The setup box: who it is for, where to use the accounts, and the five steps for that place. */
+function lendingSetupBox(setup) {
+  const views = setup?.views ?? {};
+  const view = views[lendingPlace] ?? views[setup?.places?.[0]?.id] ?? null;
+  const card = el('article', 'acct account-card lend-setup');
+  card.setAttribute('aria-labelledby', 'lend-title');
+  const head = el('div', 'lend-head');
+  const top = el('div', 'lend-top');
+  const title = el('h3', 'account-name', esc(LENDING_SETUP_WORDS.title));
+  title.id = 'lend-title';
+  top.appendChild(title);
+  if (view) top.appendChild(el('span', 'lend-count', esc(view.countText)));
+  head.appendChild(top);
+  head.appendChild(el('p', 'lend-text', esc(LENDING_SETUP_WORDS.text)));
+  head.appendChild(el('p', 'lend-grey', esc(LENDING_SETUP_WORDS.grey)));
+  const question = el('div', 'lend-q', esc(LENDING_SETUP_WORDS.question));
+  question.id = 'lend-where';
+  head.appendChild(question);
+  const pick = el('div', 'lend-pick');
+  const group = el('div', 'choices');
+  group.setAttribute('role', 'radiogroup');
+  group.setAttribute('aria-labelledby', 'lend-where');
+  const shown = view?.place;
+  for (const p of setup?.places ?? []) {
+    const on = p.id === shown;
+    const btn = el('button', 'choice' + (on ? ' on' : ''), esc(p.label));
+    btn.type = 'button';
+    btn.dataset.lendPlace = p.id;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    btn.tabIndex = on ? 0 : -1;
+    btn.addEventListener('click', () => chooseLendingPlace(p.id));
+    group.appendChild(btn);
+  }
+  // One stop for Tab, and the arrow keys move the choice, as on the Appearance row.
+  group.addEventListener('keydown', (e) => {
+    const move = themeChoiceStep(e.key);
+    if (!move) return;
+    e.preventDefault();
+    const items = [...group.querySelectorAll('.choice')];
+    const next = items[(items.indexOf(document.activeElement) + move + items.length) % items.length];
+    next.focus();
+    next.click();
+  });
+  pick.appendChild(group);
+  head.appendChild(pick);
+  card.appendChild(head);
+  for (const step of view?.steps ?? []) card.appendChild(lendingStepRow(step));
+  return card;
+}
+
 async function renderGateway() {
   const seq = beginRender('gateway');
   const realPanel = $('#tab-gateway');
@@ -3564,6 +3789,12 @@ async function renderGateway() {
   if (!isCurrentRender('gateway', seq)) return;
 
   const panel = document.createDocumentFragment();
+  // The setup box comes first; everything the tab had before stays below it.
+  if (st.setup) {
+    const setupGrid = el('div', 'account-grid one-column lend-grid');
+    setupGrid.appendChild(lendingSetupBox(st.setup));
+    panel.appendChild(setupGrid);
+  }
   const section = el('div', 'provider-section');
 
   const head = el('div', 'provider-head');
@@ -3622,7 +3853,8 @@ async function renderGateway() {
     }
     toast(res.status?.running ? `Lending is on at ${res.status.endpointUrl}` : 'Lending is off.');
     renderGateway();
-  }, { primary: !st.running });
+  });
+  // }, { primary: !st.running });
   barRight.appendChild(toggleBtn);
   bar.appendChild(barRight);
   section.appendChild(bar);
@@ -3919,7 +4151,8 @@ async function renderGateway() {
       toast(`Made a key for "${res.key.label}"${wslNote}.`);
     }
     renderGateway();
-  }, { primary: true }));
+  }));
+  // }, { primary: true }));
   newKeyArea.appendChild(form);
   grid.appendChild(keysCard);
 
@@ -3997,7 +4230,8 @@ async function renderGateway() {
     const target = host ? `ssh:${host}` : t3Pick.value;
     if (!target) { toast('Pick a WSL distro or type an ssh host first.'); t3Host.focus(); return; }
     runT3Setup([target], t3Go);
-  }, { primary: true });
+  });
+  // }, { primary: true });
   t3Form.appendChild(t3Go);
   t3NewArea.appendChild(t3Form);
   if (lastT3SetupLines?.length) {
