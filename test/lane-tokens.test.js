@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { laneTokenFor, laneTokenIdentityMatches, validateLaneTokens, mergeLaneTokenResults, extractSetupToken, redactSetupToken, probeSetupToken, laneTokenState, claudeLanesWithoutToken } from '../core/lane-tokens.js';
+import { laneApproval, laneTokenFor, laneTokenIdentityMatches, validateLaneTokens, mergeLaneTokenResults, extractSetupToken, redactSetupToken, probeSetupToken, laneTokenState, claudeLanesWithoutToken } from '../core/lane-tokens.js';
 import { buildLane } from '../core/lane-admin.js';
 
 const account = { id: 'claude-work', provider: 'claude', label: 'Work', home: 'X:\\p\\.claude-work' };
@@ -200,6 +200,18 @@ test('laneTokenIdentityMatches truth table', () => {
   assert.equal(laneTokenIdentityMatches(stamped, { organizationUuid: 'org-2', accountUuid: 'acct-2' }), false);
   assert.equal(laneTokenIdentityMatches(stamped, { organizationUuid: 'org-1', accountUuid: 'acct-9' }), false);
   assert.equal(laneTokenIdentityMatches(stamped, null), false);
+});
+
+test('laneApproval is one word for whether an approval would really be used, from the state and the identity check together', () => {
+  const stamped = liveEntry({ organizationUuid: 'org-1', accountUuid: 'acct-1' });
+  const me = { organizationUuid: 'org-1', accountUuid: 'acct-1' };
+  assert.equal(laneApproval(settingsWith({ 'lane-1': stamped }), 'lane-1', me), 'approved');
+  assert.equal(laneApproval(settingsWith({ 'lane-1': stamped }), 'lane-1', { organizationUuid: 'org-1', accountUuid: 'acct-9' }), 'mismatch');
+  assert.equal(laneApproval(settingsWith({ 'lane-1': stamped }), 'lane-1', null), 'mismatch', 'a folder whose sign-in cannot be read');
+  assert.equal(laneApproval(settingsWith({ 'lane-1': liveEntry() }), 'lane-1', me), 'mismatch', 'an approval that does not say who gave it');
+  assert.equal(laneApproval(settingsWith(), 'lane-1', me), 'none');
+  assert.equal(laneApproval(settingsWith({ 'lane-1': { ...stamped, dead: true } }), 'lane-1', me), 'dead');
+  assert.equal(laneApproval(settingsWith({ 'lane-1': { accountId: 'claude-work', unreadable: true } }), 'lane-1', me), 'unreadable');
 });
 
 test('extractSetupToken finds the token in a setup-token transcript, or answers null', () => {

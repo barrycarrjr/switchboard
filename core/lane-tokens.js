@@ -126,6 +126,21 @@ export function laneTokenIdentityMatches(entry, identity) {
 }
 
 /**
+ * Whether a lane's approval would really be used, by the rule lending, `switchboard run`,
+ * Connect T3 Code and Health all apply: laneTokenState first, then, for a live token,
+ * laneTokenIdentityMatches against the identity its folder is signed in with now
+ * (readClaudeAccountIdentity). One word: `approved`, `mismatch` (live, but minted under a
+ * different sign-in, or with no stamp, so it is refused), or laneTokenState's `none`,
+ * `dead` or `unreadable`. The window words a row from this, so it can never call an
+ * approval good that lending refuses.
+ */
+export function laneApproval(settings, laneId, identity) {
+  const state = laneTokenState(settings, laneId);
+  if (state !== 'live') return state;
+  return laneTokenIdentityMatches(settings?.laneTokens?.[laneId], identity) ? 'approved' : 'mismatch';
+}
+
+/**
  * Whether the vendor still honours a setup token, answered the only honest way there
  * is: by running Claude with it. The account usage endpoint refuses setup tokens
  * outright (learned on the first real mint: a token minted seconds earlier came back

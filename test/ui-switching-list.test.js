@@ -24,7 +24,7 @@ const lift = lifter(HTML);
 
 const HELPERS = ['el', 'esc', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
   'switchingRuleLine', 'switchingSettingLink', 'switchingUses', 'switchingRow', 'switchingAction', 'switchingDrag', 'putOnListButton',
-  'switchingAddForm', 'switchingListPage'];
+  'switchingAddForm', 'switchingListPage', 'switchingWatch', 'shouldPollUsage', 'USAGE_POLL_MS'];
 
 /** The helpers above, with a stand-in bridge and page, all recording what they were asked in `calls`. */
 function load({ sb: sbOver = {}, page: pageOver = {}, real = [] } = {}) {
@@ -53,9 +53,17 @@ function load({ sb: sbOver = {}, page: pageOver = {}, real = [] } = {}) {
   };
   const panel = document.createElement('div');
   const seqs = { lanes: 0 };
+  const timers = [];
   const page = {
     toast: (m) => toasts.push(m),
     renderLanes: record('renderLanes'),
+    refreshLanesIfChanged: record('refreshLanesIfChanged'),
+    watchSwitchingList: record('watchSwitchingList'),
+    watchSwitchingRow: record('watchSwitchingRow'),
+    pollUntil: record('pollUntil'),
+    renderSeqs: seqs,
+    setInterval: (fn, ms) => { timers.push({ fn, ms, cleared: false }); return timers.length; },
+    clearInterval: (id) => { if (timers[id - 1]) timers[id - 1].cleared = true; },
     renderAccounts: record('renderAccounts'),
     openTab: record('openTab'),
     openColorPicker: record('openColorPicker'),
@@ -74,7 +82,7 @@ function load({ sb: sbOver = {}, page: pageOver = {}, real = [] } = {}) {
   const helpers = [...HELPERS, ...real].filter((n) => !(n in pageOver));
   const src = `${helpers.map((n) => lift(n)).join('\n')}\nreturn { ${helpers.join(', ')}, getT3Colors: () => t3Colors };`;
   const api = new Function('document', 'sb', ...Object.keys(page), src)(document, sb, ...Object.values(page));
-  return { ...api, document, calls, toasts, panel, seqs, names: () => calls.map((c) => c[0]) };
+  return { ...api, document, calls, toasts, panel, seqs, timers, names: () => calls.map((c) => c[0]) };
 }
 
 const tick = () => new Promise((r) => setImmediate(r));
@@ -88,9 +96,10 @@ const personal = { id: 'claude-personal', provider: 'claude', label: 'Personal',
 const main = { id: 'codex-main', provider: 'codex', label: 'Main', login: signedIn };
 const lane = (id, accountId, harness, provider, billing = 'subscription') => ({ id, harness, provider, accountId, billing, capabilities: ['chat'] });
 
-/** The mockup's page, from core. */
+/** The mockup's page, from core. Work's approval is stamped with the sign-in its folder holds. */
 const MOCKUP = switchingListView({
-  settings: { lanes: [lane('lane-1', 'claude-work', 'claude', 'anthropic'), lane('lane-2', 'claude-personal', 'claude', 'anthropic'), lane('lane-3', 'codex-main', 'codex', 'openai')], quotaWatch: 'auto', laneTokens: { 'lane-1': { token: 'tok', accountId: 'claude-work', mintedAt: 1 } } },
+  settings: { lanes: [lane('lane-1', 'claude-work', 'claude', 'anthropic'), lane('lane-2', 'claude-personal', 'claude', 'anthropic'), lane('lane-3', 'codex-main', 'codex', 'openai')], quotaWatch: 'auto', laneTokens: { 'lane-1': { token: 'tok', accountId: 'claude-work', mintedAt: 1, organizationUuid: 'org-1', accountUuid: 'acct-work' } } },
+  identityOf: (a) => ({ organizationUuid: 'org-1', accountUuid: a.id === 'claude-work' ? 'acct-work' : 'acct-other' }),
   accounts: [work, personal, main],
   quotas: { 'claude-work': reading(18, 3 * DAY), 'claude-personal': reading(30, 5 * DAY), 'codex-main': reading(9, 4 * DAY) },
   activeIds: { claude: 'claude-work', codex: 'codex-main' },
@@ -210,10 +219,11 @@ test('each action does its own thing only, and an action core does not name does
   assert.deepEqual(page.toasts, []);
 });
 
-test('Sign in opens the sign-in and draws the page again; one that fails says why', async () => {
+test('Sign in opens the sign-in and watches that row until it changes; one that fails says why', async () => {
   const page = load();
-  await page.switchingAction({ kind: 'signin' }, { accountId: 'claude-personal' }, null);
-  assert.deepEqual(page.calls, [['signin', 'claude-personal'], ['renderLanes']]);
+  const row = { id: 'lane-2', accountId: 'claude-personal' };
+  await page.switchingAction({ kind: 'signin' }, row, null);
+  assert.deepEqual(page.calls, [['signin', 'claude-personal'], ['watchSwitchingRow', row]], 'nothing has changed yet, so nothing is drawn yet');
   const failing = load({ sb: { signin: async () => { throw new Error('no terminal'); } } });
   await failing.switchingAction({ kind: 'signin' }, { accountId: 'x' }, null);
   assert.deepEqual(failing.toasts, ['Could not open sign-in: no terminal']);
@@ -224,7 +234,7 @@ test('Approve asks first, opens the approval window and says so; refused does no
   const item = { kind: 'approve', ...MOCKUP.rows[1].lending.approve };
   const page = load();
   await page.switchingAction(item, MOCKUP.rows[1], null);
-  assert.deepEqual(page.calls, [['confirm', item.confirm], ['fix', 'mint-lane-token', { laneId: 'lane-2', label: 'Personal' }]]);
+  assert.deepEqual(page.calls, [['confirm', item.confirm], ['fix', 'mint-lane-token', { laneId: 'lane-2', label: 'Personal' }], ['watchSwitchingRow', MOCKUP.rows[1]]]);
   assert.deepEqual(page.toasts, ['A window has opened.']);
   const quiet = load({ sb: { fix: async () => ({ ok: true }) } });
   await quiet.switchingAction(item, MOCKUP.rows[1], null);
@@ -235,6 +245,7 @@ test('Approve asks first, opens the approval window and says so; refused does no
   const failing = load({ sb: { fix: async () => { throw new Error('Claude Code is not installed'); } } });
   await failing.switchingAction(item, MOCKUP.rows[1], null);
   assert.deepEqual(failing.toasts, ['Could not open the approval: Claude Code is not installed']);
+  assert.deepEqual(failing.names(), ['confirm'], 'no window opened, so nothing to watch');
 });
 
 test('Color opens the chooser for the row\'s account at the menu button, and redraws the page when saved', async () => {
@@ -417,7 +428,7 @@ test('a row on the page runs its own actions: its Sign in goes to that row\'s ac
   const page = load();
   const drawn = page.switchingListPage(out);
   await button(drawn, 'Sign in').click();
-  assert.deepEqual(page.calls, [['signin', 'claude-work'], ['renderLanes']]);
+  assert.deepEqual(page.calls, [['signin', 'claude-work'], ['watchSwitchingRow', out.rows[0]]]);
 });
 
 test('renderLanes draws core\'s view into the panel, says when the state cannot be read, and drops a drawing overtaken by a newer one', async () => {
@@ -425,6 +436,8 @@ test('renderLanes draws core\'s view into the panel, says when the state cannot 
   await page.renderLanes();
   assert.deepEqual(page.panel.children.map((n) => n.className), ['subtabs accounts-lanes', 'provider-section']);
   assert.deepEqual(page.getT3Colors(), { 'claude-work': '#16a34a' });
+  assert.equal(page.switchingWatch.drawn, JSON.stringify(MOCKUP), 'what it was drawn from is kept, to notice a change');
+  assert.deepEqual(page.calls.at(-1), ['watchSwitchingList', 1], 'and the minute check starts for this drawing');
   const failing = load({ real: ['renderLanes'], sb: { state: async () => { throw new Error('<gone>'); } } });
   await failing.renderLanes();
   assert.equal(failing.panel.innerHTML, '<div class="empty">Could not load the switching list: &lt;gone&gt;</div>');
@@ -447,6 +460,101 @@ test('renderLanes draws core\'s view into the panel, says when the state cannot 
   assert.equal(late.panel.innerHTML, '', 'an overtaken failure says nothing either');
 });
 
+// ---- keeping the page current
+
+test('the page draws itself again when core says something else, only while it is on screen and nothing is half done', async () => {
+  const changed = switchingListView({ settings: { lanes: [] }, accounts: [work], now: NOW });
+  const page = load({ real: ['refreshLanesIfChanged'], sb: { state: async () => { page.calls.push(['state']); return { switchingList: changed }; } } });
+  page.seqs.lanes = 3;
+  page.switchingWatch.drawn = JSON.stringify(MOCKUP);
+  assert.equal(await page.refreshLanesIfChanged(), false, 'off screen');
+  assert.deepEqual(page.calls, [], 'off screen nothing is read');
+  page.panel.classList.add('on');
+  assert.equal(await page.refreshLanesIfChanged(), true);
+  assert.deepEqual(page.names(), ['state', 'renderLanes']);
+  page.calls.length = 0;
+  page.switchingWatch.drawn = JSON.stringify(changed);
+  assert.equal(await page.refreshLanesIfChanged(), false, 'nothing changed, nothing drawn');
+  assert.deepEqual(page.names(), ['state']);
+  // An open add form or "..." menu is left alone.
+  page.switchingWatch.drawn = 'before';
+  const form = page.document.createElement('div');
+  form.className = 'sl-add acct';
+  page.panel.appendChild(form);
+  page.calls.length = 0;
+  assert.equal(await page.refreshLanesIfChanged(), false);
+  form.className = 'menu open';
+  assert.equal(await page.refreshLanesIfChanged(), false);
+  form.className = 'menu';
+  assert.equal(await page.refreshLanesIfChanged(), true, 'a closed menu is no reason to wait');
+  assert.deepEqual(page.names(), ['state', 'state', 'state', 'renderLanes']);
+  // A state that cannot be read, or a drawing started meanwhile, draws nothing.
+  const broken = load({ real: ['refreshLanesIfChanged'], sb: { state: async () => { throw new Error('busy'); } } });
+  broken.panel.classList.add('on');
+  assert.equal(await broken.refreshLanesIfChanged(), false);
+  let release;
+  const slow = load({ real: ['refreshLanesIfChanged'], sb: { state: () => new Promise((r) => { release = r; }) } });
+  slow.panel.classList.add('on');
+  const run = slow.refreshLanesIfChanged();
+  slow.seqs.lanes += 1;
+  release({ switchingList: changed });
+  assert.equal(await run, false);
+  assert.deepEqual(slow.names(), []);
+});
+
+test('the minute check reads only while the page is on screen, is current and the window is not away, and the next drawing replaces it', () => {
+  const page = load({ real: ['watchSwitchingList'] });
+  page.seqs.lanes = 2;
+  page.watchSwitchingList(2);
+  assert.equal(page.timers.length, 1);
+  assert.equal(page.timers[0].ms, 60 * 1000);
+  page.timers[0].fn();
+  assert.deepEqual(page.calls, [], 'the page is not on screen');
+  page.panel.classList.add('on');
+  page.timers[0].fn();
+  assert.deepEqual(page.names(), ['refreshLanesIfChanged']);
+  page.document.hidden = true;
+  page.timers[0].fn();
+  page.document.hidden = false;
+  page.seqs.lanes = 3;
+  page.timers[0].fn();
+  assert.deepEqual(page.names(), ['refreshLanesIfChanged'], 'nothing while the window is away, or after a newer drawing');
+  page.watchSwitchingList(3);
+  assert.deepEqual(page.timers.map((t) => t.cleared), [true, false], 'one timer at a time');
+  assert.equal(page.switchingWatch.timer, 2);
+});
+
+test('after a row\'s own Sign in or Approve, that row is watched once until core says something else about it', async () => {
+  let rows = MOCKUP.rows;
+  const page = load({ real: ['watchSwitchingRow'], sb: { state: async () => ({ switchingList: { rows } }) } });
+  const row = MOCKUP.rows[1];
+  page.watchSwitchingRow(row);
+  page.watchSwitchingRow(row);
+  assert.equal(page.calls.length, 1, 'one watch for one row');
+  const [name, condition, onDone, onTimeout] = page.calls[0];
+  assert.equal(name, 'pollUntil');
+  assert.equal(onDone, onTimeout);
+  assert.equal(await condition(), false, 'the row still says what it said');
+  rows = [MOCKUP.rows[0], { ...row, lending: { text: 'Approved for lending', approve: null } }, MOCKUP.rows[2]];
+  assert.equal(await condition(), true, 'the approval landed');
+  rows = [MOCKUP.rows[0], { ...row, state: { tone: 'warn', text: 'Not signed in', action: null } }, MOCKUP.rows[2]];
+  assert.equal(await condition(), true, 'its state changed');
+  rows = [MOCKUP.rows[0]];
+  assert.equal(await condition(), true, 'the row is gone');
+  onDone();
+  assert.deepEqual(page.calls.at(-1), ['refreshLanesIfChanged']);
+  page.watchSwitchingRow(row);
+  assert.equal(page.names().filter((n) => n === 'pollUntil').length, 2, 'watched again once the first watch is over');
+});
+
+test('a refresh, the window coming back and leaving the page reach the Switching list', () => {
+  const has = (text) => assert.ok(HTML.includes(text), text);
+  has('sb.onRefresh(() => {\n  renderAccounts();\n  refreshLanesIfChanged();\n});\n');
+  has("    if ($('#tab-accounts').classList.contains('on')) refreshVisibleUsage();\n    refreshLanesIfChanged();\n");
+  has("  if (dest.panel !== 'lanes' && switchingWatch.timer) {\n    clearInterval(switchingWatch.timer);\n    switchingWatch.timer = null;\n  }\n");
+  assert.ok(lift('openTab').includes('switchingWatch.timer'));
+});
+
 // ---- the lines inside renderAccounts, pinned at source
 
 test('Accounts puts core\'s line under each tool heading, with the link that puts its accounts on the list', () => {
@@ -465,7 +573,10 @@ test('main.js sends the summaries and the page from core, and the bridge has its
   const snapshot = main.slice(from, main.indexOf('\n}\n', from));
   assert.ok(main.includes("import { putOnListFromWindow, switchingListView, toolSummaries } from '../core/switching-list.js';\n"));
   assert.ok(snapshot.includes('    toolSummaries: toolSummaries({ providers, accounts, mode: settings.quotaWatch, lanes: settings.lanes }),\n'));
-  assert.ok(snapshot.includes('    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES }),\n'));
+  assert.ok(snapshot.includes('    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),\n'));
+  // The cards and the list say the same time beside a sign-in that is not known.
+  assert.ok(snapshot.includes('  const checkedAt = (a) => authCache.get(a.id)?.at ?? Date.now();\n'));
+  assert.ok(snapshot.includes('    cards: accountCardViews({ providers, accounts, checkedAt, nameOffers }),\n'));
   assert.ok(main.includes("ipcMain.handle('sb:putOnList', (_e, toolId) => putOnListFromWindow(toolId, { loadSettings, saveSettings, accounts: () => registry().accounts, laneAccounts: () => resolveAllAccounts(registry()), activeId: (id) => activeAccount(registry(), id)?.id ?? null, refresh }));\n"));
   const preload = withoutComments(fs.readFileSync(path.join(root, 'src', 'preload.cjs'), 'utf8'));
   assert.ok(preload.includes("  putOnList: (toolId = null) => ipcRenderer.invoke('sb:putOnList', toolId),\n"));

@@ -133,8 +133,8 @@ const SAME_RESET_MS = 60 * 1000;
  */
 const READING_LEAD_MS = 60 * 1000;
 
-/** When a reading was taken, or null when it does not say. */
-function takenAt(snapshot) {
+/** When a reading was taken, or null when it does not say. The Switching list says it too. */
+export function takenAt(snapshot) {
   if (Number.isFinite(snapshot?.sampledAt)) return snapshot.sampledAt;
   return Number.isFinite(snapshot?.observedAt) ? snapshot.observedAt : null;
 }

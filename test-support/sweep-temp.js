@@ -30,6 +30,8 @@ export const PREFIXES = [
   'sb-renew-',
   'sb-skills-',
   'sb-acct-email-',
+  'sb-sl-identity-',
+  'sb-t3env-identity-',
   'sb-agy-',
   'sb-anyorder-',
   'sb-app-actions-',

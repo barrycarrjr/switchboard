@@ -1,9 +1,11 @@
 import { PROVIDERS } from './accounts.js';
 import { RUN_OUT_CHOICES } from './everyday.js';
 import { addLane, VENDOR_NAMES } from './lane-admin.js';
-import { approvalFix, laneTokenState } from './lane-tokens.js';
+import { approvalFix, laneApproval } from './lane-tokens.js';
 import { laneStatus, ordersBySoonestReset, soonestResetOrder, tooFullForDefault } from './lanes.js';
+import { takenAt } from './lanes-util.js';
 import { toolName } from './providers.js';
+import { readClaudeAccountIdentity } from './quota.js';
 
 /**
  * What the Switching list page says and offers, and the line under each tool's heading on
@@ -51,6 +53,17 @@ export function resetWhen(at, now = Date.now(), { locale, timeZone } = {}) {
   return when.toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone });
 }
 
+/**
+ * When something was last read, short enough for one row: the time alone on the same day,
+ * otherwise the date and time, the way the account cards say when a sign-in was checked.
+ */
+export function readWhen(at, now = Date.now(), { locale, timeZone } = {}) {
+  const when = new Date(at);
+  const day = (d) => d.toLocaleDateString(locale, { timeZone });
+  if (day(when) === day(new Date(now))) return when.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit', timeZone });
+  return when.toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone });
+}
+
 /** The reset time of the fullest window a reading reports, or null when it states none. */
 function fullestReset(snapshot) {
   const windows = (snapshot?.windows ?? []).filter((w) => (w.key === 'session' || w.key === 'week') && w.usedPercent != null);
@@ -62,17 +75,23 @@ function fullestReset(snapshot) {
  * One row's state: a tone (ok, warn or unknown, the colours the account cards use), the
  * words, and the button that fixes it when there is one. In the order a person needs to
  * know them: a row that can never be picked, then a sign-in, then a missing spending limit,
- * then a limit, then what is fine.
+ * then a limit, then what is fine. What cannot be read says how old the last reading is, as
+ * the account cards do: `checkedAt` is when the sign-in was last checked.
  */
-function rowState(lane, { account, registered, status, quotas, isDefault, budget, now, format }) {
+function rowState(lane, { account, registered, status, quotas, isDefault, budget, now, format, checkedAt }) {
   if (!account) return { tone: 'warn', text: 'Cannot be picked: the account is no longer on Switchboard\'s list', action: { kind: 'remove', label: 'Remove', confirm: REMOVE_ROW_CONFIRM } };
   if (status.status === 'signed-out') return { tone: 'warn', text: 'Not signed in', action: registered ? { kind: 'signin', label: 'Sign in' } : null };
-  if (status.status === 'unknown') return { tone: 'unknown', text: 'Sign-in not known', action: null };
+  // if (status.status === 'unknown') return { tone: 'unknown', text: 'Sign-in not known', action: null };
+  if (status.status === 'unknown') return { tone: 'unknown', text: checkedAt ? `Sign-in not known · checked ${readWhen(checkedAt, now, format)}` : 'Sign-in not known', action: null };
   if (lane.billing === 'metered' && !budget) return { tone: 'warn', text: 'No spending limit, so this row is skipped', action: { kind: 'budget', label: 'Set spending limit' } };
   if (status.status === 'exhausted' || status.status === 'cooldown') {
     return { tone: 'warn', text: status.resetsAt ? `Limit reached, back ${resetWhen(status.resetsAt, now, format)}` : 'Limit reached', action: null };
   }
-  if (status.status === 'quota-unknown') return { tone: 'unknown', text: 'Usage unknown', action: null };
+  // if (status.status === 'quota-unknown') return { tone: 'unknown', text: 'Usage unknown', action: null };
+  if (status.status === 'quota-unknown') {
+    const at = takenAt(quotas[lane.accountId]);
+    return { tone: 'unknown', text: at ? `Usage unknown · last read ${readWhen(at, now, format)}` : 'Usage unknown · not read yet', action: null };
+  }
   if (lane.billing !== 'metered' && tooFullForDefault(quotas[lane.accountId], isDefault)) {
     const at = fullestReset(quotas[lane.accountId]);
     return { tone: 'warn', text: at ? `Nearly at limit, resets ${resetWhen(at, now, format)}` : 'Nearly at limit', action: null };
@@ -81,16 +100,23 @@ function rowState(lane, { account, registered, status, quotas, isDefault, budget
 }
 
 /**
- * Whether a Claude Code row is approved for lending, from its stored approval (setup token):
- * one that was never given says Approve, one that was cancelled, ran out or cannot be read
- * on this computer says Approve again. Other tools are never lent this way, so they say
- * nothing. The Approve button opens the same window as the one on Health (approvalFix).
+ * Whether a Claude Code row is approved for lending, by laneApproval, the rule lending and
+ * `switchboard run` use: an approval (setup token) counts only while it matches the sign-in
+ * its folder holds now (`identity`). One that was never given says Approve; one that no
+ * longer matches says so, as Health does, with Approve again; one that was cancelled, ran
+ * out or cannot be read on this computer says Approve again. Other tools are never lent
+ * this way, so they say nothing. The Approve button opens the same window as the one on
+ * Health (approvalFix).
  */
-function rowLending(lane, settings, label) {
+function rowLending(lane, settings, label, identity) {
   if (lane.harness !== 'claude') return null;
-  const state = laneTokenState(settings, lane.id);
-  if (state === 'live') return { text: 'Approved for lending', approve: null };
-  return { text: 'Not approved for lending', approve: label ? approvalFix(lane.id, label, state !== 'none') : null };
+  // const state = laneTokenState(settings, lane.id);
+  // if (state === 'live') return { text: 'Approved for lending', approve: null };
+  const state = laneApproval(settings, lane.id, identity);
+  if (state === 'approved') return { text: 'Approved for lending', approve: null };
+  const approve = label ? approvalFix(lane.id, label, state !== 'none') : null;
+  if (state === 'mismatch') return { text: 'Approval no longer matches the sign-in', approve };
+  return { text: 'Not approved for lending', approve };
 }
 
 /** What "New terminals:" says: what this list does for the account new terminals use. */
@@ -101,17 +127,33 @@ function newTerminalsUse({ mode, lanes, registered }) {
   // On Switch automatically each tool that has rows takes its account from them
   // (defaultFollowsLanes); only a tool Switchboard reads usage for is moved between
   // subscription accounts, so only those are named.
+  // A tool it reads no usage for (Gemini CLI, Qwen Code) is named apart, because its rows
+  // are never picked between and a person seeing two of them would expect otherwise.
   const groups = [];
+  const blind = [];
+  let several = false;
   for (const p of Object.values(PROVIDERS)) {
-    if (!p.quota) continue;
-    const names = [...new Set(lanes.filter((l) => l?.harness === p.id && l.billing !== 'metered').map((l) => l.accountId))]
-      .map((id) => registered.find((a) => a.id === id)?.label)
-      .filter(Boolean);
-    if (names.length > 1) groups.push({ tool: p.name, names });
+    const mine = lanes.filter((l) => l?.harness === p.id);
+    const known = (list) => [...new Set(list.map((l) => l.accountId))].map((id) => registered.find((a) => a.id === id)?.label).filter(Boolean);
+    const names = known(mine.filter((l) => l.billing !== 'metered'));
+    if (known(mine).length > 1) several = true;
+    if (names.length < 2) continue;
+    if (p.quota) groups.push({ tool: p.name, names });
+    else blind.push(p.name);
   }
-  if (!groups.length) return 'Each tool has one account on this list, so there is nothing to switch to.';
-  if (groups.length === 1) return `Switchboard picks between ${listed(groups[0].names)}.`;
-  return `Switchboard picks between ${groups.map((g) => `${listed(g.names)} for ${g.tool}`).join(', and between ')}.`;
+  // if (!groups.length) return 'Each tool has one account on this list, so there is nothing to switch to.';
+  const blindLine = blind.length
+    ? `${listed(blind)} report${blind.length === 1 ? 's' : ''} no usage, so ${blind.length === 1 ? 'its' : 'their'} plan accounts are not switched.`
+    : null;
+  if (!groups.length) {
+    if (blindLine) return blindLine;
+    return several ? 'No tool has two subscription accounts on this list, so Switchboard does not switch between plans.' : 'Each tool has one account on this list, so there is nothing to switch to.';
+  }
+  // One tool needs no name, unless another tool is named beside it.
+  const picks = groups.length === 1 && !blindLine
+    ? `Switchboard picks between ${listed(groups[0].names)}.`
+    : `Switchboard picks between ${groups.map((g) => `${listed(g.names)} for ${g.tool}`).join(', and between ')}.`;
+  return blindLine ? `${picks} ${blindLine}` : picks;
 }
 
 /** What "switchboard run:" says, from the rows in the order they are used. */
@@ -145,13 +187,16 @@ export function accountsOffList({ accounts = [], lanes = [], activeIds = {}, too
  * Everything the Switching list page shows. `settings` as loadSettings reads them,
  * `accounts` the registered accounts, `laneAccounts` every account a row may name with its
  * sign-in (resolveAllAccounts plus the sign-ins read for the window), `quotas` the usage
- * readings by account id, `activeIds` the account new terminals use by tool id.
+ * readings by account id, `activeIds` the account new terminals use by tool id. `checkedAt`
+ * is when each account's sign-in was last checked, a time or a function of the account, as
+ * accountCardViews takes it. `identityOf` reads who a Claude Code folder is signed in as
+ * now, which decides whether its approval still counts (laneApproval).
  *
  * Rows stay in the order of the list, because that is what dragging changes; each row's
  * number is its place in the order really used, which on Switch automatically is soonest
  * weekly reset first (soonestResetOrder, the order `switchboard run` takes).
  */
-export function switchingListView({ settings = {}, accounts = [], laneAccounts = accounts, quotas = {}, activeIds = {}, toolNames = {}, vendorNames = VENDOR_NAMES, now = Date.now(), format = {} } = {}) {
+export function switchingListView({ settings = {}, accounts = [], laneAccounts = accounts, quotas = {}, activeIds = {}, toolNames = {}, vendorNames = VENDOR_NAMES, now = Date.now(), format = {}, checkedAt = null, identityOf = (a) => readClaudeAccountIdentity(a.home) } = {}) {
   const lanes = Array.isArray(settings.lanes) ? settings.lanes : [];
   const mode = settings.quotaWatch ?? 'off';
   const spendPolicies = settings.spendPolicies ?? {};
@@ -184,8 +229,10 @@ export function switchingListView({ settings = {}, accounts = [], laneAccounts =
       color: account?.color ?? null,
       tool: parts.join(' · '),
       budget,
-      state: rowState(lane, { account, registered, status, quotas, isDefault: Boolean(account) && activeIds[lane.harness] === lane.accountId, budget, now, format }),
-      lending: rowLending(lane, settings, registered ? account.label : null),
+      // state: rowState(lane, { account, registered, status, quotas, isDefault: Boolean(account) && activeIds[lane.harness] === lane.accountId, budget, now, format }),
+      // lending: rowLending(lane, settings, registered ? account.label : null),
+      state: rowState(lane, { account, registered, status, quotas, isDefault: Boolean(account) && activeIds[lane.harness] === lane.accountId, budget, now, format, checkedAt: account && typeof checkedAt === 'function' ? checkedAt(account) : checkedAt }),
+      lending: rowLending(lane, settings, registered ? account.label : null, lane.harness === 'claude' && account ? identityOf(account) : null),
       menu,
     };
   });
@@ -297,6 +344,13 @@ export function toolSummary({ tool = {}, accounts = [], mode = 'off', lanes = []
   const link = mode === 'auto' && tool.id !== 'claude' && tool.hasQuota !== false && !onList
     ? { label: accounts.length === 2 ? 'Add both accounts' : `Add all ${accounts.length} accounts`, toolId: tool.id }
     : null;
+  // A tool Switchboard reads no usage for is not switched from the list, yet while it is on
+  // the list its cards offer no Use for new terminals either (defaultFollowsLanes), so the
+  // line says where the button went and how to get it back.
+  if (tool.followsLanes) {
+    const hidden = `${tool.name} is on the switching list, so Use for new terminals is not offered. To choose by hand, set When an account runs out to Tell me or Do nothing.`;
+    return { text: [head, tool.runOutLine, hidden].filter(Boolean).join(' '), link: null };
+  }
   if (tool.runOutLine) return { text: `${head} ${tool.runOutLine}`, link };
   if (mode === 'off') return { text: `${head} You choose which one with Use for new terminals.`, link: null };
   return { text: head, link };

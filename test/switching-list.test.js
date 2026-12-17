@@ -1,12 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RUN_OUT_CHOICES } from '../core/everyday.js';
-import { approvalFix } from '../core/lane-tokens.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { approvalFix, laneApproval } from '../core/lane-tokens.js';
+import { tempDir } from '../test-support/tempdir.js';
 import { addLane } from '../core/lane-admin.js';
 import {
   ADD_TO_LIST, BILLING_CHOICES, PUT_ON_LIST, REMOVE_ROW_CONFIRM, SWITCHING_LIST_EMPTY, SWITCHING_LIST_FOOT, SWITCHING_LIST_LEAD,
-  accountsOffList, putAccountsOnList, putOnListFromWindow, resetWhen, switchingListView, toolSummaries, toolSummary,
+  accountsOffList, putAccountsOnList, putOnListFromWindow, readWhen, resetWhen, switchingListView, toolSummaries, toolSummary,
 } from '../core/switching-list.js';
+import { accountCardView } from '../core/account-cards.js';
 
 /**
  * The Switching list page and the line under each tool's heading on Accounts, as core words
@@ -36,17 +40,23 @@ const lane = (id, accountId, harness, provider, billing = 'subscription') => ({ 
 const L1 = lane('lane-1', 'claude-work', 'claude', 'anthropic');
 const L2 = lane('lane-2', 'claude-personal', 'claude', 'anthropic');
 const L3 = lane('lane-3', 'codex-main', 'codex', 'openai');
+// An approval as the mint path stores it: stamped with who gave it. Each Claude Code folder
+// here is signed in as its own account of one organization, read through identityOf.
+const ORG = 'org-1';
+const APPROVED = { token: 'tok', accountId: 'claude-work', mintedAt: 1, organizationUuid: ORG, accountUuid: 'acct-claude-work' };
+const identityOf = (a) => ({ organizationUuid: ORG, accountUuid: `acct-${a.id}` });
 
 /** The mockup: two Claude Code accounts and one Codex account, Switch automatically, lending off. */
 function mockup(extra = {}) {
   return switchingListView({
-    settings: { lanes: [L1, L2, L3], quotaWatch: 'auto', laneTokens: { 'lane-1': { token: 'tok', accountId: 'claude-work', mintedAt: 1 } }, gateway: { enabled: false }, ...extra.settings },
+    settings: { lanes: [L1, L2, L3], quotaWatch: 'auto', laneTokens: { 'lane-1': APPROVED }, gateway: { enabled: false }, ...extra.settings },
     accounts: [work, personal, main],
     quotas: { 'claude-work': reading(10, 18, 3 * DAY), 'claude-personal': reading(5, 30, 5 * DAY), 'codex-main': reading(3, 9), ...extra.quotas },
     activeIds: { claude: 'claude-work', codex: 'codex-main' },
     toolNames: TOOL_NAMES,
     now: NOW,
     format: FORMAT,
+    identityOf,
     ...extra.view,
   });
 }
@@ -166,17 +176,37 @@ test('a row\'s state: not signed in with Sign in, sign-in not known, a limit wit
     settings: { lanes: [L1, L2], quotaWatch: 'off', ...settings }, accounts: [work, account], quotas: { 'claude-work': reading(1, 1), 'claude-personal': quota }, activeIds: { claude: 'claude-work' }, now: NOW, format: FORMAT, ...view,
   }).rows[1].state;
   assert.deepEqual(row({ ...personal, login: signedOut }, null), { tone: 'warn', text: 'Not signed in', action: { kind: 'signin', label: 'Sign in' } });
-  assert.deepEqual(row({ ...personal, login: null }, null), { tone: 'unknown', text: 'Sign-in not known', action: null });
+  assert.deepEqual(row({ ...personal, login: null }, null), { tone: 'unknown', text: 'Sign-in not known', action: null }, 'with no time to give');
   assert.deepEqual(row(personal, reading(100, 40)), { tone: 'warn', text: 'Limit reached, back Thu 2:00 PM', action: null });
   assert.deepEqual(row(personal, { windows: [{ key: 'week', usedPercent: 100 }] }), { tone: 'warn', text: 'Limit reached', action: null }, 'no reset stated');
   assert.deepEqual(row(personal, reading(5, 5), { cooldowns: { 'lane-2': NOW + 2 * DAY } }), { tone: 'warn', text: 'Limit reached, back Sat 12:00 PM', action: null }, 'a row held after a refusal');
-  assert.deepEqual(row(personal, { error: 'unavailable' }), { tone: 'unknown', text: 'Usage unknown', action: null });
+  assert.deepEqual(row(personal, { error: 'unavailable' }), { tone: 'unknown', text: 'Usage unknown · not read yet', action: null });
   assert.deepEqual(row(personal, reading(20, 96, 2 * DAY)), { tone: 'warn', text: 'Nearly at limit, resets Sat 12:00 PM', action: null });
   assert.deepEqual(row(personal, { windows: [{ key: 'week', usedPercent: 96 }] }), { tone: 'warn', text: 'Nearly at limit', action: null }, 'no reset stated');
   // A reading with no five-hour or weekly figure cannot show room for the default, so the
   // tray calls it nearly at limit too (tooFullForDefault); it has no reset time to give.
   assert.deepEqual(row(personal, { windows: [{ key: 'week_fable', usedPercent: 50, resetsAt: NOW + DAY }] }), { tone: 'warn', text: 'Nearly at limit', action: null }, 'no five-hour or weekly window');
   assert.deepEqual(row(personal, reading(5, 30)), { tone: 'ok', text: 'Ready', action: null });
+});
+
+test('a sign-in or usage that cannot be read says how old the last reading is, as the account cards do', () => {
+  const view = (account, quota, extra = {}) => switchingListView({
+    settings: { lanes: [L2], quotaWatch: 'off' }, accounts: [account], quotas: { 'claude-personal': quota }, now: NOW, format: FORMAT, ...extra,
+  }).rows[0].state.text;
+  // The sign-in: when it was checked, a time or a function of the account, as the cards take it.
+  assert.equal(view({ ...personal, login: null }, null, { checkedAt: NOW - 2 * HOUR }), 'Sign-in not known · checked 10:00 AM');
+  assert.equal(view({ ...personal, login: null }, null, { checkedAt: (a) => (a.id === 'claude-personal' ? NOW - 2 * DAY : null) }), 'Sign-in not known · checked Dec 15, 12:00 PM', 'another day carries its date');
+  // The usage: when the last reading was taken, or that there is none yet.
+  const stale = { ...reading(5, 30), sampledAt: NOW - 3 * HOUR, stale: true, error: 'unavailable' };
+  assert.equal(view(personal, { error: 'unavailable', observedAt: NOW - 30 * 60 * 1000 }), 'Usage unknown · last read 11:30 AM');
+  assert.equal(view(personal, stale), 'Usage unknown · last read 9:00 AM', 'a reading that could not be refreshed is dated by when it was taken');
+  assert.equal(view(personal, { error: 'unavailable' }), 'Usage unknown · not read yet');
+  assert.equal(view(personal, null), 'Usage unknown · not read yet');
+});
+
+test('a read time is the time alone on the same day, otherwise the date and time', () => {
+  assert.equal(readWhen(NOW - 2 * HOUR, NOW, FORMAT), '10:00 AM');
+  assert.equal(readWhen(NOW - DAY, NOW, FORMAT), 'Dec 16, 12:00 PM');
 });
 
 test('a row whose account Switchboard does not keep cannot be signed in or colored from here', () => {
@@ -213,11 +243,37 @@ test('a row that names an account no longer on the list is called Account missin
 });
 
 test('an approval that was cancelled, ran out or cannot be read here asks to be given again', () => {
-  const lending = (entry) => switchingListView({ settings: { lanes: [L1], laneTokens: entry ? { 'lane-1': entry } : {} }, accounts: [work], now: NOW }).rows[0].lending;
+  const lending = (entry) => switchingListView({ settings: { lanes: [L1], laneTokens: entry ? { 'lane-1': entry } : {} }, accounts: [work], now: NOW, identityOf }).rows[0].lending;
   assert.deepEqual(lending(null), { text: 'Not approved for lending', approve: approvalFix('lane-1', 'Work', false) });
-  assert.equal(lending({ token: 'tok', accountId: 'claude-work', mintedAt: 1, dead: true, deadReason: 'expired' }).approve.label, 'Approve again');
+  assert.equal(lending({ ...APPROVED, dead: true, deadReason: 'expired' }).approve.label, 'Approve again');
   assert.equal(lending({ accountId: 'claude-work', mintedAt: 1, unreadable: true }).approve.label, 'Approve again');
-  assert.deepEqual(lending({ token: 'tok', accountId: 'claude-work', mintedAt: 1 }), { text: 'Approved for lending', approve: null });
+  assert.deepEqual(lending(APPROVED), { text: 'Approved for lending', approve: null });
+});
+
+test('an approval counts only while it matches the sign-in its folder holds, by the rule lending, switchboard run and Health use', () => {
+  const settings = (entry) => ({ lanes: [L1], laneTokens: { 'lane-1': entry } });
+  const row = (entry, who) => switchingListView({ settings: settings(entry), accounts: [work], now: NOW, identityOf: () => who }).rows[0].lending;
+  const mismatch = { text: 'Approval no longer matches the sign-in', approve: approvalFix('lane-1', 'Work', true) };
+  // The folder signed in again as another account of the organization, or in another one.
+  assert.deepEqual(row(APPROVED, { organizationUuid: ORG, accountUuid: 'acct-someone-else' }), mismatch);
+  assert.deepEqual(row(APPROVED, { organizationUuid: 'org-2', accountUuid: 'acct-claude-work' }), mismatch);
+  // The folder's sign-in cannot be read, or the approval does not say who gave it (restored
+  // from an older backup, copied by hand): lending refuses both, so the row does too.
+  assert.deepEqual(row(APPROVED, null), mismatch);
+  const unstamped = { token: 'tok', accountId: 'claude-work', mintedAt: 1 };
+  assert.deepEqual(row(unstamped, identityOf(work)), mismatch);
+  // The same answer as Health, Checks: it warns about exactly these, and not about a match.
+  const health = (entry, who) => laneApproval(settings(entry), 'lane-1', who);
+  assert.equal(health(unstamped, identityOf(work)), 'mismatch');
+  assert.equal(health(APPROVED, identityOf(work)), 'approved');
+  assert.deepEqual(row(APPROVED, identityOf(work)), { text: 'Approved for lending', approve: null });
+  // Left alone, the view reads the folder itself, through the reader the lending server uses.
+  const home = tempDir('sb-sl-identity-');
+  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { organizationUuid: ORG, accountUuid: 'acct-claude-work' } }));
+  const read = switchingListView({ settings: settings(APPROVED), accounts: [{ ...work, home }], now: NOW }).rows[0].lending;
+  assert.deepEqual(read, { text: 'Approved for lending', approve: null });
+  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { organizationUuid: ORG, accountUuid: 'acct-new' } }));
+  assert.deepEqual(switchingListView({ settings: settings(APPROVED), accounts: [{ ...work, home }], now: NOW }).rows[0].lending, mismatch);
 });
 
 // ---- what the list is used for, in every situation
@@ -234,8 +290,18 @@ test('"New terminals:" on Tell me, and on Switch automatically with one account 
   // A tool Switchboard reads no usage for is never moved between subscription accounts.
   const g1 = { id: 'gemini-a', provider: 'gemini', label: 'A', login: signedIn };
   const g2 = { id: 'gemini-b', provider: 'gemini', label: 'B', login: signedIn };
-  const blind = switchingListView({ settings: { lanes: [lane('g1', 'gemini-a', 'gemini', 'google'), lane('g2', 'gemini-b', 'gemini', 'google')], quotaWatch: 'auto' }, accounts: [g1, g2], now: NOW });
-  assert.equal(blind.uses[0].text, 'Each tool has one account on this list, so there is nothing to switch to.');
+  const gLanes = [lane('g1', 'gemini-a', 'gemini', 'google'), lane('g2', 'gemini-b', 'gemini', 'google')];
+  const blind = switchingListView({ settings: { lanes: gLanes, quotaWatch: 'auto' }, accounts: [g1, g2], now: NOW });
+  assert.equal(blind.uses[0].text, 'Gemini CLI reports no usage, so its plan accounts are not switched.', 'never "one account" for a tool that has two');
+  const both = switchingListView({ settings: { lanes: [L1, L2, ...gLanes], quotaWatch: 'auto' }, accounts: [work, personal, g1, g2], now: NOW });
+  assert.equal(both.uses[0].text, 'Switchboard picks between Work and Personal for Claude Code. Gemini CLI reports no usage, so its plan accounts are not switched.');
+  const q1 = { id: 'qwen-a', provider: 'qwen', label: 'Q1', login: signedIn };
+  const q2 = { id: 'qwen-b', provider: 'qwen', label: 'Q2', login: signedIn };
+  const blindTwo = switchingListView({ settings: { lanes: [...gLanes, lane('q1', 'qwen-a', 'qwen', 'qwen'), lane('q2', 'qwen-b', 'qwen', 'qwen')], quotaWatch: 'auto' }, accounts: [g1, g2, q1, q2], now: NOW });
+  assert.equal(blindTwo.uses[0].text, 'Gemini CLI and Qwen Code report no usage, so their plan accounts are not switched.');
+  // A second account only as a pay-per-use row: there are two accounts, but not two plans.
+  const metered = switchingListView({ settings: { lanes: [L1, lane('lane-8', 'claude-personal', 'claude', 'anthropic', 'metered')], quotaWatch: 'auto' }, accounts: [work, personal], now: NOW });
+  assert.equal(metered.uses[0].text, 'No tool has two subscription accounts on this list, so Switchboard does not switch between plans.');
   // A row whose account is no longer registered has no name to give, and is not counted.
   const gone = switchingListView({ settings: { lanes: [L1, lane('lane-7', 'claude-gone', 'claude', 'anthropic')], quotaWatch: 'auto' }, accounts: [work], now: NOW });
   assert.equal(gone.uses[0].text, 'Each tool has one account on this list, so there is nothing to switch to.');
@@ -332,6 +398,23 @@ test('the line under a tool in every other situation', () => {
   assert.equal(toolSummary({ tool: { ...CODEX, runOutLine: 'x.' }, accounts: [cw, cp], mode: 'notify' }).link, null, 'only Switch automatically switches by itself');
   assert.equal(toolSummary({ tool: { ...CODEX, hasQuota: false, runOutLine: 'Codex reports no usage.' }, accounts: [cw, cp], mode: 'auto' }).link, null, 'a tool with no usage reading is not switched from the list either');
   assert.deepEqual(toolSummary({ tool: { ...CODEX }, accounts: [cw, cp], mode: 'notify', lanes: [] }), { text: 'New terminals use: Work.', link: null });
+});
+
+test('a tool with no usage reading that is on the list says why Use for new terminals is not offered, and how to get it back', () => {
+  const GEMINI = { id: 'gemini', name: 'Gemini CLI', hasQuota: false, followsLanes: true, activeAccountId: 'gemini-a', runOutLine: 'Gemini CLI reports no usage, so Switchboard does not switch its plan accounts.' };
+  const ga = { id: 'gemini-a', provider: 'gemini', label: 'GemA', login: signedIn };
+  const gb = { id: 'gemini-b', provider: 'gemini', label: 'GemB', login: signedIn };
+  assert.deepEqual(toolSummary({ tool: GEMINI, accounts: [ga, gb], mode: 'auto', lanes: [lane('g1', 'gemini-a', 'gemini', 'google')] }), {
+    text: 'New terminals use: GemA. Gemini CLI reports no usage, so Switchboard does not switch its plan accounts. Gemini CLI is on the switching list, so Use for new terminals is not offered. To choose by hand, set When an account runs out to Tell me or Do nothing.',
+    link: null,
+  });
+  assert.equal(toolSummary({ tool: { ...GEMINI, runOutLine: null }, accounts: [ga, gb], mode: 'auto' }).text,
+    'New terminals use: GemA. Gemini CLI is on the switching list, so Use for new terminals is not offered. To choose by hand, set When an account runs out to Tell me or Do nothing.');
+  // The card agrees: it offers no Use for new terminals while the tool follows the list.
+  const card = accountCardView({ tool: GEMINI, account: gb, login: signedIn });
+  assert.equal(card.buttons.some((b) => b.kind === 'use'), false);
+  // Off the list, the cards offer it again and the line says nothing about it.
+  assert.doesNotMatch(toolSummary({ tool: { ...GEMINI, followsLanes: false }, accounts: [ga, gb], mode: 'auto' }).text, /not offered/);
 });
 
 test('every tool gets its line, from its own accounts', () => {

@@ -55,7 +55,9 @@ For deep-dives into architecture, guides, and full command references, see the *
   are not touched." Once the terminal opens, a card stays above the add button until the
   sign-in lands, however often the page is drawn: "Waiting for you to sign in to Work in the
   terminal that just opened.", with "Open the terminal again" and "Stop waiting" (the account
-  stays listed, as not signed in). After five minutes it reads "Not signed in to Work yet.".
+  stays listed, as not signed in). After five minutes it reads "Not signed in to Work yet.",
+  or, for Sign in again on an account that was already signed in (which its card still
+  says), "Switchboard has not seen a new sign-in to Work yet.".
   When the sign-in lands it says "Work is signed in." and offers "Use Work for new terminals
   now" and "Keep using Main" (just "Got it" where no switch is offered). After a second Claude
   Code or Codex account it also asks "What should happen when one runs out?" with the same
@@ -94,8 +96,8 @@ For deep-dives into architecture, guides, and full command references, see the *
   "Needs a new sign-in" opens by itself. "Details" with its arrow at the right of a card opens
   or folds that one card ("Show details" at the top opens them all). Every card of an installed tool has "Open
   terminal" (hover text: "Only that window uses Work. Everything else stays as it is."), and
-  the accounts new terminals do not use have "Use for new terminals", except while the
-  switching list picks the tool's account. Rename, Color, Sign in again, Sign out and Remove
+  the accounts new terminals do not use have "Use for new terminals", except on a signed-out
+  card and while the switching list picks the tool's account. Rename, Color, Sign in again, Sign out and Remove
   are in the card's "..." menu (Open terminal moves there too on a signed-out card, where
   Sign in takes its place). What a card says and offers is decided in
   `core/account-cards.js`; the page only draws it. Antigravity has a card on Accounts only
@@ -300,7 +302,10 @@ Six tabs, each with one line under the strip that says what it is for:
   Claude Code that only switches by itself from the switching list says so ("New terminals
   use: Work. Codex only switches by itself from the switching list.") with "Add both
   accounts" ("Add all 3 accounts" for three), which puts each of them on the list as a row
-  of its own, the way "Put my accounts on the list" does. A tool none of whose accounts new
+  of its own, the way "Put my accounts on the list" does. A tool Switchboard reads no usage
+  for (Gemini CLI, Qwen Code) that is on the list adds why its cards have no "Use for new
+  terminals": "Gemini CLI is on the switching list, so Use for new terminals is not offered.
+  To choose by hand, set When an account runs out to Tell me or Do nothing." A tool none of whose accounts new
   terminals use keeps the count of its accounts and folders. The line is worded in
   `core/switching-list.js` (toolSummary).
 - Accounts, Switching list has one line per row, in the list's order; drag a row by its grip
@@ -311,11 +316,19 @@ Six tabs, each with one line under the strip that says what it is for:
   ("Subscription", or "Pay per use (API key)" with its spending limit). Under that is one
   state, with the button that fixes it where there is one: "New terminals use this",
   "Ready", "Nearly at limit, resets Thu 8:00 PM", "Limit reached, back Thu 8:00 PM", "Usage
-  unknown", "Sign-in not known", "Not signed in" with Sign in, "No spending limit, so this
+  unknown · last read 2:10 PM" ("· not read yet" when there is no reading), "Sign-in not
+  known · checked 3:47 AM", "Not signed in" with Sign in, "No spending limit, so this
   row is skipped" with "Set spending limit", or "Cannot be picked: the account is no longer
-  on Switchboard's list" with Remove. A Claude Code row also says "Approved for lending", or
-  "Not approved for lending" with Approve ("Approve again" when it had one before), the same
-  button as on Health, Checks. The row's "..." menu has Color, "Set spending limit" for a
+  on Switchboard's list" with Remove. A Claude Code row also says "Approved for lending",
+  "Not approved for lending" with Approve ("Approve again" when it had one before), or
+  "Approval no longer matches the sign-in" with Approve again when the folder is now signed
+  in as a different account (or the approval does not say who gave it), the same rule
+  lending, `switchboard run` and Health use; the button is the same as on Health, Checks.
+  The page draws itself again when what it shows changes: after its own buttons, on every
+  refresh the rest of the window gets (the tray changing accounts, a setting saved in the
+  window), when the window is shown again, and once a minute while it is on screen (a limit
+  resetting, a sign-in or approval finished elsewhere, a change from the command line);
+  after Approve or a row's Sign in it watches that row until it changes. The row's "..." menu has Color, "Set spending limit" for a
   pay-per-use row, and Remove, which asks first and keeps the account and its sign-in. Above
   the rows, one line says the rule in force ("When an account runs out is set to Switch
   automatically: the account whose week resets soonest goes first, and this list decides the

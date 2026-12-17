@@ -664,11 +664,11 @@ test('Accounts draws each card from core, the waiting cards above Add, and Antig
   assert.ok(lift('cardShell').startsWith('function cardShell({ titleId, title, badge = null, person = null, wrapPerson = false, folder = null, actions = [], accent = false, handle = false, compact = null, color = null, onColor = null, details = false, titleExtra = null, lines = null }) {'));
 });
 
-test('Desktop apps has no Terminals strip, and its note says where Open terminal went', () => {
+test('Desktop apps has no Terminals strip, and its note says where Open terminal went, for a tool with an account card or without', () => {
   const apps = lift('renderApps');
   assert.ok(apps.includes("  panel.appendChild(el('p', 'panelnote', APPS_NOTE));\n  realPanel.replaceChildren(...panel.childNodes);\n"));
   assert.doesNotMatch(apps, /fillTerminals\(|'grouphead', 'Open terminal'|A terminal button opens/);
-  assert.equal(lift('APPS_NOTE'), "const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it.';");
+  assert.equal(lift('APPS_NOTE'), "const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it. A tool with no account card opens from Open a terminal in the tray menu.';");
 });
 
 test('Health draws every check through the row that carries its fix', () => {
@@ -685,7 +685,10 @@ test('the stylesheet rules the account card work added are pinned whole', () => 
     '  .account-head.stacked{display:block}',
     '  .head-row{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}',
     '  .head-row .account-title{flex:1 1 auto;min-width:0}',
-    '  .head-row .account-actions{width:auto;margin-left:auto;justify-content:flex-end;flex-wrap:nowrap;flex:0 0 auto}',
+    "  /* The buttons share the name's row while they fit, drop under it when they do not, and",
+    '     wrap onto a second line when even a row of their own is too narrow, because the card',
+    '     hides whatever spills past its edge. */',
+    '  .head-row .account-actions{width:auto;margin-left:auto;justify-content:flex-end;flex-wrap:wrap;flex:0 1 auto;max-width:100%}',
     '  .head-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:3px;font-size:.74rem;line-height:1.4;min-width:0}',
     '  .head-line .account-person{margin-top:0;min-width:0}',
     '  .head-line.quiet{color:var(--muted)}',

@@ -379,6 +379,9 @@ async function stateSnapshot(forceAuthAccountId = null) {
   // time because T3 is changed in T3, and the file is a few kilobytes.
   const t3Colors = matchT3Colors(reg, readT3Instances());
   const themeInfo = currentThemeInfo(settings.theme);
+  // When each sign-in was read: a Claude Code one when its cached check was made, the others
+  // just now. The cards and the Switching list say it beside a sign-in that is not known.
+  const checkedAt = (a) => authCache.get(a.id)?.at ?? Date.now();
   return {
     accounts,
     laneAccounts,
@@ -399,13 +402,15 @@ async function stateSnapshot(forceAuthAccountId = null) {
     // What each account card says and offers, and the cards waiting for a sign-in, decided
     // in core from the sign-ins read above. A Claude Code sign-in was read when its cached
     // check was made; the others were read just now.
-    cards: accountCardViews({ providers, accounts, checkedAt: (a) => authCache.get(a.id)?.at ?? Date.now(), nameOffers }),
+    // cards: accountCardViews({ providers, accounts, checkedAt: (a) => authCache.get(a.id)?.at ?? Date.now(), nameOffers }),
+    cards: accountCardViews({ providers, accounts, checkedAt, nameOffers }),
     signInWaits: signInWaitViews({ waits: signInWaits.list(), accounts, providers, settings, installed, stampOf: credentialStamp }),
     // The line under each tool's heading on Accounts, and the whole Switching list page,
     // worded in core from the sign-ins and readings above, the order the rows are really
     // used in and their approvals, so the page draws and decides nothing.
     toolSummaries: toolSummaries({ providers, accounts, mode: settings.quotaWatch, lanes: settings.lanes }),
-    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES }),
+    // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES }),
+    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),
     theme: themeInfo.theme,
     effectiveTheme: themeInfo.effectiveTheme,
     version: app.getVersion(),

@@ -413,7 +413,10 @@
   .account-head.stacked{display:block}
   .head-row{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
   .head-row .account-title{flex:1 1 auto;min-width:0}
-  .head-row .account-actions{width:auto;margin-left:auto;justify-content:flex-end;flex-wrap:nowrap;flex:0 0 auto}
+  /* The buttons share the name's row while they fit, drop under it when they do not, and
+     wrap onto a second line when even a row of their own is too narrow, because the card
+     hides whatever spills past its edge. */
+  .head-row .account-actions{width:auto;margin-left:auto;justify-content:flex-end;flex-wrap:wrap;flex:0 1 auto;max-width:100%}
   .head-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:3px;font-size:.74rem;line-height:1.4;min-width:0}
   .head-line .account-person{margin-top:0;min-width:0}
   .head-line.quiet{color:var(--muted)}
@@ -814,6 +817,10 @@ function openTab(name) {
   if (dest.panel !== 'gateway' && gatewayTimer) {
     clearInterval(gatewayTimer);
     gatewayTimer = null;
+  }
+  if (dest.panel !== 'lanes' && switchingWatch.timer) {
+    clearInterval(switchingWatch.timer);
+    switchingWatch.timer = null;
   }
   if (dest.view) mcpView = dest.view;
   if (dest.browse) mcpBrowseKind = dest.browse;
@@ -3420,8 +3427,9 @@ function switchingRow(row, { reorderable = false, onAction = () => {} } = {}) {
 
 /**
  * What a row's buttons and menu items do. Each ends by drawing the page again from what
- * core now says, except the approval, which opens a window and changes nothing here until
- * the token is pasted (the settings watcher redraws then).
+ * core now says, except Sign in and Approve: they open a terminal or a window and change
+ * nothing here until the person finishes there, so they watch that row until core says
+ * something else about it (watchSwitchingRow).
  */
 async function switchingAction(item, row, anchor) {
   if (item.kind === 'signin') {
@@ -3431,7 +3439,8 @@ async function switchingAction(item, row, anchor) {
       toast('Could not open sign-in: ' + (e.message || e));
       return;
     }
-    renderLanes();
+    // renderLanes();
+    watchSwitchingRow(row);
   } else if (item.kind === 'approve') {
     if (!confirm(item.confirm)) return;
     try {
@@ -3439,7 +3448,9 @@ async function switchingAction(item, row, anchor) {
       toast(r.did || 'Done.');
     } catch (e) {
       toast('Could not open the approval: ' + (e.message || e));
+      return;
     }
+    watchSwitchingRow(row);
   } else if (item.kind === 'color') {
     openColorPicker(anchor, row.account, { t3Color: t3Colors[row.account.id], onSaved: renderLanes });
   } else if (item.kind === 'budget') {
@@ -3593,9 +3604,81 @@ async function renderLanes() {
     if (!isCurrentRender('lanes', seq)) return;
     t3Colors = state.t3Colors ?? {};
     realPanel.replaceChildren(...switchingListPage(state.switchingList).childNodes);
+    switchingWatch.drawn = JSON.stringify(state.switchingList);
+    watchSwitchingList(seq);
   } catch (e) {
     if (isCurrentRender('lanes', seq)) realPanel.innerHTML = `<div class="empty">Could not load the switching list: ${esc(e.message || e)}</div>`;
   }
+}
+
+/**
+ * What keeps the Switching list current, the way the minute check keeps Accounts current:
+ * `drawn` is core's view the page was last drawn from, as one comparable string; `timer` the
+ * minute check; `rows` the rows being watched after their own Sign in or Approve.
+ */
+const switchingWatch = { drawn: null, timer: null, rows: new Set() };
+
+/**
+ * Draw the Switching list again when what core says about it has changed since it was
+ * drawn: a row's sign-in, limit, approval or place in the order, the account new terminals
+ * use, or a setting. Only while the page is on screen, and never under an open add form or
+ * "..." menu, because a redraw would throw away what the person was in the middle of. Called
+ * on every refresh the window gets, when the window is shown again and by the minute check,
+ * so a change made in the tray, a terminal or a browser shows here too.
+ */
+async function refreshLanesIfChanged() {
+  const panel = $('#tab-lanes');
+  if (!panel.classList.contains('on')) return false;
+  const seq = renderSeqs['lanes'];
+  let state;
+  try {
+    state = await sb.state();
+  } catch {
+    return false;
+  }
+  if (!isCurrentRender('lanes', seq)) return false;
+  if (JSON.stringify(state.switchingList) === switchingWatch.drawn) return false;
+  if (panel.querySelector('.sl-add') || [...panel.querySelectorAll('.menu')].some((m) => m.classList.contains('open'))) return false;
+  renderLanes();
+  return true;
+}
+
+/**
+ * The minute check, as watchAccountUsage does for Accounts: a limit that resets, or a sign-in
+ * or approval finished somewhere else, changes nothing the window is told about. One timer at
+ * a time, replaced by the next drawing; a tick does nothing while the page is off screen or
+ * the window is away in the tray, and leaving the page stops it (openTab).
+ */
+function watchSwitchingList(seq) {
+  clearInterval(switchingWatch.timer);
+  switchingWatch.timer = setInterval(() => {
+    if (!shouldPollUsage({
+      current: isCurrentRender('lanes', seq),
+      tabOn: $('#tab-lanes').classList.contains('on'),
+      hidden: document.hidden,
+    })) return;
+    refreshLanesIfChanged();
+  }, USAGE_POLL_MS);
+}
+
+/**
+ * After a row's own Sign in or Approve, watch that row until core says something else about
+ * it (the sign-in or the approval landed), then draw the page again, so the row never goes on
+ * offering a fix that is done. Once per row at a time; a person who takes longer than the
+ * watch is caught by the minute check.
+ */
+function watchSwitchingRow(row) {
+  if (switchingWatch.rows.has(row.id)) return;
+  switchingWatch.rows.add(row.id);
+  const drawn = JSON.stringify([row.state, row.lending]);
+  const over = () => {
+    switchingWatch.rows.delete(row.id);
+    refreshLanesIfChanged();
+  };
+  pollUntil(async () => {
+    const now = (await sb.state()).switchingList?.rows?.find((r) => r.id === row.id);
+    return !now || JSON.stringify([now.state, now.lending]) !== drawn;
+  }, over, over);
 }
 
 // The three answers to "Who may connect", in one wording wherever they are offered. The
@@ -4376,8 +4459,10 @@ async function openApp(a, profileDir) {
 }
 
 // The line at the foot of Desktop apps. It used to explain the terminal buttons too, which
-// are now on the account cards and the tools themselves.
-const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it.';
+// are now on the account cards; a tool with no account card (most of the command-line tools
+// Switchboard installs) still opens from the tray menu, so the line says so.
+// const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it.';
+const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it. A tool with no account card opens from Open a terminal in the tray menu.';
 
 async function renderApps() {
   const seq = beginRender('apps');
@@ -4395,7 +4480,7 @@ async function renderApps() {
   panel.appendChild(tabSubtabs('providers', 'apps'));
 
   // The Terminals strip is gone from here: Open terminal is on each account card on
-  // Accounts, on each tool on Tools, Command-line tools, and in the tray menu.
+  // Accounts, and Open a terminal in the tray menu covers every tool, with or without a card.
   // panel.appendChild(el('div', 'grouphead', 'Open terminal'));
   // panel.appendChild(el('p', 'panelnote', 'Opens that tool on that account in a new terminal. Only that window uses it.'));
   // const terminals = el('div');
@@ -7488,6 +7573,7 @@ document.addEventListener('visibilitychange', () => {
     }
   } else {
     if ($('#tab-accounts').classList.contains('on')) refreshVisibleUsage();
+    refreshLanesIfChanged();
     if ($('#tab-apps').classList.contains('on') && !runningTimer) {
       watchRunning('apps', renderSeqs['apps'] || 0);
     }
@@ -7499,7 +7585,13 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-sb.onRefresh(() => renderAccounts());
+// sb.onRefresh(() => renderAccounts());
+// The Switching list shows the same sign-ins, accounts and settings, so a refresh reaches it
+// too, while it is on screen (refreshLanesIfChanged).
+sb.onRefresh(() => {
+  renderAccounts();
+  refreshLanesIfChanged();
+});
 // "When an account runs out" or "Start with Windows" changed somewhere (the tray menu, the
 // Accounts row, the command line). Accounts redraws on the refresh that comes with it.
 if (sb.onEverydayChanged) sb.onEverydayChanged(() => refreshEverydayCard());

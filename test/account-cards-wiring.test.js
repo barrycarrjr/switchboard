@@ -32,7 +32,8 @@ test('the waits and the names offered are held once, in the main process', () =>
 });
 
 test('the state the window draws carries every card and every waiting card, worded by core', () => {
-  has(MAIN, '    cards: accountCardViews({ providers, accounts, checkedAt: (a) => authCache.get(a.id)?.at ?? Date.now(), nameOffers }),\n', 'the cards');
+  has(MAIN, '    cards: accountCardViews({ providers, accounts, checkedAt, nameOffers }),\n', 'the cards');
+  has(MAIN, '  const checkedAt = (a) => authCache.get(a.id)?.at ?? Date.now();\n', 'when each sign-in was read');
   has(MAIN, '    signInWaits: signInWaitViews({ waits: signInWaits.list(), accounts, providers, settings, installed, stampOf: credentialStamp }),\n', 'the waiting cards');
 });
 

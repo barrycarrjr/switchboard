@@ -8,7 +8,7 @@ import { retiredIn, withoutLogLines } from '../test-support/retired-words.js';
 import { ALLOWED, COMMAND_LINE_ONLY } from '../test-support/window-words-allowed.js';
 import { trayModel, trayTooltip, trayFlyoutModel } from '../core/tray.js';
 import { followsLanesNote } from '../core/lanes.js';
-import { SWITCHING_LIST_FOOT } from '../core/switching-list.js';
+import { SWITCHING_LIST_FOOT, switchingListView } from '../core/switching-list.js';
 import { pageWithoutComments } from '../test-support/code-only.js';
 import { lendableClaudeAccounts } from '../core/t3env.js';
 import { createGatewayServer, gatewayRecordFacts, gatewayRequestKind } from '../core/gateway.js';
@@ -647,13 +647,16 @@ test('the names the page shows for tools, makers and Who may connect come from c
   assert.equal(scope('lan', words), words.lan);
   assert.equal(scope('nonsense', words), words['localhost-wsl'], 'a value core does not word reads as the default choice');
   assert.equal(scope('constructor', words), words['localhost-wsl']);
-  const tool = new Function(`${lift('laneToolLabel')}\nreturn laneToolLabel;`)();
-  assert.equal(tool({ harness: 'claude', provider: 'anthropic' }, 'Claude Code', 'Anthropic'), 'Claude Code (Anthropic)');
-  assert.equal(tool({ harness: 'qwen', provider: 'qwen' }, 'Qwen Code', null), 'Qwen Code', 'a maker with no name is left out, not shown as its id');
-  // The watch's three choices are quoted in the page's sentences; they must be core's words.
+  // A Switching list row names its tool and maker from core's lists (switchingListView), and
+  // leaves out a maker that has no name rather than showing its id.
+  const row = (harness, provider, names) => switchingListView({ settings: { lanes: [{ id: 'l', harness, provider, accountId: 'a', billing: 'subscription' }] }, accounts: [{ id: 'a', provider: harness, label: 'A' }], toolNames: names, vendorNames: { anthropic: 'Anthropic' }, identityOf: () => null }).rows[0].tool;
+  assert.equal(row('claude', 'anthropic', { claude: 'Claude Code' }), 'Claude Code (Anthropic) · Subscription');
+  assert.equal(row('qwen', 'qwen', { qwen: 'Qwen Code' }), 'Qwen Code · Subscription', 'a maker with no name is left out, not shown as its id');
+  // The watch's three choices are quoted in the Switching list's rule line; they must be core's words.
   const auto = trayModel({ providers: [], accounts: [], watchMode: 'auto' }).find((r) => r.modes)?.modes.find((m) => m.id === 'auto').label;
   assert.equal(auto, 'Switch automatically');
-  assert.ok(html.includes(`On ${auto} the account`) && html.includes(`is set to ${auto}`), 'the switching list sentences name the choice by its own words');
+  const rule = switchingListView({ settings: { lanes: [{ id: 'l', harness: 'claude', provider: 'anthropic', accountId: 'a' }], quotaWatch: 'auto' }, identityOf: () => null }).rule.parts.map((p) => p.text).join('');
+  assert.ok(rule.startsWith(`When an account runs out is set to ${auto}: the account`), 'the switching list sentences name the choice by its own words');
   const off = trayModel({ providers: [], accounts: [], watchMode: 'off' }).find((r) => r.modes)?.modes.find((m) => m.id === 'off').label;
   assert.ok(read('src/ui/usage-monitor.html').includes(`?? '${off}'`), 'the Usage Monitor falls back to the same words');
 });
@@ -677,9 +680,15 @@ test('every one line in the words reference is in plain sight in the window, or 
   // The reference promises the line the window shows under each name; this keeps that true.
   // Only drawn text counts: a one line is never only hover text, and a line kept as a named
   // text that nothing draws is not shown either.
+  // The pages are read with their comments taken out, so a line kept only in commented-out
+  // code is not shown. The Switching list's words are core's (switchingListView), which the
+  // page draws as they come, so they are read from the view itself.
   const doc = read('docs/references/window-words.md');
+  const list = switchingListView({ settings: { lanes: [{ id: 'l', harness: 'claude', provider: 'anthropic', accountId: 'a' }], quotaWatch: 'auto' }, identityOf: () => null });
+  const fromCore = [list.lead, list.foot, list.rule.parts.map((p) => p.text).join(''), switchingListView({ settings: { lanes: [] } }).intro];
   const shown = ['src/ui/index.html', 'src/ui/usage-monitor.html']
-    .flatMap((rel) => visibleText(read(rel), { html: true, drawnOnly: true }).map((t) => t.text.toLowerCase()))
+    .flatMap((rel) => visibleText(pageWithoutComments(read(rel)), { html: true, drawnOnly: true }).map((t) => t.text.toLowerCase()))
+    .concat(fromCore.map((t) => t.toLowerCase()))
     .join('\n');
   const rows = doc.split('\n').filter((l) => /^\| /.test(l) && !/^\| (Thing|---)/.test(l)).map((l) => l.split(' | '));
   assert.ok(rows.length >= 40, `read the tables (${rows.length} rows)`);

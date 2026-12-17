@@ -12,7 +12,7 @@ import { TOOLS } from './providers.js';
  * the switching list). What cannot be read is said to be unknown, never guessed.
  */
 
-/** How long the waiting card says "Waiting for you to sign in" before it says "Not signed in yet". */
+/** How long the waiting card says "Waiting for you to sign in" before it says that no sign-in has been seen yet (lateText). */
 export const SIGN_IN_WAIT_MS = 5 * 60 * 1000;
 
 /** The line under the name box of "+ Add <tool> account", so nobody is surprised by the terminal and the browser. */
@@ -233,12 +233,27 @@ function listed(names) {
 }
 
 /**
+ * What the waiting card says once SIGN_IN_WAIT_MS has passed without a new sign-in. It sits
+ * beside the account's own card, so it may not contradict it: "Not signed in to Work yet."
+ * only while the sign-in reads as signed out and was not signed in before; an account that
+ * was signed in when Sign in again opened the terminal still is, so its card says "Signed
+ * in" or "Needs a new sign-in" and this says only that no new sign-in has been seen; one
+ * whose sign-in cannot be read is not said to be signed out.
+ */
+function lateText(label, before, login) {
+  if (before?.signedIn === true) return `Switchboard has not seen a new sign-in to ${label} yet.`;
+  if (login.signedIn === false) return `Not signed in to ${label} yet.`;
+  return `Switchboard has not seen a sign-in to ${label} yet.`;
+}
+
+/**
  * The waiting cards, one per sign-in being waited for, in the order they started.
  *
  * - waiting: "Waiting for you to sign in to Work in the terminal that just opened." with
  *   "Open the terminal again" and "Stop waiting".
- * - late: after SIGN_IN_WAIT_MS, "Not signed in to Work yet." with the same two buttons.
- *   Stopping leaves the account listed as not signed in.
+ * - late: after SIGN_IN_WAIT_MS, "Not signed in to Work yet." with the same two buttons, or
+ *   "Switchboard has not seen a new sign-in to Work yet." when Work was signed in before
+ *   (lateText). Stopping leaves the account as its own card says it is.
  * - landed: "Work is signed in." with "Use Work for new terminals now" and "Keep using
  *   Main" where a switch is allowed, otherwise "Got it". After a second Claude Code or
  *   Codex account it asks what should happen when one runs out (`ask`), and for Codex it
@@ -264,7 +279,8 @@ export function signInWaitViews({ waits = [], accounts = [], providers = {}, set
         accountId: account.id,
         provider: w.provider,
         kind: late ? 'late' : 'waiting',
-        text: late ? `Not signed in to ${label} yet.` : `Waiting for you to sign in to ${label} in the terminal that just opened.`,
+        // text: late ? `Not signed in to ${label} yet.` : `Waiting for you to sign in to ${label} in the terminal that just opened.`,
+        text: late ? lateText(label, w.before, login) : `Waiting for you to sign in to ${label} in the terminal that just opened.`,
         buttons: again,
         ask: null,
         list: null,

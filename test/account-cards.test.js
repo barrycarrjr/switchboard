@@ -308,6 +308,29 @@ test('after five minutes the waiting card says Not signed in yet and keeps both 
   assert.equal(SIGN_IN_WAIT_MS, 5 * 60 * 1000);
 });
 
+test('after five minutes of Sign in again on an account that is still signed in, the waiting card never says it is not signed in', () => {
+  const late = (before, login) => {
+    const waits = waitsAt(CLOCK);
+    waits.start({ id: 'claude-work', provider: 'claude' }, { before });
+    const account = acct('claude-work', 'claude', 'Work', login);
+    const [view] = signInWaitViews({ waits: waits.list(), accounts: [account], providers: { claude: CLAUDE }, stampOf: () => 'old', now: CLOCK + SIGN_IN_WAIT_MS });
+    return { view, card: accountCardView({ tool: CLAUDE, account, login }) };
+  };
+  // Beside a card that says Signed in, and one that says Needs a new sign-in.
+  for (const login of [signedIn(), signedIn({ level: 'warn', detail: 'Login expires 1/1/2027. Sign in again' })]) {
+    const { view, card } = late({ signedIn: true, stamp: 'old' }, login);
+    assert.equal(view.kind, 'late');
+    assert.equal(view.text, 'Switchboard has not seen a new sign-in to Work yet.', card.stateText);
+    assert.notEqual(card.stateText, 'Not signed in');
+  }
+  // Signed in before and signed out since: still true, and the card says Not signed in.
+  assert.equal(late({ signedIn: true, stamp: 'old' }, signedOut()).view.text, 'Switchboard has not seen a new sign-in to Work yet.');
+  // A sign-in that cannot be read is not said to be signed out.
+  const unknown = late({ signedIn: null, stamp: null }, { signedIn: null, level: 'info', detail: 'Sign-in status unavailable' });
+  assert.equal(unknown.view.text, 'Switchboard has not seen a sign-in to Work yet.');
+  assert.equal(unknown.card.stateText, 'Sign-in not known');
+});
+
 test('when the sign-in lands the card offers the new account for new terminals or keeping the one in use', () => {
   const waits = waitsAt(CLOCK);
   waits.start({ id: 'claude-personal', provider: 'claude' }, { before: { signedIn: false, stamp: null } });
