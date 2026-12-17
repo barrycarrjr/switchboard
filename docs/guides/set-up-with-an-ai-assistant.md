@@ -155,8 +155,9 @@ is a fair way for me to see progress. "Start with Windows" changed from a comman
 there within about a minute while the panel shows, or as soon as I click into the window. It needs nothing from you; I can press "Hide" when we are finished.
 
 1. Run `switchboard accounts` and show me the list. Switchboard has already registered the
-   sign-in folders it found. Each one is named "Default", or after the end of its folder
-   name. It does not say which email a folder is signed in as, so ask me: "Which of your
+   sign-in folders it found. On a new install the tool's own folder is named after the part
+   of my Claude Code email before the @, or "Main"; an older install keeps "Default". Any
+   other folder is named after the end of its folder name. It does not say which email a folder is signed in as, so ask me: "Which of your
    subscriptions is each of these, do you have any that are not listed, and what short name
    do you want for each?"
 2. An account that is already listed needs no `add`. There is no command that renames an

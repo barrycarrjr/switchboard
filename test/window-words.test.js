@@ -8,6 +8,8 @@ import { retiredIn, withoutLogLines } from '../test-support/retired-words.js';
 import { ALLOWED, COMMAND_LINE_ONLY } from '../test-support/window-words-allowed.js';
 import { trayModel, trayTooltip, trayFlyoutModel } from '../core/tray.js';
 import { followsLanesNote } from '../core/lanes.js';
+import { SWITCHING_LIST_FOOT, switchingListView } from '../core/switching-list.js';
+import { pageWithoutComments } from '../test-support/code-only.js';
 import { lendableClaudeAccounts } from '../core/t3env.js';
 import { createGatewayServer, gatewayRecordFacts, gatewayRequestKind } from '../core/gateway.js';
 import { classifyRemoteAddress, createGatewayKey, verifyGatewayKey } from '../core/gateway-keys.js';
@@ -148,16 +150,18 @@ test('notice, dialog and log text in the main process: the first two are read, t
 });
 
 test('the switching list names the command line word once, in small type at its foot', () => {
-  const html = read('src/ui/index.html');
   const line = 'The command line calls each row a lane (switchboard lanes).';
-  assert.equal(html.split(line).length - 1, 1, 'said exactly once');
+  // Worded in core with the rest of the page, said exactly once there, and the page keeps
+  // no live copy of its own (the old page stays only as commented-out code).
+  assert.equal(SWITCHING_LIST_FOOT, line);
+  assert.equal(read('core/switching-list.js').split(line).length - 1, 1, 'said exactly once');
+  assert.ok(!pageWithoutComments(read('src/ui/index.html')).includes(line), 'the page draws core\'s words');
   // Small type, and the last thing the switching list page adds, so it sits at the foot.
-  const page = lift('renderLanes');
-  const at = page.indexOf(line);
-  const rest = page.slice(at);
-  const small = /^[^\n]*\);\n\s+(\w+)\.style\.fontSize = '\.72rem';\n\s+section\.appendChild\(\1\);\n/.exec(rest);
-  assert.ok(small, 'in .72rem type');
-  assert.doesNotMatch(rest.slice(small[0].length), /section\.appendChild\(/, 'and nothing is added to the page after it');
+  const page = lift('switchingListPage');
+  const foot = "  section.appendChild(el('p', 'panelnote sl-foot', esc(view.foot)));\n";
+  assert.ok(page.includes(foot), 'drawn as the foot line');
+  assert.doesNotMatch(page.slice(page.indexOf(foot) + foot.length), /section\.appendChild\(/, 'and nothing is added to the page after it');
+  assert.ok(read('src/ui/index.html').includes('  .sl-foot{margin:14px 2px 2px;font-size:.72rem}\n'), 'in .72rem type');
 });
 
 /** A page-level helper out of index.html, by text: a function to its closing brace, or a const table. */
@@ -578,6 +582,7 @@ test('alerts name the tool and the limit in words, while the payload keeps the i
  * a page that prints "claude" where "Claude Code" belongs is caught.
  */
 const ID_SPOTS = [
+  ['core/account-cards.js', '${account.provider}-default', 'the short name used in commands, compared, never shown'],
   ['src/main.js', 'unknown tool: ${provider}', 'an id no tool has: there is no name to give'],
   ["src/main.js", "${account?.provider ?? ''}:${path.resolve", 'a lookup key'],
   ['src/ui/index.html', '${q.vendor} usage', "the maker's name the reading carries (Anthropic), not an id"],
@@ -642,13 +647,16 @@ test('the names the page shows for tools, makers and Who may connect come from c
   assert.equal(scope('lan', words), words.lan);
   assert.equal(scope('nonsense', words), words['localhost-wsl'], 'a value core does not word reads as the default choice');
   assert.equal(scope('constructor', words), words['localhost-wsl']);
-  const tool = new Function(`${lift('laneToolLabel')}\nreturn laneToolLabel;`)();
-  assert.equal(tool({ harness: 'claude', provider: 'anthropic' }, 'Claude Code', 'Anthropic'), 'Claude Code (Anthropic)');
-  assert.equal(tool({ harness: 'qwen', provider: 'qwen' }, 'Qwen Code', null), 'Qwen Code', 'a maker with no name is left out, not shown as its id');
-  // The watch's three choices are quoted in the page's sentences; they must be core's words.
+  // A Switching list row names its tool and maker from core's lists (switchingListView), and
+  // leaves out a maker that has no name rather than showing its id.
+  const row = (harness, provider, names) => switchingListView({ settings: { lanes: [{ id: 'l', harness, provider, accountId: 'a', billing: 'subscription' }] }, accounts: [{ id: 'a', provider: harness, label: 'A' }], toolNames: names, vendorNames: { anthropic: 'Anthropic' }, identityOf: () => null }).rows[0].tool;
+  assert.equal(row('claude', 'anthropic', { claude: 'Claude Code' }), 'Claude Code (Anthropic) · Subscription');
+  assert.equal(row('qwen', 'qwen', { qwen: 'Qwen Code' }), 'Qwen Code · Subscription', 'a maker with no name is left out, not shown as its id');
+  // The watch's three choices are quoted in the Switching list's rule line; they must be core's words.
   const auto = trayModel({ providers: [], accounts: [], watchMode: 'auto' }).find((r) => r.modes)?.modes.find((m) => m.id === 'auto').label;
   assert.equal(auto, 'Switch automatically');
-  assert.ok(html.includes(`On ${auto} the account`) && html.includes(`is set to ${auto}`), 'the switching list sentences name the choice by its own words');
+  const rule = switchingListView({ settings: { lanes: [{ id: 'l', harness: 'claude', provider: 'anthropic', accountId: 'a' }], quotaWatch: 'auto' }, identityOf: () => null }).rule.parts.map((p) => p.text).join('');
+  assert.ok(rule.startsWith(`When an account runs out is set to ${auto}: the account`), 'the switching list sentences name the choice by its own words');
   const off = trayModel({ providers: [], accounts: [], watchMode: 'off' }).find((r) => r.modes)?.modes.find((m) => m.id === 'off').label;
   assert.ok(read('src/ui/usage-monitor.html').includes(`?? '${off}'`), 'the Usage Monitor falls back to the same words');
 });
@@ -668,13 +676,33 @@ test('drawn text leaves out hover text, hints and a named text that nothing draw
   assert.equal(visibleText('<p title="Hover words in markup">Words between tags</p>').length, 2);
 });
 
+test('no page helper is left defined with nothing calling it, so dead code cannot keep a one line in plain sight', () => {
+  // The check below reads the page as text, so a retired helper left defined would keep its
+  // sentence "drawn" after nothing draws it any more. A helper nothing calls is commented
+  // out instead, the project's undo path, which the check skips. These three were already
+  // uncalled before the window redesign and belong to pages it has not rebuilt yet.
+  const OLDER = ['barClass', 'mcpChip', 'customizationClientChip'];
+  const page = pageWithoutComments(read('src/ui/index.html'));
+  const names = [...page.matchAll(/^(?:async function|function|const|let) ([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+  assert.ok(names.length > 200, `read the helpers (${names.length})`);
+  // A name used anywhere but its own definition, a spread such as `...name(` included.
+  const uncalled = names.filter((n) => (page.match(new RegExp(`(?<![\\w$])${n.replace(/\$/g, '\\$')}(?![\\w$])`, 'g')) ?? []).length < 2);
+  assert.deepEqual(uncalled.filter((n) => !OLDER.includes(n)), [], 'helpers nothing calls');
+});
+
 test('every one line in the words reference is in plain sight in the window, or says why not yet', () => {
   // The reference promises the line the window shows under each name; this keeps that true.
   // Only drawn text counts: a one line is never only hover text, and a line kept as a named
   // text that nothing draws is not shown either.
+  // The pages are read with their comments taken out, so a line kept only in commented-out
+  // code is not shown. The Switching list's words are core's (switchingListView), which the
+  // page draws as they come, so they are read from the view itself.
   const doc = read('docs/references/window-words.md');
+  const list = switchingListView({ settings: { lanes: [{ id: 'l', harness: 'claude', provider: 'anthropic', accountId: 'a' }], quotaWatch: 'auto' }, identityOf: () => null });
+  const fromCore = [list.lead, list.foot, list.rule.parts.map((p) => p.text).join(''), switchingListView({ settings: { lanes: [] } }).intro];
   const shown = ['src/ui/index.html', 'src/ui/usage-monitor.html']
-    .flatMap((rel) => visibleText(read(rel), { html: true, drawnOnly: true }).map((t) => t.text.toLowerCase()))
+    .flatMap((rel) => visibleText(pageWithoutComments(read(rel)), { html: true, drawnOnly: true }).map((t) => t.text.toLowerCase()))
+    .concat(fromCore.map((t) => t.toLowerCase()))
     .join('\n');
   const rows = doc.split('\n').filter((l) => /^\| /.test(l) && !/^\| (Thing|---)/.test(l)).map((l) => l.split(' | '));
   assert.ok(rows.length >= 40, `read the tables (${rows.length} rows)`);
