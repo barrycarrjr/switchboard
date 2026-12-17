@@ -10,7 +10,7 @@ import { attentionSummary, oneRunAtATime } from '../core/attention.js';
 import { DESKTOP_STALE_MS, heldReadingIsNewer, inheritResetTimes, providerQuota, readClaudeAccountIdentity, readDesktopUsage, fetchAntigravityQuota } from '../core/quota.js';
 import { lastSharedQuota, readSharedQuota, shareAntigravityQuota, sharedQuotaKey, writeSharedQuota } from '../core/quota-cache.js';
 import { createLoginRenewer } from '../core/claude-renew.js';
-import { fetchAllProviderStatus } from '../core/provider-status.js';
+import { fetchAllProviderStatus, serviceStatusEntries } from '../core/provider-status.js';
 import { applyFix } from '../core/fixes.js';
 import { signinTerminal, laneTokenTerminal } from '../core/signin.js';
 import { signOutAccount, signoutSupported } from '../core/signout.js';
@@ -1984,8 +1984,8 @@ ipcMain.handle('sb:attention', async () => attentionSummary({ checks: await doct
 // none of sb:doctor's account/settings gathering. `force` is what the Health tab's
 // "Check now" button sends to skip the shared five-minute cache.
 ipcMain.handle('sb:providerHealth', async (_e, force = false) => {
-  const health = await fetchAllProviderStatus({ force });
-  return TOOLS.map((t) => ({ id: t.id, name: t.name, ...health[t.id] }));
+  const [health, installedIds] = await Promise.all([fetchAllProviderStatus({ force }), installedCustomizationToolIds().catch(() => null)]);
+  return serviceStatusEntries(TOOLS, health, installedIds);
 });
 
 /**

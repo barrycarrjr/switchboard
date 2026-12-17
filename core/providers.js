@@ -6,6 +6,7 @@ import path from 'node:path';
 import { freshPathDirs } from './env.js';
 import { agyUpdateClaim, markAgyCheckDone } from './agy-updates.js';
 import { cliLaunch } from './cli-launch.js';
+import { PROVIDERS } from './accounts.js';
 
 const run = promisify(execFile);
 
@@ -55,6 +56,16 @@ export const TOOLS = [
 export function toolName(id) {
   const key = String(id ?? '');
   return TOOLS.find((t) => t.id === key)?.name ?? key;
+}
+
+/**
+ * Whether Switchboard can keep several accounts of a tool, each in its own folder. Only
+ * the tools in core/accounts.js PROVIDERS can; every other tool has one sign-in per
+ * computer. The Tools page labels a card "Several accounts" and offers "Add account"
+ * from this answer, so the page never keeps a second list of its own.
+ */
+export function holdsSeveralAccounts(id) {
+  return Object.prototype.hasOwnProperty.call(PROVIDERS, String(id ?? ''));
 }
 
 /** Every tool's name by its id, for a page that names tools from data core sends. */
@@ -154,7 +165,7 @@ export async function toolExecutable(id) {
 }
 
 export async function detectTool(tool) {
-  const out = { id: tool.id, name: tool.name, url: tool.url ?? null, note: tool.note ?? null, bin: tool.bin ?? null, installed: false, onPath: false, version: null, path: null, install: tool.install, uninstallCmd: uninstallCmdFor(tool) };
+  const out = { id: tool.id, name: tool.name, url: tool.url ?? null, note: tool.note ?? null, bin: tool.bin ?? null, installed: false, onPath: false, version: null, path: null, install: tool.install, uninstallCmd: uninstallCmdFor(tool), severalAccounts: holdsSeveralAccounts(tool.id) };
   const found = await locate(tool);
   out.path = found.path;
   out.onPath = found.onPath;

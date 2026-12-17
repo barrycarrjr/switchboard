@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tempDir } from '../test-support/tempdir.js';
-import { TOOLS, detectTool, uninstallCmdFor, preferredExecutablePath } from '../core/providers.js';
+import { TOOLS, detectTool, uninstallCmdFor, preferredExecutablePath, holdsSeveralAccounts } from '../core/providers.js';
+import { PROVIDERS } from '../core/accounts.js';
 
 test('tool table invariants: unique ids, vendor sites, vendor install commands or honest notes', () => {
   const ids = TOOLS.map((t) => t.id);
@@ -101,4 +102,12 @@ test("Muse Code installs with Meta's own Windows script, and Switchboard does no
   assert.equal(muse.bin, 'muse');
   assert.equal(installCmdFor(muse, 'install'), 'irm https://dev.meta.ai/install.ps1 | iex');
   assert.equal(installCmdFor(muse, 'uninstall'), null);
+});
+
+test('the tools that can hold several accounts are exactly the ones accounts are kept for', () => {
+  const several = TOOLS.filter((t) => holdsSeveralAccounts(t.id)).map((t) => t.name);
+  assert.deepEqual(several, ['Claude Code', 'Codex', 'Gemini CLI', 'Qwen Code']);
+  assert.deepEqual(TOOLS.filter((t) => holdsSeveralAccounts(t.id)).map((t) => t.id).sort(), Object.keys(PROVIDERS).sort(), 'one list, read from core/accounts.js');
+  assert.equal(holdsSeveralAccounts('toString'), false, 'a name every object has is not a tool');
+  assert.equal(holdsSeveralAccounts(undefined), false);
 });

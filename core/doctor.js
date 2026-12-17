@@ -328,6 +328,15 @@ function inWords(ms) {
 }
 
 /**
+ * Whether the Ollama check belongs in this run: when Ollama is installed, or when the
+ * caller cannot say what is installed. The window and `switchboard doctor` both pass the
+ * same installed list, so they show or leave out the check together.
+ */
+export function shouldCheckOllama(isInstalled) {
+  return typeof isInstalled !== 'function' || isInstalled('ollama') === true;
+}
+
+/**
  * Health checks. Levels: ok, info, warn, bad. Checks report; fixes stay with the human
  * (removing an env var or a proxy entry is an explicit choice, not a side effect).
  */
@@ -598,14 +607,19 @@ export async function runChecks({
     }
   }
 
-  // 8. Local runtime reachability, informational only.
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1500);
-    const resp = await fetchImpl('http://127.0.0.1:11434/api/version', { signal: controller.signal }).finally(() => clearTimeout(timer));
-    if (resp.ok) checks.push({ id: 'ollama', level: 'ok', title: 'Ollama service is running', detail: 'Local models are available' });
-  } catch {
-    checks.push({ id: 'ollama', level: 'info', title: 'Ollama service not running', detail: 'Start it to use local models' });
+  // 8. Local runtime reachability, informational only, and only for someone who has
+  //    Ollama. It was asked on every computer, so a person who never installed Ollama
+  //    was told to start it. Without a way to tell what is installed the check still
+  //    runs, because saying nothing would hide it from the one person who needs it.
+  if (shouldCheckOllama(isInstalled)) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 1500);
+      const resp = await fetchImpl('http://127.0.0.1:11434/api/version', { signal: controller.signal }).finally(() => clearTimeout(timer));
+      if (resp.ok) checks.push({ id: 'ollama', level: 'ok', title: 'Ollama service is running', detail: 'Local models are available' });
+    } catch {
+      checks.push({ id: 'ollama', level: 'info', title: 'Ollama service not running', detail: 'Start it to use local models' });
+    }
   }
 
   return checks;

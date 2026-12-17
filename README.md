@@ -198,14 +198,28 @@ Six tabs, each with one line under the strip that says what it is for:
   accounts Switchboard may move work between or lend; the command line calls each row a
   lane, `switchboard lanes`).
 - Tools: Command-line tools (install and update) and Desktop apps (Open terminal, which
-  starts a tool on one account, and the app launchers).
+  starts a tool on one account, and the app launchers). Command-line tools shows what is
+  on this computer first: under "On this computer" one card per installed tool, with Open
+  terminal (a new terminal on the account new terminals use) and, on the four tools marked
+  "Several accounts" (Claude Code, Codex, Gemini CLI, Qwen Code), Add account, which opens
+  the Accounts tab at that tool's add form. The card's "..." button holds the rest:
+  Reinstall, Uninstall, Vendor site, and a terminal on any other account of that tool. A
+  card says "Installed, up to date" in green only when the update check answered for that
+  tool; otherwise it says "update status unknown" in grey, and with an update waiting it
+  says so and offers Update. Every tool that is not installed waits in one folded row
+  ("12 more tools you can add"), each with an Install button, together with the note on
+  how installs run. No button on the Tools pages is filled blue, because none of them has
+  one next step.
 - Add-ons: Rules (shared rules, the shared AI folder and its rule files, each tool's rules
   file, custom agents), Skills & plugins, MCP servers, Browse (ready-made skills, plugins
   and MCP servers, picked with a Type list) and Scheduled.
 - Other places: lending the Claude Code accounts signed in here to WSL, T3 Code or another
   computer (`switchboard gateway`, `switchboard t3`).
 - Health: Checks (sign-in, billing and setup problems, plus the background programs being
-  watched) and Service status (each AI service's public status page). The tab shows a small
+  watched) and Service status (each AI service's public status page). The Ollama check is
+  there only when Ollama is installed, in the window and in `switchboard doctor` alike.
+  Service status shows the services of the tools installed here, and "Show all 14" adds
+  the rest for as long as the window stays open. The tab shows a small
   amber dot while a check is a warning or a failure; the tray's "Run health checks" and the
   notices that point at problems open Checks.
 - Settings: General (the tray icon clicks and Appearance: Light, Dark or Match Windows),

@@ -11,6 +11,7 @@ import {
   worstLevel,
   classifyLiveResponse,
   fetchAllProviderStatus,
+  serviceStatusEntries,
 } from '../core/provider-status.js';
 
 function tmpFile() {
@@ -137,4 +138,31 @@ test('force skips the cache Check-now sends this when the person asks for a fres
   await fetchAllProviderStatus({ fetchImpl: counting, now: 1000, file });
   await fetchAllProviderStatus({ fetchImpl: counting, now: 2000, file, force: true });
   assert.equal(calls, Object.keys(LIVE_SOURCES).length * 2);
+});
+
+test('the service status list marks which tools are installed, in the tool table order', async () => {
+  const health = await fetchAllProviderStatus({ fetchImpl: async () => { throw new Error('offline'); }, now: 1000, file: tmpFile(), timeoutMs: 50 });
+  const list = serviceStatusEntries(TOOLS, health, new Set(['claude', 'codex']));
+  assert.deepEqual(list.map((e) => e.id), TOOLS.map((t) => t.id), 'every tool, in order');
+  assert.deepEqual(list.filter((e) => e.installed).map((e) => e.name), ['Claude Code', 'Codex']);
+  assert.equal(list.find((e) => e.id === 'gemini').installed, false);
+  assert.equal(list.find((e) => e.id === 'gemini').tier, 'limited', 'the reading itself is passed on unchanged');
+  assert.deepEqual(serviceStatusEntries(TOOLS, health, ['claude']).filter((e) => e.installed).map((e) => e.id), ['claude'], 'an array of ids works too');
+});
+
+test('the Ollama card points at the Ollama check only when that check exists', async () => {
+  const health = await fetchAllProviderStatus({ fetchImpl: async () => { throw new Error('offline'); }, now: 1000, file: tmpFile(), timeoutMs: 50 });
+  const withOllama = serviceStatusEntries(TOOLS, health, ['ollama']).find((e) => e.id === 'ollama');
+  assert.match(withOllama.summary, /See the Ollama check under Health, Checks\.$/);
+  const without = serviceStatusEntries(TOOLS, health, ['claude']).find((e) => e.id === 'ollama');
+  assert.doesNotMatch(without.summary, /See the Ollama check/, 'no pointer at a check that is not shown');
+  assert.match(without.summary, /once Ollama is installed/);
+  assert.doesNotMatch(STATIC_SOURCES.ollama.summary, /below/, 'the check is on another page, not below');
+});
+
+test('when what is installed cannot be read, every service says unknown rather than not installed', async () => {
+  const health = await fetchAllProviderStatus({ fetchImpl: async () => { throw new Error('offline'); }, now: 1000, file: tmpFile(), timeoutMs: 50 });
+  const list = serviceStatusEntries(TOOLS, health, null);
+  assert.ok(list.every((e) => e.installed === null));
+  assert.match(list.find((e) => e.id === 'ollama').summary, /under Health, Checks\.$/);
 });

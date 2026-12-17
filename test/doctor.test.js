@@ -111,6 +111,26 @@ test('unreachable ollama is informational, not an error', async () => {
   assert.equal(checks.find((x) => x.id === 'ollama').level, 'info');
 });
 
+test('a computer without Ollama is not told to start it, and nothing asks for it', async () => {
+  let asked = 0;
+  const counting = async () => { asked += 1; throw new Error('offline'); };
+  const checks = await runChecks({ env: envNone, fetchImpl: counting, isInstalled: (id) => id === 'claude' });
+  assert.equal(checks.some((x) => x.id === 'ollama'), false, 'no Ollama row on a computer without Ollama');
+  assert.equal(asked, 0, 'and its service is not even asked');
+});
+
+test('with Ollama installed the check runs as before, for the window and the command line alike', async () => {
+  const installed = await runChecks({ env: envNone, fetchImpl: noFetch, isInstalled: (id) => id === 'ollama' });
+  assert.equal(installed.find((x) => x.id === 'ollama')?.level, 'info', 'installed but not running is still said');
+  const running = await runChecks({ env: envNone, fetchImpl: async () => ({ ok: true }), isInstalled: (id) => id === 'ollama' });
+  assert.equal(running.find((x) => x.id === 'ollama')?.level, 'ok');
+});
+
+test('without a way to tell what is installed, the Ollama check still runs', async () => {
+  const checks = await runChecks({ env: envNone, fetchImpl: noFetch, isInstalled: null });
+  assert.ok(checks.find((x) => x.id === 'ollama'), 'not knowing is no reason to hide it');
+});
+
 test('a dead lane token warns, naming the account and the re-mint command, never the value', async () => {
   // Assembled at runtime so the fixture is a realistic secret without the source-tree
   // ratchet (generic.test.js) seeing the credential prefix in this file.
