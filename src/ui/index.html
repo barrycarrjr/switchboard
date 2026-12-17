@@ -206,6 +206,14 @@
   /* Lit while a health check needs the person; the count is in its label. */
   .tab-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn-fill);margin-left:5px;vertical-align:middle;position:relative;top:-1px}
   .tab-dot[hidden]{display:none}
+  /* The one status sentence under the strip (core/attention.js, statusView): a dot in the
+     state's colour and the words, which wrap rather than being cut. "Show" ends the sentence. */
+  .status-line{flex:0 0 auto;display:flex;align-items:flex-start;gap:7px;padding:8px 14px 0;font-size:.8rem;line-height:1.45;color:var(--ink)}
+  .status-line[hidden]{display:none}
+  .status-line i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto;margin-top:.42em}
+  .status-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+  .status-text .linkbtn{font-size:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px}
+  .hc.hc-shown{outline:2px solid var(--warn-fill);outline-offset:2px;border-radius:6px}
   /* The line under the strip that says what the tab is for, the same place on every tab. */
   .purpose{color:var(--ink);font-size:.84rem;line-height:1.45;margin:0;padding:12px 14px 0;text-wrap:pretty;flex:0 0 auto}
   .panel{display:none;padding:12px;overflow-y:auto;overflow-x:hidden;flex:1;min-width:0;max-width:100%;box-sizing:border-box}
@@ -785,6 +793,7 @@
     <button class="tab" data-tab="health">Health<span class="tab-dot" id="healthDot" hidden></span></button>
     <button class="tab" data-tab="settings">Settings</button>
   </div>
+  <div class="status-line" id="statusLine" role="status" hidden></div>
   <div class="notices" id="notices" aria-live="polite"></div>
   <p class="purpose" id="purpose">Your AI subscriptions. See how much each has left and choose which one new terminals use.</p>
   <div class="panel on" id="tab-accounts"><div class="empty">Loading&hellip;</div></div>
@@ -1048,6 +1057,8 @@ async function refreshHealthDot() {
   if (!dot || typeof sb === 'undefined' || !sb.attention) return;
   let r = null;
   try { r = await sb.attention(); } catch { return; }
+  // The same answer carries the status sentence, so the dot and the sentence never differ.
+  drawStatusLine(r);
   const view = healthDotView(r);
   dot.hidden = !view.show;
   const tab = dot.closest('.tab');
@@ -1076,11 +1087,85 @@ async function healthDotAtStart(bridge, refresh) {
   return shown;
 }
 
-/** What the Health tab says for one answer from core/attention.js. Pure for tests. */
+/**
+ * What the Health tab says for one answer from core/attention.js. Pure for tests. Only the
+ * things on Health count: lending being off needs the person too, but it is fixed on Other
+ * places, and the status sentence names it.
+ */
 function healthDotView(r) {
-  const count = r && r.needed ? Number(r.count) || 0 : 0;
+  const items = r && Array.isArray(r.items) ? r.items : null;
+  // const count = r && r.needed ? Number(r.count) || 0 : 0;
+  const count = !r || !r.needed ? 0 : items ? items.filter((i) => !i.place || i.place === 'health').length : Number(r.count) || 0;
   if (!count) return { show: false, label: '' };
   return { show: true, label: count === 1 ? 'Health: 1 check needs you' : `Health: ${count} checks need you` };
+}
+
+/**
+ * How the status sentence under the tab strip is drawn for one answer from core
+ * (core/attention.js, statusView). Pure for tests: amber while something needs the person,
+ * with "Show" taking them to the first thing; green when nothing does; grey before the
+ * checks have run once. An answer with no sentence (an older main process) hides the line.
+ */
+function statusLineView(r) {
+  if (!r || typeof r.text !== 'string' || !r.text.trim()) return { show: false, text: '', tone: 'off', target: null };
+  const tone = r.needed ? 'warn' : r.known === false ? 'off' : 'ok';
+  const target = r.needed && r.show && r.show.place ? { place: String(r.show.place), id: String(r.show.id ?? '') } : null;
+  return { show: true, text: r.text, tone, target };
+}
+
+/** Draws the status sentence under the tab strip from one answer. */
+function drawStatusLine(r) {
+  const box = $('#statusLine');
+  if (!box) return;
+  const view = statusLineView(r);
+  box.hidden = !view.show;
+  if (!view.show) {
+    box.replaceChildren();
+    return;
+  }
+  box.className = 'status-line ' + statusTone(view.tone);
+  const text = el('span', 'status-text', esc(view.text));
+  if (view.target) {
+    const show = el('button', 'linkbtn', 'Show');
+    show.type = 'button';
+    show.addEventListener('click', () => showAttention(view.target));
+    text.append(' ', show);
+  }
+  box.replaceChildren(el('i'), text);
+}
+
+/**
+ * The sentence again from the checks already run, for a redraw (sb:refresh) that must not
+ * start them: lending turned on or off, the "When an account runs out" setting changed.
+ */
+async function refreshStatusLine() {
+  if (typeof sb === 'undefined' || !sb.status) return;
+  let r = null;
+  try { r = await sb.status(); } catch { return; }
+  drawStatusLine(r);
+}
+
+/** The health check "Show" asked for, brought into view once Health has drawn. */
+let pendingCheck = null;
+
+/** "Show" on the status sentence: the tab of the first thing that needs the person. */
+function showAttention(target) {
+  if (!target || !target.place) return;
+  pendingCheck = target.place === 'health' && target.id ? target.id : null;
+  openTab(target.place);
+}
+
+/** Brings the check "Show" asked for into view and marks it; returns its row, or null. */
+function revealPendingCheck(panel) {
+  const id = pendingCheck;
+  pendingCheck = null;
+  if (!id || !panel) return null;
+  const row = [...panel.querySelectorAll('.hc')].find((r) => r.dataset.check === id) || null;
+  if (row) {
+    row.classList.add('hc-shown');
+    if (typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'center' });
+  }
+  return row;
 }
 
 function sectionSubtabs(items, activeId) {
@@ -2029,7 +2114,8 @@ function addAccountForm(p, button, { name = '', focus = true } = {}) {
   form.appendChild(input);
   form.appendChild(createButton);
   form.appendChild(cardButton('Cancel', close, { ghost: true }));
-  form.appendChild(cardButton('Use a folder that already has a login', () => { close(); addToolAccount(p); }, { link: true }));
+  // form.appendChild(cardButton('Use a folder that already has a login', () => { close(); addToolAccount(p); }, { link: true }));
+  form.appendChild(cardButton('I already have a signed-in folder for this account', () => { close(); addToolAccount(p); }, { link: true }));
   form.appendChild(el('p', 'add-account-note', esc(ADD_ACCOUNT_NOTE)));
   button.replaceWith(form);
   if (focus) input.focus();
@@ -7421,6 +7507,7 @@ async function appendBackgroundPrograms(panel, seq) {
  */
 function healthCheckRow(c) {
   const row = el('div', 'hc ' + c.level);
+  row.dataset.check = String(c.id ?? '');
   row.appendChild(el('div', 'hi', MARK[c.level] || 'i'));
   row.appendChild(el('div', 'hm', `${esc(c.title)}<span>${esc(c.windowDetail ?? c.detail)}</span>`));
   if (c.fix) {
@@ -7467,7 +7554,8 @@ async function renderHealth({ fresh = false } = {}) {
   panel.appendChild(tabSubtabs('health', 'health'));
 
   const groups = [
-    { key: 'billing', title: 'Billing & Routing Overrides', items: [] },
+    // { key: 'billing', title: 'Billing & Routing Overrides', items: [] },
+    { key: 'billing', title: 'Billing', line: 'Checks that nothing on this computer is forcing your tools to bill a different account.', items: [] },
     { key: 'lanes', title: 'Approval (setup token)', line: 'Your yes, given in the browser about once a year, that lets Switchboard lend one Claude Code account. Needed for lending; switchboard run uses it too. Terminals on this computer do not need it.', items: [] },
     { key: 'accounts', title: 'Account Sign-Ins', items: [] },
     { key: 'env', title: 'Environment & Local Runtimes', items: [] },
@@ -7506,6 +7594,7 @@ async function renderHealth({ fresh = false } = {}) {
 
   realPanel.replaceChildren(...panel.childNodes);
   watchRunning('health', seq);
+  revealPendingCheck(realPanel);
   // The checks just ran, so the dot follows them (core reuses this answer).
   refreshHealthDot();
 }
@@ -9599,6 +9688,9 @@ sb.onRefresh(() => {
   renderAccounts();
   refreshLanesIfChanged();
 });
+// The status sentence follows every refresh too (lending turned on or off, the "When an
+// account runs out" setting changed, a run of the checks), from what core already knows.
+sb.onRefresh(() => refreshStatusLine());
 // A "..." menu on the Switching list closes on any click or Escape anywhere in the window
 // (closeMenus), so either one may end the hold the menu put on drawing the page. Captured,
 // because a menu's own buttons stop the click on its way up.
@@ -9612,6 +9704,9 @@ sb.onNavigate((hash) => openTab(hash));
 // so this is what fills the dot in when the window is opened from the tray.
 if (sb.onWindowShown) sb.onWindowShown(() => refreshHealthDot());
 renderAccounts();
+// The status sentence from what is already known, at once and without running the checks;
+// the Health dot's check below brings it up to date.
+refreshStatusLine();
 // After the first page has drawn, so the checks behind the dot never hold it up. Only if the
 // window is really shown: the page reports itself visible even while the window waits hidden
 // in the tray, so it asks the main process (healthDotAtStart).

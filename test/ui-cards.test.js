@@ -423,7 +423,8 @@ test('adding an account asks for a name, makes the account, and opens its sign-i
   assert.equal(note.className, 'add-account-note');
   assert.equal(note.innerHTML, 'Switchboard makes a new folder for this account and opens a terminal where you sign in with your browser. Your other accounts are not touched.');
   const existing = form.children.at(-2);
-  assert.match(existing.innerHTML, /already has a login/);
+  // The link is worded as the person would say it (quick win: was "Use a folder that already has a login").
+  assert.equal(existing.innerHTML, 'I already have a signed-in folder for this account');
   accountsOpen.forms.set('claude', { tool: { id: 'claude', name: 'Claude Code' }, name: 'Work' });
   existing.click();
   assert.equal(slot.replaced, button, 'picking a folder instead puts the add button back');

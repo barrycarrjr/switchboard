@@ -359,7 +359,8 @@ export async function runChecks({
     .map((n) => ({ name: n, scopes: scopesWith(n, env) }))
     .filter((h) => h.scopes.length > 0);
   if (overrides.length === 0) {
-    checks.push({ id: 'billing-override', level: 'ok', title: 'No API key overriding subscription billing', detail: 'ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN not set at machine or user scope' });
+    // checks.push({ id: 'billing-override', level: 'ok', title: 'No API key overriding subscription billing', detail: 'ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN not set at machine or user scope' });
+    checks.push({ id: 'billing-override', level: 'ok', title: 'No API key is set that would bill Claude Code per use', detail: 'ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN not set at machine or user scope' });
   } else {
     for (const h of overrides) {
       checks.push({

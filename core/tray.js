@@ -411,6 +411,15 @@ const TOOLTIP_INDENT = '\u2003';
  * Antigravity) remains visible.
  */
 export function trayTooltip(options = {}, limit = TOOLTIP_LIMIT) {
+  // The status sentence (core/attention.js, statusView) comes first, as it does under the
+  // window's tab strip and at the top of the Usage Monitor. The accounts are fitted into
+  // what is left, by the same rules as before, so the whole stays within the limit.
+  const statusLine = typeof options.status?.tray === 'string' ? options.status.tray.trim() : '';
+  if (statusLine && statusLine.length < limit) {
+    const room = limit - statusLine.length - 1;
+    const rest = trayTooltip({ ...options, status: null }, room);
+    return rest.length <= room ? `${statusLine}\n${rest}` : statusLine;
+  }
   const {
     providers = [], accounts = [], activeIds = {}, notes = {}, quotas = {}, signedIn = {},
     antigravityQuota = null, alsoSignedIn = [], now = Date.now(), locale = undefined,
@@ -620,6 +629,7 @@ export function trayFlyoutModel({
   now = Date.now(),
   locale = undefined,
   antigravityQuota = null,
+  status = null,
 } = {}) {
   const warnings = trayWarnings({ accounts, overrideBlocking, strandedProviders, update });
   const modeEntry = WATCH_MODES.find(([id]) => id === watchMode) ?? WATCH_MODES[0];
@@ -734,6 +744,7 @@ export function trayFlyoutModel({
         person: account.person ?? null,
         color: account.color ?? null,
         rank: index + 1,
+        order: orderWord(mine.filter((a) => a.id !== activeIds[provider.id]).indexOf(account), { followsLanes, count: mine.length, current: isCurrent, hasCurrent: mine.some((a) => a.id === activeIds[provider.id]) }),
         active: isCurrent,
         badge,
         badgeTone,
@@ -803,6 +814,24 @@ export function trayFlyoutModel({
     providers: providerGroups,
     antigravity,
     otherSignedIn,
+    // The status sentence (core/attention.js, statusView), handed through as it was given,
+    // so the Usage Monitor says what the window and the tray hover say.
+    status: status ?? null,
   };
+}
+
+/**
+ * The word at the right end of an account card in the Usage Monitor: where the account
+ * stands in the order Switchboard would use them. Shown only while "Switch automatically"
+ * is on and the tool is on the switching list (`followsLanes`), and only for a tool with
+ * more than one account, because otherwise there is no order to tell. The account new
+ * terminals use already says NEW TERMINALS on its card, so it gets no word, and the others
+ * read "next", then "then", in order (`place` counts only them). With no account marked,
+ * the first reads "new terminals".
+ */
+export function orderWord(place, { followsLanes = false, count = 0, current = false, hasCurrent = false } = {}) {
+  if (!followsLanes || count < 2 || current || place < 0) return null;
+  const words = hasCurrent ? ['next'] : ['new terminals', 'next'];
+  return words[place] ?? 'then';
 }
 

@@ -176,7 +176,8 @@ For deep-dives into architecture, guides, and full command references, see the *
   applies only where the account has one. The Fable cap is shown on the card, but it is
   not one of the limits that moves the default or picks a lane, and it raises no alert
   unless you set a threshold for it (see `switchboard notify`).
-- Hovering over the tray icon shows every signed-in account for each installed tool
+- Hovering over the tray icon shows the status sentence first (below), then every
+  signed-in account for each installed tool
   and, where the tool reports them, that account's five-hour and weekly usage. Each
   tool is a heading, with its accounts indented beneath it, the account in use first.
   Windows cuts a tray hover at 127 characters, so a compact layout is used when that is
@@ -390,6 +391,21 @@ Six tabs, each with one line under the strip that says what it is for:
   reads "Ready" with an amber "1 sign-in left". A maker's or a type's label (a Browse card's
   source, the place on a Recent activity row) is drawn plain, because a colour on the page
   means a state.
+- One status sentence under the tab strip, at the top of the Usage Monitor and first in the
+  tray hover text says whether anything needs you: "Nothing needs you. Switching: automatic.
+  Lending: on." or "2 things need you: Claude Code Work is not signed in. Lending is off.
+  Show". It is decided in one place (`core/attention.js`) from what Switchboard already
+  knows: the health checks (a warning or a failure counts, a note does not), "When an
+  account runs out" (Switching: automatic, tell me or off) and whether lending is running.
+  Lending being off needs you only when something depends on it: it was turned on but is not
+  running, or an access key or a T3 Code environment is set up. Show opens the tab of the
+  first thing that needs you, the worst first, and on Health brings that check into view.
+  The window names up to three things and counts the rest; the tray hover keeps the sentence
+  to 90 characters so the accounts still fit in Windows' 127. Before the checks have run once
+  it says "Not checked yet." rather than that nothing needs you. The tray takes an answer at
+  most five minutes old, shortly after start-up and then on the five-minute pass, reusing
+  one the window caused within the last minute, and the tray icon has a small amber dot while
+  something needs you (`npm run icons` draws both pictures).
 - A message that carries something to act on stays under the tab strip until Dismiss,
   instead of fading from the bottom of the window after a few seconds: the sign-in command
   after an account is added (on its own line, with Copy), a key or an address that could not
@@ -415,7 +431,14 @@ Six tabs, each with one line under the strip that says what it is for:
 - Once the panel is shrunk or hidden, the top of Accounts has the same "When an account runs
   out" choice as one row. The Usage Monitor shows the setting as a
   link, "When an account runs out: Do nothing. Change", that opens Settings, General; the
-  Usage Monitor itself still changes nothing.
+  Usage Monitor itself still changes nothing, and its footer says so: "Updated 11:47 AM. To
+  switch accounts, open Switchboard." A meter's reset time reads "Resets Sun 5:45 PM" (the
+  time alone today, the date alone more than a week out). When the panel is taller than its
+  cards need, the cards grow, but their text grows only as far as every reset time still
+  fits beside its meter's name, and no label is cut or broken over two lines. While "Switch
+  automatically" is on and a tool is on the switching list, the right end of each of its
+  account cards says where the account stands ("next", "then"); a tool with one account
+  shows nothing there.
 - The line under each tool's heading on Accounts says who new terminals use and why there is
   or is not something to switch to: "New terminals use: Work. Personal is not signed in, so
   there is nothing to switch to.", "... There is no other account to switch to.",

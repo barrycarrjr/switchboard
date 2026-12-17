@@ -46,11 +46,13 @@ const FITS = {
     '.tool-row': TEXT_SHRINKS, '.addbtn.fold-row': TEXT_SHRINKS, '.account-area.lend-step': TEXT_SHRINKS, '.lend-field': TEXT_SHRINKS,
     '.acct.sl-row': TEXT_SHRINKS, '.gw-route-left': TEXT_SHRINKS, '.lend-pick': TEXT_SHRINKS, '.step-pick': TEXT_SHRINKS,
     '.prov.tool-card .tool-status': TEXT_SHRINKS, '.sl-lending': TEXT_SHRINKS, '.mkt-card-head': TEXT_SHRINKS,
+    '.status-line': TEXT_SHRINKS,
     '.cust-modal-backdrop': OVERLAY, '.cust-pop.open': OVERLAY,
   },
   monitor: {
     '.flyout-title': ONE_CONTROL, '.win-controls': ONE_CONTROL, '.win-btn': ONE_CONTROL, '.acct-id': TEXT_SHRINKS, '.meter-left': ONE_CONTROL,
     '.flyout-head': TEXT_SHRINKS, '.head-right': TEXT_SHRINKS, '.warn-banner': TEXT_SHRINKS, '.acct-top': TEXT_SHRINKS,
+    '.status-line': TEXT_SHRINKS,
     '.flyout-body.can-resize-rows .prov-resizer': ONE_CONTROL,
   },
 };
@@ -243,7 +245,8 @@ test('the message box sits right under the tab strip, above the page, not over i
   const notices = markup.indexOf('<div class="notices" id="notices"');
   assert.ok(notices > tabsEnd, 'after the tabs');
   assert.ok(notices < markup.indexOf('<p class="purpose"') && notices < markup.indexOf('<div class="panel'), 'before the purpose line and every page');
-  assert.equal(markup.slice(tabsEnd + '</div>'.length, notices).trim(), '', 'directly under the strip');
+  // Only the status sentence's line sits between them (core/attention.js, statusView).
+  assert.equal(markup.slice(tabsEnd + '</div>'.length, notices).trim(), '<div class="status-line" id="statusLine" role="status" hidden></div>', 'directly under the strip and its status sentence');
   const rule = rulesOf(styleOf(WINDOW)).find((r) => r.selectors.includes('.notices'));
   assert.ok(rule && !/fixed|absolute/.test(rule.decls.position ?? ''), 'in the flow of the window, so it never covers the page');
 });

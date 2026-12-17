@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAntigravityUsage } from '../core/quota.js';
 import { withoutComments } from '../test-support/code-only.js';
-import { colorDotBitmap, trayModel, trayTooltip, trayFlyoutModel, accountNote, accountUsage, noteSaysOut, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
+import { statusView } from '../core/attention.js';
+import { colorDotBitmap, orderWord, trayModel, trayTooltip, trayFlyoutModel, accountNote, accountUsage, noteSaysOut, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
 
 /**
  * The tray menu is the part of Switchboard most people see most days, and until the rows
@@ -858,3 +859,40 @@ test('main window and Usage Monitor share Light / Dark / System theme and green/
 
 
 
+
+// The status sentence comes first in the hover text, as under the window's tab strip and at
+// the top of the Usage Monitor, and the whole still fits in what Windows shows.
+test('the hover starts with the status sentence and fits the accounts into what is left', () => {
+  const status = statusView({ checks: [], watchMode: 'auto', lending: { on: true, needsYou: false } });
+  assert.equal(tip({ status }), 'Nothing needs you. Switching: automatic. Lending: on.\nClaude Code:\n\u2003Secondary\nCodex:\n\u2003Default');
+  const busy = statusView({ checks: [{ id: 'cred-claude-default', level: 'warn', title: 'Claude Code Main Account is not signed in' }], lending: { on: false, needsYou: true } });
+  const many = Array.from({ length: 8 }, (_, i) => ({ id: `acct-${i}`, provider: 'claude', label: `Account number ${i}` }));
+  const text = trayTooltip({ providers: PROVIDERS, accounts: many, activeIds: { claude: 'acct-0' }, signedIn: Object.fromEntries(many.map((a) => [a.id, true])), status: busy });
+  assert.ok(text.length <= TOOLTIP_LIMIT, `${text.length}: ${text}`);
+  assert.ok(text.startsWith(`${busy.tray}\n`), text);
+  assert.match(text, /Claude Code:\n\u2003Account number 0/, 'the account new terminals use still shows');
+});
+
+test('the Usage Monitor is handed the same status sentence', () => {
+  const status = statusView({ checks: [], watchMode: 'off', lending: { on: false, needsYou: false } });
+  assert.equal(trayFlyoutModel({ providers: PROVIDERS, accounts: ACCOUNTS, now: NOW, status }).status, status);
+  assert.equal(trayFlyoutModel({ providers: PROVIDERS, accounts: ACCOUNTS, now: NOW }).status, null);
+});
+
+test('an account card in the Usage Monitor says where it stands in words, only while that order is used', () => {
+  const quotas = {
+    'claude-default': { windows: [{ key: 'session', usedPercent: 21, resetsAt: NOW + 2 * HOUR }, { key: 'week', usedPercent: 6, resetsAt: NOW + 6 * DAY }] },
+    'claude-account-2': { windows: [{ key: 'session', usedPercent: 14, resetsAt: NOW + HOUR }, { key: 'week', usedPercent: 30, resetsAt: NOW + 3 * HOUR }] },
+  };
+  const signedIn = { 'claude-default': true, 'claude-account-2': true, 'codex-default': true };
+  const words = (watchMode, lanes, activeIds = { claude: 'claude-account-2', codex: 'codex-default' }) => {
+    const flyout = trayFlyoutModel({ providers: PROVIDERS, accounts: ACCOUNTS, activeIds, lanes, quotas, signedIn, watchMode, now: NOW });
+    return Object.fromEntries(flyout.providers.map((p) => [p.id, p.accounts.map((a) => a.order)]));
+  };
+  assert.deepEqual(words('auto', LANES), { claude: [null, 'next'], codex: [null] }, 'NEW TERMINALS already says it for the first; one Codex account shows nothing');
+  assert.deepEqual(words('notify', LANES), { claude: [null, null], codex: [null] }, 'not on Switch automatically');
+  assert.deepEqual(words('auto', []), { claude: [null, null], codex: [null] }, 'not on the switching list');
+  assert.deepEqual(words('auto', LANES, {}), { claude: ['new terminals', 'next'], codex: [null] }, 'with no account marked, the first is the one new terminals get');
+  assert.equal(orderWord(2, { followsLanes: true, count: 4, hasCurrent: true }), 'then');
+  assert.equal(orderWord(0, { followsLanes: true, count: 1 }), null);
+});

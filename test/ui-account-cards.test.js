@@ -631,8 +631,9 @@ test('a Health row shows the window\'s words with the fix on the same line, and 
   const page = load();
   const check = { id: 'cred-claude-work', level: 'warn', title: 'Claude Code Work is not signed in', detail: 'Not signed in. Sign in with: claude auth login --claudeai', windowDetail: 'Not signed in.', fix: { action: 'signin', args: { id: 'claude-work' }, label: 'Sign in' } };
   const row = page.healthCheckRow(check);
+  // The row carries its check's id, so Show on the status sentence can bring it into view.
   assert.equal(outline(row), lines(`
-    div.hc.warn
+    div.hc.warn data-check=cred-claude-work
       div.hi "!"
       div.hm "Claude Code Work is not signed in<span>Not signed in.</span>"
       button.btn on:click "Sign in"

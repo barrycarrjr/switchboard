@@ -134,7 +134,7 @@ It does not check:
 | The two usage windows | new terminals; five-hour limit; week (on a meter: Five-hour, Week (all models), Gemini (five-hour), Claude & GPT (week)) | Not shown: this row records a change of words rather than a thing to explain. Each of the three names is used where it applies, and the word session is used for neither. | 5h, wk (the tray's short hover text keeps these too, because Windows gives it about 127 characters) |
 | How much is used | usage limit, LIMIT REACHED, NEARLY AT LIMIT | Not shown: each card's meters say it with their own numbers and reset times. The line would be: How much of the plan's limit is used, and when it resets. | quota |
 | Billing by use | Pay per use (API key), Spending limit, Set spending limit (a switching list row says "Pay per use (API key) · Spending limit $5", or "No spending limit, so this row is skipped" with Set spending limit; the add form offers "Pay per use (API key, needs a spending limit)") | Not shown: each row says its own billing and spending limit. The line would be: Billed for what you use, not by a monthly plan. Switchboard skips the row until a spending limit above zero is set. | metered, budget |
-| The panel one tray click opens | Usage Monitor | The small panel that one click on the tray icon opens. It shows usage and changes nothing. | |
+| The panel one tray click opens | Usage Monitor (footer: "Updated 11:47 AM. To switch accounts, open Switchboard."; a meter's reset reads "Resets Sun 5:45 PM"; at the right end of an account card "next" or "then", and "new terminals" when no card is marked NEW TERMINALS, only while Switch automatically is on and the tool is on the switching list, and nothing for a tool with one account) | The small panel that one click on the tray icon opens. It shows usage and changes nothing. | |
 | Taking something off a list | Remove (and Cancel key for an access key) | Not shown: Remove sits in each card's and each switching list row's "..." menu, and each confirm box says what goes (below). The line would be: Takes it off Switchboard's list. Where something else goes with it, a confirm box says what. | unregister, forget |
 | Signing in once more | Sign in again (Sign in when it is not signed in); the card that waits for the sign-in says "Waiting for you to sign in to Work in the terminal that just opened.", and after five minutes "Not signed in to Work yet." when the account reads as signed out, "Switchboard has not seen a sign-in to Work yet." when its sign-in cannot be read, or "Switchboard has not seen a new sign-in to Work yet." after Sign in again on an account that was signed in (that one wins, whatever its sign-in reads now) | Not shown: it is a button on a card that needs it and in the "..." menu otherwise. The line would be: Opens the tool's own sign-in for this account. | |
 | More on a card | Show details, Hide details (for every card at once), Details (on each card) | Not shown: the Details button opens the card in place, which says it. The line would be: Opens a card to show its sign-in and extra usage. | |
@@ -162,6 +162,17 @@ list), Name, Address or command and Extra arguments (optional) (an MCP server of
 Short name and What it does (a new skill), Name, Prompt to run and How often (a scheduled
 prompt), Name and Text in its command line (a background program), Repository (where
 updates come from).
+
+One status sentence sits under the tab strip, at the top of the Usage Monitor and first in
+the tray hover text, decided in one place so the three never disagree: "Nothing needs you.
+Switching: automatic. Lending: on." (Switching is automatic, tell me or off, after "When an
+account runs out"), or "2 things need you: Claude Code Work is not signed in. Lending is
+off. Show", where Show opens the tab of the first thing (a health check is brought into
+view on Health; lending on Other places). The window names three things and counts the
+rest ("And 2 more."); the tray hover names as many as fit. Before the health checks have run
+once it starts "Not checked yet." Lending being off needs you only when something depends on
+it: lending was turned on but is not running, or an access key or a T3 Code environment is
+set up. While something needs you the tray icon has a small amber dot.
 
 A message that carries something to act on stays under the tab strip with Dismiss (and
 Copy, when it holds a command): the sign-in command after an account is added, a key or an

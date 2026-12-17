@@ -246,6 +246,38 @@
     gap: 8px;
     min-height: 0;
   }
+  /* The one status sentence (core/attention.js, statusView), the same words as under the
+     window's tab strip and in the tray hover text. It wraps rather than being cut. */
+  .status-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--ink);
+    padding: 0 2px;
+    flex-shrink: 0;
+  }
+  .status-line i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--tone-fill, var(--off-fill));
+    flex: 0 0 auto;
+    margin-top: 0.42em;
+  }
+  .status-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .status-text button {
+    font: inherit;
+    font-weight: 600;
+    color: var(--accent);
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
   .warn-banner {
     display: flex;
     align-items: center;
@@ -443,12 +475,16 @@
     font-size: calc(0.76rem * var(--row-scale, 1));
     margin-bottom: calc(4px * var(--pad-scale, 1));
   }
+  /* Each label stays on one line. When there is no room for both on one line, the reset
+     time moves under the name as a whole (the row wraps); the text is never enlarged that
+     far (updateRowScales), and the words are never cut. */
   .meter-left {
     font-weight: 600;
     color: var(--ink);
     display: inline-flex;
     align-items: baseline;
     gap: 4px;
+    white-space: nowrap;
   }
   .meter-left.good,
   .meter-left.warn,
@@ -461,8 +497,6 @@
     font-size: calc(0.72rem * var(--row-scale, 1));
     color: var(--sub);
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .bar {
     width: 100%;
@@ -588,7 +622,8 @@
   </div>
   <div class="flyout-body" id="body"></div>
   <div class="flyout-foot">
-    <div class="readonly-note" id="footNote">Read-only &middot; live auto-refresh</div>
+    <!-- <div class="readonly-note" id="footNote">Read-only &middot; live auto-refresh</div> -->
+    <div class="readonly-note" id="footNote">To switch accounts, open Switchboard.</div>
     <div class="foot-btns">
       <button class="btn" id="btnLanes">Switching list</button>
       <button class="btn primary" id="btnOpen">Open Switchboard</button>
@@ -697,10 +732,16 @@ function updateRowScales() {
     const barScale = Math.max(1, Math.min(2.7, 1 + Math.max(0, ratio - 1) * 0.72));
     const padScale = Math.max(1, Math.min(1.85, 1 + Math.max(0, ratio - 1) * 0.42));
     const headScale = Math.max(1, Math.min(1.35, 1 + Math.max(0, ratio - 1) * 0.22));
-    g.style.setProperty('--row-scale', rowScale.toFixed(3));
+    // g.style.setProperty('--row-scale', rowScale.toFixed(3));
     g.style.setProperty('--bar-scale', barScale.toFixed(3));
     g.style.setProperty('--pad-scale', padScale.toFixed(3));
     g.style.setProperty('--head-scale', headScale.toFixed(3));
+    // The text grows only as far as every reset time still fits beside its meter's name.
+    const textScale = largestFittingScale(rowScale, (scale) => {
+      g.style.setProperty('--row-scale', scale.toFixed(3));
+      return labelsOnOneLine(g);
+    });
+    g.style.setProperty('--row-scale', textScale.toFixed(3));
   }
 }
 
@@ -835,15 +876,80 @@ function formatResetInfo(win, now = Date.now()) {
     }
     const d = new Date(resetMs);
     const isToday = d.toDateString() === new Date(now).toDateString();
+    // const timeStr = isToday
+    //   ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    //   : d.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    // Short, so it fits beside the meter: the time today, the day and time within the coming
+    // week ("Sun 5:45 PM"), and only the date further out, where a day name alone would not
+    // say which week.
+    const withinWeek = resetMs - now < 6 * 24 * 60 * 60 * 1000;
     const timeStr = isToday
       ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-      : d.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      : withinWeek
+        ? d.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+        : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
     return ' &middot; Resets ' + esc(timeStr);
   }
   if (win?.resetLabel) {
     return ' &middot; Resets ' + esc(win.resetLabel);
   }
   return '';
+}
+
+/** The footer line: when the panel was drawn, and where accounts are switched. */
+function footNoteText(timeStr) {
+  return `Updated ${timeStr}. To switch accounts, open Switchboard.`;
+}
+
+/**
+ * The status sentence from core (core/attention.js, statusView), as the window draws it under
+ * its tab strip: a dot in the state's colour, the words, and "Show" while something needs
+ * the person, which opens Switchboard on the tab of the first such thing. Nothing for an
+ * answer with no sentence.
+ */
+function statusLineNode(status) {
+  if (!status || typeof status.text !== 'string' || !status.text.trim()) return null;
+  const tone = status.needed ? 'warn' : status.known === false ? 'off' : 'ok';
+  const line = document.createElement('div');
+  line.className = `status-line ${tone}`;
+  line.setAttribute('role', 'status');
+  const dot = document.createElement('i');
+  const text = document.createElement('span');
+  text.className = 'status-text';
+  text.textContent = status.text;
+  line.appendChild(dot);
+  line.appendChild(text);
+  const place = status.needed && status.show && status.show.place ? String(status.show.place) : '';
+  if (place) {
+    const show = document.createElement('button');
+    show.type = 'button';
+    show.textContent = 'Show';
+    show.addEventListener('click', () => sb.flyoutAction(`open:${place}`));
+    text.appendChild(document.createTextNode(' '));
+    text.appendChild(show);
+  }
+  return line;
+}
+
+/**
+ * The largest text size from `wanted` down to 1 at which `fits(scale)` holds, in small steps.
+ * The cards grow their text when the panel is taller than they need, but never so far that
+ * a meter's reset time no longer fits beside its name (labelsOnOneLine).
+ */
+function largestFittingScale(wanted, fits, step = 0.05) {
+  let scale = Math.max(1, Number(wanted) || 1);
+  while (scale > 1 && !fits(scale)) scale = Math.max(1, Math.round((scale - step) * 1000) / 1000);
+  return scale;
+}
+
+/** Whether every meter in one tool's group has its name and its reset time on one line. */
+function labelsOnOneLine(group) {
+  for (const top of group.querySelectorAll('.meter-top')) {
+    const left = top.querySelector('.meter-left');
+    const right = top.querySelector('.meter-right');
+    if (left && right && right.offsetTop > left.offsetTop + 2) return false;
+  }
+  return true;
 }
 
 function renderMeter(title, win, now = Date.now()) {
@@ -920,13 +1026,17 @@ async function paint() {
   const footNote = document.getElementById('footNote');
   if (footNote) {
     const timeStr = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    footNote.innerHTML = `Read-only &middot; updated ${esc(timeStr)}`;
+    // footNote.innerHTML = `Read-only &middot; updated ${esc(timeStr)}`;
+    footNote.textContent = footNoteText(timeStr);
   }
 
   const body = document.getElementById('body');
   body.innerHTML = '';
   const savedWeights = loadRowWeights();
   const renderedGroups = [];
+
+  const statusLine = statusLineNode(model.status);
+  if (statusLine) body.appendChild(statusLine);
 
   for (const w of (model.warnings ?? [])) {
     const wb = document.createElement('div');
@@ -1000,11 +1110,19 @@ async function paint() {
         n.textContent = a.noteChip;
         badges.appendChild(n);
       }
-      const rank = document.createElement('span');
-      rank.className = 'acct-rank';
-      rank.textContent = `#${a.rank}`;
-      rank.title = `Number ${a.rank} in the order Switchboard would use these accounts`;
-      badges.appendChild(rank);
+      // const rank = document.createElement('span');
+      // rank.className = 'acct-rank';
+      // rank.textContent = `#${a.rank}`;
+      // rank.title = `Number ${a.rank} in the order Switchboard would use these accounts`;
+      // badges.appendChild(rank);
+      // Where the account stands in the order, in words, only while that order is used
+      // (core/tray.js, orderWord); nothing for a tool with one account.
+      if (a.order) {
+        const rank = document.createElement('span');
+        rank.className = 'acct-rank';
+        rank.textContent = a.order;
+        badges.appendChild(rank);
+      }
       top.appendChild(badges);
       acctHead.appendChild(top);
       row.appendChild(acctHead);

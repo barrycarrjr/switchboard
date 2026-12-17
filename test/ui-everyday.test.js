@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { runOutView } from '../core/everyday.js';
 import { startWithWindowsNote } from '../core/startup.js';
 import { pageWithoutComments } from '../test-support/code-only.js';
+import { statusView } from '../core/attention.js';
+import { pageText, rulesOf, styleOf } from '../test-support/stylesheet.js';
 
 /**
  * The two settings that moved out of the tray menu into the window: the Everyday settings
@@ -280,9 +282,9 @@ function paintMonitor(model) {
     return node;
   };
   const byId = Object.fromEntries(['shell', 'watchLink', 'btnPin', 'btnMax', 'maxIcon', 'btnDock', 'footNote', 'body'].map((id) => [id, make(id === 'watchLink' ? 'button' : 'div', id)]));
-  const document = { createElement: (tag) => make(tag), getElementById: (id) => byId[id] ?? null, querySelector: () => null };
-  const sb = { trayFlyoutState: async () => model, flyoutAction: () => {} };
-  const names = ['esc', 'defaultRowWeight', 'barTone', 'formatResetInfo', 'renderMeter', 'paint'];
+  const document = { createElement: (tag) => make(tag), createTextNode: (text) => Object.assign(make('#text'), { _html: String(text) }), getElementById: (id) => byId[id] ?? null, querySelector: () => null };
+  const sb = { trayFlyoutState: async () => model, flyoutAction: (action) => { (paintMonitor.actions ||= []).push(action); } };
+  const names = ['esc', 'defaultRowWeight', 'barTone', 'formatResetInfo', 'renderMeter', 'footNoteText', 'statusLineNode', 'paint'];
   const src = `${names.map((n) => lift(n, MONITOR)).join('\n')}\nreturn paint();`;
   const standIns = {
     hideAccountHover: () => {},
@@ -321,4 +323,82 @@ test('the Usage Monitor draws "When an account runs out" as a link in two lines 
   assert.match(page.body.children[1].textContent, /Five-hour: 42% used/);
   const unread = await paintMonitor({ ...MONITOR_MODEL, watchMode: undefined });
   assert.equal(unread.watchLink.children[1].children[0].textContent, 'Do nothing. Change', 'with no setting sent, the default choice');
+});
+
+// The Usage Monitor's part of the fit and status work: the status sentence, a footer that
+// says where accounts are switched, words for the order, and reset times that fit.
+
+test('the Usage Monitor starts with the same status sentence, and Show opens Switchboard on the first thing', async () => {
+  const status = statusView({ checks: [{ id: 'cred-claude-work', level: 'warn', title: 'Claude Code Work is not signed in' }], watchMode: 'auto', lending: { on: true, needsYou: false } });
+  paintMonitor.actions = [];
+  const page = await paintMonitor({ ...MONITOR_MODEL, status });
+  const line = page.body.children[0];
+  assert.equal(line.className, 'status-line warn');
+  assert.deepEqual(page.body.children.map((c) => c.className), ['status-line warn', 'warn-banner', 'prov-group'], 'above the warnings and the tools');
+  assert.equal(line.children[1].textContent, '1 thing needs you: Claude Code Work is not signed in. Show');
+  const show = line.children[1].children.find((c) => c.tag === 'button');
+  for (const fn of show.handlers.click) await fn({});
+  assert.deepEqual(paintMonitor.actions, ['open:health']);
+  const calm = await paintMonitor({ ...MONITOR_MODEL, status: statusView({ checks: [], watchMode: 'auto', lending: { on: true, needsYou: false } }) });
+  assert.equal(calm.body.children[0].className, 'status-line ok');
+  assert.equal(calm.body.children[0].textContent, 'Nothing needs you. Switching: automatic. Lending: on.');
+  const none = await paintMonitor(MONITOR_MODEL);
+  assert.notEqual(none.body.children[0].className.split(' ')[0], 'status-line', 'no sentence sent, none drawn');
+});
+
+test('the Usage Monitor footer says when it was drawn and where accounts are switched', async () => {
+  const page = await paintMonitor(MONITOR_MODEL);
+  assert.match(page.footNote.textContent, /^Updated \d{1,2}:\d{2}( [AP]M)?\. To switch accounts, open Switchboard\.$/);
+  assert.doesNotMatch(MONITOR, /Read-only/, 'the old wording is gone from the panel');
+});
+
+test('an account card shows its place in words when core sends one, and no number', async () => {
+  const one = await paintMonitor(MONITOR_MODEL);
+  assert.doesNotMatch(one.body.children[1].textContent, /#1/, 'one account: nothing at the right end');
+  const ordered = { ...MONITOR_MODEL, providers: [{ ...MONITOR_MODEL.providers[0], accounts: [
+    { label: 'Main', rank: 1, active: true, badge: 'NEW TERMINALS', badgeTone: 'current', order: null },
+    { label: 'Work', rank: 2, order: 'next' },
+    { label: 'Spare', rank: 3, order: 'then' },
+  ] }] };
+  const page = await paintMonitor(ordered);
+  const ranks = (node) => (node.className === 'acct-rank' ? [node.textContent] : node.children.flatMap(ranks));
+  assert.deepEqual(ranks(page.body), ['next', 'then']);
+});
+
+// Lifted inside each test, so a helper missing from the page fails that test alone.
+const monitorReset = () => new Function(`${lift('esc', MONITOR)}\n${lift('formatResetInfo', MONITOR)}\nreturn formatResetInfo;`)();
+
+test('a reset time is short: the time today, the day and time this week, the date further out', () => {
+  const resetInfo = monitorReset();
+  const now = new Date(2026, 11, 17, 9, 0).getTime();
+  const at = (days, hour, minute) => ({ resetsAt: new Date(2026, 11, 17 + days, hour, minute).getTime() });
+  assert.match(resetInfo(at(0, 17, 45), now), /^ &middot; Resets \d{1,2}:45( [AP]M)?$/);
+  assert.match(resetInfo(at(3, 17, 45), now), /^ &middot; Resets [A-Z][a-z]{2} \d{1,2}:45( [AP]M)?$/, 'such as "Resets Sun 5:45 PM"');
+  assert.match(resetInfo(at(20, 17, 45), now), /^ &middot; Resets ([A-Z][a-z]{2} \d{1,2}|\d{1,2} [A-Z][a-z]{2})$/, 'a month name and day, no time');
+  assert.equal(resetInfo(at(-1, 9, 0), now), ' &middot; Reset passed');
+});
+
+const monitorFit = () => new Function(`${lift('largestFittingScale', MONITOR)}\n${lift('labelsOnOneLine', MONITOR)}\nreturn { largestFittingScale, labelsOnOneLine };`)();
+
+test('the cards grow their text only as far as every reset time still fits beside its name', () => {
+  const { largestFittingScale, labelsOnOneLine } = monitorFit();
+  const got = largestFittingScale(1.9, (scale) => scale <= 1.3);
+  assert.ok(got <= 1.3 && got > 1.25, String(got));
+  assert.equal(largestFittingScale(1.9, () => false), 1, 'never smaller than the normal size');
+  assert.equal(largestFittingScale(0.5, () => true), 1);
+  assert.equal(largestFittingScale(1.4, () => true), 1.4, 'room enough: as large as the card asked for');
+  const top = (leftTop, rightTop) => ({ querySelector: (sel) => ({ offsetTop: sel === '.meter-left' ? leftTop : rightTop }) });
+  assert.equal(labelsOnOneLine({ querySelectorAll: () => [top(10, 10), top(40, 41)] }), true);
+  assert.equal(labelsOnOneLine({ querySelectorAll: () => [top(10, 10), top(40, 58)] }), false, 'a reset time pushed under its name');
+  // updateRowScales takes the text size from it, set on the group as it measures.
+  assert.ok(lift('updateRowScales', MONITOR).includes('const textScale = largestFittingScale(rowScale, (scale) => {'));
+});
+
+test('a meter\'s labels are never cut and never broken inside, in the Usage Monitor', () => {
+  const rules = rulesOf(styleOf(pageText('monitor')));
+  const rule = (sel) => rules.find((r) => r.selectors.includes(sel));
+  assert.equal(rule('.meter-left').decls['white-space'], 'nowrap');
+  assert.equal(rule('.meter-right').decls['white-space'], 'nowrap');
+  assert.equal(rule('.meter-right').decls['text-overflow'], undefined, 'no three dots');
+  assert.equal(rule('.meter-right').decls.overflow, undefined);
 });

@@ -156,20 +156,23 @@ test('the window asks core whether anything needs the person, over the bridge', 
   const preload = fs.readFileSync(path.join(root, 'src', 'preload.cjs'), 'utf8');
   const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   assert.match(preload, /attention: \(\) => ipcRenderer\.invoke\('sb:attention'\)/);
+  // The answer is core's status sentence, which carries the count and the list as well.
   const handler = main.slice(main.indexOf("ipcMain.handle('sb:attention'"));
-  assert.match(handler.slice(0, 400), /attentionSummary\(/);
-  assert.match(main, /import \{ attentionSummary, oneRunAtATime \} from '\.\.\/core\/attention\.js';/);
+  assert.match(handler.slice(0, 400), /await doctorRuns\.recent\(DOCTOR_REUSE_MS\);\n\s+return statusNow\(\);/);
+  const statusNow = main.slice(main.indexOf('function statusNow('));
+  assert.match(statusNow.slice(0, 400), /return statusView\(\{\n\s+checks: lastChecks,/);
+  assert.match(main, /import \{ lendingAttention, oneRunAtATime, statusView, trayIconFile \} from '\.\.\/core\/attention\.js';/);
 });
 
 test('the checks run one at a time: Run checks again and the dot share a run that is still working', () => {
   const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
-  assert.match(main, /const doctorRuns = oneRunAtATime\(runDoctorChecks\);/);
+  assert.match(main, /const doctorRuns = oneRunAtATime\(async \(\) => \{\n\s+const checks = await runDoctorChecks\(\);/);
   assert.match(main, /ipcMain\.handle\('sb:doctor', \(_e, opts\) => \(opts\?\.fresh \? doctorRuns\.fresh\(\) : doctorRuns\.run\(\)\)\);/);
   // Run checks again and the redraw after a fix ask for a run that starts after any in progress.
   assert.match(HTML, /run\.addEventListener\('click', \(\) => renderHealth\(\{ fresh: true \}\)\);/);
   assert.match(HTML, /toast\(r\.did \|\| 'Done\.'\);\n\s+renderHealth\(\{ fresh: true \}\);/);
-  assert.match(main, /ipcMain\.handle\('sb:attention', async \(\) => attentionSummary\(\{ checks: await doctorRuns\.recent\(DOCTOR_REUSE_MS\) \}\)\);/);
-  assert.equal(main.split('runDoctorChecks(').length - 1, 1, 'nothing but its own definition calls the checks around the shared run');
+  assert.match(main, /ipcMain\.handle\('sb:attention', async \(\) => \{\n\s+await doctorRuns\.recent\(DOCTOR_REUSE_MS\);/);
+  assert.equal(main.split('runDoctorChecks(').length - 1, 2, 'nothing but its own definition and the shared run calls the checks');
 });
 
 test('starting Switchboard hidden in the tray runs no checks for the dot; a shown window does', async () => {

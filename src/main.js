@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadRegistry, saveRegistry, addAccount, createAccount, removeAccount, renameAccount, setAccountColor, detectDefaults, detectCandidates, activeAccount, activeHome, setActive, normalizeHome, accountScopedEnv, configuredClaudeCredentialOverrides, PROVIDERS } from '../core/accounts.js';
 import { detectAll, detectInstalled, detectToolById, checkAllUpdates, uninstallCmdFor, installCmdFor, toolExecutable, toolName, toolNames, TOOLS } from '../core/providers.js';
 import { runChecks, accountLoginState, verifiedAccountLoginState, claudePlanName, readClaudeRateLimitTier } from '../core/doctor.js';
-import { attentionSummary, oneRunAtATime } from '../core/attention.js';
+import { lendingAttention, oneRunAtATime, statusView, trayIconFile } from '../core/attention.js';
 import { DESKTOP_STALE_MS, heldReadingIsNewer, inheritResetTimes, providerQuota, readClaudeAccountIdentity, readDesktopUsage, fetchAntigravityQuota } from '../core/quota.js';
 import { lastSharedQuota, readSharedQuota, shareAntigravityQuota, sharedQuotaKey, writeSharedQuota } from '../core/quota-cache.js';
 import { createLoginRenewer } from '../core/claude-renew.js';
@@ -823,6 +823,9 @@ function trayInputs() {
     update: trayFacts.update,
     // true, false, or null when it could not be read, which the menu says in words.
     startWithWindows: startup.last()?.on ?? null,
+    // The status sentence for the hover text and the Usage Monitor, from the last health
+    // checks; building it runs nothing (statusNow).
+    status: statusNow(),
   };
 }
 
@@ -960,6 +963,25 @@ function accountSignature() {
   return registry().accounts.map((a) => `${a.id}:${a.home}:${a.label}:${a.color ?? ''}`).sort().join('|');
 }
 
+/**
+ * The tray icon picture by file name, falling back to the plain icon when the one asked for
+ * is missing: a copy whose icons were drawn before the amber dot existed still has a tray
+ * icon, only without the dot, until `npm run icons` is run again.
+ */
+function trayIconImage(file) {
+  const image = nativeImage.createFromPath(path.join(here, '..', 'assets', file));
+  return image.isEmpty() && file !== 'tray.png' ? nativeImage.createFromPath(path.join(here, '..', 'assets', 'tray.png')) : image;
+}
+
+/** The plain icon, or the one with the amber dot while something needs the person. */
+let trayIconShown = null;
+function setTrayIcon(status) {
+  const file = trayIconFile(status);
+  if (!tray || file === trayIconShown) return;
+  trayIconShown = file;
+  tray.setImage(trayIconImage(file));
+}
+
 let refreshTrayTimer = null;
 function refreshTray() {
   if (tray) {
@@ -969,6 +991,7 @@ function refreshTray() {
       if (!tray) return;
       const inputs = trayInputs();
       tray.setContextMenu(buildTrayMenu(inputs));
+      setTrayIcon(inputs.status);
       const flyoutOpen = Boolean(flyoutWin && !flyoutWin.isDestroyed() && flyoutWin.isVisible());
       tray.setToolTip(loadSettings().trayHoverFlyout || flyoutOpen ? '' : trayTooltip(inputs));
       if (flyoutOpen) {
@@ -1290,9 +1313,10 @@ app.whenReady().then(async () => {
   const atStart = await judgeStart({ startSettings, setUpBefore, repair: () => repairStartupEntry({ target: startupTarget() }), reader: startup, argv: process.argv, takeInstallerMarker: () => takeInstallerMarkerFile({ packaged: app.isPackaged, exePath: process.execPath }), load: loadSettings, save: saveSettingsOrSay });
   watchMode.start();
 
-  const trayIcon = nativeImage.createFromPath(path.join(here, '..', 'assets', 'tray.png'));
-  tray = new Tray(trayIcon);
+  // const trayIcon = nativeImage.createFromPath(path.join(here, '..', 'assets', 'tray.png'));
   const startupTray = trayInputs();
+  trayIconShown = trayIconFile(startupTray.status);
+  tray = new Tray(trayIconImage(trayIconShown));
   tray.setContextMenu(buildTrayMenu(startupTray));
   tray.setToolTip(loadSettings().trayHoverFlyout ? '' : trayTooltip(startupTray));
   // Option C: left-click toggles the read-only Quota Flyout; double-click opens the main
@@ -1376,6 +1400,13 @@ app.whenReady().then(async () => {
   // ends by refreshing the menu, which is what keeps the account notes current.
   setTimeout(runQuotaWatch, 20 * 1000);
   setInterval(runQuotaWatch, 5 * 60 * 1000);
+  // The amber dot on the tray icon and the status sentence follow the health checks, which
+  // otherwise run only when the window asks. So the tray takes an answer at most five
+  // minutes old: shortly after start-up, then on the quota watch's timer. An answer the
+  // window caused within the last minute is reused rather than run again.
+  const checksForTray = () => { doctorRuns.recent(DOCTOR_REUSE_MS).catch(() => {}); };
+  setTimeout(checksForTray, 25 * 1000);
+  setInterval(checksForTray, 5 * 60 * 1000);
   // The same pass reads Start with Windows again, as the tray did before it moved into the
   // window, so the tick is never more than five minutes behind a change made elsewhere.
   setInterval(() => { startup.fresh({ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS }); }, 5 * 60 * 1000);
@@ -2146,14 +2177,60 @@ async function runDoctorChecks() {
   const installedIds = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
   return runChecks({ accounts, loginStates, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), ...t3HealthInputs() });
 }
-const doctorRuns = oneRunAtATime(runDoctorChecks);
+// const doctorRuns = oneRunAtATime(runDoctorChecks);
+// The last answer of the checks, kept for the status sentence, which the tray hover, the
+// tray icon and the Usage Monitor build without running anything (statusNow). Each run
+// that changes the sentence redraws them and tells the window.
+let lastChecks = null;
+let lastStatusKey = null;
+const doctorRuns = oneRunAtATime(async () => {
+  const checks = await runDoctorChecks();
+  lastChecks = checks;
+  noteStatusChange();
+  return checks;
+});
+
+/**
+ * Redraws the tray and tells the window and the Usage Monitor when the status sentence has
+ * changed: after a run of the checks, and after lending is turned on or off or a key is
+ * made or cancelled, which can change whether lending needs the person.
+ */
+function noteStatusChange() {
+  const view = statusNow();
+  const key = `${view.needed}|${view.text}`;
+  if (key === lastStatusKey) return;
+  lastStatusKey = key;
+  refresh();
+}
+
+/**
+ * The status sentence now (core/attention.js, statusView): the last health checks, the
+ * "When an account runs out" setting and whether lending is running, all read as they are
+ * at this moment. Nothing is run to build it, so the tray can ask on every redraw.
+ */
+function statusNow() {
+  const settings = loadSettings();
+  return statusView({
+    checks: lastChecks,
+    watchMode: settings.quotaWatch,
+    lending: lendingAttention({ settings, running: gatewayServer.isRunning() }),
+  });
+}
 
 ipcMain.handle('sb:doctor', (_e, opts) => (opts?.fresh ? doctorRuns.fresh() : doctorRuns.run()));
 
 // Whether the window is on screen, asked by the page before its first check at start-up.
 ipcMain.handle('sb:isWindowShown', () => Boolean(win && !win.isDestroyed() && win.isVisible()));
 // Whether anything needs the person, decided in core/attention.js from the health checks.
-ipcMain.handle('sb:attention', async () => attentionSummary({ checks: await doctorRuns.recent(DOCTOR_REUSE_MS) }));
+// ipcMain.handle('sb:attention', async () => attentionSummary({ checks: await doctorRuns.recent(DOCTOR_REUSE_MS) }));
+// The answer is the status sentence too, which carries the same count and list, so the
+// Health dot and the sentence under the tab strip are drawn from one answer.
+ipcMain.handle('sb:attention', async () => {
+  await doctorRuns.recent(DOCTOR_REUSE_MS);
+  return statusNow();
+});
+// The same sentence from the checks already run, for a redraw that must not start them.
+ipcMain.handle('sb:status', () => statusNow());
 
 // A vendor status page belongs to the tool, not to any one account, so this needs
 // none of sb:doctor's account/settings gathering. `force` is what the Health tab's
@@ -3055,6 +3132,7 @@ ipcMain.handle('sb:gatewayToggle', async (_e, enabled) => {
     s.gateway = gw;
     saveSettings(s);
     const status = gw.enabled ? await gatewayServer.start() : await gatewayServer.stop();
+    noteStatusChange();
     return { ok: true, status };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
@@ -3112,6 +3190,7 @@ ipcMain.handle('sb:gatewayCreateKey', async (_e, { label, scope } = {}) => {
       leaseScriptPath: path.join(here, '..', 'bin', 'switchboard-lease'),
     });
     const status = await gatewayServer.status();
+    noteStatusChange();
     // return { ok: true, key, secret, provisioned, status };
     return { ok: true, key, provisioned, status };
   } catch (e) {
@@ -3153,6 +3232,7 @@ ipcMain.handle('sb:gatewayRevokeKey', async (_e, keyId) => {
     const next = revokeGatewayKey(loadSettings(), keyId);
     saveSettings(next);
     const status = await gatewayServer.status();
+    noteStatusChange();
     return { ok: true, status };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };

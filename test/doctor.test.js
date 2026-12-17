@@ -33,6 +33,8 @@ test('a stray API key is a hard failure naming the scope, with a user-scope fix'
 test('no API keys reads as ok', async () => {
   const checks = await runChecks({ env: envNone, fetchImpl: noFetch });
   assert.equal(checks.find((x) => x.id === 'billing-override').level, 'ok');
+  // Said as what is not happening, in the window and in `switchboard doctor` alike.
+  assert.equal(checks.find((x) => x.id === 'billing-override').title, 'No API key is set that would bill Claude Code per use');
 });
 
 test('a persistent oauth token warns, and offers a user-scope removal fix', async () => {
