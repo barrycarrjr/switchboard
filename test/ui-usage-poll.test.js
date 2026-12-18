@@ -656,7 +656,7 @@ test('a usage card read again by the minute check keeps the keyboard on the butt
 /* --------------------- the reading against the clock ------------------------ */
 
 const USAGE_HELPERS = [
-  'barClass', 'fmtAccountTime', 'setUsageSummary', 'showUsageState',
+  'meterTone', 'barClass', 'fmtAccountTime', 'setUsageSummary', 'showUsageState',
   'quotaProblemLabel', 'quotaSourceRow', 'renderUsageWindows',
 ];
 

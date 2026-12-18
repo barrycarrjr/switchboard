@@ -31,6 +31,24 @@
     --bar-track: #e5e7eb;
     --btn-bg: #ffffff;
     --btn-border: #c9ced6;
+    /* A filled button and the text on it, as in the window. */
+    --accent-fill: #0067c0;
+    --on-accent: #ffffff;
+    /* The window's design scale, kept equal to its copy there (test/ui-scale.test.js). */
+    --fs-xs: 11px;
+    --fs-sm: 12px;
+    --fs-md: 13px;
+    --fs-lg: 14px;
+    --fs-xl: 15px;
+    --sp-1: 2px;
+    --sp-2: 4px;
+    --sp-3: 6px;
+    --sp-4: 8px;
+    --sp-5: 12px;
+    --sp-6: 16px;
+    --sp-7: 24px;
+    --btn-h: 32px;
+    --btn-h-sm: 26px;
   }
   @media (prefers-color-scheme: dark) {
     html:not([data-theme="light"]) {
@@ -58,6 +76,7 @@
       --bar-track: #323843;
       --btn-bg: #282c34;
       --btn-border: #3e4451;
+    --accent-fill: #1d5fc4;
     }
   }
   html[data-theme="dark"] {
@@ -85,6 +104,7 @@
     --bar-track: #323843;
     --btn-bg: #282c34;
     --btn-border: #3e4451;
+    --accent-fill: #1d5fc4;
   }
   * { box-sizing: border-box; }
   /* Which state a tone class names, as in the window: core's badge tones (current, warn,
@@ -99,7 +119,7 @@
     height: 100%;
     background: var(--bg2);
     color: var(--ink);
-    font: 14.5px/1.45 "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    font: var(--fs-lg)/1.45 "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
     user-select: none;
     overflow: hidden;
   }
@@ -121,32 +141,31 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 0 0 14px;
+    padding: 0 0 0 var(--sp-5);
     min-height: 40px;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
-    gap: 8px;
+    gap: var(--sp-4);
     flex-shrink: 0;
     -webkit-app-region: drag;
     cursor: grab;
   }
   .flyout-title {
     font-weight: 700;
-    font-size: 0.98rem;
+    font-size: var(--fs-xl);
     white-space: nowrap;
     flex-shrink: 0;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-4);
     min-width: 0;
-    padding: 8px 0;
+    padding: var(--sp-4) 0;
   }
-  /* The window buttons never shrink, but the link beside them may wrap its words, so a
-     long setting name cannot push the close button past the edge. */
+  /* The window buttons never shrink. */
   .head-right {
     display: flex;
     align-items: stretch;
-    gap: 2px;
+    gap: var(--sp-1);
     -webkit-app-region: no-drag;
     flex-shrink: 1;
     min-width: 0;
@@ -154,11 +173,15 @@
   }
   /* "When an account runs out" is a link that opens Settings, General, where it is changed.
      It used to be a rounded label that looked like a button and did nothing. The panel
-     itself still changes nothing. The sentence is too long for one line beside the title
-     and the five marks, so it breaks after the colon. */
+     itself still changes nothing. Beside the title and the window buttons it ran to three
+     lines and squeezed the title bar, so it is one line of its own under the title bar. */
+  .mode-row {
+    flex-shrink: 0;
+    padding: var(--sp-4) var(--sp-6) 0;
+  }
   .mode-link {
     font: inherit;
-    font-size: 0.76rem;
+    font-size: var(--fs-sm);
     line-height: 1.4;
     color: var(--accent);
     background: none;
@@ -167,18 +190,17 @@
     text-align: left;
     white-space: normal;
     min-width: 0;
-    align-self: center;
-    margin-right: 6px;
     cursor: pointer;
   }
-  .mode-link .ml-line { display: block; }
+  .mode-link .ml-line { display: inline; }
+  .mode-link .ml-line + .ml-line { margin-left: var(--sp-2); }
   .mode-link .ml-text { text-decoration: underline; text-underline-offset: 3px; }
   .mode-link .ml-change { white-space: nowrap; }
   .mode-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
   .mode-link svg {
     width: 11px;
     height: 11px;
-    margin-left: 3px;
+    margin-left: var(--sp-1);
     vertical-align: -1.5px;
     stroke: currentColor;
     fill: none;
@@ -236,15 +258,15 @@
     height: 18px;
     background: var(--line);
     align-self: center;
-    margin: 0 2px;
+    margin: 0 var(--sp-1);
   }
   .flyout-body {
     flex: 1;
-    padding: 12px 14px;
+    padding: var(--sp-5) var(--sp-5);
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-4);
     min-height: 0;
   }
   /* The one status sentence (core/attention.js, statusView), the same words as under the
@@ -252,11 +274,11 @@
   .status-line {
     display: flex;
     align-items: flex-start;
-    gap: 7px;
-    font-size: 0.8rem;
+    gap: var(--sp-3);
+    font-size: var(--fs-md);
     line-height: 1.45;
     color: var(--ink);
-    padding: 0 2px;
+    padding: 0 var(--sp-1);
     flex-shrink: 0;
   }
   .status-line i {
@@ -283,20 +305,20 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 8px 11px;
+    gap: var(--sp-4);
+    padding: var(--sp-4) var(--sp-5);
     border-radius: 6px;
     background: var(--warn-bg);
     border: 1px solid var(--warn);
     color: var(--warn);
-    font-size: 0.85rem;
+    font-size: var(--fs-md);
     cursor: pointer;
     flex-shrink: 0;
   }
   .prov-group {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-3);
     flex-shrink: 0;
     --row-scale: 1;
     --bar-scale: 1;
@@ -312,19 +334,19 @@
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 10px;
-    padding: 0 2px;
+    gap: var(--sp-5);
+    padding: 0 var(--sp-1);
     flex-shrink: 0;
   }
   .prov-name {
     font-weight: 600;
-    font-size: calc(0.78rem * var(--head-scale, 1));
+    font-size: calc(var(--fs-sm) * var(--head-scale, 1));
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--sub);
   }
   .prov-how {
-    font-size: calc(0.74rem * var(--head-scale, 1));
+    font-size: calc(var(--fs-sm) * var(--head-scale, 1));
     color: var(--sub);
     text-align: right;
   }
@@ -333,7 +355,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
     align-items: stretch;
-    gap: 8px;
+    gap: var(--sp-4);
   }
   .acct-row {
     background: var(--bg);
@@ -352,26 +374,26 @@
     box-shadow: inset 3px 0 0 var(--accent);
   }
   .acct-head {
-    padding: calc(10px * var(--pad-scale, 1)) calc(12px * var(--pad-scale, 1)) calc(9px * var(--pad-scale, 1));
+    padding: calc(var(--sp-5) * var(--pad-scale, 1)) calc(var(--sp-5) * var(--pad-scale, 1)) calc(var(--sp-4) * var(--pad-scale, 1));
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--sp-1);
     flex-shrink: 0;
   }
   .acct-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--sp-4);
     min-width: 0;
   }
   .acct-id {
     display: flex;
     align-items: center;
-    gap: calc(7px * var(--row-scale, 1));
+    gap: calc(var(--sp-3) * var(--row-scale, 1));
     min-width: 0;
     font-weight: 700;
-    font-size: calc(0.94rem * var(--row-scale, 1));
+    font-size: calc(var(--fs-lg) * var(--row-scale, 1));
     line-height: 1.3;
   }
   .acct-label {
@@ -394,8 +416,8 @@
     color: var(--ink);
     border: 1px solid var(--line);
     border-radius: 6px;
-    padding: 5px 9px;
-    font-size: 0.76rem;
+    padding: var(--sp-2) var(--sp-4);
+    font-size: var(--fs-sm);
     font-weight: 500;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
     pointer-events: none;
@@ -407,14 +429,14 @@
     display: block;
   }
   .acct-rank {
-    font-size: calc(0.74rem * var(--row-scale, 1));
+    font-size: calc(var(--fs-sm) * var(--row-scale, 1));
     color: var(--sub);
     font-weight: 600;
     flex-shrink: 0;
   }
   .dot {
-    width: calc(12px * var(--row-scale, 1));
-    height: calc(12px * var(--row-scale, 1));
+    width: calc(10px * var(--row-scale, 1));
+    height: calc(10px * var(--row-scale, 1));
     border-radius: 2px;
     flex-shrink: 0;
     background: var(--sub);
@@ -424,13 +446,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-3);
     flex-shrink: 0;
   }
   .badge {
-    font-size: calc(0.72rem * var(--row-scale, 1));
+    font-size: calc(var(--fs-sm) * var(--row-scale, 1));
     font-weight: 700;
-    padding: calc(2px * var(--pad-scale, 1)) calc(9px * var(--pad-scale, 1));
+    padding: calc(var(--sp-1) * var(--pad-scale, 1)) calc(var(--sp-4) * var(--pad-scale, 1));
     border-radius: 99px;
     letter-spacing: 0.03em;
   }
@@ -462,7 +484,7 @@
     box-sizing: border-box;
     margin: 0;
     flex: 1 0 auto;
-    padding: calc(8px * var(--pad-scale, 1)) calc(12px * var(--pad-scale, 1));
+    padding: calc(var(--sp-4) * var(--pad-scale, 1)) calc(var(--sp-5) * var(--pad-scale, 1));
     background: var(--subtle);
     border-top: 1px solid var(--line);
     border-radius: 0 0 7px 7px;
@@ -471,8 +493,8 @@
     justify-content: space-evenly;
   }
   .meter + .meter {
-    margin-top: calc(8px * var(--pad-scale, 1));
-    padding-top: calc(6px * var(--pad-scale, 1));
+    margin-top: calc(var(--sp-4) * var(--pad-scale, 1));
+    padding-top: calc(var(--sp-3) * var(--pad-scale, 1));
     border-top: 1px dashed var(--line);
   }
   .meter-top {
@@ -480,9 +502,9 @@
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 8px;
-    font-size: calc(0.76rem * var(--row-scale, 1));
-    margin-bottom: calc(4px * var(--pad-scale, 1));
+    gap: var(--sp-4);
+    font-size: calc(var(--fs-sm) * var(--row-scale, 1));
+    margin-bottom: calc(var(--sp-2) * var(--pad-scale, 1));
   }
   /* Each label stays on one line. When there is no room for both on one line, the reset
      time moves under the name as a whole (the row wraps); the text is never enlarged that
@@ -492,10 +514,9 @@
     color: var(--ink);
     display: inline-flex;
     align-items: baseline;
-    gap: 4px;
+    gap: var(--sp-2);
     white-space: nowrap;
   }
-  .meter-left.good,
   .meter-left.warn,
   .meter-left.hot { color: var(--tone); }
   .meter-name {
@@ -503,7 +524,7 @@
     font-weight: 600;
   }
   .meter-right {
-    font-size: calc(0.72rem * var(--row-scale, 1));
+    font-size: calc(var(--fs-sm) * var(--row-scale, 1));
     color: var(--sub);
     white-space: nowrap;
   }
@@ -525,7 +546,7 @@
   .bar.hot > i { background: var(--tone-fill); }
   .prov-resizer {
     height: 10px;
-    margin: 1px 0 -3px;
+    margin: var(--sp-1) 0 calc(-1 * var(--sp-1));
     cursor: ns-resize;
     display: none;
     align-items: center;
@@ -552,48 +573,62 @@
     background: var(--accent);
     opacity: 1;
   }
+  /* The note at the left and the buttons at the right, on one row: the note is one short
+     line, and the buttons keep to the right even if the row ever has to wrap. */
   .flyout-foot {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 14px;
+    padding: var(--sp-5) var(--sp-5);
     background: var(--bg);
     border-top: 1px solid var(--line);
-    gap: 8px;
+    gap: var(--sp-4);
     flex-shrink: 0;
   }
   .readonly-note {
-    font-size: 0.8rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: var(--fs-sm);
     color: var(--sub);
   }
   .foot-btns {
     display: flex;
     flex-wrap: wrap;
-    gap: 7px;
+    gap: var(--sp-3);
+    margin-left: auto;
   }
   .btn {
     font: inherit;
-    font-size: 0.8rem;
-    font-weight: 600;
-    padding: 5px 11px;
-    border-radius: 6px;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    line-height: 1.2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-3);
+    min-height: var(--btn-h);
+    box-sizing: border-box;
+    vertical-align: middle;
     border: 1px solid var(--btn-border);
+    border-radius: 6px;
     background: var(--btn-bg);
     color: var(--ink);
+    padding: 0 var(--sp-5);
     cursor: pointer;
+    white-space: nowrap;
   }
   .btn:hover {
     border-color: var(--accent);
     color: var(--accent);
   }
   .btn.primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
+    background: var(--accent-fill);
+    border-color: var(--accent-fill);
+    color: var(--on-accent);
   }
   .btn.primary:hover {
-    color: #fff;
+    color: var(--on-accent);
     filter: brightness(1.08);
   }
 </style>
@@ -605,7 +640,6 @@
       <span>Usage Monitor</span>
     </div>
     <div class="head-right">
-      <button type="button" class="mode-link" id="watchLink">When an account runs out</button>
       <div class="win-controls">
         <button class="win-btn" id="btnDock" title="Dock back above system tray" aria-label="Dock back above system tray" style="display:none">
           <svg viewBox="0 0 16 16"><path d="M8 3v7m0 0L5 7m3 3 3-3M3 13h10"/></svg>
@@ -629,10 +663,11 @@
       </div>
     </div>
   </div>
+  <div class="mode-row"><button type="button" class="mode-link" id="watchLink">When an account runs out</button></div>
   <div class="flyout-body" id="body"></div>
   <div class="flyout-foot">
     <!-- <div class="readonly-note" id="footNote">Read-only &middot; live auto-refresh</div> -->
-    <div class="readonly-note" id="footNote">To switch accounts, open Switchboard.</div>
+    <div class="readonly-note" id="footNote"></div>
     <div class="foot-btns">
       <button class="btn" id="btnLanes">Switching list</button>
       <button class="btn primary" id="btnOpen">Open Switchboard</button>
@@ -871,9 +906,11 @@ if (typeof sb !== 'undefined') {
   if (sb.onThemeChanged) sb.onThemeChanged(applyFlyoutTheme);
 }
 
+// The same rule as the window's meterTone: amber from 80% (the default warning level),
+// because an account nearly at its limit still works, and red only at the limit itself.
 function barTone(pct) {
-  if (pct >= 90) return 'hot';
-  if (pct >= 70) return 'warn';
+  if (pct >= 100) return 'hot';
+  if (pct >= 80) return 'warn';
   return 'good';
 }
 
@@ -946,8 +983,11 @@ function noteChipNode(a) {
 }
 
 /** The footer line: when the panel was drawn, and where accounts are switched. */
+// The note is one short line, so it shares the footer row with the two buttons. The buttons
+// say where accounts are switched.
 function footNoteText(timeStr) {
-  return `Updated ${timeStr}. To switch accounts, open Switchboard.`;
+  // return `Updated ${timeStr}. To switch accounts, open Switchboard.`;
+  return `Updated ${timeStr}.`;
 }
 
 /**
@@ -1053,9 +1093,8 @@ async function paint() {
   if (shell) {
     shell.classList.toggle('maximized', Boolean(model.maximized));
   }
-  // Two lines, broken after the colon, so the title beside it keeps its one line at the
-  // panel's own width of 480 px. The second ends with "Change" and an arrow: the link opens
-  // Settings, General, where the setting is changed.
+  // One line under the title bar, in two parts: the setting's name, then its choice with
+  // "Change" and an arrow. The link opens Settings, General, where the setting is changed.
   const link = document.getElementById('watchLink');
   const lead = document.createElement('span');
   lead.className = 'ml-line';
@@ -1140,11 +1179,13 @@ async function paint() {
     for (const a of (p.accounts ?? [])) {
       const row = document.createElement('div');
       row.className = 'acct-row' + (a.active ? ' active' : '');
-      if (a.color) {
-        row.style.boxShadow = a.active
-          ? `inset 3px 0 0 var(--accent), inset 0 3px 0 ${a.color}`
-          : `inset 0 3px 0 ${a.color}`;
-      }
+      // The account's colour is shown once, as the square before its name (as on the
+      // window's cards), so the card has no coloured top edge of its own.
+      // if (a.color) {
+      //   row.style.boxShadow = a.active
+      //     ? `inset 3px 0 0 var(--accent), inset 0 3px 0 ${a.color}`
+      //     : `inset 0 3px 0 ${a.color}`;
+      // }
 
       const acctHead = document.createElement('div');
       acctHead.className = 'acct-head';
@@ -1160,14 +1201,14 @@ async function paint() {
       if (a.person) {
         bindAccountHover(lbl, a.person);
       }
-      left.appendChild(lbl);
-
+      // The account's colour is one square before its name, as on the window's cards.
       if (a.color) {
         const dot = document.createElement('span');
         dot.className = 'dot';
         dot.style.background = a.color;
         left.appendChild(dot);
       }
+      left.appendChild(lbl);
 
       // The words and their colour both come from core/tray.js, so a change of wording there
       // can never leave a card without its badge.

@@ -218,6 +218,9 @@ export const buttonNamed = (node, label) => buttonsOf(node).find((b) => b.innerH
  * the code reads and writes (`{ mcpView: 'skills' }`); `vars()` on the result reads them
  * back. `document` is a fake with a body and whatever `root` nodes the test hands in.
  */
+/** Shared page helpers every loaded page gets, as it gets el and esc. */
+export const SHARED = ['CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone'];
+
 export function loadPage(names, exportNames, { globals = {}, lets = {}, roots = [] } = {}) {
   const body = makeNode('body');
   for (const r of roots) body.appendChild(r);
@@ -239,8 +242,16 @@ export function loadPage(names, exportNames, { globals = {}, lets = {}, roots = 
     lift('el'),
     lift('esc'),
     "const $ = (s, root = document) => root.querySelector(s);",
+    // The page's shared drawing helpers that many page functions call (the design polish
+    // added them), lifted as el and esc are, unless the test lifts one itself.
+    ...SHARED.filter((n) => !names.includes(n)).map(lift),
     ...names.map(lift),
     `return { ${exportNames.join(', ')}, vars: () => ({ ${Object.keys(lets).join(', ')} }) };`,
   ].join('\n');
   return { ...new Function(...Object.keys(base), src)(...Object.values(base)), document };
+}
+
+/** The shared page helpers above, lifted, for a test with a loader of its own; `names` are the ones it lifts itself. */
+export function liftShared(names = []) {
+  return SHARED.filter((n) => !names.includes(n)).map(lift);
 }

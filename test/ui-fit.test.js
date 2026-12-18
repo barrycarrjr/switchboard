@@ -49,12 +49,16 @@ const FITS = {
     '.prov.tool-card .tool-status': TEXT_SHRINKS, '.sl-lending': TEXT_SHRINKS, '.mkt-card-head': TEXT_SHRINKS,
     '.status-line': TEXT_SHRINKS, '.lm-box .lm-target': TEXT_SHRINKS, '.lm-box .opt-text .state': ONE_CONTROL,
     '.cust-modal-backdrop': OVERLAY, '.cust-pop.open': OVERLAY,
+    // A button is one control: its words and an optional icon on one line (white-space:nowrap).
+    '.btn': ONE_CONTROL, '.gw-key-actions .btn': ONE_CONTROL, 'td.cell-actions .btn': ONE_CONTROL, 'button.hi': ONE_CONTROL,
+    '.phc-pill': ONE_CONTROL, '.note-fold > summary': ONE_CONTROL, '.gw-feed-outcome': TEXT_SHRINKS,
   },
   monitor: {
     '.flyout-title': ONE_CONTROL, '.win-controls': ONE_CONTROL, '.win-btn': ONE_CONTROL, '.acct-id': TEXT_SHRINKS, '.meter-left': ONE_CONTROL,
     '.flyout-head': TEXT_SHRINKS, '.head-right': TEXT_SHRINKS, '.warn-banner': TEXT_SHRINKS, '.acct-top': TEXT_SHRINKS,
     '.status-line': TEXT_SHRINKS,
     '.flyout-body.can-resize-rows .prov-resizer': ONE_CONTROL,
+    '.btn': ONE_CONTROL,
   },
 };
 
@@ -109,7 +113,7 @@ test('every table stacks into rows below about 700 px of room, which includes th
   assert.ok(has('thead', 'display', /^none/), 'its column heads are hidden');
   assert.ok(has('tr', 'display', /^flex/) && has('tr', 'flex-wrap', /^wrap/), 'each row is a block whose parts wrap');
   assert.ok(has('td', 'flex', /^1 1 100%/) && has('td', 'overflow-wrap', /^anywhere/), 'each detail takes a line of its own and breaks a long word');
-  assert.ok(has('td[data-label]::before', 'content', /^attr\(data-label\)/), 'each detail shows its short label above it');
+  assert.ok(has('td[data-label]::before', 'content', /^attr\(data-label\)/), 'each detail shows its short label beside it');
   assert.ok(has('td.cell-lead', 'order', /^-2/) && has('td.cell-state', 'order', /^-1/), 'the name and its state lead the row');
   assert.ok(has('td.cell-actions', 'flex-wrap', /^wrap/), 'the buttons come last and wrap inside the card');
   // The window is drawn for 544 px, so the stacked look must be what it shows at that size.
@@ -240,14 +244,16 @@ const notePage = ({ clipboard = { writeText: async () => {} } } = {}) => {
   return { ...page, notices, toasts };
 };
 
-test('the message box sits right under the tab strip, above the page, not over its bottom', () => {
+test('the message box sits at the top of the scrolling page, right under the tab strip and the status sentence, not over its bottom', () => {
   const markup = markupOf(WINDOW);
   const tabsEnd = markup.indexOf('</div>', markup.indexOf('<div class="tabs">'));
   const notices = markup.indexOf('<div class="notices" id="notices"');
   assert.ok(notices > tabsEnd, 'after the tabs');
   assert.ok(notices < markup.indexOf('<p class="purpose"') && notices < markup.indexOf('<div class="panel'), 'before the purpose line and every page');
-  // Only the status sentence's line sits between them (core/attention.js, statusView).
-  assert.equal(markup.slice(tabsEnd + '</div>'.length, notices).trim(), '<div class="status-line" id="statusLine" role="status" hidden></div>', 'directly under the strip and its status sentence');
+  // Only the status sentence's line sits between them (core/attention.js, statusView), and
+  // the messages are the first thing in the box the pages scroll in, so a long one scrolls
+  // away with the page rather than taking room from it for good.
+  assert.equal(markup.slice(tabsEnd + '</div>'.length, notices).trim(), '<div class="status-line" id="statusLine" role="status" hidden></div>\n  <div class="page" id="page">', 'directly under the strip and its status sentence');
   const rule = rulesOf(styleOf(WINDOW)).find((r) => r.selectors.includes('.notices'));
   assert.ok(rule && !/fixed|absolute/.test(rule.decls.position ?? ''), 'in the flow of the window, so it never covers the page');
 });

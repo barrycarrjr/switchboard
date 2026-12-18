@@ -64,7 +64,7 @@ function makeDom() {
 }
 
 function load(deps, returns) {
-  const src = [...[...deps, 'safeColor', 'colorDot', 'accountDot'].map(lift), `return { ${returns.join(', ')} };`].join('\n\n');
+  const src = [...[...deps, 'safeColor', 'colorDot', 'accountDot', 'CARD_CHEVRON', 'meterTone'].filter((n, i, a) => a.indexOf(n) === i).map(lift), `return { ${returns.join(', ')} };`].join('\n\n');
   const { document, createElement } = makeDom();
   const api = new Function('document', 'el', 'esc', src)(
     document,
@@ -129,7 +129,7 @@ test('updateAccountBar renders stacked dual bars for session (5h) and weekly usa
   assert.equal(bar1.children[0].style.width, '10%');
 });
 
-test('updateAccountBar shows warn tone when >= 70% used and hot tone when >= 90% used', () => {
+test('updateAccountBar shows warn tone from 80% used (the default warning level) and hot tone only at the limit', () => {
   const { updateAccountBar, createElement } = load(['updateAccountBar'], ['updateAccountBar']);
   const barEl = createElement('div');
 
@@ -145,17 +145,25 @@ test('updateAccountBar shows warn tone when >= 70% used and hot tone when >= 90%
   assert.equal(rowWarn.children[0].children[0].children[2].textContent, ' used');
   assert.match(rowWarn.children[0].children[1].textContent, /20% left/);
 
-  // 96% used -> hot
+  // 96% used still works: amber, not red
   updateAccountBar(barEl, {
     windows: [{ key: 'session', label: 'Session (5h)', usedPercent: 96 }],
+  });
+  const rowNearly = barEl.children[0];
+  assert.equal(rowNearly.children[0].children[0].className, 'account-meter-left warn');
+  assert.equal(rowNearly.children[1].className, 'bar quota-bar warn');
+
+  // 100% used -> hot: the limit is reached
+  updateAccountBar(barEl, {
+    windows: [{ key: 'session', label: 'Session (5h)', usedPercent: 100 }],
   });
   const rowHot = barEl.children[0];
   assert.equal(rowHot.children[0].children[0].className, 'account-meter-left hot');
   assert.equal(rowHot.children[1].className, 'bar quota-bar hot');
-  assert.equal(rowHot.children[1].children[0].style.width, '96%');
-  assert.equal(rowHot.children[0].children[0].children[1].textContent, ' 96%');
+  assert.equal(rowHot.children[1].children[0].style.width, '100%');
+  assert.equal(rowHot.children[0].children[0].children[1].textContent, ' 100%');
   assert.equal(rowHot.children[0].children[0].children[2].textContent, ' used');
-  assert.match(rowHot.children[0].children[1].textContent, /4% left/);
+  assert.match(rowHot.children[0].children[1].textContent, /0% left/);
 });
 
 test('updateAccountBar hides bar when no windows report percentage', () => {
@@ -178,16 +186,17 @@ test('cardShell includes toggle button and toggles compact mode on header click'
   const tog = titleRow.children.find((c) => c.className === 'account-head-toggle');
 
   assert.ok(tog, 'toggle button exists in title row');
-  assert.equal(tog.innerHTML, '&#9662;');
+  assert.match(tog.innerHTML, /^<svg /, 'the same chevron as Details');
+  assert.equal(tog.attrs?.['aria-expanded'] ?? tog.getAttribute?.('aria-expanded'), 'true');
 
   // Toggle via tog click
   tog.click();
   assert.ok(card.classList.contains('compact'), 'card is now compact');
-  assert.equal(tog.innerHTML, '&#9656;');
+  assert.equal(tog.attrs?.['aria-expanded'] ?? tog.getAttribute?.('aria-expanded'), 'false', 'the chevron turns by its expanded state');
 
   tog.click();
   assert.equal(card.classList.contains('compact'), false, 'card is expanded again');
-  assert.equal(tog.innerHTML, '&#9662;');
+  assert.equal(tog.attrs?.['aria-expanded'] ?? tog.getAttribute?.('aria-expanded'), 'true');
 });
 
 test('CSS rules hide account-path when compact and when account has person line', () => {
@@ -227,7 +236,7 @@ test('cardShell persists compact toggle state to localStorage and restores on re
   const { card: card2 } = cardShell({ titleId: 'lane-1', title: 'Lane 1' });
   assert.ok(card2.classList.contains('compact'));
   const tog2 = card2.children[0].children[0].children[0].children.find((c) => c.className === 'account-head-toggle');
-  assert.equal(tog2.innerHTML, '&#9656;');
+  assert.equal(tog2.attrs?.['aria-expanded'] ?? tog2.getAttribute?.('aria-expanded'), 'false');
 
   // Toggle back to expanded
   tog2.click();
@@ -236,7 +245,8 @@ test('cardShell persists compact toggle state to localStorage and restores on re
 });
 
 test('responsive rules prevent narrow overflow and clipping across MCP and panels', () => {
-  assert.match(HTML, /\.panel\{[^}]*overflow-x:hidden/);
+  // The pages scroll in one box under the status sentence (#page), which never scrolls sideways.
+  assert.match(HTML, /\.page\{[^}]*overflow-x:hidden/);
   assert.match(HTML, /\.hc\{[^}]*flex-wrap:wrap/);
   assert.match(HTML, /\.hc \.hm\{[^}]*overflow-wrap:anywhere/);
   assert.match(HTML, /\.prov\{[^}]*flex-wrap:wrap/);

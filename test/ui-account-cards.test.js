@@ -33,7 +33,7 @@ const signedOut = () => ({ signedIn: false, level: 'warn', detail: 'Not signed i
 // main.js gives each tool its accounts' badges from core (core/state-tones.js accountBadge).
 const CLAUDE = { id: 'claude', name: 'Claude Code', installed: true, hasQuota: false, quotaNote: 'No reading here.', usageTitle: 'Usage not reported', canSignOut: true, followsLanes: false, activeAccountId: 'claude-work', badges: { 'claude-work': accountBadge({ current: true }) } };
 
-const HELPERS = ['el', 'esc', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
+const HELPERS = ['el', 'esc', 'CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
   'cardButton', 'cardArea', 'cardUsage', 'cardSignIn', 'setUsageSummary', 'showUsageState', 'accountBadge', 'attachMenu', 'closeMenus',
   'cardStateMark', 'cardLines', 'placeMenu', 'accountCard', 'ADD_ACCOUNT_NOTE', 'signInWaitCard', 'answerSignInWait', 'signInWatches',
   'watchSignInWait', 'themeChoiceStep', 'runOutChoiceGroup', 'antigravityInstallButton', 'antigravityShelfRow', 'MARK', 'healthCheckRow',
@@ -144,8 +144,8 @@ test('the Details card head puts the name and its buttons on one row, then the l
       header.account-head.stacked on:click
         div.head-row
           div.account-title
-            h3.account-name id=account-claude-work "Work"
             button.account-dot type=button title=Shown in #2563eb. Click to change it aria-label=Color for Work style.--acct-color=#2563eb on:click
+            h3.account-name id=account-claude-work "Work"
             span.badge.default-badge "NEW TERMINALS"
             span.extra
           div.account-actions
@@ -278,7 +278,6 @@ test('a signed-out card draws core\'s view: the state beside the name, Sign in, 
       div.head-row
         div.account-title
           h3.account-name id=account-claude-claude-personal "Personal"
-          button.account-dot.unset type=button title=Pick a color for this account aria-label=Color for Personal on:click
           span.state.warn
             i
             #text "Not signed in"
@@ -710,7 +709,8 @@ test('Accounts draws each card from core, the waiting cards above Add, and Antig
 
 test('Desktop apps has no Terminals strip, and its note says where Open terminal went, for a tool with an account card or without (its card on Command-line tools, or the tray menu)', () => {
   const apps = lift('renderApps');
-  assert.ok(apps.includes("  panel.appendChild(el('p', 'panelnote', APPS_NOTE));\n  realPanel.replaceChildren(...panel.childNodes);\n"));
+  // The note is long, so it folds under How this works (noteFold) and the apps come first.
+  assert.ok(apps.includes("  panel.appendChild(noteFold(APPS_NOTE));\n  realPanel.replaceChildren(...panel.childNodes);\n"));
   assert.doesNotMatch(apps, /fillTerminals\(|'grouphead', 'Open terminal'|A terminal button opens/);
   assert.equal(lift('APPS_NOTE'), "const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it. A tool with no account card opens from Open terminal on its card on Command-line tools, or from Open a terminal in the tray menu.';");
 });
@@ -727,37 +727,37 @@ test('the stylesheet rules the account card work added are pinned whole', () => 
   assert.ok(start >= 0 && end > start, 'found the block');
   assert.equal(RAW.slice(start, end), [
     '  .account-head.stacked{display:block}',
-    '  .head-row{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}',
+    '  .head-row{display:flex;align-items:center;gap:var(--sp-4);min-width:0;flex-wrap:wrap}',
     '  .head-row .account-title{flex:1 1 auto;min-width:0}',
     "  /* The buttons share the name's row while they fit, drop under it when they do not, and",
     '     wrap onto a second line when even a row of their own is too narrow, because the card',
     '     hides whatever spills past its edge. */',
     '  .head-row .account-actions{width:auto;margin-left:auto;justify-content:flex-end;flex-wrap:wrap;flex:0 1 auto;max-width:100%}',
-    '  .head-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:3px;font-size:.74rem;line-height:1.4;min-width:0}',
+    '  .head-line{display:flex;align-items:center;gap:var(--sp-5);flex-wrap:wrap;margin-top:var(--sp-1);font-size:var(--fs-sm);line-height:1.4;min-width:0}',
     '  .head-line .account-person{margin-top:0;min-width:0}',
     '  .head-line.quiet{color:var(--muted)}',
     "  /* The one status mark every page uses (statusMark): a round dot in the state's colour and",
     '     the words. Green OK keeps the ink colour so a page full of good rows stays calm; the',
     "     other three colour their words as well. An account's own colour is a square",
     '     (.account-dot, .color-dot), so it cannot be read as one of these. */',
-    '  .state{display:inline-flex;align-items:center;gap:6px;font-size:.76rem;font-weight:600;color:var(--ink);white-space:nowrap}',
+    '  .state{display:inline-flex;align-items:center;gap:var(--sp-3);font-size:var(--fs-sm);font-weight:600;color:var(--ink);white-space:nowrap}',
     '  .state i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto}',
     '  .state.warn,.state.bad,.state.off,.state.unknown{color:var(--tone)}',
-    '  .state + .state{margin-left:8px}',
-    '  .details-btn{font:inherit;font-size:.78rem;font-weight:500;min-height:32px;border:0;background:none;color:var(--muted);padding:0 0 0 3px;cursor:pointer;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}',
+    '  .state + .state{margin-left:var(--sp-4)}',
+    '  .details-btn{font:inherit;font-size:var(--fs-sm);font-weight:500;min-height:var(--btn-h);border:0;background:none;color:var(--muted);padding:0 0 0 var(--sp-1);cursor:pointer;display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}',
     '  .details-btn:hover{color:var(--accent)}',
     '  .details-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}',
     '  .details-btn[aria-expanded="true"] svg{transform:rotate(180deg)}',
     '  .menu-holder{display:inline-flex}',
     '  .menu.floating{position:fixed;left:auto}',
     '  /* A sign-in being waited for, and what to do once it lands. */',
-    '  .signin-wait{background:var(--card);border:1px dashed var(--accent);border-radius:8px;padding:9px 12px;margin:8px 0 2px;font-size:.82rem;line-height:1.42}',
+    '  .signin-wait{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-4) var(--sp-5);margin:var(--sp-4) 0 var(--sp-1);font-size:var(--fs-md);line-height:1.42}',
     '  .signin-wait.late{border-color:var(--warn)}',
     '  .signin-wait.landed{border-style:solid}',
-    '  .signin-wait-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}',
-    '  .signin-wait-warn{color:var(--warn);font-size:.78rem;margin-top:5px}',
-    '  .signin-wait-ask{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:8px;font-size:.78rem}',
-    '  .add-account-note{flex-basis:100%;color:var(--muted);font-size:.76rem;line-height:1.42;margin:2px 2px 0}',
+    '  .signin-wait-actions{display:flex;flex-wrap:wrap;gap:var(--sp-3);margin-top:var(--sp-3)}',
+    '  .signin-wait-warn{color:var(--warn);font-size:var(--fs-sm);margin-top:var(--sp-2)}',
+    '  .signin-wait-ask{display:flex;align-items:center;gap:var(--sp-3) var(--sp-5);flex-wrap:wrap;margin-top:var(--sp-4);font-size:var(--fs-sm)}',
+    '  .add-account-note{flex-basis:100%;color:var(--muted);font-size:var(--fs-sm);line-height:1.42;margin:var(--sp-1) var(--sp-1) 0}',
     '',
   ].join('\n'));
 });

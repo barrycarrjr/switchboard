@@ -210,14 +210,18 @@ test('the Usage Monitor shows the setting as a link to Settings, General, and st
   assert.doesNotMatch(MONITOR, /setWatchMode|setStartWithWindows/, 'the panel never writes either setting');
   assert.doesNotMatch(MONITOR, /flyout-mode|watchBadge/, 'the rounded label that did nothing is gone');
   // No test can draw the stylesheet, so its rules for the link are pinned whole: a link
-  // coloured and underlined as one, in two lines, with a focus ring. A line wraps only when
-  // the setting's name does not fit beside the window buttons, rather than pushing them past
-  // the edge.
-  const css = MONITOR.slice(MONITOR.indexOf('  .mode-link {'), MONITOR.indexOf('  .win-controls {'));
+  // coloured and underlined as one, on one line of its own under the title bar (beside the
+  // title and the window buttons it ran to three lines), with a focus ring.
+  assert.ok(MONITOR.indexOf('<div class="mode-row"><button type="button" class="mode-link" id="watchLink">') > MONITOR.indexOf('</div>', MONITOR.indexOf('<div class="head-right">')), 'under the title bar, not in it');
+  const css = MONITOR.slice(MONITOR.indexOf('  .mode-row {'), MONITOR.indexOf('  .win-controls {'));
   assert.equal(css, [
+    '  .mode-row {',
+    '    flex-shrink: 0;',
+    '    padding: var(--sp-4) var(--sp-6) 0;',
+    '  }',
     '  .mode-link {',
     '    font: inherit;',
-    '    font-size: 0.76rem;',
+    '    font-size: var(--fs-sm);',
     '    line-height: 1.4;',
     '    color: var(--accent);',
     '    background: none;',
@@ -226,18 +230,17 @@ test('the Usage Monitor shows the setting as a link to Settings, General, and st
     '    text-align: left;',
     '    white-space: normal;',
     '    min-width: 0;',
-    '    align-self: center;',
-    '    margin-right: 6px;',
     '    cursor: pointer;',
     '  }',
-    '  .mode-link .ml-line { display: block; }',
+    '  .mode-link .ml-line { display: inline; }',
+    '  .mode-link .ml-line + .ml-line { margin-left: var(--sp-2); }',
     '  .mode-link .ml-text { text-decoration: underline; text-underline-offset: 3px; }',
     '  .mode-link .ml-change { white-space: nowrap; }',
     '  .mode-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }',
     '  .mode-link svg {',
     '    width: 11px;',
     '    height: 11px;',
-    '    margin-left: 3px;',
+    '    margin-left: var(--sp-1);',
     '    vertical-align: -1.5px;',
     '    stroke: currentColor;',
     '    fill: none;',
@@ -351,9 +354,10 @@ test('the Usage Monitor starts with the same status sentence, and Show opens Swi
   assert.notEqual(none.body.children[0].className.split(' ')[0], 'status-line', 'no sentence sent, none drawn');
 });
 
-test('the Usage Monitor footer says when it was drawn and where accounts are switched', async () => {
+test('the Usage Monitor footer says when it was drawn in one short line, beside the buttons that open the window', async () => {
   const page = await paintMonitor(MONITOR_MODEL);
-  assert.match(page.footNote.textContent, /^Updated \d{1,2}:\d{2}( [AP]M)?\. To switch accounts, open Switchboard\.$/);
+  assert.match(page.footNote.textContent, /^Updated \d{1,2}:\d{2}( [AP]M)?\.$/);
+  assert.match(MONITOR, /<button class="btn primary" id="btnOpen">Open Switchboard<\/button>/, 'Open Switchboard says where accounts are switched');
   assert.doesNotMatch(MONITOR, /Read-only/, 'the old wording is gone from the panel');
 });
 

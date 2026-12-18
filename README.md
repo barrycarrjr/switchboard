@@ -74,15 +74,14 @@ For deep-dives into architecture, guides, and full command references, see the *
   was (`claude-default`), and an account on a computer set up before is never renamed. Its
   card keeps Rename in view until it is named.
 - An account can have a color, so it is easy to tell at a glance which one you are using,
-  and so it can match the color T3 Code shows it in. Click the small square after an account's name
-  on the Accounts page (or Color in an account card's or a switching list row's "..." menu)
-  to pick one, type a hex value, or clear it. The card gets a
-  thin bar of that color along its top, and the same color appears as a small square beside
-  the account in the Desktop apps menus, the switching list, the Usage Monitor and the tray
-  menu. An account's color is always a square, so it is never read as one of the round state
-  dots. None of it moves a
-  name: the bar is drawn inside the card's edge, the square sits after the name, and in a list
-  where only some accounts have a color the others keep an empty space the same size.
+  and so it can match the color T3 Code shows it in. Choose Color in an account card's or a
+  switching list row's "..." menu (or click the square of an account that already has a
+  color) to pick one, type a hex value, or clear it. The color is shown once, as a small
+  filled square before the account's name, on its card, in the Desktop apps menus, the
+  switching list, the Usage Monitor and the tray menu; an account with no color shows no
+  mark. An account's color is always a square, so it is never read as one of the round state
+  dots. In a list where only some accounts have a color the others keep an empty space the
+  same size, so the names line up.
   Where T3 Code has a color for an account folder Switchboard also knows, the tool's
   heading offers "Copy colors from T3 Code", and the chooser offers T3's color for that one
   account. The two are matched by config folder only, never by name, and a T3 entry with
@@ -397,6 +396,10 @@ Six tabs, each with one line under the strip that says what it is for:
   reads "Ready" with an amber "1 sign-in left". A maker's or a type's label (a Browse card's
   source, the place on a Recent activity row) is drawn plain, because a colour on the page
   means a state.
+- A usage meter is green while there is room, amber from 80% used (the default warning
+  level), because an account nearly at its limit still works, and red only once the limit
+  is reached, in the window and the Usage Monitor alike. The words of a meter that is fine
+  stay in ink, as every OK state does.
 - One status sentence under the tab strip, at the top of the Usage Monitor and first in the
   tray hover text says whether anything needs you: "Nothing needs you. Switching: automatic.
   Lending: on." or "2 things need you: Claude Code Work is not signed in. Lending is off.
@@ -499,9 +502,10 @@ Six tabs, each with one line under the strip that says what it is for:
   with it hidden. What the person chose is saved (`gettingStarted` in settings.json).
 - Once the panel is shrunk or hidden, the top of Accounts has the same "When an account runs
   out" choice as one row. The Usage Monitor shows the setting as a
-  link, "When an account runs out: Do nothing. Change", that opens Settings, General; the
-  Usage Monitor itself still changes nothing, and its footer says so: "Updated 11:47 AM. To
-  switch accounts, open Switchboard." A meter's reset time reads "Resets Sun 5:45 PM": the
+  link, "When an account runs out: Do nothing. Change", on one line under its title bar, that
+  opens Settings, General; the Usage Monitor itself still changes nothing. Its footer says
+  when it was drawn ("Updated 11:47 AM.") beside Switching list and Open Switchboard, on one
+  row. A meter's reset time reads "Resets Sun 5:45 PM": the
   time alone today, the weekday and time up to seven days out (the date and time in the last
   of those days, when the weekday would read as today's), and the date alone further out.
   The Switching list words its times the same way, from the same function. When the panel is taller than its

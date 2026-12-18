@@ -161,7 +161,7 @@ test('the switching list names the command line word once, in small type at its 
   const foot = "  section.appendChild(el('p', 'panelnote sl-foot', esc(view.foot)));\n";
   assert.ok(page.includes(foot), 'drawn as the foot line');
   assert.doesNotMatch(page.slice(page.indexOf(foot) + foot.length), /section\.appendChild\(/, 'and nothing is added to the page after it');
-  assert.ok(read('src/ui/index.html').includes('  .sl-foot{margin:14px 2px 2px;font-size:.72rem}\n'), 'in .72rem type');
+  assert.ok(read('src/ui/index.html').includes('  .sl-foot{margin:var(--sp-5) var(--sp-1) var(--sp-1);font-size:var(--fs-xs)}\n'), 'in the smallest type of the scale');
 });
 
 /** A page-level helper out of index.html, by text: a function to its closing brace, or a const table. */

@@ -368,7 +368,7 @@ test('the add form offers core\'s accounts and billing choices, with Add and Can
             option value=subscription "Subscription (your plan)"
             option value=metered "Pay per use (API key, needs a spending limit)"
         button.btn.primary type=button on:click "Add"
-        button.btn.ghost type=button on:click "Cancel"
+        button.btn type=button on:click "Cancel"
   `));
   // Each list has its short label above it (fieldBox).
   const [account, billing] = form.children[0].children.slice(0, 2).map((field) => field.children[1]);
@@ -813,31 +813,30 @@ test('the stylesheet rules the Switching list work added are pinned whole', () =
   assert.ok(start >= 0 && end > start, 'found the block');
   assert.equal(RAW.slice(start, end), [
     '  /* The Switching list: the rule in force, what the list is used for, one line per row. */',
-    '  .provider-head.sl-head{flex-direction:row;align-items:baseline;gap:10px;margin-top:4px}',
+    '  .provider-head.sl-head{flex-direction:row;align-items:baseline;gap:var(--sp-5);margin-top:var(--sp-2)}',
     '  .provider-head.sl-head .provider-summary{text-align:right;flex:0 0 auto}',
-    '  .sl-lead{font-size:.84rem;line-height:1.45;color:var(--ink);margin:0 2px 9px}',
-    '  .sl-rule{background:var(--subtle);border-radius:6px;padding:7px 9px;margin:0 0 10px;font-size:.8rem;line-height:1.5;color:var(--ink);text-wrap:pretty}',
+    '  .sl-lead{font-size:var(--fs-md);line-height:1.45;color:var(--ink);margin:0 var(--sp-1) var(--sp-4)}',
+    '  .sl-rule{background:var(--subtle);border-radius:6px;padding:var(--sp-3) var(--sp-4);margin:0 0 var(--sp-5);font-size:var(--fs-sm);line-height:1.5;color:var(--ink);text-wrap:pretty}',
     '  .sl-rule b{font-weight:600}',
     '  .sl-rule .linkbtn,.sl-uses .linkbtn,.linkbtn.in-sentence{font-size:inherit;text-decoration:underline;text-underline-offset:2px}',
-    '  .sl-uses{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;row-gap:3px;margin:0 2px 12px;color:var(--muted);font-size:.78rem;line-height:1.45}',
+    '  .sl-uses{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:var(--sp-4);row-gap:var(--sp-1);margin:0 var(--sp-1) var(--sp-5);color:var(--muted);font-size:var(--fs-sm);line-height:1.45}',
     '  .sl-uses b{color:var(--ink);font-weight:600;white-space:nowrap}',
-    '  .sl-list{display:grid;gap:6px;margin:0 0 8px}',
-    '  .acct.sl-row{display:flex;align-items:center;gap:9px;min-height:52px;margin:0;padding:5px 8px 5px 11px}',
-    '  .sl-num{flex:0 0 auto;width:12px;text-align:center;font-size:.86rem;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}',
-    '  .sl-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}',
-    '  .sl-line1{display:flex;align-items:center;flex-wrap:wrap;gap:2px 7px;min-width:0;line-height:1.3}',
+    '  .sl-list{display:grid;gap:var(--sp-3);margin:0 0 var(--sp-4)}',
+    '  .acct.sl-row{display:flex;align-items:center;gap:var(--sp-4);min-height:52px;margin:0;padding:var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-5)}',
+    '  .sl-num{flex:0 0 auto;width:12px;text-align:center;font-size:var(--fs-md);font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}',
+    '  .sl-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:var(--sp-1)}',
+    '  .sl-line1{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);min-width:0;line-height:1.3}',
     '  .sl-dot{display:inline-flex;align-items:center}',
-    '  .sl-name{font-size:.94rem;font-weight:700;white-space:nowrap}',
-    '  .sl-tool{color:var(--muted);font-size:.76rem;margin-left:2px}',
-    '  .sl-line2{display:flex;align-items:center;flex-wrap:wrap;gap:3px 10px;min-width:0;min-height:22px}',
+    '  .sl-name{font-size:var(--fs-lg);font-weight:700;white-space:nowrap}',
+    '  .sl-tool{color:var(--muted);font-size:var(--fs-sm);margin-left:var(--sp-1)}',
+    '  .sl-line2{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1) var(--sp-5);min-width:0;min-height:22px}',
     '  .sl-line2 .state{min-width:150px;white-space:normal}',
-    '  .sl-lending{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}',
-    '  .sl-lend{color:var(--muted);font-size:.76rem;white-space:nowrap}',
-    '  .btn.sl-btn{font-size:.74rem;padding:1px 9px}',
+    '  .sl-lending{display:inline-flex;align-items:center;gap:var(--sp-5);white-space:nowrap}',
+    '  .sl-lend{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}',
     '  .sl-row .menu-holder{flex:0 0 auto;margin-left:auto}',
-    '  .btn.sl-put{margin:0 0 6px}',
-    '  .sl-add{margin:4px 0 2px}',
-    '  .sl-foot{margin:14px 2px 2px;font-size:.72rem}',
+    '  .btn.sl-put{margin:0 0 var(--sp-3)}',
+    '  .sl-add{margin:var(--sp-2) 0 var(--sp-1)}',
+    '  .sl-foot{margin:var(--sp-5) var(--sp-1) var(--sp-1);font-size:var(--fs-xs)}',
     '',
   ].join('\n'));
 });

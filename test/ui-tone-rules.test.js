@@ -63,15 +63,16 @@ const WINDOW_RULES = [
   ['.warn{--tone:var(--warn);--tone-bg:var(--warn-bg);--tone-fill:var(--warn-fill)}', 'tone-class'],
   ['.bad,.err,.hot,.failed{--tone:var(--bad);--tone-bg:var(--bad-bg);--tone-fill:var(--bad-fill)}', 'tone-class'],
   ['.step-mark.done{background:var(--ok-bg);color:var(--ok)}', 'green'],
-  ['.tab-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn-fill);margin-left:5px;vertical-align:middle;position:relative;top:-1px}', 'sentence'],
+  ['.tab-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn-fill);margin-left:var(--sp-2);vertical-align:middle;position:relative;top:-1px}', 'sentence'],
   ['.status-line i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto;margin-top:.42em}', 'sentence'],
   ['.hc.hc-shown{outline:2px solid var(--warn-fill);outline-offset:2px;border-radius:6px}', 'not-a-state'],
-  ['.badge{font-size:.72rem;font-weight:700;border-radius:99px;padding:2px 9px;background:var(--ok-bg);color:var(--ok)}', 'green'],
-  ['.btn.ghost:hover{color:var(--bad)}', 'not-a-state'],
+  ['.badge{font-size:var(--fs-xs);font-weight:700;border-radius:99px;padding:var(--sp-1) var(--sp-4);background:var(--ok-bg);color:var(--ok)}', 'green'],
+  // The pointer on a button that removes something; every other quiet button stays in ink.
+  ['.btn.danger:hover,.btn.ghost.danger:hover{color:var(--bad)}', 'not-a-state'],
   // An MCP server's chip for one tool: "On, not signed in yet" or "Still on there".
   ['.btn.pending{border-color:var(--warn);color:var(--warn);background:var(--warn-bg)}', 'counted', ['mcp.js:mcpNeeds']],
   ['.bar.warn i,.bar.hot i{background:var(--tone-fill)}', 'usage'],
-  ['.qnote.needsauth{color:var(--warn);background:var(--warn-bg);border-radius:6px;padding:5px 8px;margin-top:8px}', 'unused', null, /needsauth/],
+  ['.qnote.needsauth{color:var(--warn);background:var(--warn-bg);border-radius:6px;padding:var(--sp-2) var(--sp-4);margin-top:var(--sp-4)}', 'unused', null, /needsauth/],
   ['.qnote.needsauth .loginstate{color:var(--warn)}', 'unused', null, /needsauth/],
   ['.default-badge.out-badge{background:var(--bad-bg);color:var(--bad)}', 'unused', null, /out-badge/],
   // NEARLY AT LIMIT and LIMIT REACHED beside an account's name, in core's tones.
@@ -94,21 +95,27 @@ const WINDOW_RULES = [
   ['.menu button.danger{color:var(--bad)}', 'not-a-state'],
   ['.prov.running .pi::after{content:"";position:absolute;right:-4px;bottom:-4px;width:9px;height:9px;border-radius:50%;background:var(--ok);border:2px solid var(--card)}', 'green'],
   ['.prov .runstate{color:var(--ok);font-weight:600}', 'green'],
-  ['.prov.tool-card .tool-status .tick{display:inline;color:var(--ok);font-weight:700;margin-right:5px}', 'green'],
-  ['.prov.tool-card .tool-status .good{color:var(--ok);font-weight:600}', 'green'],
+  ['.prov.tool-card .tool-status .tick{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok-fill);color:transparent;overflow:hidden;vertical-align:middle;font-size:var(--fs-xs);margin-right:var(--sp-3)}', 'green'],
   // "not on PATH" on a tool's card: Open terminal and Sign in cannot start it.
   ['.prov.tool-card .pm .chip.warn{background:var(--tone-bg);color:var(--tone)}', 'counted', ['doctor.js:runChecks']],
   // The lending step's caution, in core's tone for it (grey, lending-steps.js).
-  ['.lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--tone,var(--muted))}', 'grey'],
+  ['.lend-warn{margin-top:var(--sp-2);font-size:var(--fs-sm);line-height:1.42;color:var(--tone,var(--muted))}', 'grey'],
   // Health checks, MCP server rows and the lines for tools whose MCP list cannot be read, and
   // the shared rules' and skills' lines on Add-ons. (Local models' server and model rows carry
   // their tone on the mark, not the row, so this rule never paints them: .hc.lm-check below.)
   // ['.hc.ok .hi,.hc.warn .hi,.hc.bad .hi,.hc.info .hi{background:var(--tone-bg);color:var(--tone)}', 'counted', ['doctor.js:runChecks', 'mcp.js:mcpNeeds', 'rules-sync.js:rulesNeeds', 'skills-sync.js:skillsNeeds', 'ollama.js:localModelsNeeds']],
-  ['.hc.ok .hi,.hc.warn .hi,.hc.bad .hi,.hc.info .hi{background:var(--tone-bg);color:var(--tone)}', 'counted', ['doctor.js:runChecks', 'mcp.js:mcpNeeds', 'rules-sync.js:rulesNeeds', 'skills-sync.js:skillsNeeds']],
-  ['.hc.off .hi{background:var(--tone-bg);color:var(--tone)}', 'grey'],
-  ['.phc-pill.ok,.phc-pill.warn,.phc-pill.bad,.phc-pill.info{background:var(--tone-bg);color:var(--tone)}', 'service-status'],
+  // ['.hc.ok .hi,.hc.warn .hi,.hc.bad .hi,.hc.info .hi{background:var(--tone-bg);color:var(--tone)}', 'counted', ['doctor.js:runChecks', 'mcp.js:mcpNeeds', 'rules-sync.js:rulesNeeds', 'skills-sync.js:skillsNeeds']],
+  // ['.hc.off .hi{background:var(--tone-bg);color:var(--tone)}', 'grey'],
+  // Since the polish, a row's mark is the one round dot, in the tone of the row or of the mark
+  // itself: the same rows as before (Local models' rows carry it on the mark, just done, and the
+  // lines of what an add did are just done too), so the same core functions count it.
+  ['.hi{flex:0 0 auto;width:8px;height:8px;border-radius:50%;font-size:var(--fs-xs);color:transparent;overflow:hidden;align-self:flex-start;margin-top:.55em;background:var(--tone-fill,var(--off-fill))}', 'counted', ['doctor.js:runChecks', 'mcp.js:mcpNeeds', 'rules-sync.js:rulesNeeds', 'skills-sync.js:skillsNeeds']],
+  // An MCP server's on/off switch: its words take the row's tone, counted by mcpNeeds.
+  ['button.hi{width:20px;height:20px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;align-self:center;margin:0;font:inherit;font-size:var(--fs-sm);font-weight:700;border:1px solid var(--btn-border);padding:0;background:var(--btn-bg);color:var(--tone,var(--muted));cursor:pointer}', 'counted', ['mcp.js:mcpNeeds']],
+  ['.phc-pill::before{content:"";flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill))}', 'service-status'],
+  ['.phc-pill.warn,.phc-pill.bad,.phc-pill.info{color:var(--tone)}', 'service-status'],
   ['.phc .dot,.phc-summary .dot{background:var(--tone-fill,var(--off-fill))}', 'service-status'],
-  ['.phc-issue.ok,.phc-issue.warn,.phc-issue.bad,.phc-issue.info{background:var(--tone-bg);color:var(--tone)}', 'service-status'],
+  ['.phc-issue.warn,.phc-issue.bad,.phc-issue.info{color:var(--tone)}', 'service-status'],
   // The one status mark: switching list rows, T3 Code environments, an account's sign-in, and
   // on Local models a try at adding the models that did not finish and a chosen fallback that
   // cannot run; a row's limit is usage.
@@ -117,29 +124,32 @@ const WINDOW_RULES = [
   // The card that waits for a sign-in the person just started; the account's own sign-in is
   // counted by its health check.
   ['.signin-wait.late{border-color:var(--warn)}', 'just-done'],
-  ['.signin-wait-warn{color:var(--warn);font-size:.78rem;margin-top:5px}', 'just-done'],
-  ['.account-meter-left.good,.account-meter-left.warn,.account-meter-left.hot{color:var(--tone)}', 'usage'],
+  ['.signin-wait-warn{color:var(--warn);font-size:var(--fs-sm);margin-top:var(--sp-2)}', 'just-done'],
+  ['.account-meter-left.warn,.account-meter-left.hot{color:var(--tone)}', 'usage'],
   ['.bar.good i{background:var(--tone-fill)}', 'green'],
   // Why a typed Ollama server address was not saved, under the box it was typed in: the
   // answer to Check and save just pressed.
-  ['.lm-form-note{color:var(--warn);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}', 'just-done'],
+  ['.lm-form-note{color:var(--warn);font-size:var(--fs-sm);line-height:1.45;margin:var(--sp-2) var(--sp-1) 0;overflow-wrap:anywhere}', 'just-done'],
   // Local models' server and model rows: the answer of a check the page just made (on opening
   // the page, on Check, when the window is shown again). Only the page asks the server, so a
   // status run cannot know what it found; test/ui-amber-counted.test.js holds the same list.
-  ['.hc.lm-check .hi.ok,.hc.lm-check .hi.warn,.hc.lm-check .hi.bad{background:var(--tone-bg);color:var(--tone)}', 'just-done'],
+  // (Drawn by the .hi rule above since the polish, on the mark only, so no counted row rule paints the row.)
   // What "Add to my tools" did, tool by tool; the server's row is counted by mcpNeeds. The
   // same lines say what Add the models to T3 Code did on Local models; a try that did not
   // finish stays marked on its row, counted by localModelsNeeds.
-  ['.mcp-added-line.ok .hi,.mcp-added-line.warn .hi,.mcp-added-line.bad .hi,.mcp-added-line.info .hi{background:var(--tone-bg);color:var(--tone)}', 'just-done'],
-  ['.gw-status-pill{display:inline-flex;align-items:center;gap:6px;font-size:.76rem;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--ok-bg);color:var(--ok);border:1px solid var(--line)}', 'green'],
+  // (Drawn by the .hi rule above since the polish.)
+  ['.gw-status-pill{display:inline-flex;align-items:center;gap:var(--sp-3);font-size:var(--fs-sm);font-weight:600;padding:var(--sp-1) var(--sp-5);border-radius:99px;background:var(--ok-bg);color:var(--ok);border:1px solid var(--line)}', 'green'],
   ['.gw-status-pill.off{background:var(--tone-bg);color:var(--tone);border-color:var(--line)}', 'grey'],
-  ['.gw-secret-banner{background:var(--ok-bg);border:1px solid var(--ok);border-radius:9px;padding:10px 12px;margin-bottom:10px;display:flex;flex-direction:column;gap:6px}', 'green'],
-  ['.gw-feed-outcome{font-size:.72rem;font-weight:600;padding:2px 7px;border-radius:99px;background:var(--ok-bg);color:var(--ok)}', 'history'],
-  ['.gw-feed-outcome.failover{background:var(--ok-bg);color:var(--ok)}', 'unused', null, /gw-feed-outcome failover|'failover'/],
-  ['.gw-feed-outcome.err{background:var(--tone-bg);color:var(--tone)}', 'unused', null, /gw-feed-outcome err|'err'\s*:/],
+  ['.gw-secret-banner{background:var(--ok-bg);border:1px solid var(--ok);border-radius:8px;padding:var(--sp-5) var(--sp-5);margin-bottom:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-3)}', 'green'],
+  ['.gw-feed-outcome::before{content:"";flex:0 0 auto;width:8px;height:8px;border-radius:50%;margin-top:.35em;background:var(--tone-fill,var(--ok-fill))}', 'history'],
   // A lent request's result in core's tone (requestState): red for one that failed, also
   // after a move to another account.
-  ['.gw-feed-outcome.ok,.gw-feed-outcome.warn,.gw-feed-outcome.bad,.gw-feed-outcome.off{background:var(--tone-bg);color:var(--tone)}', 'history'],
+  ['.gw-feed-outcome.ok,.gw-feed-outcome.warn,.gw-feed-outcome.bad,.gw-feed-outcome.off{color:var(--tone)}', 'history'],
+  // A confirmation that fades by itself, after something the person just did.
+  ['.toast{position:fixed;left:12px;right:12px;bottom:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:3px solid var(--ok-fill);border-radius:8px;box-shadow:0 8px 22px rgba(0,0,0,.28);padding:var(--sp-4) var(--sp-5);font-size:var(--fs-md);opacity:0;transition:opacity .25s;pointer-events:none}', 'just-done'],
+  // A message with a step to take after something the person just did (a sign-in command
+  // to run), in the amber edge its own comment names; it stays until Dismiss.
+  ['.notice{display:flex;align-items:flex-start;flex-wrap:wrap;gap:var(--sp-3) var(--sp-5);background:var(--card);border:1px solid var(--line);border-left:3px solid var(--warn-fill);border-radius:8px;padding:var(--sp-4) var(--sp-5);font-size:var(--fs-md);line-height:1.45}', 'just-done'],
 ];
 
 const MONITOR_RULES = [
@@ -147,12 +157,12 @@ const MONITOR_RULES = [
   ['.warn{--tone:var(--warn);--tone-bg:var(--warn-bg);--tone-fill:var(--warn-fill)}', 'tone-class'],
   ['.bad,.err,.hot,.failed{--tone:var(--bad);--tone-bg:var(--bad-bg);--tone-fill:var(--bad-fill)}', 'tone-class'],
   ['.status-line i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto;margin-top:0.42em}', 'sentence'],
-  ['.warn-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border-radius:6px;background:var(--warn-bg);border:1px solid var(--warn);color:var(--warn);font-size:0.85rem;cursor:pointer;flex-shrink:0}', 'counted', ['tray.js:trayWarningNeeds']],
+  ['.warn-banner{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);padding:var(--sp-4) var(--sp-5);border-radius:6px;background:var(--warn-bg);border:1px solid var(--warn);color:var(--warn);font-size:var(--fs-md);cursor:pointer;flex-shrink:0}', 'counted', ['tray.js:trayWarningNeeds']],
   // NEARLY AT LIMIT and LIMIT REACHED, in core's tones (accountBadge).
   ['.badge.warn,.badge.bad,.badge.err{background:var(--tone-bg);color:var(--tone)}', 'usage'],
   // The chip beside an account: Not signed in (its health check) in amber; a limit is usage.
   ['.badge.note.warn,.badge.note.bad{background:var(--tone-bg);color:var(--tone);border-color:transparent}', 'counted', ['doctor.js:runChecks']],
-  ['.meter-left.good,.meter-left.warn,.meter-left.hot{color:var(--tone)}', 'usage'],
+  ['.meter-left.warn,.meter-left.hot{color:var(--tone)}', 'usage'],
   ['.bar>i{display:block;height:100%;border-radius:calc(3px * var(--bar-scale,1));background:var(--ok-fill);transition:width 0.25s ease}', 'green'],
   ['.bar.warn>i,.bar.hot>i{background:var(--tone-fill)}', 'usage'],
 ];
@@ -315,7 +325,7 @@ test('an MCP server row is amber exactly when the sentence counts it, and the pa
 });
 
 // test('a tool\'s update, a tool that is not on PATH and a message under the tabs are not drawn in amber', ...
-test('a tool\'s update and the lending caution are in core\'s grey, a tool not on PATH in amber, and a message keeps its accent edge', () => {
+test('a tool\'s update and the lending caution are in core\'s grey, a tool not on PATH in amber, and a message has its amber edge', () => {
   const tools = new Function(`${lift('toolStatusView')}\nreturn toolStatusView;`)();
   const update = { updateAvailable: true, latest: '2.1.400' };
   const view = tools({ name: 'Claude Code', version: '2.1.335' }, { ...update, tone: toolUpdateTone(update) }, 1);
@@ -327,7 +337,8 @@ test('a tool\'s update and the lending caution are in core\'s grey, a tool not o
   const css = norm(styleOf(pageText('window')));
   assert.ok(!css.includes('.tool-status .step{'), 'no blue line for an update');
   assert.match(css, /\}\.chip\{[^}]*background:var\(--off-bg\);color:var\(--off\)/, 'a chip is grey unless it carries a tone');
-  assert.match(css, /\}\.notice\{[^}]*border-left:3px solid var\(--accent\)/, 'a message with a step to take keeps its accent edge, a border and not text');
+  // Blue is for buttons; a message with a step to take has the amber edge its comment names, a border and not text.
+  assert.match(css, /\}\.notice\{[^}]*border-left:3px solid var\(--warn-fill\)/, 'a message with a step to take has its amber edge, a border and not text');
   assert.match(css, /\}\.lend-warn\{[^}]*color:var\(--tone,var\(--muted\)\)\}/);
 });
 
@@ -369,7 +380,7 @@ const BLUE_RULES = {
     ['.default-badge{flex:0 0 auto;background:var(--accent-soft);color:var(--accent)}', 'label'],
     ['.account-path:hover{color:var(--accent);text-decoration:underline}', 'button'],
     ['[draggable="true"]:hover .drag-handle{opacity:1;color:var(--accent)}', 'button'],
-    ['.linkbtn{border:0;background:none;padding:0;font:inherit;font-size:.78rem;color:var(--accent);cursor:pointer;text-align:left}', 'link'],
+    ['.linkbtn{border:0;background:none;padding:0;font:inherit;font-size:var(--fs-sm);color:var(--accent);cursor:pointer;text-align:left}', 'link'],
     ['.addbtn:hover{color:var(--accent);border-color:var(--accent)}', 'button'],
     ['.caret:hover{border-color:var(--accent);color:var(--accent)}', 'button'],
     ['.prov .pm .ext:hover{color:var(--accent)}', 'button'],
@@ -378,14 +389,15 @@ const BLUE_RULES = {
     ['.phc-filter.on b{color:var(--accent)}', 'chosen'],
     ['.account-head-toggle:hover{color:var(--accent)}', 'button'],
     ['.details-btn:hover{color:var(--accent)}', 'button'],
+    ['.note-fold>summary:hover{color:var(--accent)}', 'button'],
     ['.cust-pill:hover{border-color:var(--accent);color:var(--accent)}', 'button'],
     ['.cust-pill.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}', 'chosen'],
-    ['.cust-badge{display:inline-flex;align-items:center;gap:4px;font-size:.73rem;font-weight:600;border-radius:99px;padding:2px 9px;background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent);cursor:pointer;white-space:nowrap}', 'button'],
+    ['.cust-badge{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);font-weight:600;border-radius:99px;padding:var(--sp-1) var(--sp-4);background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent);cursor:pointer;white-space:nowrap}', 'button'],
     ['.cust-pop-item.on{font-weight:600;color:var(--accent)}', 'chosen'],
-    ['.gw-route-meta{font-size:.73rem;font-weight:600;color:var(--accent);background:var(--accent-soft);border:1px solid var(--line);padding:2px 8px;border-radius:99px;white-space:nowrap;margin-left:auto}', 'unused', /gw-route-meta/],
+    ['.gw-route-meta{font-size:var(--fs-sm);font-weight:600;color:var(--accent);background:var(--accent-soft);border:1px solid var(--line);padding:var(--sp-1) var(--sp-4);border-radius:99px;white-space:nowrap;margin-left:auto}', 'unused', /gw-route-meta/],
   ],
   monitor: [
-    ['.mode-link{font:inherit;font-size:0.76rem;line-height:1.4;color:var(--accent);background:none;border:none;padding:0;text-align:left;white-space:normal;min-width:0;align-self:center;margin-right:6px;cursor:pointer}', 'link'],
+    ['.mode-link{font:inherit;font-size:var(--fs-sm);line-height:1.4;color:var(--accent);background:none;border:none;padding:0;text-align:left;white-space:normal;min-width:0;cursor:pointer}', 'link'],
     ['.win-btn.pinned{color:var(--accent);background:var(--accent-soft)}', 'chosen'],
     ['.status-text button{font:inherit;font-weight:600;color:var(--accent);background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}', 'link'],
     ['.badge.current{background:var(--accent-soft);color:var(--accent)}', 'label'],

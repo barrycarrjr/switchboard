@@ -60,7 +60,7 @@ const accountsOpen = { shelf: null, forms: new Map() };
 
 function load(names, exports) {
   const { document } = makeDom();
-  const src = [lift('el'), lift('esc'), lift('safeColor'), lift('colorDot'), lift('accountDot'), lift('cardStartsFolded'), lift('setCardFolded'), lift('detailsCardShell'), lift('STATUS_TONES'), lift('statusTone'), lift('statusMark'), lift('accountBadgeMark'), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
+  const src = [lift('el'), lift('esc'), lift('CARD_CHEVRON'), lift('NOTE_FOLD_AT'), lift('noteFold'), lift('safeColor'), lift('colorDot'), lift('accountDot'), lift('cardStartsFolded'), lift('setCardFolded'), lift('detailsCardShell'), lift('STATUS_TONES'), lift('statusTone'), lift('statusMark'), lift('accountBadgeMark'), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
   return new Function('document', 'accountsOpen', src)(document, accountsOpen);
 }
 
@@ -439,7 +439,7 @@ test('adding an account asks for a name, makes the account, and opens its sign-i
   assert.deepEqual(calls.slice(-1), [['pick']]);
   assert.equal(accountsOpen.forms.has('claude'), false, 'and the form is forgotten, so the next drawing does not open it again');
 });
-test('a colored account gets the top bar and a dot after its name, and nothing moves', () => {
+test('a colored account shows its color once, as a filled square before its name', () => {
   const { cardShell } = load(['cardArea', 'cardShell'], ['cardShell']);
   const plain = cardShell({ titleId: 'a', title: 'Plain' });
   const colored = cardShell({ titleId: 'b', title: 'Work', color: '#2563EB', badge: 'CURRENT' });
@@ -448,21 +448,24 @@ test('a colored account gets the top bar and a dot after its name, and nothing m
   assert.ok(!plain.card.className.includes('has-color'));
   const titleRow = (card) => card.children[0].children[0].children[0];
   assert.deepEqual(titleRow(colored.card).children.map((c) => c.className.split(' ')[0]),
-    ['account-name', 'account-dot', 'badge', 'account-head-toggle'],
-    'the dot comes after the name, so the name starts where it always did');
+    ['account-dot', 'account-name', 'badge', 'account-head-toggle'],
+    'the square comes before the name, as on the Switching list and in the Usage Monitor');
   assert.ok(!titleRow(plain.card).children.some((c) => c.className.includes('account-dot')),
-    'a card that cannot be colored and is not shows no dot at all');
+    'a card with no color shows no mark at all');
+  assert.doesNotMatch(HTML, /^  \.account-card\.has-color\{/m, 'and the card has no colored edge, so the color is shown once');
 });
 
-test('where the color can be changed, an uncolored account offers an empty dot that opens the chooser', () => {
+test('an uncolored account shows no mark, even where its color can be chosen (from its "..." menu), and a colored one opens the chooser from its square', () => {
   const { cardShell } = load(['cardArea', 'cardShell'], ['cardShell']);
   let opened = null;
-  const { card } = cardShell({ titleId: 'a', title: 'Spare', onColor: (anchor) => { opened = anchor; } });
-  const dot = card.children[0].children[0].children[0].children.find((c) => c.className.includes('account-dot'));
+  const spare = cardShell({ titleId: 'a', title: 'Spare', onColor: (anchor) => { opened = anchor; } });
+  assert.ok(!spare.card.children[0].children[0].children[0].children.some((c) => c.className.includes('account-dot')),
+    'an empty outline after the name read as an unticked tick box');
+  const work = cardShell({ titleId: 'b', title: 'Work', color: '#2563eb', onColor: (anchor) => { opened = anchor; } });
+  const dot = work.card.children[0].children[0].children[0].children.find((c) => c.className.includes('account-dot'));
   assert.equal(dot.tag, 'button');
-  assert.ok(dot.className.includes('unset'), 'not "empty", which the page already uses for its empty-state text');
   dot.handlers.click[0]({ stopPropagation() {} });
-  assert.equal(opened, dot, 'the chooser opens beside the dot that was clicked');
+  assert.equal(opened, dot, 'the chooser opens beside the square that was clicked');
 });
 
 test('a hand-edited color is never written into the page as anything but a hex value', () => {
