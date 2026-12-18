@@ -34,19 +34,31 @@ test('index.html loads separate stylesheet and script files under a Content Secu
   assert.match(csp, /style-src\s+[^;]*'self'/, 'Content Security Policy allows external stylesheets from self');
   assert.match(csp, /script-src\s+[^;]*'self'/, 'Content Security Policy allows external scripts from self');
 
-  // Attributes that change how the browser scopes, orders or applies a script or stylesheet
-  // must be rejected so pageAssets and pageText never misrepresent browser behaviour.
+  // Only plain `src` on <script> and `rel="stylesheet"` + `href` on <link> are accepted,
+  // whether extra attributes are quoted or unquoted, while file names containing words
+  // such as `async` or `disabled` remain allowed.
   for (const bad of [
     '<script type="module" src="accounts.js"></script>',
+    '<script type=module src="accounts.js"></script>',
     '<script async src="shell.js"></script>',
     '<script defer src="shell.js"></script>',
     '<script nomodule src="shell.js"></script>',
+    '<script integrity="sha256-AAAA" src="shell.js"></script>',
+    '<script language="vbscript" src="shell.js"></script>',
+    '<script for="window" event="onload" src="shell.js"></script>',
     '<link rel="stylesheet" href="window.css" media="print">',
+    '<link rel="stylesheet" href="window.css" media=print>',
     '<link rel="stylesheet" href="window.css" disabled>',
     '<link rel="stylesheet" href="window.css" title="Alt">',
+    '<link rel="stylesheet" href="window.css" type="text/plain">',
+    '<link rel="alternate stylesheet" href="window.css">',
   ]) {
-    assert.throws(() => pageAssets('window', bad), /changes classic script order|classic global scope|cannot inline/, bad);
+    assert.throws(() => pageAssets('window', bad), /extra attribute|cannot inline|changes classic script/, bad);
   }
+  assert.deepEqual(
+    pageAssets('window', '<link rel="stylesheet" href="disabled-look.css"><script src="async-helpers.js"></script>'),
+    { html: 'src/ui/index.html', styles: ['src/ui/disabled-look.css'], scripts: ['src/ui/async-helpers.js'] },
+  );
 });
 
 test('every file in src/ui is loaded by a page, every linked file exists, and commented-out tags do not count', () => {
@@ -112,15 +124,19 @@ function duplicateTopLevelBindings(entries) {
 
 test('no top-level function, constant or variable name is declared in more than one window script', () => {
   const { scripts } = pageAssets('window');
-  const { count, dupes } = duplicateTopLevelBindings(scripts.map((rel) => [rel, read(rel)]));
-  assert.ok(count > 350, `read top-level declarations across window scripts (${count})`);
+  const entries = scripts.map((rel) => [rel, read(rel)]);
+  for (const [rel, code] of entries) {
+    assert.ok(topLevelBindings(code).length > 0, `${rel} yields top-level declarations`);
+  }
+  const { dupes } = duplicateTopLevelBindings(entries);
   assert.deepEqual(dupes, [], 'a second function of the same name would shadow the copy lift() tests');
 
   // Prove a duplicate classic `function` declaration across two files is caught here even
-  // though V8 classic scripts allow redeclaring `function` names without a SyntaxError.
+  // though V8 classic scripts allow redeclaring `function` names without a SyntaxError,
+  // while a column-0 declaration inside a block comment is ignored.
   const sample = duplicateTopLevelBindings([
     ['a.js', 'function toast(msg) { return msg; }\nconst ONE = 1;'],
-    ['b.js', '// function toast() {}\nfunction toast(other) { return other; }'],
+    ['b.js', '/*\nfunction ONE() {}\n*/\nfunction toast(other) { return other; }'],
   ]);
   assert.deepEqual(sample.dupes, ['toast (a.js and b.js)']);
 });
