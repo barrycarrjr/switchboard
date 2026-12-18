@@ -719,8 +719,9 @@ function loadRowWeights() {
           const clean = {};
           for (const [k, v] of Object.entries(parsed)) {
             if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
-            const n = Number(v);
-            if (Number.isFinite(n) && n > 0) clean[k] = n;
+            if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+              clean[k] = Number(Math.max(0.01, Math.min(20, v)).toFixed(3));
+            }
           }
           return clean;
         }
@@ -749,8 +750,10 @@ function loadRowRatios() {
           const clean = {};
           for (const [k, v] of Object.entries(parsed)) {
             if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
-            const n = Number(v);
-            if (Number.isFinite(n) && n > 0) clean[k] = n;
+            if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+              const clamped = Number(Math.max(0.68, Math.min(3.0, v)).toFixed(3));
+              if (Math.abs(clamped - 1) > 0.025) clean[k] = clamped;
+            }
           }
           return clean;
         }
@@ -769,33 +772,37 @@ function saveRowRatios(ratios) {
   } catch {}
 }
 
+function refitDockedFlyout() {
+  const shell = document.getElementById('shell');
+  const body = document.getElementById('body');
+  if (!shell || !body || shell.dataset.docked !== '1') return;
+  if (typeof sb === 'undefined' || !sb?.flyoutResize) return;
+  // body.classList.remove('fill-height', 'can-resize-rows');
+  body.classList.remove('fill-height');
+  body.style.flex = '0 0 auto';
+  const naturalBodyH = body.scrollHeight || 120;
+  body.style.flex = '';
+  sb.flyoutResize(openingHeight(shell, body, naturalBodyH));
+}
+
 function resetRowWeights() {
   memoryRowWeights = {};
-  if (typeof memoryRowRatios !== 'undefined') memoryRowRatios = {};
+  memoryRowRatios = {};
   try {
     if (typeof localStorage !== 'undefined' && typeof localStorage.removeItem === 'function') {
       localStorage.removeItem(ROW_WEIGHTS_KEY);
-      localStorage.removeItem('sb:flyoutRowRatios');
+      localStorage.removeItem(ROW_RATIOS_KEY);
     }
   } catch {}
   const groups = Array.from(document.querySelectorAll('.prov-group'));
   for (const g of groups) {
-    const defW = Number(g.dataset?.defaultWeight) || 1;
+    const defW = Number(g.dataset.defaultWeight) || 1;
     g.style.setProperty('--prov-weight', String(defW));
-    if (g.dataset) g.dataset.laneRatio = '1';
+    g.dataset.laneRatio = '1';
   }
   requestAnimationFrame(() => {
     updateRowScales();
-    const shell = typeof document.getElementById === 'function' ? document.getElementById('shell') : null;
-    const body = typeof document.getElementById === 'function' ? document.getElementById('body') : null;
-    if (shell?.dataset?.docked === '1' && body && typeof sb !== 'undefined' && sb?.flyoutResize && typeof openingHeight === 'function') {
-      body.classList.remove('fill-height');
-      body.style.flex = '0 0 auto';
-      const naturalBodyH = body.scrollHeight || 120;
-      body.style.flex = '';
-      sb.flyoutResize(openingHeight(shell, body, naturalBodyH));
-      requestAnimationFrame(updateRowScales);
-    }
+    refitDockedFlyout();
   });
 }
 
@@ -839,10 +846,11 @@ function updateRowScales() {
   const groups = Array.from(document.querySelectorAll('.prov-group'));
   if (!body || !groups.length) return;
 
+  // body.classList.remove('fill-height', 'can-resize-rows');
   body.classList.remove('fill-height');
   body.classList.add('can-resize-rows');
   for (const g of groups) {
-    g.classList?.remove?.('lane-compacted');
+    g.classList.remove('lane-compacted');
     if (typeof g.style.removeProperty === 'function') {
       g.style.removeProperty('--base-group-h');
       g.style.removeProperty('--lane-min-h');
@@ -867,11 +875,12 @@ function updateRowScales() {
       ? fallback.listEl.offsetHeight
       : (fallback.listEl?.clientHeight > 0 ? fallback.listEl.clientHeight : fallback.baseListH);
     const naturalOneLine = labelsOnOneLine(g);
-    const rawRatio = Number(g.dataset?.laneRatio);
-    const laneRatio = Number.isFinite(rawRatio) && rawRatio > 0
+    const rawRatio = Number(g.dataset.laneRatio);
+    const clampedRatio = Number.isFinite(rawRatio) && rawRatio > 0
       ? Math.max(0.68, Math.min(3.0, rawRatio))
       : 1;
-    if (g.dataset) g.dataset.naturalHeight = String(naturalGroupH);
+    const laneRatio = Math.abs(clampedRatio - 1) <= 0.025 ? 1 : clampedRatio;
+    g.dataset.naturalHeight = String(naturalGroupH);
     measured.set(g, naturalGroupH);
     return { g, ...fallback, naturalGroupH, naturalListH, naturalOneLine, laneRatio };
   });
@@ -930,7 +939,7 @@ function updateRowScales() {
     const { g, naturalGroupH, naturalListH, laneRatio } = m;
     if (laneRatio < 0.999) {
       const t = Math.min(1, Math.max(0, (1 - laneRatio) / (1 - 0.68)));
-      g.classList?.add?.('lane-compacted');
+      g.classList.add('lane-compacted');
       g.style.setProperty('--row-scale', (1 - t * 0.20).toFixed(3));
       g.style.setProperty('--bar-scale', (1 - t * 0.34).toFixed(3));
       g.style.setProperty('--pad-scale', (1 - t * 0.48).toFixed(3));
@@ -971,12 +980,27 @@ function updateRowScales() {
     + childHeights.reduce((sum, h) => sum + h, 0)
     + Math.max(0, childHeights.length - 1) * bodyGap;
 
-  if (body.clientHeight < totalStyledH + 12) return;
+  if (body.clientHeight < totalStyledH + 12) {
+    // body.classList.remove('can-resize-rows');
+    return;
+  }
 
-  for (const m of metrics) {
-    if (m.laneRatio >= 0.999) {
-      m.g.style.setProperty('--base-group-h', `${styledHeights.get(m.g)}px`);
+  const activeMetrics = metrics.filter((m) => m.laneRatio >= 0.999);
+  const readWeight = (g) => {
+    const raw = parseFloat(typeof g.style.getPropertyValue === 'function' ? g.style.getPropertyValue('--prov-weight') : g.style['--prov-weight']);
+    return Number.isFinite(raw) && raw > 0 ? raw : (Number(g.dataset.defaultWeight) || 1);
+  };
+  const weightSum = activeMetrics.reduce((s, m) => s + readWeight(m.g), 0);
+  if (weightSum < 1) {
+    const targetSum = activeMetrics.length;
+    for (const m of activeMetrics) {
+      const scaled = weightSum > 0 ? (readWeight(m.g) / weightSum) * targetSum : 1;
+      m.g.style.setProperty('--prov-weight', scaled.toFixed(3));
     }
+  }
+
+  for (const m of activeMetrics) {
+    m.g.style.setProperty('--base-group-h', `${styledHeights.get(m.g)}px`);
   }
   body.classList.add('fill-height');
 
@@ -1022,46 +1046,48 @@ function attachRowResizer(group, getGroups) {
     if (idx < 0 || groups.length < 1) return;
     handle.classList.add('dragging');
     const startY = e.clientY;
-    const body = typeof document.getElementById === 'function' ? document.getElementById('body') : null;
+    const body = document.getElementById('body');
     const natHeights = groups.map((g) => {
-      const dNat = Number(g.dataset?.naturalHeight);
+      const dNat = Number(g.dataset.naturalHeight);
       if (dNat > 0) return dNat;
       const savedBase = parseFloat(typeof g.style.getPropertyValue === 'function' ? g.style.getPropertyValue('--base-group-h') : g.style['--base-group-h']);
       return savedBase > 0 ? savedBase : naturalGroupMetrics(g).baseGroupH;
     });
-    const isOtherCompacted = (i) => i !== idx && Number(groups[i].dataset?.laneRatio) > 0 && Number(groups[i].dataset?.laneRatio) < 0.999;
+    const inFillAtStart = Boolean(body && body.classList.contains('fill-height'));
+    const rawStartRatio = Number(group.dataset.laneRatio);
+    const startRatio = Number.isFinite(rawStartRatio) && rawStartRatio > 0 ? rawStartRatio : 1;
+    const selfStartedCompacted = startRatio < 0.999;
+    const directBaseH = Math.round(natHeights[idx] * startRatio);
+    const isOtherCompacted = (i) => i !== idx && Number(groups[i].dataset.laneRatio) > 0 && Number(groups[i].dataset.laneRatio) < 0.999;
     const startHeights = groups.map((g, i) => g.getBoundingClientRect().height || natHeights[i]);
-    const totalSurplus = startHeights.reduce((sum, h, i) => (isOtherCompacted(i) ? sum : sum + Math.max(0, h - natHeights[i])), 0);
+    const totalSurplus = startHeights.reduce((sum, h, i) => (isOtherCompacted(i) || (i === idx && selfStartedCompacted) ? sum : sum + Math.max(0, h - natHeights[i])), 0);
+    // if (totalSurplus < 8) {
+    //   handle.classList.remove('dragging');
+    //   return;
+    // }
     const otherSurplus = startHeights.reduce((sum, h, i) => (i === idx || isOtherCompacted(i) ? sum : sum + Math.max(0, h - natHeights[i])), 0);
     const nonCompactedOthers = groups.filter((_, i) => i !== idx && !isOtherCompacted(i)).length;
-    const startedInFill = (!body || body.classList?.contains?.('fill-height')) && nonCompactedOthers >= 1 && totalSurplus >= 8;
+    const startedInFill = inFillAtStart && !selfStartedCompacted && nonCompactedOthers >= 1 && totalSurplus >= 8;
+    const loneInFill = inFillAtStart && !selfStartedCompacted && nonCompactedOthers === 0;
 
     const persistDirectRatio = (g, ratioVal) => {
-      const clamped = Number(Math.max(0.68, Math.min(3.0, ratioVal)).toFixed(3));
-      if (g.dataset) g.dataset.laneRatio = String(clamped);
-      const key = g.dataset?.provKey;
+      const rawClamped = Number(Math.max(0.68, Math.min(3.0, ratioVal)).toFixed(3));
+      const clamped = Math.abs(rawClamped - 1) <= 0.025 ? 1 : rawClamped;
+      g.dataset.laneRatio = String(clamped);
+      const key = g.dataset.provKey;
       if (!key) return;
-      if (typeof loadRowRatios === 'function' && typeof saveRowRatios === 'function') {
-        const next = loadRowRatios();
-        if (Math.abs(clamped - 1) < 0.001) delete next[key];
-        else next[key] = clamped;
-        saveRowRatios(next);
-      } else {
-        try {
-          if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
-            const cur = JSON.parse(localStorage.getItem('sb:flyoutRowRatios') || '{}') || {};
-            if (Math.abs(clamped - 1) < 0.001) delete cur[key];
-            else cur[key] = clamped;
-            localStorage.setItem('sb:flyoutRowRatios', JSON.stringify(cur));
-          }
-        } catch {}
-      }
+      const next = loadRowRatios();
+      if (clamped === 1) delete next[key];
+      else next[key] = clamped;
+      saveRowRatios(next);
     };
 
-    const distributeWeightsForTarget = (desiredTarget) => {
+    const distributeWeightsForTarget = (desiredTarget, includeSelf = true) => {
       const nextHeights = [...startHeights];
       let neededFromOthers = desiredTarget - startHeights[idx];
 
+      // First absorb from rows below idx, then from rows above idx so total height stays constant
+      // and no row ever shrinks below its full natural card height (natHeights).
       const order = [];
       for (let i = idx + 1; i < groups.length; i++) if (!isOtherCompacted(i)) order.push(i);
       for (let i = idx - 1; i >= 0; i--) if (!isOtherCompacted(i)) order.push(i);
@@ -1081,17 +1107,37 @@ function attachRowResizer(group, getGroups) {
       }
       nextHeights[idx] = desiredTarget - neededFromOthers;
 
-      const activeCount = nonCompactedOthers + 1;
+      const activeIndices = [];
+      for (let i = 0; i < groups.length; i++) {
+        if (isOtherCompacted(i)) continue;
+        if (i === idx && !includeSelf) continue;
+        activeIndices.push(i);
+      }
+      if (!activeIndices.length) return;
+
+      const extras = activeIndices.map((i) => Math.max(0, nextHeights[i] - natHeights[i]));
+      const extraSum = extras.reduce((s, x) => s + x, 0);
+      const count = activeIndices.length;
+      const rawWeights = extras.map((extra, pos) => {
+        if (extraSum > 0.5) return Math.max(0.05, (extra / extraSum) * count);
+        return Number(groups[activeIndices[pos]].dataset.defaultWeight) || 1;
+      });
+      const rawSum = rawWeights.reduce((s, w) => s + w, 0) || count;
+
       const weights = loadRowWeights();
-      groups.forEach((g, i) => {
-        if (isOtherCompacted(i)) return;
-        const extra = Math.max(0, nextHeights[i] - natHeights[i]);
-        const w = totalSurplus > 0 ? Math.max(0.01, (extra / totalSurplus) * activeCount) : 1;
+      activeIndices.forEach((groupIdx, pos) => {
+        const g = groups[groupIdx];
+        const w = (rawWeights[pos] / rawSum) * count;
         g.style.setProperty('--prov-weight', w.toFixed(3));
-        if (g.dataset?.provKey) {
+        if (g.dataset.provKey) {
           weights[g.dataset.provKey] = Number(w.toFixed(3));
         }
       });
+      if (!includeSelf) {
+        const defSelf = Number(group.dataset.defaultWeight) || 1;
+        group.style.setProperty('--prov-weight', defSelf.toFixed(3));
+        if (group.dataset.provKey) weights[group.dataset.provKey] = Number(defSelf.toFixed(3));
+      }
       saveRowWeights(weights);
     };
 
@@ -1099,28 +1145,65 @@ function attachRowResizer(group, getGroups) {
       const rawDelta = ev.clientY - startY;
       const rawDesired = startHeights[idx] + rawDelta;
       const fillMaxH = startHeights[idx] + otherSurplus;
+      const minH = Math.max(56, Math.round(natHeights[idx] * 0.68));
+      const maxH = Math.round(natHeights[idx] * 3.0);
 
       // When the window has spare height shared across rows and the drag stays within that
       // shared surplus (>= 1x natural height and <= what neighbour rows can give), trade row
       // weights so the window stays filled cleanly without creating a scrollbar.
       if (startedInFill && rawDesired >= natHeights[idx] && rawDesired <= fillMaxH) {
-        if (group.dataset && Number(group.dataset.laneRatio) !== 1) {
+        if (Number(group.dataset.laneRatio) !== 1) {
           persistDirectRatio(group, 1);
         }
-        distributeWeightsForTarget(rawDesired);
+        distributeWeightsForTarget(rawDesired, true);
         updateRowScales();
         return;
       }
 
       if (startedInFill) {
-        distributeWeightsForTarget(rawDesired < natHeights[idx] ? natHeights[idx] : fillMaxH);
+        if (rawDesired < natHeights[idx]) {
+          distributeWeightsForTarget(natHeights[idx], false);
+          const clampedH = Math.max(minH, rawDesired);
+          persistDirectRatio(group, clampedH / Math.max(1, natHeights[idx]));
+        } else {
+          distributeWeightsForTarget(fillMaxH, true);
+          if (maxH > fillMaxH) {
+            const clampedH = Math.min(maxH, rawDesired);
+            persistDirectRatio(group, clampedH / Math.max(1, natHeights[idx]));
+          } else {
+            persistDirectRatio(group, 1);
+          }
+        }
+        updateRowScales();
+        return;
+      }
+
+      if (loneInFill) {
+        const directDesired = directBaseH + rawDelta;
+        if (directDesired < natHeights[idx]) {
+          const clampedH = Math.max(minH, directDesired);
+          persistDirectRatio(group, clampedH / Math.max(1, natHeights[idx]));
+        } else if (directDesired > startHeights[idx] && maxH > startHeights[idx]) {
+          const clampedH = Math.min(maxH, directDesired);
+          persistDirectRatio(group, clampedH / Math.max(1, natHeights[idx]));
+        } else {
+          persistDirectRatio(group, 1);
+        }
+        updateRowScales();
+        return;
+      }
+
+      if (selfStartedCompacted && inFillAtStart && rawDesired >= natHeights[idx]) {
+        persistDirectRatio(group, 1);
+        updateRowScales();
+        if (body && body.classList.contains('fill-height') && (group.clientHeight || 0) >= rawDesired) {
+          return;
+        }
       }
 
       // Direct per-lane sizing: works at every window size (including compact popups,
       // 150%-scaled displays and scrolling windows), letting any lane compact down to 0.68x
       // or grow smoothly up to 3x.
-      const minH = Math.max(56, Math.round(natHeights[idx] * 0.68));
-      const maxH = Math.round(natHeights[idx] * 3.0);
       const clampedH = Math.max(minH, Math.min(maxH, rawDesired));
       persistDirectRatio(group, clampedH / Math.max(1, natHeights[idx]));
       updateRowScales();
@@ -1131,6 +1214,7 @@ function attachRowResizer(group, getGroups) {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
       updateRowScales();
+      refitDockedFlyout();
     };
 
     window.addEventListener('mousemove', onMove);
@@ -1469,7 +1553,7 @@ async function paint() {
   const body = document.getElementById('body');
   body.innerHTML = '';
   const savedWeights = loadRowWeights();
-  const savedRatios = typeof loadRowRatios === 'function' ? loadRowRatios() : {};
+  const savedRatios = loadRowRatios();
   const renderedGroups = [];
 
   // const statusLine = statusLineNode(model.status);
@@ -1685,13 +1769,14 @@ async function paint() {
   }
 
   updateRowScales();
-  if (sb.flyoutResize && !model.maximized && !model.userSized && !model.userMoved) {
-    body.classList.remove('fill-height');
-    body.style.flex = '0 0 auto';
-    const naturalBodyH = body?.scrollHeight || 120;
-    body.style.flex = '';
-    sb.flyoutResize(openingHeight(document.getElementById('shell'), body, naturalBodyH));
-  }
+  // if (sb.flyoutResize && !model.maximized && !model.userSized && !model.userMoved) {
+  //   body.classList.remove('fill-height', 'can-resize-rows');
+  //   body.style.flex = '0 0 auto';
+  //   const naturalBodyH = body?.scrollHeight || 120;
+  //   body.style.flex = '';
+  //   sb.flyoutResize(openingHeight(document.getElementById('shell'), body, naturalBodyH));
+  // }
+  refitDockedFlyout();
   requestAnimationFrame(updateRowScales);
 }
 
