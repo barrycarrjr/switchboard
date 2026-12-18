@@ -806,7 +806,8 @@ test('the Usage Monitor window is resizable, movable, maximizable, pinnable acro
   assert.match(main, /maximizable:\s*true/);
   assert.match(main, /flyoutWin\.on\('resize',\s*rememberFlyoutBounds\)/);
   assert.match(main, /flyoutWin\.on\('move',\s*rememberFlyoutBounds\)/);
-  assert.match(main, /settings\.flyoutBounds\s*=\s*\{\s*x:\s*b\.x,\s*y:\s*b\.y,\s*width:\s*b\.width,\s*height:\s*b\.height\s*\}/);
+  // assert.match(main, /settings\.flyoutBounds\s*=\s*\{\s*x:\s*b\.x,\s*y:\s*b\.y,\s*width:\s*b\.width,\s*height:\s*b\.height\s*\}/);
+  assert.match(main, /settings\.flyoutBounds\s*=\s*\{\s*x:\s*b\.x,\s*y:\s*b\.y,\s*width:\s*b\.width,\s*height:\s*b\.height,\s*userSized\s*\}/);
   assert.match(main, /if \(action === 'close'\) \{\s*\/\/[^\n]*\s*\/\/[^\n]*\s*hideFlyout\(\{ force: true \}\);\s*return \{ ok: true \};\s*\}/);
   assert.match(usageMonitorHtml, /id="btnPin"/);
   assert.match(usageMonitorHtml, /id="btnMin"/);
@@ -847,7 +848,9 @@ test('main window and Usage Monitor share Light / Dark / System theme and green/
   assert.match(usageMonitorHtml, /--warn-fill: #d99a00;/);
   assert.match(usageMonitorHtml, /--bad-fill: #d13438;/);
   // Words of a meter that is fine stay in ink, as every OK state does; amber and red colour them.
-  assert.match(usageMonitorHtml, /\.meter-left\.warn,\s*\.meter-left\.bad \{ color: var\(--tone\); \}/);
+  // assert.match(usageMonitorHtml, /\.meter-left\.warn,\s*\.meter-left\.bad \{ color: var\(--tone\); \}/);
+  // Every meter's percentage text takes the same green, amber or red state colour as its bar.
+  assert.match(usageMonitorHtml, /\.meter-left\.ok,\s*\.meter-left\.warn,\s*\.meter-left\.bad \{ color: var\(--tone\); \}/);
   assert.match(usageMonitorHtml, /\.bar\.ok > i,\s*\.bar\.warn > i,\s*\.bar\.bad > i,\s*\.bar\.off > i \{ background: var\(--tone-fill\); \}/);
   assert.match(usageMonitorHtml, /\.meter-name \{\s*color: var\(--ink\);/);
   assert.match(usageMonitorHtml, /grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 320px\), 1fr\)\)/);

@@ -441,27 +441,28 @@ test('the Usage Monitor keeps scale 1 when docked at the 650 px tray floor and s
   const fillRule = rules.find((r) => r.head === '.flyout-body.fill-height .prov-group');
   assert.ok(fillRule && /--prov-weight/.test(fillRule.decls.flex ?? ''), 'fill-height shares surplus height by row weight');
 
-  const mkGroup = ({ naturalGroupH = 170, naturalListH = 128, allocGroupH = 170, allocListH = 128, overflowAtScale = Infinity } = {}) => {
+  const mkGroup = ({ naturalGroupH = 170, naturalListH = 128, getAllocGroupH = () => 170, getAllocListH = () => 128, overflowAtScale = Infinity } = {}) => {
     const style = {
       setProperty(k, v) { this[k] = v; },
       removeProperty(k) { delete this[k]; },
       getPropertyValue(k) { return this[k] ?? ''; },
     };
+    const curScale = () => Number(style['--row-scale']) || 1;
     const listEl = {
       clientWidth: 640,
-      get offsetHeight() { return naturalListH; },
-      get clientHeight() { return bodyState.fill ? allocListH : naturalListH; },
+      get offsetHeight() { return Math.round(naturalListH * curScale()); },
+      get clientHeight() { return bodyState.fill ? getAllocListH() : Math.round(naturalListH * curScale()); },
     };
     return {
       dataset: { meters: '2', provKey: 'claude', defaultWeight: '1.28' },
       classList: { contains: (c) => c === 'prov-group' },
       style,
       clientWidth: 640,
-      get offsetHeight() { return naturalGroupH; },
-      get clientHeight() { return bodyState.fill ? allocGroupH : naturalGroupH; },
+      get offsetHeight() { return Math.round(naturalGroupH * curScale()); },
+      get clientHeight() { return bodyState.fill ? getAllocGroupH() : Math.round(naturalGroupH * curScale()); },
       get scrollHeight() {
-        const s = Number(style['--row-scale']) || 1;
-        return s > overflowAtScale ? allocGroupH + 14 : allocGroupH;
+        const ag = getAllocGroupH();
+        return curScale() > overflowAtScale ? ag + 14 : ag;
       },
       querySelector: () => listEl,
       querySelectorAll: (sel) => (sel === '.acct-row' ? [{ clientWidth: 620 }] : []),
@@ -490,8 +491,8 @@ test('the Usage Monitor keeps scale 1 when docked at the 650 px tray floor and s
 
   // 1. Tray-opened docked panel at 650 px minimum height (body 522 px, two small 1-account tools
   //    taking ~368 px): neither maximized nor custom-sized, so it MUST stay at scale 1 with no bars.
-  const dockedG1 = mkGroup({ naturalGroupH: 170, naturalListH: 128, allocGroupH: 230, allocListH: 188 });
-  const dockedG2 = mkGroup({ naturalGroupH: 170, naturalListH: 128, allocGroupH: 230, allocListH: 188 });
+  const dockedG1 = mkGroup({ naturalGroupH: 170, naturalListH: 128, getAllocGroupH: () => 230, getAllocListH: () => 188 });
+  const dockedG2 = mkGroup({ naturalGroupH: 170, naturalListH: 128, getAllocGroupH: () => 230, getAllocListH: () => 188 });
   const docked = makeBody(522, [statusChild, dockedG1, dockedG2]);
   new Function('document', `${src}\nupdateRowScales();`)({
     getElementById: (id) => ({ body: docked.body, shell: { classList: { contains: () => false } } })[id],
@@ -513,15 +514,16 @@ test('the Usage Monitor keeps scale 1 when docked at the 650 px tray floor and s
 
   // 3. Maximised / user-sized panel with genuine spare height: scales up, counts the 16 px drag bar
   //    in --base-group-h, caps scale before overflowing allocGroupH, and shrinking back matches a
-  //    fresh open (no previous scale feeding into the next measurement).
+  //    fresh open (if updateRowScales failed to reset scales before measuring offsetHeight, the
+  //    getter above would return 170 * bigRowScale and fail this check).
   let currentAllocListH = 360;
   let currentAllocGroupH = 402;
-  const tallGroup = {
-    ...mkGroup(),
-    get clientHeight() { return bodyState.fill ? currentAllocGroupH : 170; },
-  };
-  const origList = tallGroup.querySelector();
-  Object.defineProperty(origList, 'clientHeight', { get: () => (bodyState.fill ? currentAllocListH : 128) });
+  const tallGroup = mkGroup({
+    naturalGroupH: 170,
+    naturalListH: 128,
+    getAllocGroupH: () => currentAllocGroupH,
+    getAllocListH: () => currentAllocListH,
+  });
   const tall = makeBody(900, [statusChild, tallGroup]);
   const runTall = () => new Function('document', `${src}\nupdateRowScales();`)({
     getElementById: (id) => ({ body: tall.body, shell: { classList: { contains: (c) => c === 'custom-sized' } } })[id],
@@ -541,9 +543,9 @@ test('the Usage Monitor keeps scale 1 when docked at the 650 px tray floor and s
   currentAllocListH = 198;
   runTall();
   const shrunkScale = tallGroup.style['--row-scale'];
-  assert.ok(Number(shrunkScale) < bigRowScale, `shrinking lowers scale (${bigRowScale} -> ${shrunkScale})`);
+  assert.ok(Number(shrunkScale) < bigRowScale, `shrinking lowers scale from ${bigRowScale} to ${shrunkScale}`);
 
-  const freshGroup = mkGroup({ naturalGroupH: 170, naturalListH: 128, allocGroupH: 240, allocListH: 198 });
+  const freshGroup = mkGroup({ naturalGroupH: 170, naturalListH: 128, getAllocGroupH: () => 240, getAllocListH: () => 198 });
   const fresh = makeBody(320, [statusChild, freshGroup]);
   new Function('document', `${src}\nupdateRowScales();`)({
     getElementById: (id) => ({ body: fresh.body, shell: { classList: { contains: (c) => c === 'custom-sized' } } })[id],
@@ -552,7 +554,7 @@ test('the Usage Monitor keeps scale 1 when docked at the 650 px tray floor and s
   assert.equal(shrunkScale, freshGroup.style['--row-scale'], 'shrinking matches opening fresh at that height');
 
   // Overflow cap: if growing above 1.15 would push content past allocGroupH, updateRowScales steps back.
-  const cappedGroup = mkGroup({ naturalGroupH: 170, naturalListH: 128, allocGroupH: 280, allocListH: 238, overflowAtScale: 1.15 });
+  const cappedGroup = mkGroup({ naturalGroupH: 170, naturalListH: 128, getAllocGroupH: () => 280, getAllocListH: () => 238, overflowAtScale: 1.15 });
   const capped = makeBody(400, [statusChild, cappedGroup]);
   new Function('document', `${src}\nupdateRowScales();`)({
     getElementById: (id) => ({ body: capped.body, shell: { classList: { contains: (c) => c === 'maximized' } } })[id],

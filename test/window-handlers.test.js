@@ -167,6 +167,97 @@ test('sb:cycleTheme steps through all three appearance modes even though Electro
   assert.equal(savedFixed.handler().theme, 'system');
 });
 
+test('moving the compact Usage Monitor or maximising then restoring it keeps userSized false until a real resize', async () => {
+  const flyoutSrc = mainSlice('const DEFAULT_FLYOUT_WIDTH = 480;', '\nfunction createFlyoutWindow()');
+  let saved = { flyoutBounds: null, flyoutPinned: true };
+  const timers = [];
+  const fakeSetTimeout = (fn) => { timers.push(fn); return timers.length; };
+  const fakeClearTimeout = () => {};
+  const flushTimers = () => { while (timers.length) timers.shift()(); };
+
+  let bounds = { x: 800, y: 380, width: 480, height: 650 };
+  let maximized = false;
+  let refreshes = 0;
+  const listeners = {};
+  const flyoutWin = {
+    isDestroyed: () => false,
+    isMaximized: () => maximized,
+    isMinimized: () => false,
+    getBounds: () => ({ ...bounds }),
+    on: (ev, fn) => { listeners[ev] = fn; },
+    maximize() {
+      maximized = true;
+      bounds = { x: 0, y: 0, width: 1920, height: 1080 };
+      listeners.resize?.();
+      listeners.maximize?.();
+    },
+    unmaximize() {
+      // Electron sets isMaximized() to false and restores bounds BEFORE firing resize and unmaximize.
+      maximized = false;
+      bounds = { x: 220, y: 140, width: 480, height: 650 };
+      listeners.resize?.();
+      listeners.move?.();
+      listeners.unmaximize?.();
+    },
+    webContents: { send: (ch) => { if (ch === 'sb:refresh') refreshes += 1; } },
+  };
+  const screen = { getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }] };
+  const loadSettings = () => ({ ...saved });
+  const saveSettings = (next) => { saved = { ...next }; };
+
+  // eslint-disable-next-line no-new-func
+  const api = new Function(
+    'flyoutWin', 'screen', 'loadSettings', 'saveSettings', 'setTimeout', 'clearTimeout',
+    `${flyoutSrc}
+    flyoutWin.on('resize', rememberFlyoutBounds);
+    flyoutWin.on('move', rememberFlyoutBounds);
+    flyoutWin.on('maximize', () => { flyoutWasMaximized = true; });
+    flyoutWin.on('unmaximize', () => { setTimeout(() => { if (!flyoutWin.isMaximized()) flyoutWasMaximized = false; }, 100); });
+    return {
+      restorableFlyoutBounds,
+      isFlyoutUserSized,
+      getState: () => ({ liveFlyoutBounds }),
+      setFlags: (f) => {
+        if ('flyoutProgrammaticResize' in f) flyoutProgrammaticResize = f.flyoutProgrammaticResize;
+        if ('flyoutWasMaximized' in f) flyoutWasMaximized = f.flyoutWasMaximized;
+        if ('liveFlyoutBounds' in f) liveFlyoutBounds = f.liveFlyoutBounds;
+      },
+    };`,
+  )(flyoutWin, screen, loadSettings, saveSettings, fakeSetTimeout, fakeClearTimeout);
+
+  // 1. Plain move of the 480x650 compact panel: userMoved becomes true, userSized stays false.
+  bounds = { x: 220, y: 140, width: 480, height: 650 };
+  listeners.move();
+  flushTimers();
+  assert.deepEqual(
+    { moved: api.restorableFlyoutBounds().userMoved, sized: api.restorableFlyoutBounds().userSized },
+    { moved: true, sized: false },
+    'dragging the panel by its title bar never turns on userSized',
+  );
+  assert.equal(saved.flyoutBounds.userSized, false, 'persisted settings record userSized: false');
+  assert.equal(refreshes, 1, 'notified renderer so the Dock button shows');
+
+  // Legacy settings entry without userSized property at default 480x650 also reads userSized: false.
+  assert.equal(api.isFlyoutUserSized({ x: 220, y: 140, width: 480, height: 650 }), false);
+  assert.equal(api.isFlyoutUserSized({ x: 220, y: 140, width: 540, height: 780 }), true);
+
+  // 2. Maximise and restore (both via toggle-maximize and via OS Win+Down where resize fires with
+  //    isMaximized() already false): userSized stays false.
+  flyoutWin.maximize();
+  flyoutWin.unmaximize();
+  flushTimers();
+  assert.equal(api.restorableFlyoutBounds().userSized, false, 'maximise then restore keeps userSized false');
+
+  // 3. Real manual resize by the user on the already-moved panel: userSized flips to true and notifies renderer.
+  const beforeResizeRefreshes = refreshes;
+  bounds = { x: 220, y: 140, width: 560, height: 820 };
+  listeners.resize();
+  flushTimers();
+  assert.equal(api.restorableFlyoutBounds().userSized, true, 'manual resize turns on userSized');
+  assert.equal(saved.flyoutBounds.userSized, true);
+  assert.equal(refreshes, beforeResizeRefreshes + 1, 'renderer refreshed when userSized turns on');
+});
+
 // ---- a redraw after a change Switchboard did not make itself
 
 /**

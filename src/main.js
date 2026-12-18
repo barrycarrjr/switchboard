@@ -598,15 +598,27 @@ const MIN_FLYOUT_HEIGHT = 380;
 
 let flyoutBoundsTimer = null;
 let flyoutProgrammaticResize = false;
+let flyoutWasMaximized = false;
 let liveFlyoutBounds = null;
+let autoFlyoutBounds = { x: null, y: null, width: DEFAULT_FLYOUT_WIDTH, height: DEFAULT_FLYOUT_HEIGHT };
+
+function isFlyoutUserSized(saved) {
+  if (!saved || typeof saved !== 'object') return false;
+  if (typeof saved.userSized === 'boolean') return saved.userSized;
+  // Older settings files wrote { x, y, width, height } on both moves and resizes without a
+  // userSized flag; treat a saved size that differs from the default compact size as resized.
+  return Number.isFinite(Number(saved.width)) && Number.isFinite(Number(saved.height))
+    && (Math.round(Number(saved.width)) !== DEFAULT_FLYOUT_WIDTH || Math.round(Number(saved.height)) !== DEFAULT_FLYOUT_HEIGHT);
+}
 
 function restorableFlyoutBounds() {
   const saved = liveFlyoutBounds ?? loadSettings().flyoutBounds;
   if (!saved || typeof saved !== 'object') {
     return { width: DEFAULT_FLYOUT_WIDTH, height: DEFAULT_FLYOUT_HEIGHT, x: null, y: null, userSized: false, userMoved: false };
   }
-  const width = Number.isFinite(Number(saved.width)) ? Math.max(MIN_FLYOUT_WIDTH, Math.round(Number(saved.width))) : DEFAULT_FLYOUT_WIDTH;
-  const height = Number.isFinite(Number(saved.height)) ? Math.max(MIN_FLYOUT_HEIGHT, Math.round(Number(saved.height))) : DEFAULT_FLYOUT_HEIGHT;
+  const userSized = isFlyoutUserSized(saved);
+  const width = userSized && Number.isFinite(Number(saved.width)) ? Math.max(MIN_FLYOUT_WIDTH, Math.round(Number(saved.width))) : DEFAULT_FLYOUT_WIDTH;
+  const height = userSized && Number.isFinite(Number(saved.height)) ? Math.max(MIN_FLYOUT_HEIGHT, Math.round(Number(saved.height))) : autoFlyoutBounds.height;
   const hasPos = typeof saved.x === 'number' && typeof saved.y === 'number' && Number.isFinite(saved.x) && Number.isFinite(saved.y);
   const visible = hasPos && screen.getAllDisplays().some((d) => {
     const a = d.workArea;
@@ -618,27 +630,37 @@ function restorableFlyoutBounds() {
     height,
     x: visible ? Math.round(saved.x) : null,
     y: visible ? Math.round(saved.y) : null,
-    userSized: Number.isFinite(Number(saved.width)) && Number.isFinite(Number(saved.height)),
+    userSized,
     userMoved: Boolean(visible),
   };
 }
 
 function rememberFlyoutBounds() {
-  if (!flyoutWin || flyoutWin.isDestroyed() || flyoutProgrammaticResize) return;
+  if (!flyoutWin || flyoutWin.isDestroyed() || flyoutProgrammaticResize || flyoutWasMaximized) return;
   if (flyoutWin.isMaximized() || flyoutWin.isMinimized()) return;
   const cur = flyoutWin.getBounds();
-  const wasCustom = Boolean(liveFlyoutBounds || loadSettings().flyoutBounds);
-  liveFlyoutBounds = { x: cur.x, y: cur.y, width: cur.width, height: cur.height };
-  if (!wasCustom) {
+  const prev = liveFlyoutBounds ?? loadSettings().flyoutBounds;
+  const wasCustom = Boolean(prev);
+  const prevUserSized = isFlyoutUserSized(prev);
+  const sizeChanged = Math.abs(cur.width - autoFlyoutBounds.width) > 2
+    || Math.abs(cur.height - autoFlyoutBounds.height) > 2;
+  const posChanged = autoFlyoutBounds.x == null || autoFlyoutBounds.y == null
+    || Math.abs(cur.x - autoFlyoutBounds.x) > 2
+    || Math.abs(cur.y - autoFlyoutBounds.y) > 2;
+  if (!wasCustom && !sizeChanged && !posChanged) return;
+  const nextUserSized = prevUserSized || sizeChanged;
+  liveFlyoutBounds = { x: cur.x, y: cur.y, width: cur.width, height: cur.height, userSized: nextUserSized };
+  if (!wasCustom || (!prevUserSized && nextUserSized)) {
     flyoutWin.webContents.send('sb:refresh');
   }
   clearTimeout(flyoutBoundsTimer);
   flyoutBoundsTimer = setTimeout(() => {
-    if (!flyoutWin || flyoutWin.isDestroyed() || flyoutWin.isMaximized() || flyoutWin.isMinimized()) return;
+    if (!flyoutWin || flyoutWin.isDestroyed() || flyoutWin.isMaximized() || flyoutWin.isMinimized() || flyoutWasMaximized) return;
     const b = flyoutWin.getBounds();
-    liveFlyoutBounds = { x: b.x, y: b.y, width: b.width, height: b.height };
+    const userSized = Boolean(liveFlyoutBounds?.userSized);
+    liveFlyoutBounds = { x: b.x, y: b.y, width: b.width, height: b.height, userSized };
     const settings = loadSettings();
-    settings.flyoutBounds = { x: b.x, y: b.y, width: b.width, height: b.height };
+    settings.flyoutBounds = { x: b.x, y: b.y, width: b.width, height: b.height, userSized };
     saveSettings(settings);
   }, 250);
 }
@@ -672,9 +694,17 @@ function createFlyoutWindow() {
   flyoutWin.on('resize', rememberFlyoutBounds);
   flyoutWin.on('move', rememberFlyoutBounds);
   flyoutWin.on('maximize', () => {
+    flyoutWasMaximized = true;
+    clearTimeout(flyoutBoundsTimer);
     if (flyoutWin && !flyoutWin.isDestroyed()) flyoutWin.webContents.send('sb:refresh');
   });
   flyoutWin.on('unmaximize', () => {
+    clearTimeout(flyoutBoundsTimer);
+    setTimeout(() => {
+      if (!flyoutWin || flyoutWin.isDestroyed() || !flyoutWin.isMaximized()) {
+        flyoutWasMaximized = false;
+      }
+    }, 100);
     if (flyoutWin && !flyoutWin.isDestroyed()) flyoutWin.webContents.send('sb:refresh');
   });
   flyoutWin.on('blur', () => {
@@ -712,6 +742,7 @@ function positionFlyoutWindow() {
     }
     x = Math.max(workArea.x + 8, Math.min(x, workArea.x + workArea.width - targetW - 8));
     y = Math.max(workArea.y + 8, Math.min(y, workArea.y + workArea.height - targetH - 8));
+    autoFlyoutBounds = { x, y, width: targetW, height: targetH };
     flyoutProgrammaticResize = true;
     flyoutWin.setBounds({ x, y, width: targetW, height: targetH }, false);
     setTimeout(() => { flyoutProgrammaticResize = false; }, 60);
@@ -1740,7 +1771,7 @@ ipcMain.handle('sb:flyoutResize', (_e, height) => {
   if (flyoutWin.isMaximized()) return { ok: true, maximized: true };
   const saved = restorableFlyoutBounds();
   if (saved.userSized || saved.userMoved) {
-    return { ok: true, width: saved.width, height: saved.height, userSized: true };
+    return { ok: true, width: saved.width, height: saved.height, userSized: saved.userSized };
   }
   const b = flyoutWin.getBounds();
   let maxH = 920;
@@ -1751,6 +1782,7 @@ ipcMain.handle('sb:flyoutResize', (_e, height) => {
     }
   } catch {}
   const h = Math.min(maxH, Math.max(DEFAULT_FLYOUT_HEIGHT, Math.ceil(Number(height) || DEFAULT_FLYOUT_HEIGHT)));
+  autoFlyoutBounds = { ...autoFlyoutBounds, width: DEFAULT_FLYOUT_WIDTH, height: h };
   if (Math.abs(b.height - h) > 2 || Math.abs(b.width - DEFAULT_FLYOUT_WIDTH) > 2) {
     flyoutProgrammaticResize = true;
     flyoutWin.setSize(DEFAULT_FLYOUT_WIDTH, h, false);
@@ -1821,11 +1853,14 @@ ipcMain.handle('sb:flyoutAction', async (_e, action) => {
   }
   if (action === 'toggle-maximize') {
     if (flyoutWin && !flyoutWin.isDestroyed()) {
+      flyoutProgrammaticResize = true;
+      flyoutWasMaximized = true;
       if (flyoutWin.isMaximized()) {
         flyoutWin.unmaximize();
       } else {
         flyoutWin.maximize();
       }
+      setTimeout(() => { flyoutProgrammaticResize = false; }, 100);
       flyoutWin.webContents.send('sb:refresh');
     }
     return { ok: true, maximized: Boolean(flyoutWin && !flyoutWin.isDestroyed() && flyoutWin.isMaximized()) };
@@ -1845,12 +1880,15 @@ ipcMain.handle('sb:flyoutAction', async (_e, action) => {
   }
   if (action === 'dock-tray') {
     liveFlyoutBounds = null;
+    flyoutWasMaximized = false;
     clearTimeout(flyoutBoundsTimer);
     const s = loadSettings();
     s.flyoutBounds = null;
     saveSettings(s);
     if (flyoutWin && !flyoutWin.isDestroyed() && flyoutWin.isMaximized()) {
+      flyoutProgrammaticResize = true;
       flyoutWin.unmaximize();
+      setTimeout(() => { flyoutProgrammaticResize = false; }, 100);
     }
     positionFlyoutWindow();
     if (flyoutWin && !flyoutWin.isDestroyed()) {
