@@ -363,7 +363,8 @@ test('the tray menu is given the start-up entry as last read, and the reading is
   assert.match(main, /startWithWindows: startup\.last\(\)\?\.on \?\? null,/, 'the tick follows the reading, unknown included');
   assert.match(main, /const startup = startupReader\(\{ onChange: \(\) => everydayChanged\(\) \}\);/, 'a changed reading redraws the tray and the window');
   assert.match(main, /tray\.on\('mouse-enter', \(\) => \{ startup\.fresh\(/, 'the pointer reaching the icon reads it again');
-  assert.match(main, /setInterval\(\(\) => \{ startup\.fresh\(\{ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS \}\); \}, 5 \* 60 \* 1000\);/, 'and so does the five-minute pass');
+  // assert.match(main, /setInterval\(\(\) => \{ startup\.fresh\(\{ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS \}\); \}, 5 \* 60 \* 1000\);/, 'and so does the five-minute pass');
+  assert.match(main, /const trayPass = passOneAtATime\(\[[^]*?\(\) => startup\.fresh\(\{ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS \}\),\n\s+\]\);\n\s+setTimeout\(trayPass, 20 \* 1000\);\n\s+setInterval\(trayPass, TRAY_PASS_MS\);/, 'and so does the five-minute pass');
   assert.match(main, /win\.on\('focus', \(\) => \{ startup\.fresh\(/, 'the window brought forward reads it again');
   assert.match(main, /win\.on\('show', \(\) => \{ startup\.fresh\(/, 'and so does the window shown');
   assert.match(main, /gettingStarted: await gettingStartedForAccounts\(\{ settings, installed, accounts, reader: startup, maxAgeMs: STARTUP_PAGE_MAX_AGE_MS, unread: STARTUP_UNREAD \}\),/, 'Accounts reads it for a panel that can show (core/app-actions.js decides when)');

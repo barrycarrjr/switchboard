@@ -5,8 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 const run = promisify(execFile);
-import { findBinIn } from './providers.js';
-import { freshPathDirs } from './env.js';
+// import { findBinIn } from './providers.js';
+// import { freshPathDirs } from './env.js';
+import { findOnPath } from './path-lookup.js';
 import { otherToolSignIn } from './state-tones.js';
 
 /**
@@ -76,12 +77,15 @@ function credentialState(entry, homeDir) {
 
 async function onPath(bin, whichFn) {
   if (whichFn) return whichFn(bin);
-  try {
-    const finder = process.platform === 'win32' ? 'where' : 'which';
-    const { stdout } = await run(finder, [bin], { windowsHide: true, timeout: 4000 });
-    if (stdout.trim().length > 0) return true;
-  } catch { /* fall through to the persisted PATH */ }
-  return process.platform === 'win32' && findBinIn(freshPathDirs(), bin) != null;
+  // try {
+  //   const finder = process.platform === 'win32' ? 'where' : 'which';
+  //   const { stdout } = await run(finder, [bin], { windowsHide: true, timeout: 4000 });
+  //   if (stdout.trim().length > 0) return true;
+  // } catch { /* fall through to the persisted PATH */ }
+  // return process.platform === 'win32' && findBinIn(freshPathDirs(), bin) != null;
+  // From the PATH listing every lookup in this process shares (core/path-lookup.js), which
+  // covers this process's PATH and the persisted one, without starting `where`.
+  return (await findOnPath(bin)) != null;
 }
 
 /**

@@ -3442,10 +3442,14 @@ async function renderAccounts() {
   // panel.appendChild(await antigravitySection());
   // Antigravity has a card only where some of it is on this computer (core decides,
   // onAccounts); otherwise it is a row under "+ Add another tool", with Install CLI.
-  const ag = await sb.antigravity();
+  // const ag = await sb.antigravity();
+  // Both come with the drawing's state, read once for it; asked for again only from a main
+  // process that does not send them.
+  const ag = state.antigravityCard ?? await sb.antigravity();
   if (ag.onAccounts) panel.appendChild(antigravitySection(ag));
 
-  const presence = await sb.presence();
+  // const presence = await sb.presence();
+  const presence = Array.isArray(state.presence) ? state.presence : await sb.presence();
   if (presence.length) panel.appendChild(presenceSection(presence));
 
   // Nothing registered yet is the one case where the catalogue IS the page.

@@ -7,8 +7,9 @@
 // CLAUDE_CONFIG_DIR points at the real Claude Code config. A run without this wrote into
 // that config once. Replacing spawnSync and spawn on the built-in module and then syncing
 // its ES module exports makes every later `import { spawnSync } from 'node:child_process'`
-// get the stand-in. It answers `reg` as a registry with no such value, refuses `setx` and
-// a PowerShell command that sets a variable, and hands every other program to the real one.
+// get the stand-in, and execFile, which lists the registry, gets it too. It answers `reg`
+// as a registry with no such value, refuses `setx` and a PowerShell command that sets a
+// variable, and hands every other program to the real one.
 //
 // A test that needs a saved value (a per-user CODEX_HOME, or one set machine-wide) names it
 // in SB_TEST_REGISTRY as JSON, {"user": {"CODEX_HOME": "..."}, "machine": {...}}, and
@@ -62,6 +63,23 @@ childProcess.spawn = function spawn(command, args, ...rest) {
   child.unref = () => {};
   child.kill = () => true;
   setImmediate(() => {
+    child.emit('exit', 1, null);
+    child.emit('close', 1, null);
+  });
+  return child;
+};
+// The registry listing (core/env.js readEnvironmentHives) is read with execFile, which waits on
+// nothing; it is refused the same way, so a run that lists the registry reads an empty one too.
+const realExecFile = childProcess.execFile;
+childProcess.execFile = function execFile(command, args, options, callback) {
+  const list = Array.isArray(args) ? args : [];
+  const done = [args, options, callback].find((a) => typeof a === 'function');
+  const why = refusal(command, list);
+  if (!why) return realExecFile.apply(this, arguments);
+  const child = new EventEmitter();
+  child.kill = () => true;
+  setImmediate(() => {
+    if (done) done(Object.assign(new Error(why), { code: 1, stdout: '', stderr: why }), '', why);
     child.emit('exit', 1, null);
     child.emit('close', 1, null);
   });

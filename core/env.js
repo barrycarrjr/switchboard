@@ -21,18 +21,71 @@ const listing = new Map();
 // waiting behind it; after this long the hive counts as unreadable, as a failed listing does.
 const LISTING_TIMEOUT_MS = 10_000;
 
+// Whether single readings are answered from the last listing whatever its age, renewing it in
+// the background (answerFromListings). Off by default, so the command line, which runs once
+// and exits, keeps reading each value as it is now.
+let fromListings = false;
+// Called with nothing after a renewed listing turned out to differ from the one before it.
+let listingChanged = null;
+
 /** Drops every kept reading, after a variable was written. */
 function forgetReadings() {
   writes += 1;
   regCache.clear();
-  hiveCache.clear();
   listing.clear();
+  // While readings come from the listing, it is kept and marked old instead of dropped: with
+  // nothing kept, the next reading would have to wait for `reg` on the main process. The
+  // write itself is put into it (keepWritten), and the next reading renews it.
+  if (fromListings) {
+    for (const [hive, kept] of hiveCache) hiveCache.set(hive, { ...kept, at: 0 });
+  } else {
+    hiveCache.clear();
+  }
+}
+
+/** Puts a value just written into the kept user listing, so it is read back at once. */
+function keepWritten(name, value) {
+  if (!fromListings) return;
+  const kept = hiveCache.get(HKCU);
+  if (!kept) return;
+  const values = new Map(kept.values);
+  if (value == null) values.delete(String(name).toLowerCase());
+  else values.set(String(name).toLowerCase(), String(value));
+  hiveCache.set(HKCU, { at: 0, values });
+}
+
+/** Whether two listings hold the same names and values. */
+function sameValues(a, b) {
+  if (!a || !b || a.size !== b.size) return false;
+  for (const [k, v] of a) if (b.get(k) !== v) return false;
+  return true;
+}
+
+/**
+ * Makes every single reading in this process come from the last listing of its hive
+ * (readEnvironmentHives) instead of a `reg` started and waited for. For the main process:
+ * each such wait held the tray, the windows and lending, and the tray menu, the hover text and
+ * every Usage Monitor redraw read about 26 values (CLAUDE_CONFIG_DIR and the Claude Code sign-in
+ * variables), about half a second each time. A listing older than the readings' 15 seconds is
+ * still answered from and renewed in the background (two `reg` that do not block), and
+ * `onChange` is called when the renewed one differs, so the screens are redrawn with what
+ * changed. A write made here is put into the listing at once (setUserEnv, deleteUserEnv).
+ * Before the first listing has finished, a reading still starts its own `reg`, so the caller
+ * lists once before anything reads (src/main.js does at start-up).
+ */
+export function answerFromListings({ onChange = null } = {}) {
+  fromListings = true;
+  listingChanged = typeof onChange === 'function' ? onChange : null;
 }
 
 function regQuery(hive, name) {
   const key = `${hive}::${name}`;
   const now = Date.now();
   const whole = hiveCache.get(hive);
+  if (whole && fromListings) {
+    if (now - whole.at >= REG_CACHE_TTL_MS) readEnvironmentHives({ freshFor: REG_CACHE_TTL_MS }).catch(() => {});
+    return whole.values.get(String(name).toLowerCase()) ?? null;
+  }
   if (whole && now - whole.at < REG_CACHE_TTL_MS) return whole.values.get(String(name).toLowerCase()) ?? null;
   const hit = regCache.get(key);
   if (hit && now - hit.at < REG_CACHE_TTL_MS) return hit.value;
@@ -106,7 +159,16 @@ export async function readEnvironmentHives({ run = runFile, platform = process.p
       } catch {
         // Nothing listed, or no answer in time: the same as each name answering nothing.
       }
-      if (writes === startedAt) hiveCache.set(hive, { at: now(), values });
+      if (writes === startedAt) {
+        const before = hiveCache.get(hive);
+        hiveCache.set(hive, { at: now(), values });
+        // Something outside this process changed a variable (an account switched from a
+        // terminal, a PATH entry added by an installer): the screens drawn from the old
+        // listing are redrawn. The first listing has nothing to differ from.
+        if (fromListings && before && listingChanged && !sameValues(before.values, values)) {
+          try { listingChanged(); } catch { /* a redraw that fails must not fail the reading */ }
+        }
+      }
       return values;
     })();
     listing.set(hive, job);
@@ -170,6 +232,7 @@ export function deleteUserEnv(name) {
   }
   const r = spawnSync('powershell', ['-NoProfile', '-Command', `[Environment]::SetEnvironmentVariable('${name}', $null, 'User')`], { encoding: 'utf8', windowsHide: true });
   if (r.status !== 0) throw new Error(`removing ${name} failed: ${(r.stderr || r.stdout || '').trim()}`);
+  keepWritten(name, null);
   return true;
 }
 
@@ -186,8 +249,21 @@ export function setUserEnv(name, value) {
   }
   const r = spawnSync('setx', [name, String(value)], { encoding: 'utf8', windowsHide: true });
   if (r.status !== 0) throw new Error(`setx ${name} failed: ${(r.stderr || r.stdout || '').trim()}`);
+  keepWritten(name, value);
   return true;
 }
 
 // The step every write takes first, for tests, which never write the real environment.
-export const __testing = { forgetReadings };
+export const __testing = {
+  forgetReadings,
+  keepWritten,
+  /** Back to reading each value as it is now, with nothing kept, as a new process starts. */
+  reset() {
+    fromListings = false;
+    listingChanged = null;
+    writes += 1;
+    regCache.clear();
+    hiveCache.clear();
+    listing.clear();
+  },
+};

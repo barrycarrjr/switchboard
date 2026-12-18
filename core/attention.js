@@ -235,6 +235,35 @@ export function statusSettingsKey(settings) {
 }
 
 /**
+ * How often the tray works the status answer out again with the window shut (src/main.js, the
+ * tray pass), so the amber dot is never further behind than this.
+ */
+export const TRAY_PASS_MS = 5 * 60 * 1000;
+
+/**
+ * Runs `steps` one after another, as one pass, and never two passes at once: a pass asked for
+ * while one is still working gets that one. A step that fails costs only itself. The tray's
+ * five-minute pass reads the usage and sign-ins first and runs the health checks after, so the
+ * checks find those readings (and the shared tool lookup and registry listing) already made
+ * instead of starting the same work beside them at the same moment.
+ *
+ * @param {Array<() => any>} steps
+ */
+export function passOneAtATime(steps) {
+  let running = null;
+  return () => {
+    if (!running) {
+      running = (async () => {
+        for (const step of steps) {
+          try { await step(); } catch { /* the next step and the next pass still run */ }
+        }
+      })().finally(() => { running = null; });
+    }
+    return running;
+  };
+}
+
+/**
  * The one status answer and when it is worked out again, for the main process.
  *
  * `check` runs the health checks and `extras` finds the other things that need the person
@@ -254,7 +283,7 @@ export function statusSettingsKey(settings) {
  * already working. `noticeSettings` and `noticeSignIns` call it only when what they are given
  * differs from last time; the first value they see is only remembered.
  */
-export function statusKeeper({ check, extras = async () => [], facts = () => ({}), redraw = () => {}, debounceMs = 1500, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now } = {}) {
+export function statusKeeper({ check, extras = async () => [], facts = () => ({}), redraw = () => {}, debounceMs = 1500, shownReuseMs = TRAY_PASS_MS, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now } = {}) {
   let last = null;
   let lastKey = null;
   let timer = null;
@@ -328,6 +357,15 @@ export function statusKeeper({ check, extras = async () => [], facts = () => ({}
     run: runs.run,
     recent: runs.recent,
     fresh: runs.fresh,
+    /**
+     * The answer for a window just shown: the kept one while it is younger than the tray's own
+     * pass (`shownReuseMs`), else a run, shared with one already working. Opening the window
+     * used to accept only a minute-old answer, so four opens in five started every check
+     * (about 50 program starts); an answer the tray would still be showing is as current as
+     * the dot on its icon, and every change that matters (a sign-in landing, settings, accounts,
+     * rules, skills, MCP) already runs the checks again on its own (recheckSoon, notice).
+     */
+    whenShown: () => runs.recent(shownReuseMs),
   };
 }
 

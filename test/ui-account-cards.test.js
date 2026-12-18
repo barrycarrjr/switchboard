@@ -680,8 +680,13 @@ test('Accounts draws each card from core, the waiting cards above Add, and Antig
     '',
     "    const add = el('button', 'addbtn', `+ Add ${esc(p.name)} account`);",
   ].join('\n'));
+  // has('renderAccounts', [
+  //   '  const ag = await sb.antigravity();',
+  //   '  if (ag.onAccounts) panel.appendChild(antigravitySection(ag));',
+  // ].join('\n'));
+  // From the drawing's own state, read once for it (stateSnapshot), else asked for.
   has('renderAccounts', [
-    '  const ag = await sb.antigravity();',
+    '  const ag = state.antigravityCard ?? await sb.antigravity();',
     '  if (ag.onAccounts) panel.appendChild(antigravitySection(ag));',
   ].join('\n'));
   has('renderAccounts', [

@@ -783,7 +783,12 @@ test('main.js sends the summaries and the page from core, and the bridge has its
   // The Antigravity row takes Antigravity's presence from one read made for this drawing, the
   // same read its sign-in comes from and as fresh as the card's own (sb:antigravity), never a
   // copy kept from start-up, which went stale after the card's Install CLI or Sign in.
-  assert.ok(snapshot.includes('  const antigravity = await antigravityPresence().catch(() => null);\n  const allAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });\n'));
+  // assert.ok(snapshot.includes('  const antigravity = await antigravityPresence().catch(() => null);\n  const allAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });\n'));
+  // The same one read is handed to the Accounts card with the drawing (antigravityCard), and
+  // the tool lookup and the single sign-in tools are read once for it too.
+  assert.ok(snapshot.includes('  const antigravity = await antigravityPresence().catch(() => null);\n'));
+  assert.ok(snapshot.includes('  const allAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity, presenceImpl: async () => presence ?? [], installedImpl: async () => detected });\n'));
+  assert.ok(snapshot.includes('    antigravityCard: antigravity ? antigravityForWindow(antigravity) : null,\n'));
   assert.doesNotMatch(main, /trayFacts\.antigravity\b(?!Quota)/, 'no kept copy of the presence is read or written');
   assert.ok(main.includes("ipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));\n"), 'the card reads it fresh too');
   // And the card's own reading.

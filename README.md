@@ -456,14 +456,23 @@ Six tabs, each with one line under the strip that says what it is for:
   sync writes or fails something, the shared AI folder changes, or Add-ons shows MCP
   servers, rules or skills differently from the last run. What lending writes on every request it serves (a key's last use and
   its count for the day) and the hourly approval check's time stamp start nothing. A burst
-  of these costs one run, and a run never starts beside another. Otherwise the tray, and the
-  window when it is shown, take an answer at most a minute old on demand and at most five
-  minutes old on the five-minute pass. The sentence, the Health dot, the tray icon and hover
+  of these costs one run, and a run never starts beside another. Otherwise the window, when
+  it is shown, takes the last answer at once while it is under five minutes old (the age the
+  tray's own pass keeps), and runs the checks only for an older one; the tray takes an answer
+  at most five minutes old on its five-minute pass, which reads usage and sign-ins first and
+  runs the checks after, never two passes at once. The sentence, the Health dot, the tray icon and hover
   and the Usage Monitor are redrawn together from one answer, whichever of them is redrawn
   first, and the tray icon has a small amber dot while something needs you (`npm run icons`
   draws both pictures). The checks read the registry's environment in two processes that do
   not hold up the tray, the windows or lending while they run, shared by the whole run and
-  given ten seconds to answer. A run reads no MCP config and redoes no rules or skills dry
+  given ten seconds to answer. The tray and the windows read every environment variable
+  (which account new terminals use, the Claude Code sign-in variables, the persisted PATH)
+  from that same listing, renewed in the background when it is over 15 seconds old, and
+  every screen is redrawn when a renewed listing differs. Which tools are installed, and
+  where, is one answer for the whole app, read from one listing of the PATH folders (this
+  process's PATH, then the user's and the machine's from the registry) without starting a
+  program, kept for a minute and looked up again at once when a tool is installed, updated or
+  removed through Switchboard. A run reads no MCP config and redoes no rules or skills dry
   run of its own: it takes the answer the last sync or Add-ons worked out (every sync, the
   watched one, the ten-minute one and Sync now, leaves its result for it), and the MCP part
   is read again only when one of the files it reads has changed (their size and time of
