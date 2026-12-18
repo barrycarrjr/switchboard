@@ -542,7 +542,11 @@ Six tabs, each with one line under the strip that says what it is for:
   the note about accounts. A computer that used Switchboard before the panel existed starts
   with it hidden. What the person chose is saved (`gettingStarted` in settings.json).
 - Once the panel is shrunk or hidden, the top of Accounts has the same "When an account runs
-  out" choice as one row. The Usage Monitor shows the setting as a
+  out" choice as one compact row: the label with "One setting for all tools" under it at the
+  left, the three choices beside them. The note about accounts (what an account is, and what
+  NEW TERMINALS means) sits under the cards, so the page opens on the first card. Across the
+  window the gaps from the status sentence to the line under the tab strip, the sub-page
+  buttons and the first card are the small steps of the spacing scale. The Usage Monitor shows the setting as a
   link, "When an account runs out: Do nothing. Change", on one line under its title bar, that
   opens Settings, General; the Usage Monitor itself still changes nothing. Its footer says
   when it was drawn ("Updated 11:47 AM.") beside Switching list and Open Switchboard, on one
