@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { colorDotBitmap, trayModel, trayTooltip, trayFlyoutModel, accountNote, accountUsage, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
+import { parseAntigravityUsage } from '../core/quota.js';
+import { withoutComments } from '../test-support/code-only.js';
+import { statusView } from '../core/attention.js';
+import { colorDotBitmap, orderWords, trayModel, trayWarnings, trayWarningNeeds, trayTooltip, trayFlyoutModel, accountNote, accountUsage, noteSaysOut, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
 
 /**
  * The tray menu is the part of Switchboard most people see most days, and until the rows
@@ -125,14 +128,14 @@ test('an account listed lower for being near its limit says so', () => {
     'claude-account-2': { windows: [{ key: 'session', usedPercent: 93 }, { key: 'week', usedPercent: 40, resetsAt: NOW + 3 * HOUR }] },
   };
   const rows = kinds(model({ lanes: LANES, quotas, signedIn: { 'claude-default': true, 'claude-account-2': true }, activeIds: { claude: 'claude-default', codex: 'codex-default' } }), 'account');
-  assert.deepEqual(rows.map((r) => r.label).slice(0, 2), ['Main Account', 'Secondary, nearly out']);
+  assert.deepEqual(rows.map((r) => r.label).slice(0, 2), ['Main Account', 'Secondary, nearly at limit']);
   assert.equal(kinds(model({ lanes: LANES, quotas, watchMode: 'notify' }), 'account').find((r) => r.accountId === 'claude-account-2').label, 'Secondary',
     'only where the watch is picking: a person choosing sees the list as it always was');
 });
 
 // Gemini CLI has no usage reading, so nothing ranks its accounts by reset and the watch
 // leaves its default where it is; saying either beside its rows would be false.
-test('a tool whose lanes are not ranked by reset is headed "set by lane order", and one with no usage reading "no usage reading"', () => {
+test('a tool whose lanes are not ranked by reset is headed "set by the switching list", and one with no usage reading "no usage reading"', () => {
   const providers = [{ id: 'gemini', name: 'Gemini CLI' }, { id: 'claude', name: 'Claude Code' }];
   const accounts = [
     { id: 'g1', provider: 'gemini', label: 'Work' }, { id: 'g2', provider: 'gemini', label: 'Home' },
@@ -145,7 +148,7 @@ test('a tool whose lanes are not ranked by reset is headed "set by lane order", 
   ];
   const headings = kinds(trayModel({ providers, accounts, lanes, watchMode: 'auto', now: NOW }), 'heading').map((r) => r.label);
   assert.ok(headings.includes('Gemini CLI, no usage reading'), JSON.stringify(headings));
-  assert.ok(headings.includes('Claude Code, set by lane order'), 'one account has nothing to rank against');
+  assert.ok(headings.includes('Claude Code, set by the switching list'), 'one account has nothing to rank against');
 });
 
 test('the rows stay choices when the watch only tells you, does nothing, or there are no lanes', () => {
@@ -213,7 +216,15 @@ test('an account that cannot be clicked usefully says why', () => {
 
 test('an account with no reset time still says it is out', () => {
   const noReset = { sampledAt: NOW - HOUR, stale: true, windows: [{ key: 'week', usedPercent: 100, resetsAt: null }] };
-  assert.equal(accountNote({ signedIn: true }, noReset, NOW), 'out of quota');
+  assert.equal(accountNote({ signedIn: true }, noReset, NOW), 'limit reached');
+});
+
+test('both ways a note can say an account is out are read as out, and nothing else is', () => {
+  assert.equal(noteSaysOut('out until 14:00'), true);
+  assert.equal(noteSaysOut('limit reached'), true);
+  assert.equal(noteSaysOut('nearly at limit'), false);
+  assert.equal(noteSaysOut(null), false);
+  assert.equal(noteSaysOut(undefined), false);
 });
 
 test('the compact usage text names the five-hour and overall weekly meters', () => {
@@ -222,7 +233,7 @@ test('the compact usage text names the five-hour and overall weekly meters', () 
     { key: 'week', usedPercent: 90 },
     { key: 'week_sonnet', usedPercent: 5 },
   ] };
-  assert.equal(accountUsage(snapshot), '5h 56%, week 90%');
+  assert.equal(accountUsage(snapshot), 'five-hour 56%, week 90%');
   assert.equal(accountUsage({ windows: [{ key: 'week', usedPercent: 19 }] }), 'week 19%');
   assert.equal(accountUsage({ ...snapshot, stale: true }), null, 'an old reading is not presented as current usage');
 });
@@ -254,8 +265,8 @@ test('each thing that is wrong gets one row that leads to the right place', () =
   });
   assert.deepEqual(kinds(rows, 'warning').map((r) => [r.label, r.action]), [
     ['No accounts set up yet, open Switchboard', 'open:accounts'],
-    ['A sign-in override is blocking switching, open Health', 'open:health'],
-    ['Claude Code is pointed at a folder that is not registered', 'open:accounts'],
+    ['A sign-in setting is blocking switching: open the health checks', 'open:health'],
+    ['Claude Code is pointed at a folder that is not one of your accounts', 'open:accounts'],
     ['Update available: v0.10.4', 'open:about'],
   ]);
 });
@@ -310,6 +321,8 @@ test('the three modes are the three the app already had', () => {
   assert.deepEqual(WATCH_MODES.map(([id]) => id), ['off', 'notify', 'auto'], 'wording changed, behaviour did not');
   const watch = kinds(model({ watchMode: 'notify' }), 'watch')[0];
   assert.deepEqual(watch.modes.filter((m) => m.checked).map((m) => m.id), ['notify']);
+  // The menu names the switching list, which those modes follow, and opens it.
+  assert.deepEqual(watch.more, { label: 'Open the switching list...', action: 'open:lanes' });
 });
 
 test('an unrecognised mode falls back to doing nothing', () => {
@@ -331,6 +344,31 @@ test('opening Switchboard lands somewhere predictable', () => {
 test('Start with Windows reports the real setting', () => {
   assert.equal(model({ startWithWindows: true }).find((r) => r.kind === 'checkbox').checked, true);
   assert.equal(model({ startWithWindows: false }).find((r) => r.kind === 'checkbox').checked, false);
+  assert.equal(model({ startWithWindows: false }).find((r) => r.kind === 'checkbox').label, 'Start with Windows');
+});
+
+test('Start with Windows that could not be read says so, rather than showing an empty box that reads as off', () => {
+  const row = model({ startWithWindows: null }).find((r) => r.kind === 'checkbox');
+  assert.equal(row.checked, false);
+  assert.equal(row.label, 'Start with Windows (could not read it)');
+});
+
+// The tray menu is built synchronously from the last reading of the start-up entry, so
+// these are what keep that reading current when the entry is changed outside the app
+// (the command line, Windows' own Startup apps page). Pinned at source because main.js
+// needs Electron to run.
+test('the tray menu is given the start-up entry as last read, and the reading is renewed before the menu is looked at', () => {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
+  assert.match(main, /startWithWindows: startup\.last\(\)\?\.on \?\? null,/, 'the tick follows the reading, unknown included');
+  assert.match(main, /const startup = startupReader\(\{ onChange: \(\) => everydayChanged\(\) \}\);/, 'a changed reading redraws the tray and the window');
+  assert.match(main, /tray\.on\('mouse-enter', \(\) => \{ startup\.fresh\(/, 'the pointer reaching the icon reads it again');
+  assert.match(main, /setInterval\(\(\) => \{ startup\.fresh\(\{ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS \}\); \}, 5 \* 60 \* 1000\);/, 'and so does the five-minute pass');
+  assert.match(main, /win\.on\('focus', \(\) => \{ startup\.fresh\(/, 'the window brought forward reads it again');
+  assert.match(main, /win\.on\('show', \(\) => \{ startup\.fresh\(/, 'and so does the window shown');
+  assert.match(main, /gettingStarted: await gettingStartedForAccounts\(\{ settings, installed, accounts, reader: startup, maxAgeMs: STARTUP_PAGE_MAX_AGE_MS, unread: STARTUP_UNREAD \}\),/, 'Accounts reads it for a panel that can show (core/app-actions.js decides when)');
+  assert.match(main, /startWithWindows: \(\) => startup\.fresh\(\{ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS \}\), unread: STARTUP_UNREAD \}\)\);/, 'Settings, General reads it when it opens');
+  assert.doesNotMatch(main, /getLoginItemSettings|setLoginItemSettings/, 'Electron\'s own login item is never read or written beside core');
 });
 
 test('no two separators ever sit together, and none opens or closes the menu', () => {
@@ -382,7 +420,7 @@ test('the hover shows five-hour and weekly usage for every active account', () =
       'claude-account-2': { windows: [{ key: 'session', usedPercent: 56 }, { key: 'week', usedPercent: 90 }] },
       'codex-default': { windows: [{ key: 'session', usedPercent: 19 }, { key: 'week', usedPercent: 68 }] },
     },
-  }), 'Claude Code:\n\u2003Secondary, 5h 56%, week 90%\nCodex:\n\u2003Default, 5h 19%, week 68%');
+  }), 'Claude Code:\n\u2003Secondary, five-hour 56%, week 90%\nCodex:\n\u2003Default, five-hour 19%, week 68%');
 });
 
 test('cached usage from another signed-in account is also put in the hover', () => {
@@ -391,7 +429,7 @@ test('cached usage from another signed-in account is also put in the hover', () 
     quotas: {
       'claude-default': { windows: [{ key: 'session', usedPercent: 99 }, { key: 'week', usedPercent: 100 }] },
     },
-  }), 'Claude Code:\n\u2003Secondary\n\u2003Main Account, 5h 99%, week 100%\nCodex:\n\u2003Default');
+  }), 'Claude Code:\n\u2003Secondary\n\u2003Main Account, five-hour 99%, week 100%\nCodex:\n\u2003Default');
 });
 
 test('all four signed-in usage accounts fit in the real Windows tooltip limit', () => {
@@ -442,8 +480,8 @@ test('the state of the account in use is said where the account is named', () =>
 });
 
 test('an account you are not on is still mentioned when it needs attention', () => {
-  const lines = tip({ notes: { 'claude-default': 'out of quota' } }).split('\n');
-  assert.deepEqual(lines, ['Claude Code:', '\u2003Secondary', '\u2003Main Account, out of quota', 'Codex:', '\u2003Default']);
+  const lines = tip({ notes: { 'claude-default': 'limit reached' } }).split('\n');
+  assert.deepEqual(lines, ['Claude Code:', '\u2003Secondary', '\u2003Main Account, limit reached', 'Codex:', '\u2003Default']);
 });
 
 test('an account that is simply ready adds nothing to the hover', () => {
@@ -451,8 +489,8 @@ test('an account that is simply ready adds nothing to the hover', () => {
 });
 
 test('what is wrong is said before what is merely worth knowing', () => {
-  const lines = tip({ update: 'v0.13.0', notes: { 'claude-default': 'out of quota' } }).split('\n');
-  assert.ok(lines.indexOf('Update available: v0.13.0') < lines.findIndex((line) => line.includes('Main Account, out of quota')));
+  const lines = tip({ update: 'v0.13.0', notes: { 'claude-default': 'limit reached' } }).split('\n');
+  assert.ok(lines.indexOf('Update available: v0.13.0') < lines.findIndex((line) => line.includes('Main Account, limit reached')));
 });
 
 test('the hover never exceeds what Windows will show, and counts what it left out', () => {
@@ -506,21 +544,28 @@ test('quota replies update only the tray instead of recursively redrawing the Ac
   assert.doesNotMatch(handler, /\brefresh\(\);/, 'a quota response must not trigger another render and another quota response');
 });
 
+/**
+ * Antigravity's meters as core's own reader makes them from the CLI's reply, so these tests
+ * find the windows by the keys and names a real reading carries ("gemini-5h-", "Gemini
+ * (five-hour)"), not by ones a test made up.
+ */
+const AG_WINDOWS = parseAntigravityUsage({ groups: [
+  { name: 'Gemini', buckets: [{ name: '5-hour', window: '5h', used_percent: 19 }, { name: 'Weekly', window: 'weekly', used_percent: 1 }] },
+  { name: 'Claude & GPT', buckets: [{ name: '5-hour', window: '5h', used_percent: 0 }, { name: 'Weekly', window: 'weekly', used_percent: 0 }] },
+] });
+
 test('antigravityMenuUsage formats rate limits and credits for the menu', () => {
   const snapshot = {
     source: 'live',
     windows: [
-      { key: 'gemini-5h', label: 'Gemini (5h)', usedPercent: 19 },
-      { key: 'gemini-week', label: 'Gemini (weekly)', usedPercent: 1 },
-      { key: 'claude-5h', label: 'Claude & GPT (5h)', usedPercent: 0 },
-      { key: 'claude-week', label: 'Claude & GPT (weekly)', usedPercent: 0 },
+      ...AG_WINDOWS,
       { key: 'credits', label: 'Credits', valueLabel: '$10.00 of $10.00 left' },
     ],
   };
   const lines = antigravityMenuUsage(snapshot, NOW);
   assert.deepEqual(lines, [
-    'Gemini: 5h 19%, week 1%',
-    'Claude & GPT: 5h 0%, week 0%',
+    'Gemini: five-hour 19%, week 1%',
+    'Claude & GPT: five-hour 0%, week 0%',
     'Credits: $10.00 of $10.00 left',
   ]);
 });
@@ -529,10 +574,7 @@ test('trayModel appends antigravity rate limits under Also signed in', () => {
   const snapshot = {
     source: 'live',
     windows: [
-      { key: 'gemini-5h', label: 'Gemini (5h)', usedPercent: 19 },
-      { key: 'gemini-week', label: 'Gemini (weekly)', usedPercent: 1 },
-      { key: 'claude-5h', label: 'Claude & GPT (5h)', usedPercent: 0 },
-      { key: 'claude-week', label: 'Claude & GPT (weekly)', usedPercent: 0 },
+      ...AG_WINDOWS,
     ],
   };
   const rows = model({
@@ -544,8 +586,8 @@ test('trayModel appends antigravity rate limits under Also signed in', () => {
   const statusRows = kinds(rows, 'status').map((r) => r.label);
   assert.deepEqual(statusRows, [
     'Antigravity, test-account, Pro',
-    '  Gemini: 5h 19%, week 1%',
-    '  Claude & GPT: 5h 0%, week 0%',
+    '  Gemini: five-hour 19%, week 1%',
+    '  Claude & GPT: five-hour 0%, week 0%',
   ]);
 });
 
@@ -553,10 +595,7 @@ test('trayTooltip includes Antigravity usage and stays within Windows limit', ()
   const agSnapshot = {
     source: 'live',
     windows: [
-      { key: 'gemini-5h', label: 'Gemini (5h)', usedPercent: 19 },
-      { key: 'gemini-week', label: 'Gemini (weekly)', usedPercent: 1 },
-      { key: 'claude-5h', label: 'Claude & GPT (5h)', usedPercent: 0 },
-      { key: 'claude-week', label: 'Claude & GPT (weekly)', usedPercent: 0 },
+      ...AG_WINDOWS,
     ],
   };
   const text = trayTooltip({
@@ -582,10 +621,7 @@ test('trayTooltip prioritizes active accounts across providers when multiple acc
   const agSnapshot = {
     source: 'live',
     windows: [
-      { key: 'gemini-5h', label: 'Gemini (5h)', usedPercent: 19 },
-      { key: 'gemini-week', label: 'Gemini (weekly)', usedPercent: 1 },
-      { key: 'claude-5h', label: 'Claude & GPT (5h)', usedPercent: 0 },
-      { key: 'claude-week', label: 'Claude & GPT (weekly)', usedPercent: 0 },
+      ...AG_WINDOWS,
     ],
   };
   const accounts = [
@@ -634,16 +670,26 @@ test('an account row and its terminal entry carry the account color, and a plain
   assert.equal(kinds(rows, 'account')[0].label, 'Main Account', 'the color never changes the words on the row');
 });
 
-test('the tray swatch is a round dot of exactly that color on a clear background', () => {
+test('the tray swatch is exactly that color on a clear background', () => {
   const dot = colorDotBitmap('#2563eb');
   assert.equal(dot.width, 16);
   assert.equal(dot.height, 16);
   assert.equal(dot.buffer.length, 16 * 16 * 4);
   const pixel = (x, y) => [...dot.buffer.subarray((y * 16 + x) * 4, (y * 16 + x) * 4 + 4)];
   assert.deepEqual(pixel(8, 8), [0xeb, 0x63, 0x25, 255], 'the middle is the color itself, stored blue first');
-  assert.deepEqual(pixel(0, 0), [0, 0, 0, 0], 'the corners stay see-through, so it reads as a dot');
+  assert.deepEqual(pixel(0, 0), [0, 0, 0, 0], 'the edge stays see-through, so the swatch sits apart from the words');
   assert.equal(colorDotBitmap('blue'), null, 'a value that is not hex draws nothing');
   assert.equal(colorDotBitmap(null), null);
+});
+
+test('the tray menu draws an account\'s color as a small square, as the window and the Usage Monitor do, never as a round state dot', () => {
+  const dot = colorDotBitmap('#2563eb');
+  const alpha = (x, y) => dot.buffer[(y * 16 + x) * 4 + 3];
+  // Near the corner of the square a round dot of the same size would be see-through.
+  assert.equal(alpha(3, 3), 255);
+  assert.equal(alpha(12, 12), 255);
+  assert.equal(alpha(3, 12), 255);
+  assert.equal(alpha(1, 8), 0, 'with a clear edge around it');
 });
 
 test('an account with no color still takes a dot-sized space once a neighbour has one', () => {
@@ -671,10 +717,7 @@ test('trayFlyoutModel returns read-only accounts in automatic failover order wit
     alsoSignedIn: [{ name: 'Antigravity', who: 'test-account, Pro', signedIn: true }],
     antigravityQuota: {
       source: 'live',
-      windows: [
-        { key: 'gemini-5h', label: 'Gemini (5h)', usedPercent: 19 },
-        { key: 'gemini-week', label: 'Gemini (weekly)', usedPercent: 1 },
-      ],
+      windows: AG_WINDOWS.slice(0, 2),
     },
     now: NOW,
   });
@@ -685,17 +728,18 @@ test('trayFlyoutModel returns read-only accounts in automatic failover order wit
   assert.equal(claude.how, 'soonest weekly reset first');
   assert.deepEqual(claude.accounts.map((a) => a.id), ['claude-account-2', 'claude-default']);
   assert.deepEqual(claude.accounts.map((a) => a.rank), [1, 2]);
-  assert.equal(claude.accounts[0].badge, 'CURRENT');
+  assert.equal(claude.accounts[0].badge, 'NEW TERMINALS');
   assert.equal(claude.accounts[0].color, '#2563eb');
   assert.equal(claude.accounts[0].session.usedPercent, 14);
   assert.equal(claude.accounts[0].week.usedPercent, 84);
   assert.ok(flyout.antigravity);
   assert.equal(flyout.antigravity.who, 'test-account, Pro');
   assert.equal(flyout.antigravity.windows.length, 2);
-  assert.equal(flyout.antigravity.windows[0].label, 'Gemini 5h');
+  // The Usage Monitor draws fullLabel, the meter name the reading carries.
+  assert.deepEqual(flyout.antigravity.windows.map((w) => w.fullLabel), ['Gemini (five-hour)', 'Gemini (week)']);
 });
 
-test('trayFlyoutModel badges 100%-used accounts as OUT OF QUOTA instead of NEARLY OUT', () => {
+test('trayFlyoutModel badges 100%-used accounts as LIMIT REACHED instead of NEARLY AT LIMIT', () => {
   const quotas = {
     'claude-default': { windows: [{ key: 'session', usedPercent: 0, resetsAt: NOW + 2 * HOUR }, { key: 'week', usedPercent: 100, resetsAt: NOW + 2 * HOUR }] },
     'claude-account-2': { windows: [{ key: 'session', usedPercent: 14, resetsAt: NOW + HOUR }, { key: 'week', usedPercent: 63, resetsAt: NOW + 3 * HOUR }] },
@@ -712,8 +756,33 @@ test('trayFlyoutModel badges 100%-used accounts as OUT OF QUOTA instead of NEARL
   });
   const claude = flyout.providers.find((p) => p.id === 'claude');
   const exhausted = claude.accounts.find((a) => a.id === 'claude-default');
-  assert.equal(exhausted.badge, 'OUT OF QUOTA');
+  assert.equal(exhausted.badge, 'LIMIT REACHED');
   assert.match(exhausted.note, /^out/);
+  assert.equal(exhausted.badgeTone, 'bad', 'red, the tone the window\'s card gives LIMIT REACHED');
+  assert.equal(exhausted.noteChip, null, 'the note says what the badge says, so no chip repeats it');
+});
+
+test('the Usage Monitor draws the badge words and colour the panel model gives it, and never matches on the words itself', () => {
+  const quotas = {
+    'claude-default': { windows: [{ key: 'session', usedPercent: 0, resetsAt: NOW + 2 * HOUR }, { key: 'week', usedPercent: 100, resetsAt: NOW + 2 * HOUR }] },
+    'claude-account-2': { windows: [{ key: 'session', usedPercent: 14, resetsAt: NOW + HOUR }, { key: 'week', usedPercent: 63, resetsAt: NOW + 3 * HOUR }] },
+  };
+  const flyout = trayFlyoutModel({
+    providers: PROVIDERS, accounts: ACCOUNTS, lanes: LANES, quotas, watchMode: 'auto', now: NOW,
+    activeIds: { claude: 'claude-account-2', codex: 'codex-default' },
+    signedIn: { 'claude-default': true, 'claude-account-2': true, 'codex-default': true },
+  });
+  for (const a of flyout.providers.flatMap((p) => p.accounts)) {
+    if (a.badge) assert.ok(['current', 'bad', 'warn'].includes(a.badgeTone), `${a.badge} has a colour`);
+    else assert.equal(a.badgeTone, null);
+  }
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const panel = fs.readFileSync(path.join(root, 'src', 'ui', 'usage-monitor.html'), 'utf8');
+  assert.match(panel, /b\.textContent = a\.badge;/);
+  assert.match(panel, /n\.textContent = a\.noteChip;/);
+  assert.match(panel, /n\.className = 'badge note ' \+ toneClass\(a\.noteTone\);/, 'the chip takes core\'s tone too');
+  assert.doesNotMatch(panel, /a\.badge === '|a\.note !== '|a\.note\.startsWith\(/,
+    'the panel does not repeat the wording rules core/tray.js decides');
 });
 
 test('when 600ms dwell hover flyout is enabled, the native hover tooltip is suppressed', () => {
@@ -747,22 +816,20 @@ test('the Usage Monitor window is resizable, movable, maximizable, pinnable acro
   assert.equal(monitorItem.action, 'open:flyout');
 });
 
-test('main window and Usage Monitor share Light / Dark / System theme and green/amber/red usage bars, and Health & Settings has 4 nested subtabs', () => {
+test('main window and Usage Monitor share Light / Dark / System theme and green/amber/red usage bars, and Health and Settings keep their sub-pages', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const settings = fs.readFileSync(path.join(root, 'core', 'settings.js'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
   const usageMonitorHtml = fs.readFileSync(path.join(root, 'src', 'ui', 'usage-monitor.html'), 'utf8');
 
+  // The theme choice lives on Settings, General now; its three saved values are unchanged.
   assert.match(settings, /THEME_MODES = \['system', 'light', 'dark'\]/);
-  assert.match(indexHtml, /id="themeSwitcher"/);
-  assert.match(indexHtml, /data-theme-mode="light"/);
-  assert.match(indexHtml, /data-theme-mode="dark"/);
-  assert.match(indexHtml, /data-theme-mode="system"/);
+  assert.match(indexHtml, /\['light', 'Light',/);
+  assert.match(indexHtml, /\['dark', 'Dark',/);
+  assert.match(indexHtml, /\['system', 'Match Windows',/);
 
-  assert.match(
-    indexHtml,
-    /const HEALTH_SUBTABS = \[\s*\['health', 'Doctor'\],\s*\['provider-status', 'Provider Status'\],\s*\['settings', 'Settings'\],\s*\['about', 'About'\],\s*\];/,
-  );
+  assert.match(indexHtml, /pages: \[\['health', 'Checks'\], \['provider-status', 'Service status'\]\]/);
+  assert.match(indexHtml, /pages: \[\['settings', 'General'\], \['alerts', 'Alerts'\], \['backup', 'Backup'\], \['about', 'About'\]\]/);
   assert.match(indexHtml, /id="tab-health"/);
   assert.match(indexHtml, /id="tab-provider-status"/);
   assert.match(indexHtml, /id="tab-settings"/);
@@ -772,12 +839,13 @@ test('main window and Usage Monitor share Light / Dark / System theme and green/
   assert.match(usageMonitorHtml, /function applyFlyoutTheme\(info\)/);
   assert.match(usageMonitorHtml, /function bindAccountHover\(el, text\)/);
   assert.match(usageMonitorHtml, /function attachRowResizer\(group, getGroups\)/);
-  assert.match(usageMonitorHtml, /--bar-good: #107c41;/);
-  assert.match(usageMonitorHtml, /--bar-warn: #d99a00;/);
-  assert.match(usageMonitorHtml, /--bar-hot: #d13438;/);
-  assert.match(usageMonitorHtml, /\.meter-left\.good \{ color: var\(--bar-good\); \}/);
-  assert.match(usageMonitorHtml, /\.meter-left\.warn \{ color: var\(--bar-warn\); \}/);
-  assert.match(usageMonitorHtml, /\.meter-left\.hot \{ color: var\(--bar-hot\); \}/);
+  // The bars and the words beside them take the shared state colours (test/ui-status.test.js
+  // keeps the window's and the Usage Monitor's copies equal): green, amber and red fills.
+  assert.match(usageMonitorHtml, /--ok-fill: #107c41;/);
+  assert.match(usageMonitorHtml, /--warn-fill: #d99a00;/);
+  assert.match(usageMonitorHtml, /--bad-fill: #d13438;/);
+  assert.match(usageMonitorHtml, /\.meter-left\.good,\s*\.meter-left\.warn,\s*\.meter-left\.hot \{ color: var\(--tone\); \}/);
+  assert.match(usageMonitorHtml, /\.bar\.warn > i,\s*\.bar\.hot > i \{ background: var\(--tone-fill\); \}/);
   assert.match(usageMonitorHtml, /\.meter-name \{\s*color: var\(--ink\);/);
   assert.match(usageMonitorHtml, /grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 320px\), 1fr\)\)/);
   const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
@@ -792,3 +860,132 @@ test('main window and Usage Monitor share Light / Dark / System theme and green/
 
 
 
+
+// The status sentence comes first in the hover text, as under the window's tab strip and at
+// the top of the Usage Monitor, and the whole still fits in what Windows shows.
+test('the hover starts with the status sentence and fits the accounts into what is left', () => {
+  const status = statusView({ checks: [], watchMode: 'auto', lending: { on: true, needsYou: false } });
+  assert.equal(tip({ status }), 'Nothing needs you. Switching: automatic. Lending: on.\nClaude Code:\n\u2003Secondary\nCodex:\n\u2003Default');
+  const busy = statusView({ checks: [{ id: 'cred-claude-default', level: 'warn', title: 'Claude Code Main Account is not signed in' }], lending: { on: false, needsYou: true } });
+  const many = Array.from({ length: 8 }, (_, i) => ({ id: `acct-${i}`, provider: 'claude', label: `Account number ${i}` }));
+  const text = trayTooltip({ providers: PROVIDERS, accounts: many, activeIds: { claude: 'acct-0' }, signedIn: Object.fromEntries(many.map((a) => [a.id, true])), status: busy });
+  assert.ok(text.length <= TOOLTIP_LIMIT, `${text.length}: ${text}`);
+  assert.ok(text.startsWith(`${busy.tray}\n`), text);
+  assert.match(text, /Claude Code:\n\u2003Account number 0/, 'the account new terminals use still shows');
+});
+
+test('the Usage Monitor is handed the same status sentence', () => {
+  const status = statusView({ checks: [], watchMode: 'off', lending: { on: false, needsYou: false } });
+  assert.equal(trayFlyoutModel({ providers: PROVIDERS, accounts: ACCOUNTS, now: NOW, status }).status, status);
+  assert.equal(trayFlyoutModel({ providers: PROVIDERS, accounts: ACCOUNTS, now: NOW }).status, null);
+});
+
+test('an account card in the Usage Monitor says where it stands in words, only while that order is used', () => {
+  const quotas = {
+    'claude-default': { windows: [{ key: 'session', usedPercent: 21, resetsAt: NOW + 2 * HOUR }, { key: 'week', usedPercent: 6, resetsAt: NOW + 6 * DAY }] },
+    'claude-account-2': { windows: [{ key: 'session', usedPercent: 14, resetsAt: NOW + HOUR }, { key: 'week', usedPercent: 30, resetsAt: NOW + 3 * HOUR }] },
+  };
+  const signedIn = { 'claude-default': true, 'claude-account-2': true, 'codex-default': true };
+  const words = (watchMode, lanes, activeIds = { claude: 'claude-account-2', codex: 'codex-default' }) => {
+    const flyout = trayFlyoutModel({ providers: PROVIDERS, accounts: ACCOUNTS, activeIds, lanes, quotas, signedIn, watchMode, now: NOW });
+    return Object.fromEntries(flyout.providers.map((p) => [p.id, p.accounts.map((a) => a.order)]));
+  };
+  assert.deepEqual(words('auto', LANES), { claude: [null, 'next'], codex: [null] }, 'NEW TERMINALS already says it for the first; one Codex account shows nothing');
+  assert.deepEqual(words('notify', LANES), { claude: [null, null], codex: [null] }, 'not on Switch automatically');
+  assert.deepEqual(words('auto', []), { claude: [null, null], codex: [null] }, 'not on the switching list');
+  // assert.deepEqual(words('auto', LANES, {}), { claude: ['next', 'then'], codex: [null] }, 'with no account in use, none is called the one new terminals use');
+  // New terminals on a folder that is none of the accounts: the watch moves nothing then, so
+  // no card claims a place in an order nobody follows.
+  assert.deepEqual(words('auto', LANES, {}), { claude: [null, null], codex: [null] }, 'with no account in use, no card says next or then');
+  const decided = (o) => Object.fromEntries(orderWords(o));
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }], listedIds: ['a', 'b', 'c', 'd'], currentId: 'a', followsLanes: true }), { a: null, b: 'next', c: 'then', d: 'then' });
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }], listedIds: ['a'], currentId: 'a', followsLanes: true }), { a: null });
+});
+
+test('a tool with one account, or with new terminals on none of its accounts, shows no "next" or "then"', () => {
+  const decided = (o) => Object.fromEntries(orderWords(o));
+  // One account on the list, and new terminals on a folder that is not it: nothing, ever.
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }], listedIds: ['a'], currentId: null, followsLanes: true }), { a: null });
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }], listedIds: ['a'], currentId: 'elsewhere', followsLanes: true }), { a: null });
+  // Two listed, new terminals on neither: the watch plans no switch then (core/watch.js), so nothing.
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }, { id: 'b' }], listedIds: ['a', 'b'], currentId: null, followsLanes: true }), { a: null, b: null });
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }, { id: 'b' }], listedIds: ['a', 'b'], currentId: 'elsewhere', followsLanes: true }), { a: null, b: null });
+  // Through the Usage Monitor's own model, one Claude Code account on the list and new terminals elsewhere.
+  const lone = [{ id: 'solo', provider: 'claude', label: 'Solo' }];
+  const flyout = trayFlyoutModel({ providers: [PROVIDERS[0]], accounts: lone, activeIds: {}, lanes: [{ id: 'l1', harness: 'claude', provider: 'anthropic', accountId: 'solo', billing: 'subscription' }], signedIn: { solo: true }, watchMode: 'auto', now: NOW });
+  assert.equal(flyout.providers[0].accounts[0].order, null);
+});
+
+test('"next" and "then" go only to accounts on the switching list, never to one Switchboard does not move to', () => {
+  const accounts = [
+    { id: 'work', provider: 'claude', label: 'Work' },
+    { id: 'personal', provider: 'claude', label: 'Personal' },
+    { id: 'spare', provider: 'claude', label: 'Spare' },
+  ];
+  const signedIn = { work: true, personal: true, spare: true };
+  const words = (lanes, activeIds = { claude: 'work' }) => {
+    const flyout = trayFlyoutModel({ providers: [PROVIDERS[0]], accounts, activeIds, lanes, signedIn, watchMode: 'auto', now: NOW });
+    return Object.fromEntries(flyout.providers[0].accounts.map((a) => [a.id, a.order]));
+  };
+  const lane = (id, accountId) => ({ id, harness: 'claude', provider: 'anthropic', accountId, billing: 'subscription' });
+  assert.deepEqual(words([lane('l1', 'work')]), { work: null, personal: null, spare: null }, 'only Work is on the list, so there is no order to tell');
+  assert.deepEqual(words([lane('l1', 'work'), lane('l2', 'personal')]), { work: null, personal: 'next', spare: null }, 'Spare is off the list and is never moved to');
+  assert.deepEqual(words([lane('l1', 'work'), lane('l2', 'personal'), lane('l3', 'spare')]), { work: null, personal: 'next', spare: 'then' });
+});
+
+test('only the account new terminals really use is marked as theirs, whether or not it is on the switching list', () => {
+  const accounts = [
+    { id: 'work', provider: 'claude', label: 'Work' },
+    { id: 'personal', provider: 'claude', label: 'Personal' },
+    { id: 'spare', provider: 'claude', label: 'Spare' },
+  ];
+  const lane = (id, accountId) => ({ id, harness: 'claude', provider: 'anthropic', accountId, billing: 'subscription' });
+  const cards = (lanes, signedIn = { work: true, personal: true, spare: true }) => {
+    const flyout = trayFlyoutModel({ providers: [PROVIDERS[0]], accounts, activeIds: { claude: 'work' }, lanes, signedIn, watchMode: 'auto', now: NOW });
+    const group = flyout.providers[0];
+    return { group, marks: Object.fromEntries(group.accounts.map((a) => [a.id, [a.badge, a.order]])) };
+  };
+  const newTerminals = (marks) => Object.entries(marks).filter(([, [badge, order]]) => badge === 'NEW TERMINALS' || order === 'new terminals').map(([id]) => id);
+  // Work is in use and on the list.
+  const on = cards([lane('l1', 'work'), lane('l2', 'personal'), lane('l3', 'spare')]);
+  assert.deepEqual(newTerminals(on.marks), ['work']);
+  assert.deepEqual(on.marks.personal[1], 'next');
+  // Work is in use but not on the list: it alone is still the one new terminals use, and
+  // the listed accounts read "next" and "then".
+  const off = cards([lane('l2', 'personal'), lane('l3', 'spare')]);
+  assert.deepEqual(newTerminals(off.marks), ['work']);
+  assert.deepEqual([off.marks.personal[1], off.marks.spare[1], off.marks.work[1]], ['next', 'then', null]);
+  assert.match(off.group.summary, /^New terminals use: Work/);
+  const signedOut = cards([lane('l2', 'personal'), lane('l3', 'spare')], { work: true, personal: false, spare: false });
+  assert.deepEqual(newTerminals(signedOut.marks), ['work']);
+  // With none of the accounts in use, none is named as the one new terminals use.
+  const none = trayFlyoutModel({ providers: [PROVIDERS[0]], accounts, activeIds: {}, lanes: [lane('l2', 'personal'), lane('l3', 'spare')], signedIn: { work: true, personal: true, spare: true }, watchMode: 'auto', now: NOW });
+  assert.deepEqual(newTerminals(Object.fromEntries(none.providers[0].accounts.map((a) => [a.id, [a.badge, a.order]]))), []);
+  assert.doesNotMatch(none.providers[0].summary, /New terminals use/);
+});
+
+test('a signed-out account reads "Not signed in" in amber in the Usage Monitor, as its card does', () => {
+  const flyout = trayFlyoutModel({
+    providers: [PROVIDERS[0]], accounts: ACCOUNTS.slice(0, 2), activeIds: { claude: 'claude-account-2' },
+    signedIn: { 'claude-default': false, 'claude-account-2': true }, now: NOW,
+    quotas: { 'claude-account-2': { windows: [{ key: 'session', usedPercent: 10, resetsAt: NOW + HOUR }, { key: 'week', usedPercent: 20, resetsAt: NOW + DAY }] } },
+  });
+  const out = flyout.providers[0].accounts.find((a) => a.id === 'claude-default');
+  assert.equal(out.noteChip, 'Not signed in');
+  assert.equal(out.noteTone, 'warn');
+  assert.equal(out.note, 'signed out', 'the tray menu keeps its own short word');
+  const fine = flyout.providers[0].accounts.find((a) => a.id === 'claude-account-2');
+  assert.equal(fine.noteChip, null);
+  assert.equal(fine.noteTone, null);
+});
+
+test('the warnings the Usage Monitor draws in amber are things that need the person, with where Show goes', () => {
+  const facts = { accounts: [], overrideBlocking: true, strandedProviders: ['Codex'], update: 'v9.9.9' };
+  assert.deepEqual(trayWarningNeeds(facts).map((n) => [n.id, n.place]), [['no-accounts', 'accounts'], ['override-blocking', 'health'], ['stranded-Codex', 'accounts'], ['update', 'about']]);
+  assert.deepEqual(trayWarningNeeds(facts, { checksKnown: true }).map((n) => n.id), ['no-accounts', 'stranded-Codex', 'update'], 'a blocking sign-in setting is a health check of its own once the checks have run');
+  // assert.deepEqual(trayWarnings(facts).map((w) => w.label), trayWarningNeeds(facts).map((n, i) => trayWarnings(facts)[i].label), 'the same warnings, in the same order');
+  // Each amber warning the Usage Monitor draws has its counted item, in the same order.
+  assert.equal(trayWarnings(facts).length, trayWarningNeeds(facts).length, 'one counted item per warning');
+  assert.deepEqual(trayWarnings(facts).map((w) => w.action), trayWarningNeeds(facts).map((n) => `open:${n.place}`), 'the same warnings, in the same order, each Show going where its warning goes');
+  assert.ok(trayWarningNeeds(facts).every((n) => n.level === 'warn' && n.title));
+});

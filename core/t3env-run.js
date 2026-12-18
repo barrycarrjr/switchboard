@@ -3,11 +3,11 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSettings, saveSettings } from './settings.js';
-import { distributePi } from './ollama.js';
+import { distributePi, rememberOllamaHandover } from './ollama.js';
 import { loadRegistry } from './accounts.js';
 import { t3SettingsFile } from './t3colors.js';
-import { detectGatewayHostIp, gatewayEnabledSettings } from './gateway-keys.js';
-import { listWslDistros, inspectLaneLeaseCredential } from './gateway.js';
+import { detectGatewayHostIp, gatewayEnabledSettings, LENDING_SCOPE_WORDS } from './gateway-keys.js';
+import { readWslDistros, inspectLaneLeaseCredential } from './gateway.js';
 import {
   parseT3Target, setupT3Environment, rememberT3Environment, forgetT3Environment, keyForEnvironment, runScript,
   t3EnvironmentStatus, lendableClaudeAccounts, sha256, codexAccountsFor, inspectScript, parseInspect, signInsFor,
@@ -70,12 +70,44 @@ export function brokerAddresses(settings, { hostIp = null } = {}) {
 }
 
 // `wsl.exe --list` takes a moment and the Gateway tab redraws every few seconds, so the answer
-// is kept for a minute.
-let distroCache = { at: 0, list: [] };
-export async function wslDistrosCached({ now = Date.now(), maxAgeMs = 60000 } = {}) {
-  if (process.platform !== 'win32') return [];
-  if (now - distroCache.at > maxAgeMs) distroCache = { at: now, list: await listWslDistros() };
+// is kept for a minute. A listing that failed is kept as a failure (null), never as an empty
+// list, so it is not shown as "no WSL"; it is kept for the same minute because a hung wsl.exe
+// would otherwise be asked again, and waited on for five seconds, at every redraw.
+let distroCache = { at: 0, list: null, read: false };
+
+/**
+ * The WSL distros, kept for a minute: a list, or null when wsl.exe could not be asked
+ * (readWslDistros). `read` and `platform` are for tests.
+ */
+export async function wslDistrosRead({ now = Date.now(), maxAgeMs = 60000, platform = process.platform, read = readWslDistros } = {}) {
+  if (platform !== 'win32') return [];
+  if (!distroCache.read || now - distroCache.at > maxAgeMs) distroCache = { at: now, list: await read(), read: true };
   return distroCache.list;
+}
+
+/** The same, for the readers that need a list: a listing that failed reaches no distro. */
+export async function wslDistrosCached(options = {}) {
+  return (await wslDistrosRead(options)) ?? [];
+}
+
+/** Forget the kept listing (tests). */
+export function forgetWslDistros() {
+  distroCache = { at: 0, list: null, read: false };
+}
+
+/**
+ * The two readings the Other places setup box needs that can fail: the T3 Code environments
+ * (currentT3Status) and the WSL distros (wslDistrosRead, kept a minute). Either one that
+ * failed is handed on as null, which the steps say could not be read, never as an empty list,
+ * which they would say as none set up or no WSL. Decided here rather than in the main process
+ * so a test holds it. `readT3` and `wsl` (wslDistrosRead's options) are for tests.
+ */
+export async function lendingReadings({ readT3 = () => currentT3Status(), wsl = {} } = {}) {
+  let t3Environments = null;
+  try { t3Environments = readT3(); } catch { t3Environments = null; }
+  let wslDistros = null;
+  try { wslDistros = await wslDistrosRead(wsl); } catch { wslDistros = null; }
+  return { t3Environments, wslDistros };
 }
 
 /** Turn targets as typed (or `--all`) into parsed targets, with the WSL distros on this machine. */
@@ -95,15 +127,31 @@ export async function resolveTargets(specs, { all = false, settings = loadSettin
  */
 export async function runT3Setup(targets, { ollamaOnly = false, replaceSymlink = false, prove = true, refreshOnly = false, onProgress = () => {}, run = runScript, hostIp = null, setupLocal = setupLocalT3Environment } = {}) {
   const origin = loadSettings().ollamaEndpoint;
+  // Remembered so the window can say when each environment last got the models, and why the
+  // last try did not finish. Only a note: a settings file that cannot be written (held by a
+  // sync tool, or read-only) costs the note, said on that environment's report, and never the
+  // install that already happened or the environments still to come.
+  function remember(target, report, outcome) {
+    try {
+      saveSettings(rememberOllamaHandover(loadSettings(), target.id, { ...outcome, origin }));
+    } catch (e) {
+      report.notes = [...(report.notes ?? []), `Switchboard could not note this in its settings, so the window may not show it: ${String(e?.message || e)}`];
+    }
+  }
   async function addPi(target, report) {
+    let outcome;
     try {
       if (!origin) throw new Error('Configure Ollama first with t3 ollama <url>.');
       report.ollama = await distributePi(target, origin, run);
       report.steps.push('Pi verified both Qwen models.');
+      outcome = { ok: true };
     } catch (e) {
       report.ok = false;
       report.error = 'Ollama: ' + e.message;
+      outcome = { ok: false, error: e.message };
     }
+    // A run with no address saved changed nothing anywhere, so there is nothing to note.
+    if (origin) remember(target, report, outcome);
   }
   if (ollamaOnly) {
     const reports = [];
@@ -124,7 +172,7 @@ export async function runT3Setup(targets, { ollamaOnly = false, replaceSymlink =
     const enabled = gatewayEnabledSettings(loadSettings());
     if (!enabled.wasEnabled) {
       saveSettings(enabled.settings);
-      onProgress(`Turned the gateway on (scope ${enabled.scope}, port ${enabled.port}).`);
+      onProgress(`Turned lending on (switchboard gateway enable). Who may connect: ${LENDING_SCOPE_WORDS[enabled.scope] ?? enabled.scope}; port ${enabled.port}.`);
     }
   }
   const addresses = brokerAddresses(loadSettings(), { hostIp });
@@ -135,7 +183,7 @@ export async function runT3Setup(targets, { ollamaOnly = false, replaceSymlink =
     const blank = { target: target.id, ok: false, reached: false, steps: [], accounts: [], skipped: [], leftovers: [], proof: [], signIns: [] };
     let report;
     if (target.kind === 'ssh' && !addresses.lanUrl) {
-      report = { ...blank, error: `the gateway's scope is ${addresses.scope}, so machines on the LAN cannot reach it. Run: switchboard gateway scope lan` };
+      report = { ...blank, error: `Who may connect is set to ${LENDING_SCOPE_WORDS[addresses.scope] ?? addresses.scope}, so other computers on your network cannot reach Switchboard. Choose "${LENDING_SCOPE_WORDS.lan}" under Who may connect on Other places (switchboard gateway scope lan)` };
     } else if (target.kind === 'local') {
       try {
         report = await setupLocal({
@@ -178,7 +226,7 @@ export async function runT3Setup(targets, { ollamaOnly = false, replaceSymlink =
     }
     if (origin && !refreshOnly && report.ok) await addPi(target, report);
     for (const line of report.steps) onProgress(`  ${line}`);
-    if (report.error) onProgress(`  Stopped: ${report.error}`);
+    if (report.error) onProgress(`  Setup stopped: ${report.error}`);
     saveSettings(rememberT3Environment(loadSettings(), target, report, { leaseSha: target.kind === 'local' ? sha256(localClient) : leaseSha }));
     reports.push(report);
   }
@@ -194,6 +242,32 @@ export async function withT3Lock(fn) {
   if (busy) return { busy: true };
   busy = true;
   try { return { busy: false, value: await fn() }; } finally { busy = false; }
+}
+
+/**
+ * Give both models to the T3 Code environments named (`local`, `wsl:<distro>`, `ssh:<host>`),
+ * leaving account lending alone: the window's Add the models to T3 Code, and the same run as
+ * `switchboard t3 setup <targets> --ollama-only`. One T3 setup runs at a time, so a setup
+ * already running is said rather than waited for.
+ */
+export async function handOverModels(specs, { resolve = resolveTargets, setup = runT3Setup, lock = withT3Lock } = {}) {
+  // Refused before the names are resolved, because resolveTargets reads no names as "every
+  // WSL distro" (the command line's rule for `t3 setup` with no target).
+  if (!Array.isArray(specs) || !specs.length || specs.some((s) => typeof s !== 'string' || !s.trim())) {
+    return { ok: false, error: 'No T3 Code environment was chosen.' };
+  }
+  try {
+    const res = await lock(async () => {
+      const targets = await resolve(specs.map((s) => s.trim()));
+      if (!targets.length) return { ok: false, error: 'No T3 Code environment was chosen.' };
+      const reports = await setup(targets, { ollamaOnly: true });
+      return { ok: reports.every((r) => r.ok), reports };
+    });
+    if (res.busy) return { ok: false, error: 'A T3 Code setup is already running. Try again when it has finished.' };
+    return res.value;
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  }
 }
 
 /**
@@ -239,8 +313,19 @@ export function currentLocalWrapperFolders(settings = loadSettings(), home = und
  * is gathered here so the CLI and the tray cannot hand Health different facts. `home` exists
  * for tests.
  */
-export function t3HealthInputs({ settings = loadSettings(), home = undefined } = {}) {
-  return { t3LeaseSha: currentLeaseSha(), t3LocalFolders: currentLocalWrapperFolders(settings, home) };
+// export function t3HealthInputs({ settings = loadSettings(), home = undefined } = {}) {
+//   return { t3LeaseSha: currentLeaseSha(), t3LocalFolders: currentLocalWrapperFolders(settings, home) };
+// }
+// The environments are judged here exactly as Other places judges them (currentT3Status), so
+// Health's check and the page's "Out of date" read the same facts: the Codex accounts,
+// Antigravity, lending's port and address and this computer's own lease command too.
+export function t3HealthInputs({ settings = loadSettings(), registry = loadRegistry(), home = undefined } = {}) {
+  const localFolders = currentLocalWrapperFolders(settings, home);
+  // A list that cannot be worked out (settings without lending's part) leaves the check to
+  // judge the environments itself, as it did before, rather than failing every check.
+  let t3Environments = null;
+  try { t3Environments = currentT3Status({ settings, registry, home, localFolders }); } catch { t3Environments = null; }
+  return { t3LeaseSha: currentLeaseSha(), t3LocalFolders: localFolders, t3Environments };
 }
 
 /**

@@ -5,6 +5,9 @@
 // them under bash against a throwaway home (POSIX only).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { tempDir } from '../test-support/tempdir.js';
 import {
   parseT3Target, lendableClaudeAccounts, accountWrapperName, accountWrapperScript, wrapperAccountId,
   t3HubSourceId, t3HubSecretFileName, mergeT3EnvironmentSettings, inspectScript, applyScript, proveScript,
@@ -13,7 +16,8 @@ import {
   forgetT3Environment, T3_KEY_PURPOSE,
 } from '../core/t3env.js';
 import { laneTokenState } from '../core/lane-tokens.js';
-import { chooseProvisionKey } from '../core/gateway-keys.js';
+import { chooseProvisionKey, createGatewayKey, revokeGatewayKey } from '../core/gateway-keys.js';
+import { lendingSetup } from '../core/lending-steps.js';
 
 const B64 = (s) => Buffer.from(String(s), 'utf8').toString('base64');
 const mark = (name, value) => `@@${name}=${B64(value)}`;
@@ -65,9 +69,22 @@ test('only Claude accounts with a lane holding a live token can be lent, and the
   s.lanes = s.lanes.filter((l) => l.id !== 'lane-c');
   const { lendable: ok, skipped } = lendableClaudeAccounts(registry, s, { canLend: liveIn(() => s) });
   assert.deepEqual(ok.map((a) => a.id), ['claude-default']);
-  assert.match(skipped.find((x) => x.id === 'claude-account-2').reason, /dead/);
-  assert.match(skipped.find((x) => x.id === 'claude-third').reason, /no lane/);
+  assert.match(skipped.find((x) => x.id === 'claude-account-2').reason, /cancelled or expired/);
+  assert.match(skipped.find((x) => x.id === 'claude-third').reason, /not on the switching list/);
   assert.ok(!skipped.some((x) => x.id === 'codex-default'), 'other providers are not Claude accounts at all');
+});
+
+test('with no rule passed in, an account is lent only when its approval was given for the sign-in its folder holds now', () => {
+  const home = tempDir('sb-t3env-identity-');
+  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { organizationUuid: 'org-1', accountUuid: 'acct-1' } }));
+  const reg = { accounts: [{ id: 'claude-default', provider: 'claude', label: 'first', home }] };
+  const withEntry = (entry) => ({ lanes: [{ id: 'lane-a', accountId: 'claude-default', harness: 'claude' }], laneTokens: { 'lane-a': entry } });
+  const lent = (entry) => lendableClaudeAccounts(reg, withEntry(entry)).lendable.map((a) => a.id);
+  assert.deepEqual(lent({ token: 'tok-a', organizationUuid: 'org-1', accountUuid: 'acct-1' }), ['claude-default']);
+  assert.deepEqual(lent({ token: 'tok-a' }), [], 'an approval with no stamp is refused');
+  assert.deepEqual(lent({ token: 'tok-a', organizationUuid: 'org-2' }), [], 'an approval for another sign-in is refused');
+  const { skipped } = lendableClaudeAccounts(reg, withEntry({ token: 'tok-a', organizationUuid: 'org-2' }));
+  assert.match(skipped[0].reason, /different sign-in/);
 });
 
 test('wrapper names drop the claude- prefix, and the wrapper sets the account and runs the lease wrapper', () => {
@@ -214,6 +231,8 @@ function fakeTarget(state) {
         mark('curl', 'yes'), mark('lease', state.lease ?? 'missing'), mark('key', state.key ?? 'missing'),
         mark('probe', `http://192.0.2.10:8318 ${state.probe ?? 401}`), mark('brokerfile', ''), mark('t3', state.t3 === false ? 'no' : 'yes'),
       ];
+      // The hash of the key in the target's key file, as the inspect script reports it.
+      if (state.keyToken) lines.push(mark('keysha', sha256(state.keyToken)));
       if (state.settings) lines.push(mark('settings', JSON.stringify(state.settings)), mark('settingssha', state.sha ?? 'sha1'));
       else lines.push(mark('settingssha', 'none'));
       for (const [file, body] of Object.entries(state.wrappers ?? {})) lines.push(mark('wrapper', `${file}\n${body}`));
@@ -274,7 +293,7 @@ test('a full setup on a new machine gives it its own key, every wrapper, the T3 
   const written = JSON.parse(Buffer.from(/put "\$s" 600 '([^']+)'/.exec(state.written)[1], 'base64').toString('utf8'));
   assert.deepEqual(Object.keys(written.providerInstances).sort(), ['claudeAgent_sb_account_2', 'claudeAgent_sb_any', 'claudeAgent_sb_default', 'claudeAgent_sb_third']);
   assert.ok(written.usageLimitSources['cliproxy-192.0.2.10-8318']);
-  assert.ok(r.steps.some((s) => /Saved the broker address/.test(s)), 'a LAN machine is told where the broker is');
+  assert.ok(r.steps.some((s) => /Saved Switchboard's lending address/.test(s)), 'a LAN machine is told where Switchboard is');
   assert.deepEqual(r.signIns, [], 'no Codex account and no Antigravity in this setup, so nothing to sign in');
   assert.ok(r.notes.some((n) => /Grok and Junie/.test(n)), 'the Grok and Junie note comes from core, for the CLI and the tray alike');
 });
@@ -292,6 +311,90 @@ test('a key the broker already accepts on the target is kept, and a second setup
   assert.equal(Object.keys(again.settings.gatewayKeys).length, 1, 'no pile of keys after reruns');
 });
 
+test('T3 Code\'s setup of a WSL distro saves the record of the key it wrote there, so step 5 for WSL follows it; a kept key that matches no stored key, or another machine, leaves the record alone', async () => {
+  const wslStep = (settings, wslDistros = ['Ubuntu']) => lendingSetup({ accounts: registry.accounts, settings, startWithWindows: { supported: true, on: false }, identityOf: () => null, wslDistros })
+    .views.wsl.steps.find((st) => st.id === 'connect');
+  // The key Switchboard last put into WSL was cancelled, so WSL's key file is refused: the setup
+  // gives the distro T3 Code's own key, and the record now names that key and that distro.
+  const d = deps({ key: 'present', probe: 401, settings: {} });
+  const earlier = createGatewayKey(d.deps.loadSettings(), { label: 'WSL on this computer', scope: 'localhost-wsl' });
+  d.deps.saveSettings({ ...revokeGatewayKey(earlier.settings, earlier.key.id), wslKeyPut: { keyId: earlier.key.id, distros: ['Ubuntu'], at: 1 } });
+  assert.match(wslStep(d.settings).note, /has been cancelled/);
+  const r = await setupT3Environment({ id: 'wsl:Ubuntu', kind: 'wsl', name: 'Ubuntu' }, d.deps, { now: 42 });
+  assert.equal(r.ok, true, r.error);
+  assert.ok(d.fake.calls.some((c) => /client-key" 600/.test(c)), 'the key file in the distro was written');
+  assert.deepEqual(d.settings.wslKeyPut, { keyId: r.keyId, distros: ['Ubuntu'], at: 42 });
+  assert.ok(!JSON.stringify(d.settings.wslKeyPut).includes('sb-key-'), 'the record keeps the key\'s id, never the key');
+  const step = wslStep(d.settings);
+  assert.equal(step.done, true, step.note);
+  assert.ok(step.note.startsWith('Switchboard put the access key T3 Ubuntu into WSL (Ubuntu).'), step.note);
+  // T3 Code set up in WSL before anything else, with no record at all: the record is made.
+  const first = deps({ settings: {} });
+  await setupT3Environment({ id: 'wsl:Ubuntu', kind: 'wsl', name: 'Ubuntu' }, first.deps, { now: 5 });
+  assert.equal(wslStep(first.settings).done, true);
+  // A key the target already has and Switchboard accepts is not rewritten; when it matches no stored
+  // key (no hash reported here), no record names it, so the record stays as it was.
+  const kept = deps({ key: 'present', probe: 200, settings: {} });
+  kept.deps.saveSettings({ ...kept.deps.loadSettings(), wslKeyPut: { keyId: 'older', distros: ['Ubuntu'], at: 1 } });
+  await setupT3Environment({ id: 'wsl:Ubuntu', kind: 'wsl', name: 'Ubuntu' }, kept.deps);
+  assert.deepEqual(kept.settings.wslKeyPut, { keyId: 'older', distros: ['Ubuntu'], at: 1 });
+  // Another machine's key file is not WSL's: no record.
+  const ssh = deps({ settings: {} });
+  await setupT3Environment({ id: 'ssh:w', kind: 'ssh', name: 'w' }, ssh.deps);
+  assert.equal(ssh.settings.wslKeyPut, undefined);
+});
+
+test('T3 Code\'s Set up run again in a WSL distro that already holds its key saves the record for that kept key, so an upgrade stops saying Switchboard cannot tell', async () => {
+  const wslStep = (settings) => lendingSetup({ accounts: registry.accounts, settings, startWithWindows: { supported: true, on: false }, identityOf: () => null, wslDistros: ['Ubuntu', 'Debian'] })
+    .views.wsl.steps.find((st) => st.id === 'connect');
+  const target = { id: 'wsl:Ubuntu', kind: 'wsl', name: 'Ubuntu' };
+  // An earlier version set T3 Code up in Ubuntu: its key is stored and in the distro, with no record.
+  const upgraded = () => {
+    const made = keyForEnvironment(structuredClone(settingsWithTokens), 'T3 Ubuntu');
+    const d = deps({ key: 'present', probe: 200, keyToken: made.secret, settings: {} });
+    d.deps.saveSettings(made.settings);
+    return { d, made };
+  };
+  const { d, made } = upgraded();
+  assert.equal(d.settings.wslKeyPut, undefined);
+  assert.ok(wslStep(d.settings).note.startsWith('Switchboard cannot tell which access key WSL holds.'), wslStep(d.settings).note);
+  const r = await setupT3Environment(target, d.deps, { now: 77 });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.keyCreated, false);
+  assert.ok(r.steps.includes('Kept the access key already on the target (Switchboard accepts it).'));
+  assert.ok(!d.fake.calls.some((c) => /client-key" 600/.test(c)), 'the key file is not rewritten');
+  assert.deepEqual(d.settings.wslKeyPut, { keyId: made.key.id, distros: ['Ubuntu'], at: 77 });
+  assert.ok(!JSON.stringify(d.settings.wslKeyPut).includes(made.secret), 'the record keeps the key\'s id, never the key');
+  const step = wslStep(d.settings);
+  assert.equal(step.done, true, step.note);
+  assert.ok(step.note.startsWith('Switchboard put the access key T3 Ubuntu into WSL (Ubuntu).'), step.note);
+  // A record that already names the kept key keeps the distros it lists and adds this one.
+  const both = upgraded();
+  both.d.deps.saveSettings({ ...both.d.deps.loadSettings(), wslKeyPut: { keyId: both.made.key.id, distros: ['Debian'], at: 1 } });
+  await setupT3Environment(target, both.d.deps, { now: 78 });
+  assert.deepEqual(both.d.settings.wslKeyPut, { keyId: both.made.key.id, distros: ['Debian', 'Ubuntu'], at: 78 });
+  // The start-up refresh keeps the key too, but saves nothing, so the settings are not rewritten at every start.
+  const refresh = upgraded();
+  await setupT3Environment(target, refresh.d.deps, { refreshOnly: true, now: 79 });
+  assert.equal(refresh.d.settings.wslKeyPut, undefined);
+  // Another machine's key file is not WSL's.
+  const ssh = upgraded();
+  await setupT3Environment({ id: 'ssh:w', kind: 'ssh', name: 'w' }, ssh.d.deps, { now: 80 });
+  assert.equal(ssh.d.settings.wslKeyPut, undefined);
+});
+
+test('every place in core that writes WSL\'s key file saves the record through saveWslKeyPut', () => {
+  // A writer that skipped it would leave step 5 for WSL describing a key WSL no longer holds.
+  // The writers are found by what they write (the key file under ~/.config/switchboard in a
+  // shell script for WSL or another machine); t3local.js writes this computer's own file with
+  // Node, not WSL's.
+  const dir = new URL('../core/', import.meta.url);
+  const writers = fs.readdirSync(dir).filter((f) => f.endsWith('.js'))
+    .filter((f) => /cat > "\$HOME\/\.config\/switchboard\/client-key"|put "\$conf\/client-key"/.test(fs.readFileSync(new URL(f, dir), 'utf8')));
+  assert.deepEqual(writers.sort(), ['gateway.js', 't3env.js']);
+  for (const f of writers) assert.match(fs.readFileSync(new URL(f, dir), 'utf8'), /saveWslKeyPut\(\{/, f);
+});
+
 test('a wrapper or lease file that already says exactly this is not rewritten', async () => {
   const lease = '#!/usr/bin/env bash\necho lease\n';
   const current = Object.fromEntries(lendable.map((a) => [accountWrapperName(a.id), accountWrapperScript(a).trimEnd()]));
@@ -301,7 +404,7 @@ test('a wrapper or lease file that already says exactly this is not rewritten', 
   const apply = d.fake.calls.find((c) => c.includes('emit done 1') && c.includes('put()'));
   assert.ok(!/switchboard-lease" 755/.test(apply), 'the lease wrapper is left as it is');
   assert.ok(!/t3-claude-[a-z0-9-]+" 755/.test(apply), 'no account wrapper is rewritten');
-  assert.ok(r.steps.includes('The account wrappers there are already up to date.'));
+  assert.ok(r.steps.includes('The account start scripts there are already up to date.'));
 });
 
 test('when T3 saves its settings mid-setup the plan is made again instead of overwriting T3', async () => {
@@ -320,7 +423,7 @@ test('each thing a target lacks stops the setup with what to do about it', async
     [{ t3: false }, /T3 Code has never run/],
     [{ json: 'none' }, /neither node nor python3/],
     [{ claude: '' }, /Claude Code is not installed/],
-    [{ probe: 0 }, /cannot reach Switchboard's broker/],
+    [{ probe: 0 }, /cannot reach Switchboard's lending address/],
   ];
   for (const [state, rx] of cases) {
     const d = deps(state);
@@ -425,7 +528,7 @@ test('a machine that does not answer keeps its last record, and one never set up
 
 test('an environment whose key was revoked reads as failed, and one whose broker moved reads as stale', () => {
   const s = rememberT3Environment({ gatewayKeys: {} }, W, { ...good, keyId: 't3-w', brokerUrl: 'http://192.0.2.10:8318' }, { leaseSha: 'v1' });
-  assert.match(t3EnvironmentStatus(s, { leaseSha: 'v1' })[0].detail, /revoked/);
+  assert.match(t3EnvironmentStatus(s, { leaseSha: 'v1' })[0].detail, /access key it was given has been cancelled/);
   const kept = { ...s, gatewayKeys: { 't3-w': { id: 't3-w' } } };
   const moved = t3EnvironmentStatus(kept, { leaseSha: 'v1', port: 9000, brokerUrl: 'http://192.0.2.20:9000' })[0];
   assert.equal(moved.state, 'stale');
@@ -442,7 +545,7 @@ test('the start-up refresh never issues a key, never writes T3 settings and neve
   const d = deps({ key: 'present', probe: 401, settings: {} });
   const r = await setupT3Environment(W, d.deps, { refreshOnly: true });
   assert.equal(r.ok, false);
-  assert.match(r.error, /refuses .* client key \(revoked\?\)/);
+  assert.match(r.error, /refuses .* access key \(cancelled\?\)/);
   assert.deepEqual(d.settings.gatewayKeys, {}, 'a revoked key stays revoked');
 
   const d2 = deps({ key: 'present', probe: 200, settings: {}, wrappers: { 't3-claude-default': 'old text\nexport SWITCHBOARD_ACCOUNT=claude-default' } });
@@ -466,7 +569,7 @@ test('an account that is out of allowance during the proof is reported as such, 
   const r = await setupT3Environment(U, d.deps);
   assert.equal(r.ok, true);
   assert.equal(r.proof.find((p) => p.account === 'claude-account-2').cooling, true);
-  assert.ok(r.steps.some((s) => /out of allowance right now/.test(s)));
+  assert.ok(r.steps.some((s) => /had no account ready to lend right now/.test(s)));
 });
 
 test('a second conflict in a row gives up with a clear reason instead of "no answer"', async () => {
@@ -485,7 +588,7 @@ test('a hand-written wrapper that differs is copied aside before it is replaced,
     return r;
   };
   const r = await setupT3Environment(U, d.deps);
-  assert.ok(r.steps.some((s) => /Kept a copy of the hand-written wrapper it replaced: ~\/\.local\/bin\/t3-claude-handmade\.before-switchboard-/.test(s)), r.steps.join('\n'));
+  assert.ok(r.steps.some((s) => /Kept a copy of the hand-written start script it replaced: ~\/\.local\/bin\/t3-claude-handmade\.before-switchboard-/.test(s)), r.steps.join('\n'));
 });
 
 test('a provider id never passes the 64 characters T3 accepts', () => {

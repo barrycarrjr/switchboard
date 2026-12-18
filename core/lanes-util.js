@@ -133,8 +133,8 @@ const SAME_RESET_MS = 60 * 1000;
  */
 const READING_LEAD_MS = 60 * 1000;
 
-/** When a reading was taken, or null when it does not say. */
-function takenAt(snapshot) {
+/** When a reading was taken, or null when it does not say. The Switching list says it too. */
+export function takenAt(snapshot) {
   if (Number.isFinite(snapshot?.sampledAt)) return snapshot.sampledAt;
   return Number.isFinite(snapshot?.observedAt) ? snapshot.observedAt : null;
 }
@@ -314,11 +314,51 @@ export function turnoverRank(snapshot, now, { evenIfSpent = false } = {}) {
   return Math.round((now + WINDOW_LIFETIME_MS.week) / MINUTE_MS) * MINUTE_MS - MINUTE_MS;
 }
 
+/**
+ * Which of the two gating windows a window counts as when a reading uses neither key:
+ * 'session' for a five-hour window, 'week' for a weekly one, null for anything else.
+ * Antigravity's reader keys its windows by model group ("gemini-5h-", "claude-gpt-week-",
+ * or the vendor's own bucket id), so the label is read as well as the key, the way the
+ * tray reads the same windows (parseAntigravityWindows). A window of unstated length
+ * (Codex's "usage") says neither and stays out, as its reader intends, and so does a
+ * Claude Code per-model week ("week_opus", "week_<model>"), which never stops an account
+ * working (see GATING).
+ */
+function windowKind(w) {
+  if (String(w?.key ?? '').startsWith('week_')) return null;
+  const text = `${w?.key ?? ''} ${w?.label ?? ''}`.toLowerCase();
+  if (/5h|5-hour|five-hour|five hour|5 hour/.test(text)) return 'session';
+  if (/week|\bwk\b/.test(text)) return 'week';
+  return null;
+}
+
+/**
+ * The gating windows a snapshot actually reported, each with the gating key it is judged
+ * by. A reading that has a five-hour or weekly key keeps to those two, as before. One that
+ * has neither (Antigravity's) is judged on every window whose kind it states, so its
+ * percentages count against the same marks; before this, such a reading had no gating
+ * window at all, and with no window to vouch for room every Antigravity row read as
+ * nearly at its limit at a few percent.
+ */
+export function gatingWindowsOf(snapshot) {
+  const windows = snapshot?.windows ?? [];
+  if (GATING.some((key) => windows.some((w) => w.key === key))) {
+    return GATING
+      .map((key) => [key, windows.find((w) => w.key === key)])
+      .filter(([, w]) => w?.usedPercent != null)
+      .map(([key, w]) => ({ key, window: w }));
+  }
+  return windows
+    .filter((w) => w.usedPercent != null && windowKind(w))
+    .map((w) => ({ key: windowKind(w), window: w }));
+}
+
 /** The gating windows a snapshot actually reported, as [key, percent] pairs. */
 function gatingWindows(snapshot) {
-  return GATING
-    .map((key) => [key, pct(snapshot, key)])
-    .filter(([, used]) => used != null);
+  // return GATING
+  //   .map((key) => [key, pct(snapshot, key)])
+  //   .filter(([, used]) => used != null);
+  return gatingWindowsOf(snapshot).map(({ key, window }) => [key, window.usedPercent]);
 }
 
 /**
@@ -391,4 +431,29 @@ export function isRunningOut(snapshot) {
   const windows = gatingWindows(snapshot);
   if (!windows.length) return null;
   return windows.some(([key, used]) => used >= HEADROOM_AT[key]);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When a limit resets, in the few words the Usage Monitor and the Switching list both use:
+ * the time alone today ("5:45 PM"), the weekday and time within the coming seven days ("Sun
+ * 5:45 PM"), and the date alone further out ("Jan 5"), where a weekday would not say which
+ * week and the time no longer matters. A weekly limit resets six to seven days after it was
+ * last reset, so the time is kept right up to seven days. In that last day the reset falls
+ * on today's weekday, so it is given as the date and time ("Dec 27, 5:45 PM"), never a
+ * weekday that reads as today. The formatting is an argument so a test can pin it; left
+ * alone it follows the machine.
+ */
+export function resetWhen(at, now = Date.now(), { locale, timeZone } = {}) {
+  const when = new Date(at);
+  const day = (d, opts) => d.toLocaleDateString(locale, { ...opts, timeZone });
+  if (day(when) === day(new Date(now))) return when.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit', timeZone });
+  if (at - now < 7 * DAY_MS) {
+    if (day(when, { weekday: 'short' }) === day(new Date(now), { weekday: 'short' })) {
+      return when.toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone });
+    }
+    return when.toLocaleString(locale, { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone });
+  }
+  return when.toLocaleDateString(locale, { month: 'short', day: 'numeric', timeZone });
 }

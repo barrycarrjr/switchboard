@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pageWithoutComments } from '../test-support/code-only.js';
+import { mcpRowState } from '../core/mcp.js';
 
 /**
  * The MCP panel lives in the single-file UI, so there is nothing to import. These tests
@@ -10,7 +12,8 @@ import { fileURLToPath } from 'node:url';
  * enough to read. What they protect is the promise the panel makes: a row says what the
  * server actually is, and a button is offered only when pressing it can work.
  */
-const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+// Read as code, with comments out, so a commented-out line cannot pass (test-support/code-only.js).
+const HTML = pageWithoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8'));
 
 /** Pull one top-level const (single line or block) or function out of the page. */
 function lift(name) {
@@ -38,7 +41,9 @@ function makeDom() {
       handlers: {},
       setAttribute: (k, v) => { node.attrs[k] = v; },
       addEventListener: (ev, fn) => { (node.handlers[ev] ||= []).push(fn); },
+      style: {},
       appendChild: (child) => { node.children.push(child); return child; },
+      append: (...kids) => { node.children.push(...kids); },
       replaceChildren: (...kids) => { node.children = kids; },
     };
     return node;
@@ -57,8 +62,15 @@ const CLIENTS = [
   { id: 'codex', name: 'Codex', canRemove: true },
 ];
 
-const rowParts = ['MARK', 'MCP_CHIP', 'mcpStillOn', 'mcpWhyNotAddable', 'mcpRemoveQuestion', 'mcpDisableQuestion', 'mcpClientNames', 'mcpError', 'mcpToggle', 'mcpChip', 'mcpProviderControl', 'mcpRow'];
-const loadRow = () => load(rowParts, ['mcpRow', 'mcpChip', 'mcpProviderControl', 'mcpWhyNotAddable', 'mcpToggle', 'mcpClientNames', 'mcpDisableQuestion', 'mcpRemoveQuestion']);
+const rowParts = ['MARK', 'MCP_CHIP', 'mcpStillOn', 'mcpWhyNotAddable', 'mcpRemoveQuestion', 'mcpDisableQuestion', 'mcpClientNames', 'mcpError', 'mcpToggle', 'mcpChip', 'mcpProviderControl', 'mcpToolTicks', 'mcpAddControl', 'mcpWhere', 'mcpDetailsItem', 'mcpActionsLabel', 'mcpRowLevel', 'mcpRow'];
+// const loadRow = () => load(rowParts, ['mcpRow', 'mcpChip', 'mcpProviderControl', 'mcpWhyNotAddable', 'mcpToggle', 'mcpClientNames', 'mcpDisableQuestion', 'mcpRemoveQuestion']);
+// Core sends every row with its colour (core/mcp.js mcpRowState); the rows here are given it
+// the same way, so the page draws what core decided.
+const withRow = (server) => (server.row ? server : { ...server, row: mcpRowState(server, CLIENTS.map((c) => c.id)) });
+const loadRow = () => {
+  const page = load(rowParts, ['mcpRow', 'mcpChip', 'mcpProviderControl', 'mcpWhyNotAddable', 'mcpToggle', 'mcpClientNames', 'mcpDisableQuestion', 'mcpRemoveQuestion']);
+  return { ...page, mcpRow: (server, ...rest) => page.mcpRow(withRow(server), ...rest) };
+};
 
 /** The words a row shows, buttons included. */
 function readRow(row) {
@@ -67,12 +79,12 @@ function readRow(row) {
   return { text, buttons };
 }
 
-test('a server found in a client config says what it runs, not "undefined"', () => {
+test('a server found in a tool config says what it runs, not "undefined"', () => {
   const { mcpRow } = loadRow();
   const row = mcpRow({ name: 'unifi-home', command: 'D:\\tools\\unifi.exe', addable: false, state: {} }, CLIENTS, () => {});
   const { text } = readRow(row);
   assert.ok(text.includes('unifi-home'), 'the name is shown');
-  assert.ok(text.includes('Started by the client: D:\\tools\\unifi.exe'), 'and the program the client starts');
+  assert.ok(text.includes('Started by the tool: D:\\tools\\unifi.exe'), 'and the program the tool starts');
   assert.ok(!text.includes('undefined'), 'a missing address is never printed as undefined');
 });
 
@@ -82,12 +94,15 @@ test('a remote server shows its address when the catalogue has no description', 
   assert.ok(readRow(row).text.includes('http://127.0.0.1:64410/stream'));
 });
 
-test('a description is preferred over the raw address', () => {
+// Once Browse listed MCP servers only on these rows, a row that showed its description in
+// place of its address left nothing on screen saying where a tool would connect.
+test('a row says what a server is and then where it points', () => {
   const { mcpRow } = loadRow();
   const row = mcpRow({ name: 'sentry', url: 'https://mcp.sentry.dev/mcp', description: 'Error tracking', addable: true, state: {} }, CLIENTS, () => {});
   const { text } = readRow(row);
-  assert.ok(text.includes('Error tracking'));
-  assert.ok(!text.includes('https://mcp.sentry.dev/mcp'), 'the url would only crowd the line');
+  assert.ok(text.includes('Error tracking &middot; https://mcp.sentry.dev/mcp'), 'the description, then the address');
+  const local = readRow(mcpRow({ name: 'workspace', command: 'node', description: 'A local helper', addable: true, state: {} }, CLIENTS, () => {})).text;
+  assert.ok(local.includes('A local helper &middot; Started by the tool: node'), 'and for a program the tool starts, the program');
 });
 
 test('browse marks a suggestion as suggested, above its own category', () => {
@@ -116,31 +131,30 @@ test('a registered chip says it can be clicked to remove', () => {
   assert.ok(chip.title.includes('Click to remove.'), 'removing is a click, and the row has to say so');
 });
 
-// A button that can only fail is worse than a greyed one: Switchboard writes remote https
-// addresses, and local commands that pass its checks, so anything else has to be set up
-// inside the client.
-test('a server Switchboard cannot write is greyed out with the reason', () => {
+// A button that can only fail is worse than a greyed one. Why each tool cannot take a
+// server is worded in core (cannotAddReason, tested in mcp.test.js) and sent with the
+// server as `cannot`; the page shows that sentence and keeps no copy of its own.
+test('a server Switchboard cannot write is greyed out with the reason core gives', () => {
   const { mcpChip } = loadRow();
-  const local = mcpChip({ name: 'unifi-home', command: 'D:\\tools\\unifi.exe & more', addable: false, state: {} }, CLIENTS[0], () => {});
+  const why = 'unifi-home starts a program with characters Switchboard will not put on a command line, so it has to be set up inside Claude Code.';
+  const local = mcpChip({ name: 'unifi-home', command: 'D:\\tools\\unifi.exe & more', addable: false, cannot: { claude: why }, state: {} }, CLIENTS[0], () => {});
   assert.equal(local.disabled, true);
-  assert.equal(local.title, 'unifi-home starts a program with characters Switchboard will not put on a command line, so it has to be set up inside Claude Code.');
+  assert.equal(local.title, why);
 
-  const named = mcpChip({ name: 'MCP_DOCKER', command: 'docker', addable: false, state: {} }, CLIENTS[0], () => {});
-  assert.equal(named.title, 'MCP_DOCKER has a name Switchboard does not copy between clients (lowercase letters, digits and hyphens only), so it has to be set up inside Claude Code.',
-    'blaming the command would send someone to fix the wrong thing');
-
-  const loopback = mcpChip({ name: 'phpstorm', url: 'http://127.0.0.1:64410/stream', addable: false, state: {} }, CLIENTS[1], () => {});
+  const loopback = mcpChip({ name: 'phpstorm', url: 'http://127.0.0.1:64410/stream', addable: false, cannot: { codex: 'core sentence for Codex' }, state: {} }, CLIENTS[1], () => {});
   assert.equal(loopback.disabled, true);
-  assert.equal(loopback.title, 'Switchboard adds remote https servers only, so phpstorm has to be set up inside Codex.');
+  assert.equal(loopback.title, 'core sentence for Codex', 'the sentence for that tool, not another');
 });
 
 test('a server that cannot work in a client keeps saying so, ahead of anything else', () => {
   const { mcpChip } = loadRow();
+  const caveat = 'Only clients Slack has pre-registered can sign in. Others cannot use it at all.';
   const chip = mcpChip({
     name: 'slack',
     url: 'https://mcp.slack.com/mcp',
     only: ['claude'],
-    caveat: 'Only clients Slack has pre-registered can sign in. Others cannot use it at all.',
+    caveat,
+    cannot: { codex: caveat },
     addable: true,
     state: {},
   }, CLIENTS[1], () => {});
@@ -148,14 +162,14 @@ test('a server that cannot work in a client keeps saying so, ahead of anything e
   assert.ok(chip.title.includes('pre-registered'));
 });
 
-test('Forget is offered only for a server added by hand', () => {
+test('Remove is offered only for a server added by hand', () => {
   const { mcpRow } = loadRow();
   const server = { name: 'my-tracker', url: 'https://mcp.example.com/mcp', addable: true, state: {} };
   const mine = readRow(mcpRow(server, CLIENTS, () => {}, { forgettable: true }));
-  assert.ok(mine.buttons.some((b) => b.innerHTML === 'Forget'));
+  assert.ok(mine.buttons.some((b) => b.innerHTML === 'Remove'));
 
   const theirs = readRow(mcpRow(server, CLIENTS, () => {}));
-  assert.ok(!theirs.buttons.some((b) => b.innerHTML === 'Forget'), 'nothing to forget for a catalogue entry');
+  assert.ok(!theirs.buttons.some((b) => b.innerHTML === 'Remove'), 'nothing to remove for a catalogue entry');
 });
 
 // Removing a server that Switchboard could not have added is a one-way door: it has no
@@ -183,7 +197,7 @@ test('the mark on an active row is a switch, and says which way it is set', () =
   const mark = row.children[0];
   assert.equal(mark.tag, 'button');
   assert.equal(mark.attrs['aria-pressed'], 'true');
-  assert.ok(mark.title.includes('off in every client'), 'so a click is not a surprise');
+  assert.ok(mark.title.includes('off in every tool'), 'so a click is not a surprise');
 });
 
 test('a switched-off row can be switched back on, and says where it will go', () => {
@@ -224,7 +238,7 @@ test('a row switched off here but still on in a client says so instead of lookin
   assert.ok(text.includes('Switched off here, but still on in Claude Code'), 'naming the client that still has it');
   const mark = row.children[0];
   assert.equal(mark.tag, 'button');
-  assert.ok(mark.title.includes('back on in every client'), 'and the mark says what pressing it will do');
+  assert.ok(mark.title.includes('back on in every tool'), 'and the mark says what pressing it will do');
 });
 
 test('the mark stays a plain mark where there is nothing to switch', () => {
@@ -239,7 +253,7 @@ test('the mark stays a plain mark where there is nothing to switch', () => {
 test('the question before switching off says it can be switched back on', () => {
   const { mcpDisableQuestion } = loadRow();
   const asked = mcpDisableQuestion({ name: 'MCP_DOCKER' });
-  assert.ok(asked.includes('Switch "MCP_DOCKER" off in every client?'));
+  assert.ok(asked.includes('Switch "MCP_DOCKER" off in every tool?'));
   assert.ok(asked.includes('switched back on'), 'the part that makes it a decision rather than a gamble');
 });
 
@@ -259,14 +273,15 @@ test('the add form sends an https address as a remote server and anything else a
   assert.deepEqual(mcpAddPayload('empty', '', ''), { name: 'empty', url: '', label: 'empty' }, 'nothing typed is reported as a missing address');
 });
 
-test('mcpRow displays discovered toolCount when present', () => {
+test('an MCP server row counts what it lets a tool do as actions', () => {
   const { mcpRow } = loadRow();
   const row = mcpRow({ name: 'home-assistant', url: 'https://ha.example.com/api/mcp', toolCount: 72, addable: true, state: { claude: 'ready' } }, CLIENTS, () => {});
-  assert.ok(readRow(row).text.includes('72 tools'));
+  assert.ok(readRow(row).text.includes('72 actions'), 'tool already means an AI program on this computer');
+  assert.ok(!readRow(row).text.includes('72 tools'));
 });
 
 test('customizationSkillRow and customizationMarketplaceRow render compact provider popover and rich marketplace cards', () => {
-  const custParts = [...rowParts, 'customizationClientChip', 'customizationProviderControl', 'customizationSkillRow', 'marketplaceSourceLabel', 'customizationMarketplaceRow'];
+  const custParts = [...rowParts, 'toolAccountsSuffix', 'customizationClientChip', 'customizationProviderControl', 'customizationSkillRow', 'marketplaceSourceLabel', 'customizationMarketplaceRow'];
   const { customizationSkillRow, customizationMarketplaceRow } = load(custParts, ['customizationSkillRow', 'customizationMarketplaceRow']);
   const dynClients = [
     { id: 'claude', name: 'Claude Code', accountCount: 2 },
@@ -281,9 +296,10 @@ test('customizationSkillRow and customizationMarketplaceRow render compact provi
   assert.ok(skillOut.text.includes('/frontend-design'));
   const targetsWrap = skillRow.children[2];
   assert.equal(targetsWrap.className, 'cust-targets');
-  assert.ok(targetsWrap.children[0].innerHTML.includes('Claude Code*2'));
+  assert.ok(targetsWrap.children[0].innerHTML.includes('Claude Code (2 accounts)'), 'the account count reads as words, not a star');
+  assert.ok(!targetsWrap.children[0].innerHTML.includes('*2'));
   const popWrap = targetsWrap.children[1];
-  assert.ok(popWrap.children[0].innerHTML.includes('Providers (1/2)'));
+  assert.ok(popWrap.children[0].innerHTML.includes('On in 1 of 2 tools'));
 
   const mktCard = customizationMarketplaceRow({
     name: 'chrome-devtools-plugin',
@@ -297,6 +313,53 @@ test('customizationSkillRow and customizationMarketplaceRow render compact provi
   assert.ok(mktCard.className.includes('mkt-card'));
   const foot = mktCard.children[mktCard.children.length - 1];
   assert.equal(foot.children[0].innerHTML, 'Install');
+  assert.equal(foot.children[0].className, 'btn', 'repeated on every card, so outlined rather than filled blue');
   assert.equal(foot.children[1].innerHTML, 'Details');
 });
 
+
+// ---- Adding an MCP server has one way in ----
+
+const findAll = (node, pred, out = []) => {
+  if (!node || typeof node !== 'object') return out;
+  if (pred(node)) out.push(node);
+  for (const c of node.children || []) findAll(c, pred, out);
+  return out;
+};
+
+test('a server no tool has yet offers Add to my tools, with a small Choose tools beside it, both outlined', () => {
+  const { mcpRow } = loadRow();
+  const row = mcpRow({ name: 'sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, cannot: {}, state: { claude: 'off', codex: 'off' } }, CLIENTS, () => {}, { showCategory: true });
+  const buttons = findAll(row, (n) => n.tag === 'button');
+  const add = buttons.find((b) => b.innerHTML === 'Add to my tools');
+  const choose = buttons.find((b) => b.innerHTML === 'Choose tools');
+  assert.ok(add && choose, 'both are on the row');
+  assert.equal(add.className, 'btn', 'outlined, because Browse repeats it on every row');
+  assert.equal(choose.className, 'linkbtn', 'the smaller one beside it');
+  assert.ok(!buttons.some((b) => /primary/.test(b.className)), 'no filled blue on a row');
+  assert.ok(!buttons.some((b) => /On in/.test(b.innerHTML)), 'the list of tools waits until a tool has it');
+});
+
+test('once a tool has a server, its row keeps the list of tools for turning it on in more or taking it out of one', () => {
+  const { mcpRow } = loadRow();
+  const row = mcpRow({ name: 'sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, cannot: {}, state: { claude: 'ready', codex: 'off' } }, CLIENTS, () => {});
+  const trigger = findAll(row, (n) => n.tag === 'button' && /On in 1 of 2/.test(n.innerHTML))[0];
+  assert.ok(trigger, 'the list of tools is there');
+  assert.equal(trigger.className, 'btn', 'outlined on every row');
+  const removeChip = findAll(row, (n) => n.className === 'cust-badge' && /Claude Code/.test(n.innerHTML))[0];
+  assert.ok(removeChip && /Click to remove/.test(removeChip.title), 'taking it out of one tool is still a click');
+});
+
+test('Choose tools ticks every tool that can take the server, and greys one that cannot with the reason in plain sight', () => {
+  const { mcpToolTicks } = load(['mcpToolTicks'], ['mcpToolTicks']);
+  const why = 'Only apps Slack has approved in advance can sign in. Others cannot use it at all.';
+  const ticks = mcpToolTicks({ name: 'slack', cannot: { codex: why } }, CLIENTS);
+  const [claude, codex] = ticks.box.children;
+  assert.equal(claude.children[0].checked, true);
+  assert.equal(codex.children[0].checked, false);
+  assert.equal(codex.children[0].disabled, true);
+  assert.ok(codex.children[1].innerHTML.includes(why), 'the reason is drawn beside the tool, not hidden in hover text');
+  assert.deepEqual(ticks.chosen(), ['claude']);
+  claude.children[0].checked = false;
+  assert.deepEqual(ticks.chosen(), [], 'unticking leaves nothing chosen');
+});

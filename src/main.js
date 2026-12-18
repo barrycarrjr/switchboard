@@ -1,19 +1,24 @@
-import { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, Notification, screen, nativeTheme } from 'electron';
+import { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, Notification, screen, nativeTheme, clipboard } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadRegistry, saveRegistry, addAccount, createAccount, removeAccount, renameAccount, setAccountColor, detectDefaults, detectCandidates, activeAccount, activeHome, setActive, normalizeHome, accountScopedEnv, configuredClaudeCredentialOverrides, PROVIDERS } from '../core/accounts.js';
-import { detectAll, detectInstalled, detectToolById, checkAllUpdates, uninstallCmdFor, installCmdFor, toolExecutable, TOOLS } from '../core/providers.js';
-import { runChecks, accountLoginState, verifiedAccountLoginState, claudePlanName, readClaudeRateLimitTier } from '../core/doctor.js';
+import { detectAll, detectInstalled, detectToolById, checkAllUpdates, uninstallCmdFor, installCmdFor, toolExecutable, toolName, toolNames, TOOLS } from '../core/providers.js';
+import { runChecks, runChecksWithoutBlocking, accountLoginState, verifiedAccountLoginState, claudePlanName, readClaudeRateLimitTier } from '../core/doctor.js';
+// import { lendingAttention, oneRunAtATime, statusView, trayIconFile } from '../core/attention.js';
+import { keptAnswers, statusKeeper, trayIconFile } from '../core/attention.js';
+import { isMarked, windowFailure } from '../core/command-text.js';
+import { accountBadge } from '../core/state-tones.js';
+import { readEnvironmentHives } from '../core/env.js';
 import { DESKTOP_STALE_MS, heldReadingIsNewer, inheritResetTimes, providerQuota, readClaudeAccountIdentity, readDesktopUsage, fetchAntigravityQuota } from '../core/quota.js';
 import { lastSharedQuota, readSharedQuota, shareAntigravityQuota, sharedQuotaKey, writeSharedQuota } from '../core/quota-cache.js';
 import { createLoginRenewer } from '../core/claude-renew.js';
-import { fetchAllProviderStatus } from '../core/provider-status.js';
+import { fetchAllProviderStatus, loadServiceStatus } from '../core/provider-status.js';
 import { applyFix } from '../core/fixes.js';
 import { signinTerminal, laneTokenTerminal } from '../core/signin.js';
 import { signOutAccount, signoutSupported } from '../core/signout.js';
-import { loadSettings, saveSettings, settingsFile, THEME_MODES } from '../core/settings.js';
+import { loadSettings, saveSettings, saveSettingsOrSay, settingsFile, THEME_MODES } from '../core/settings.js';
 // import { registerVaultDriver } from '../core/vault.js';
 import { validateLaneTokens, mergeLaneTokenResults } from '../core/lane-tokens.js';
 import { maybeUpdateAgy } from '../core/agy-updates.js';
@@ -24,11 +29,12 @@ import { appRunning, bridgeProblem, bridgeRunning, candidateBridgeProcesses, lis
 import { terminalRows, terminalChips } from '../core/terminals.js';
 import { matchT3Colors, readT3Instances } from '../core/t3colors.js';
 import { checkAppUpdate, downloadUpdate, validRepoSlug } from '../core/updatecheck.js';
-import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools } from '../core/mcp.js';
+import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools, registerAndConfirm, addServerToTools, mcpWindowState, mcpBrowseState, mcpNeeds, mcpFilesStamp } from '../core/mcp.js';
 import {
   MARKETPLACE_SOURCES,
   customizationsSnapshot,
   loadMarketplaceCatalog,
+  marketplacePage,
   searchMarketplace,
   installMarketplaceItem,
   installFromGitHub,
@@ -56,20 +62,31 @@ function effectiveUpdateRepo() {
 }
 import { freshNotices, planDefaultSwitches } from '../core/watch.js';
 import { accountUseOrder, defaultFollowsLanes, followsLanesNote, ranksByReset, tooFullForDefault } from '../core/lanes.js';
-import { addLane, removeLane, reorderLanes, setLaneBudget, resolveAllAccounts } from '../core/lane-admin.js';
-import { accountNote, colorDotBitmap, loginStatesFrom, trayFlyoutModel, trayModel, trayTooltip } from '../core/tray.js';
+import { addLane, removeLane, reorderLanes, setLaneBudget, resolveAllAccounts, VENDOR_NAMES } from '../core/lane-admin.js';
+import { accountNote, colorDotBitmap, loginStatesFrom, noteSaysOut, trayFlyoutModel, trayModel, trayTooltip, trayWarningNeeds } from '../core/tray.js';
 import { readUserEnv, readMachineEnv } from '../core/env.js';
 import { dataDir, samePath, writeJsonAtomic } from '../core/paths.js';
 import { CONFIG_SIZE_LIMIT, buildBackupConfig, configSummary, keepLocalEnv, parseSwitchboardConfig, settingsFromConfig } from '../core/config.js';
 import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
-import { createGatewayServer, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
-import { createRulesWatcher, loadRulesSources, saveRulesSources, sourcesOutsideSharedFolder, syncRules } from '../core/rules-sync.js';
-import { createSkillsWatcher, setSkillState, syncSkills } from '../core/skills-sync.js';
+import { createGatewayServer, gatewayRecordFacts, makeAccessKeyForWindow, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
+import { createRulesWatcher, loadRulesSources, planRulesSetup, rulesNeeds, saveRulesSources, sourcesOutsideSharedFolder, stateAfterSync, syncRules } from '../core/rules-sync.js';
+import { createSkillsWatcher, setSkillState, skillsNeeds, syncSkills } from '../core/skills-sync.js';
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
-import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached } from '../core/t3env-run.js';
-import { createGatewayKey, updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings } from '../core/gateway-keys.js';
+import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, handOverModels, lendingReadings } from '../core/t3env-run.js';
+import { environmentStateView, t3SignInNeeds } from '../core/t3env.js';
+// import { checkOllama, setOllamaFallback, localModelsState, dropOllamaHandover, keptOllamaCheck, localModelsNeeds, savedFallbackNowWithoutBlocking } from '../core/ollama.js';
+import { checkOllama, setOllamaFallback, localModelsState, dropOllamaHandover, localModelsNeeds, savedFallbackNowWithoutBlocking } from '../core/ollama.js';
+import { updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
+import { connectLineFor, keyConnectViews, lendingSetup } from '../core/lending-steps.js';
+import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
+import { writeGettingStarted } from '../core/getting-started.js';
+import { readStartupEntry, repairStartupEntry, secondStartShowsWindow, startupReader, wasSetUpBefore, writeStartupEntry } from '../core/startup.js';
+import { accountCardViews, antigravityForWindow, createSignInWaits, registerFoundAccounts, signInWaitViews, startSignIn, SIGN_IN_OPENED } from '../core/account-cards.js';
+import { putOnListFromWindow, switchingListNeeds, switchingListView, toolSummaries } from '../core/switching-list.js';
+import { usageReadings, usageReporting } from '../core/usage-reading.js';
+import { answerListQuestionFromWindow, everydaySettingsFor, gettingStartedForAccounts, gettingStartedFromWindow, installedToolIds, judgeStart, quitFromWindow, startWithWindowsActions, startupTargetFor, stillRunningNotifier, takeInstallerMarkerFile, tellEverydayChanged, watchModeActions } from '../core/app-actions.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let win = null;
@@ -99,11 +116,12 @@ function applyGatewaySettings() {
   change.then(() => refresh()).catch((err) => console.error('gateway settings change', err));
 }
 
-// One instance only: a second launch fronts the existing window.
+// One instance only: a second launch fronts the existing window, unless Windows made it
+// (see secondStartShowsWindow).
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => showWindow());
+  app.on('second-instance', (_e, argv) => { if (secondStartShowsWindow(argv)) showWindow(); });
 }
 
 app.setAppUserModelId('io.switchboard.app');
@@ -157,6 +175,12 @@ function currentConfig() {
 const AUTH_TTL_MS = 2 * 60 * 1000;
 const authCache = new Map(); // accountId -> { at, stamp, result, pending? }
 let claudeExecutablePromise = null;
+
+// The sign-ins the Accounts page is waiting for, held here so the waiting card stays on
+// screen however often the page is drawn, and the accounts found at a new install's first
+// start whose cards open with their name box. See core/account-cards.js.
+const signInWaits = createSignInWaits();
+const nameOffers = new Set();
 
 function accountCacheKey(account) {
   return `${account?.provider ?? ''}:${path.resolve(account?.home ?? '').toLowerCase()}`;
@@ -261,12 +285,18 @@ async function stateSnapshot(forceAuthAccountId = null) {
   // looks for the executable: asking each tool its version is what makes a full detect
   // take seconds, and the Accounts page has no use for the version.
   const installed = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
+  // "When an account runs out", for the row at the top of Accounts and the line under each
+  // tool's heading. Worded in core, as Settings, General words it.
+  const runOut = runOutView({ mode: settings.quotaWatch, accounts: reg.accounts, lanes: settings.lanes, installed });
   const providers = {};
   for (const p of Object.values(PROVIDERS)) {
     // Decided in core and sent with its wording, so the page offers a switch exactly
     // when the tray and the switch itself would allow one. See defaultFollowsLanes.
     const followsLanes = defaultFollowsLanes(settings, p.id);
     const byReset = ranksByReset(settings, p.id, reg.accounts);
+    // Whether the tool reports usage, and what its cards say when it does not, from the one
+    // answer the Switching list and the tray menu also use.
+    const usage = usageReporting(p.id);
     providers[p.id] = {
       id: p.id,
       name: p.name,
@@ -277,20 +307,31 @@ async function stateSnapshot(forceAuthAccountId = null) {
       // Whether "soonest weekly reset first" is true of this tool, so the page words it
       // the way the tray does. See ranksByReset.
       ranksByReset: byReset,
-      followsLanesNote: followsLanes ? followsLanesNote(p.name, byReset, Boolean(p.quota)) : null,
+      // followsLanesNote: followsLanes ? followsLanesNote(p.name, byReset, Boolean(p.quota)) : null,
+      followsLanesNote: followsLanes ? followsLanesNote(p.name, byReset, usage.reported) : null,
       // Filled in below, once each account's sign-in has been read.
       accountOrder: null,
       activeHome: activeHome(p.id),
-      hasQuota: Boolean(p.quota),
-      quotaNote: p.quotaNote ?? null,
+      // hasQuota: Boolean(p.quota),
+      // quotaNote: p.quotaNote ?? null,
+      hasQuota: usage.reported,
+      quotaNote: usage.note,
+      usageTitle: usage.title,
       // Whether the vendor publishes a sign-out command of its own. A card only offers
       // the button for a tool that does; see core/signout.js.
       canSignOut: Boolean(p.logout),
       note: p.note ?? null,
       usageUrl: p.usageUrl ?? null,
+      runOutLine: runOut.toolLines[p.id] ?? null,
     };
   }
-  const allAccounts = await resolveAllAccounts(reg);
+  // const allAccounts = await resolveAllAccounts(reg);
+  // Antigravity's presence, read once for this drawing: the Antigravity row's sign-in and
+  // whether its usage is reported both come from it, as fresh as the read its card is drawn
+  // from (sb:antigravity). A copy kept from start-up went stale after the card's own Install
+  // CLI or Sign in, and the row then said "Usage not reported" beside a card reading usage.
+  const antigravity = await antigravityPresence().catch(() => null);
+  const allAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });
   // Login state travels with each account so the Accounts page can say why its
   // sign-in link is there, rather than offering it identically in every state.
   const accounts = await Promise.all(reg.accounts.map(async (a) => ({
@@ -334,6 +375,9 @@ async function stateSnapshot(forceAuthAccountId = null) {
   const signedInChanged = JSON.stringify(signedIn) !== JSON.stringify(trayFacts.signedIn);
   trayFacts.notes = notes;
   trayFacts.signedIn = signedIn;
+  // A sign-in that landed (or ended) changes what the health checks say, so they run again
+  // and the status sentence, the tray dot and the Usage Monitor follow.
+  attention.noticeSignIns(signedIn);
   if (notesChanged || signedInChanged) {
     refreshTray();
   }
@@ -350,23 +394,60 @@ async function stateSnapshot(forceAuthAccountId = null) {
     // its note instead, and an account at its limit badged "nearly out" contradicted both
     // the tray and its own card.
     p.nearlyOutIds = p.accountOrder.filter((id) => !notes[id] && tooFullForDefault(trayFacts.quotas[id], id === p.activeAccountId));
-    p.outIds = p.accountOrder.filter((id) => typeof notes[id] === 'string' && notes[id].startsWith('out'));
+    p.outIds = p.accountOrder.filter((id) => noteSaysOut(notes[id]));
     // A metered lane is never ranked by reset, so when the default sits on one, lane order
     // put it there and the page summary must not credit a weekly reset for it.
     p.activeOnMetered = Boolean(p.activeAccountId)
       && !(settings.lanes ?? []).some((l) => l?.harness === p.id && l.accountId === p.activeAccountId && l.billing !== 'metered')
       && (settings.lanes ?? []).some((l) => l?.harness === p.id && l.accountId === p.activeAccountId);
   }
+  // The badge beside each account's name, with its colour, from the function the Usage
+  // Monitor's cards use (core/state-tones.js accountBadge), so the two always agree.
+  for (const p of Object.values(providers)) {
+    p.badges = Object.fromEntries(accounts.filter((a) => a.provider === p.id)
+      .map((a) => [a.id, accountBadge({ current: a.id === p.activeAccountId, out: (p.outIds ?? []).includes(a.id), nearlyOut: (p.nearlyOutIds ?? []).includes(a.id) })])
+      .filter(([, badge]) => badge));
+  }
   // What T3 Code would color each account, so the page can offer to match it. Read each
   // time because T3 is changed in T3, and the file is a few kilobytes.
   const t3Colors = matchT3Colors(reg, readT3Instances());
   const themeInfo = currentThemeInfo(settings.theme);
+  // When each sign-in was read: a Claude Code one when its cached check was made, the others
+  // just now. The cards and the Switching list say it beside a sign-in that is not known.
+  const checkedAt = (a) => authCache.get(a.id)?.at ?? Date.now();
   return {
     accounts,
     laneAccounts,
     providers,
+    // A switching list row names its tool and that tool's maker. Both lists live in core,
+    // so a tool or maker added there is named in the window without a second copy here.
+    toolNames: toolNames(),
+    vendorNames: VENDOR_NAMES,
     t3Colors,
     watchMode: settings.quotaWatch,
+    runOutChoices: runOut.choices.map(({ id, label, on }) => ({ id, label, on })),
+    // The Getting started panel at the top of Accounts: which steps are ticked, the count,
+    // and whether it shows in full, as one line or not at all, all decided in core from
+    // the sign-ins read above, the settings and the start-up entry. The entry is read
+    // again for a panel that can show, at most once in STARTUP_PAGE_MAX_AGE_MS, because
+    // the command line or Windows' own Startup apps page may have changed it.
+    gettingStarted: await gettingStartedForAccounts({ settings, installed, accounts, reader: startup, maxAgeMs: STARTUP_PAGE_MAX_AGE_MS, unread: STARTUP_UNREAD }),
+    // What each account card says and offers, and the cards waiting for a sign-in, decided
+    // in core from the sign-ins read above. A Claude Code sign-in was read when its cached
+    // check was made; the others were read just now.
+    // cards: accountCardViews({ providers, accounts, checkedAt: (a) => authCache.get(a.id)?.at ?? Date.now(), nameOffers }),
+    cards: accountCardViews({ providers, accounts, checkedAt, nameOffers }),
+    signInWaits: signInWaitViews({ waits: signInWaits.list(), accounts, providers, settings, installed, stampOf: credentialStamp }),
+    // The line under each tool's heading on Accounts, and the whole Switching list page,
+    // worded in core from the sign-ins and readings above, the order the rows are really
+    // used in and their approvals, so the page draws and decides nothing.
+    toolSummaries: toolSummaries({ providers, accounts, mode: settings.quotaWatch, lanes: settings.lanes }),
+    // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES }),
+    // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: trayFacts.quotas, activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),
+    // The list reads the same readings the tray menu shows, Antigravity's included.
+    // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt }),
+    // switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt, antigravity: trayFacts.antigravity }),
+    switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt, antigravity }),
     theme: themeInfo.theme,
     effectiveTheme: themeInfo.effectiveTheme,
     version: app.getVersion(),
@@ -449,15 +530,36 @@ function createWindow() {
   win.loadFile(path.join(here, 'ui', 'index.html'));
   win.on('resize', rememberBounds);
   win.on('move', rememberBounds);
-  // Close hides to the tray; Quit lives in the tray menu.
+  // The page cannot tell for itself that the window was opened: it starts hidden in the
+  // tray, yet reports itself visible, and the first show fires no visibility event. So the
+  // main process says so, and the page fills in the Health dot then (sb:isWindowShown
+  // below answers the same question for the page's own start).
+  win.on('show', () => { if (win && !win.isDestroyed()) win.webContents.send('sb:windowShown'); });
+  // Something may have been fixed, or broken, while the window was hidden, so the checks
+  // behind the status sentence run again (debounced, and never beside a run already working).
+  // win.on('show', () => { attention.recheckSoon(); });
+  // An answer under a minute old is current enough to show; the page's own dot asks the same
+  // way when it is shown, and the two share one run rather than running twice back to back.
+  win.on('show', () => { attention.recent(DOCTOR_REUSE_MS).catch(() => {}); });
+  // Start with Windows may have been changed from the command line or in Windows' own
+  // Startup apps page; the window reads it again whenever it is shown or brought forward,
+  // and every screen is redrawn if it changed (startup's onChange).
+  win.on('show', () => { startup.fresh({ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS }); });
+  win.on('focus', () => { startup.fresh({ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS }); });
+  // Close hides to the tray; Quit is in the tray menu and on Settings, General. The first
+  // close ever says where Switchboard went (see stillRunningNotifier).
   win.on('close', (e) => {
     if (!quitting) {
       e.preventDefault();
       win.hide();
+      stillRunning.onClose({ quitting });
     }
   });
   win.on('closed', () => { win = null; });
 }
+
+// The one notice shown the first time the window is closed (core/app-actions.js).
+const stillRunning = stillRunningNotifier({ load: loadSettings, save: saveSettingsOrSay, show: (notice) => new Notification(notice).show() });
 
 const DEFAULT_FLYOUT_WIDTH = 480;
 const DEFAULT_FLYOUT_HEIGHT = 650;
@@ -674,6 +776,11 @@ async function refreshTrayFacts() {
       antigravityPresence(),
     ]);
     trayFacts.terminals = terminalChips(terminalRows({ tools, accounts: reg.accounts, activeHomes }));
+    // The Switching list's Antigravity row now takes a fresh presence at each drawing
+    // (stateSnapshot), as its card does, so no copy is kept here.
+    // Kept for the Switching list, whose Antigravity row says whether its usage is reported
+    // from the same presence its card is given (antigravityUsage).
+    // trayFacts.antigravity = antigravity;
     // Tools that hold one sign-in for the whole machine. There is nothing to pick
     // between, so these are shown as lines to read rather than things to click.
     const rows = presence.map((t) => ({ name: t.name, who: t.who, signedIn: t.signedIn }));
@@ -707,6 +814,14 @@ async function refreshTrayFacts() {
  * from this, so the two can never end up describing different machines.
  */
 function trayInputs() {
+  const facts = trayFactsNow();
+  // The status sentence for the hover text and the Usage Monitor, from the last health
+  // checks and these facts; building it runs nothing (statusNow).
+  return { ...facts, status: statusNow(facts) };
+}
+
+/** What trayInputs gathers apart from the status sentence, which is built from it. */
+function trayFactsNow() {
   const reg = registry();
   const settings = loadSettings();
   const activeIds = {};
@@ -736,7 +851,11 @@ function trayInputs() {
     overrideBlocking: configuredClaudeOverrides().length > 0,
     strandedProviders: stranded,
     update: trayFacts.update,
-    startWithWindows: app.getLoginItemSettings().openAtLogin,
+    // true, false, or null when it could not be read, which the menu says in words.
+    startWithWindows: startup.last()?.on ?? null,
+    // The status sentence for the hover text and the Usage Monitor, from the last health
+    // checks; building it runs nothing (statusNow).
+    // status: statusNow(),
   };
 }
 
@@ -795,9 +914,9 @@ function buildTrayMenu(inputs = trayInputs()) {
         return {
           label: row.label,
           submenu: [
-            ...row.modes.map((m) => ({ label: m.label, type: 'radio', checked: m.checked, click: () => setWatchMode(m.id) })),
+            ...row.modes.map((m) => ({ label: m.label, type: 'radio', checked: m.checked, click: () => watchMode.fromTray(m.id) })),
             { type: 'separator' },
-            { label: 'Set up lanes...', click: () => showWindow('lanes') },
+            { label: row.more.label, click: () => open(row.more.action) },
           ],
         };
       case 'checkbox':
@@ -805,7 +924,7 @@ function buildTrayMenu(inputs = trayInputs()) {
           label: row.label,
           type: 'checkbox',
           checked: row.checked,
-          click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }),
+          click: (item) => startWithWindows.fromTray(item.checked),
         };
       default:
         return {
@@ -830,7 +949,8 @@ function buildTrayMenu(inputs = trayInputs()) {
 function manualSwitchRefusal(account) {
   const settings = loadSettings();
   if (!account || !defaultFollowsLanes(settings, account.provider)) return null;
-  return followsLanesNote(PROVIDERS[account.provider]?.name ?? account.provider, ranksByReset(settings, account.provider, registry().accounts), Boolean(PROVIDERS[account.provider]?.quota));
+  // return followsLanesNote(PROVIDERS[account.provider]?.name ?? account.provider, ranksByReset(settings, account.provider, registry().accounts), Boolean(PROVIDERS[account.provider]?.quota));
+  return followsLanesNote(PROVIDERS[account.provider]?.name ?? account.provider, ranksByReset(settings, account.provider, registry().accounts), usageReporting(account.provider).reported);
 }
 
 /**
@@ -873,6 +993,25 @@ function accountSignature() {
   return registry().accounts.map((a) => `${a.id}:${a.home}:${a.label}:${a.color ?? ''}`).sort().join('|');
 }
 
+/**
+ * The tray icon picture by file name, falling back to the plain icon when the one asked for
+ * is missing: a copy whose icons were drawn before the amber dot existed still has a tray
+ * icon, only without the dot, until `npm run icons` is run again.
+ */
+function trayIconImage(file) {
+  const image = nativeImage.createFromPath(path.join(here, '..', 'assets', file));
+  return image.isEmpty() && file !== 'tray.png' ? nativeImage.createFromPath(path.join(here, '..', 'assets', 'tray.png')) : image;
+}
+
+/** The plain icon, or the one with the amber dot while something needs the person. */
+let trayIconShown = null;
+function setTrayIcon(status) {
+  const file = trayIconFile(status);
+  if (!tray || file === trayIconShown) return;
+  trayIconShown = file;
+  tray.setImage(trayIconImage(file));
+}
+
 let refreshTrayTimer = null;
 function refreshTray() {
   if (tray) {
@@ -882,6 +1021,12 @@ function refreshTray() {
       if (!tray) return;
       const inputs = trayInputs();
       tray.setContextMenu(buildTrayMenu(inputs));
+      setTrayIcon(inputs.status);
+      // The window's sentence and Health dot are handed this same answer, and the Usage
+      // Monitor redraws from it below, so every screen shows what the tray shows; noting it
+      // keeps the next comparison (status.changed) honest about what is on screen.
+      if (win && !win.isDestroyed()) win.webContents.send('sb:statusChanged', inputs.status);
+      attention.drawn(inputs.status);
       const flyoutOpen = Boolean(flyoutWin && !flyoutWin.isDestroyed() && flyoutWin.isVisible());
       tray.setToolTip(loadSettings().trayHoverFlyout || flyoutOpen ? '' : trayTooltip(inputs));
       if (flyoutOpen) {
@@ -900,17 +1045,43 @@ function refresh() {
   // path without each one having to remember. refreshTrayFacts ends by calling back into
   // refresh, and by then the signature matches, so this does not loop.
   if (!factsInFlight && accountSignature() !== factsSignature) refreshTrayFacts();
+  // An account added, removed or renamed changes the checks (their titles carry the names).
+  attention.noticeAccounts(accountSignature());
 }
 
-function setWatchMode(mode) {
-  const settings = loadSettings();
-  settings.quotaWatch = mode;
-  saveSettings(settings);
-  // Choosing a mode again is asking to be told again. Threshold alerts are not part of
-  // that: they are said once per reset period whatever the watch is set to.
-  saveAlertMemory('tray', { ...loadAlertMemory().tray, notices: {} });
-  refresh();
-  if (mode !== 'off') runQuotaWatch();
+// "When an account runs out", from the tray menu, the window or a change on disk
+// (core/app-actions.js, watchModeActions).
+const watchMode = watchModeActions({ write: writeWatchMode, read: readWatchMode, changed: () => everydayChanged(), runWatch: () => runQuotaWatch(), refresh: () => refresh(), showError: (title, text) => dialog.showErrorBox(title, text) });
+
+/**
+ * Whether Switchboard starts with Windows, as Windows last answered (core/startup.js,
+ * startupReader). The tray menu is built synchronously, so it is built from the last
+ * reading, and that reading is renewed when it is about to be looked at: when the pointer
+ * reaches the tray icon (before the menu can be opened), when the window is shown or
+ * brought forward, when Accounts is drawn with the Getting started panel, when Settings,
+ * General opens, and on the five-minute pass. A change found redraws every screen.
+ */
+const startup = startupReader({ onChange: () => everydayChanged() });
+// How old a reading may be and still be used. Reads start reg.exe, so events that fire in
+// bursts (pointer over the icon, focus) share one, and the Accounts page, which is drawn
+// again on many changes, reads at most twice a minute.
+const STARTUP_EVENT_MAX_AGE_MS = 3000;
+const STARTUP_PAGE_MAX_AGE_MS = 30 * 1000;
+// What a screen is given before the first reading (or when it failed): unknown, not off.
+const STARTUP_UNREAD = { supported: process.platform === 'win32', on: null, disabledByWindows: false };
+
+/** The program the start-up entry starts: the app, or Electron with this checkout. */
+function startupTarget() {
+  return startupTargetFor({ packaged: app.isPackaged, exePath: process.execPath, appPath: () => app.getAppPath() });
+}
+
+// "Start with Windows", from the tray menu or the window, written by core
+// (core/app-actions.js, startWithWindowsActions).
+const startWithWindows = startWithWindowsActions({ write: writeStartupEntry, read: () => readStartupEntry(), reader: startup, target: startupTarget, changed: () => everydayChanged(), showError: (title, text) => dialog.showErrorBox(title, text) });
+
+/** One of the two everyday settings changed: every screen that shows them is redrawn (core/app-actions.js). */
+function everydayChanged() {
+  tellEverydayChanged({ refresh, send: (channel) => { if (win && !win.isDestroyed()) win.webContents.send(channel); } });
 }
 
 let pinNotified = false;
@@ -964,8 +1135,8 @@ async function runQuotaWatch() {
         const accountId = merged.laneTokens?.[r.laneId]?.accountId;
         const label = registry().accounts.find((a) => a.id === accountId)?.label ?? r.laneId;
         new Notification({
-          title: 'Switchboard: lane token needs re-minting',
-          body: `The token for ${label} was revoked or expired; automation reverted to the folder sign-in. Click here, then Get new token on the Health page (or run: switchboard lane-token ${r.laneId}).`,
+          title: 'Switchboard: an account needs approval again',
+          body: `The approval (setup token) for ${label} was cancelled or has expired. Until it is approved again it cannot be lent, and switchboard run on this computer uses the account's own sign-in. Click here to open the health checks, then click Approve again (or run: switchboard lane-token ${r.laneId}).`,
         }).on('click', () => showWindow('health')).show();
       }
     }
@@ -1031,6 +1202,7 @@ async function runQuotaWatch() {
     trayFacts.notes = notes;
     trayFacts.quotas = snapshots;
     trayFacts.signedIn = Object.fromEntries(reg.accounts.map((a) => [a.id, loginStates[a.id]?.signedIn ?? null]));
+    attention.noticeSignIns(trayFacts.signedIn);
     if (trayFacts.alsoSignedIn.some((t) => t.name === 'Antigravity' && t.signedIn)) {
       try {
         trayFacts.antigravityQuota = await getAntigravityQuota(false);
@@ -1055,7 +1227,7 @@ async function runQuotaWatch() {
     saveAlertMemory('hooks', { ...told.hooks, thresholds: forHooks.memory });
 
     for (const ev of forDesk.events) {
-      new Notification({ title: 'Switchboard quota alert', body: formatNotificationText(ev) }).show();
+      new Notification({ title: 'Switchboard usage alert', body: formatNotificationText(ev) }).show();
     }
     for (const ev of forHooks.events) {
       dispatchNotification(settings, buildNotificationPayload(ev));
@@ -1095,21 +1267,21 @@ async function runQuotaWatch() {
       if (decision.kind === 'pin-blocked') {
         if (!pinNotified) {
           pinNotified = true;
-          new Notification({ title: 'Switchboard', body: `The default ${decision.provider} account ${decision.spent ? 'is out of quota' : 'is nearly out of quota'}, but a machine-wide authentication override makes folder switching unreliable. Open Health to inspect it.` })
+          new Notification({ title: 'Switchboard', body: `The ${toolName(decision.provider)} account new terminals use ${decision.spent ? 'has reached its usage limit' : 'is nearly at its usage limit'}, but a sign-in setting for the whole computer makes switching unreliable. Click to open the health checks.` })
             .on('click', () => showWindow('health')).show();
         }
         continue;
       }
       if (decision.kind === 'exhausted') {
         const when = decision.resetsAt ? ` Earliest reset: ${new Date(decision.resetsAt).toLocaleString()}.` : '';
-        new Notification({ title: 'Switchboard', body: `No signed-in ${decision.provider} account with readable quota has room.${when}` }).show();
+        new Notification({ title: 'Switchboard', body: `No signed-in ${toolName(decision.provider)} account with a usage reading has room.${when}` }).show();
         continue;
       }
       if (decision.kind === 'switch') {
         const target = reg.accounts.find((a) => a.id === decision.to);
         const login = target ? await cachedLoginState(target, true) : null;
         if (login?.signedIn !== true) {
-          new Notification({ title: 'Switchboard did not switch', body: `The suggested ${decision.provider} account is no longer signed in.` }).show();
+          new Notification({ title: 'Switchboard did not switch', body: `The suggested ${toolName(decision.provider)} account is no longer signed in.` }).show();
           continue;
         }
         setActive(reg, decision.to);
@@ -1119,7 +1291,7 @@ async function runQuotaWatch() {
         // meantime. The pass writes only the one field it owns.
         saveSettings({ ...loadSettings(), lastAutoSwitchAt: Date.now() });
         refresh();
-        new Notification({ title: 'Switchboard switched the default', body: `${decision.reason}. New terminals and apps now use it; running processes are unchanged.` }).show();
+        new Notification({ title: 'Switchboard switched new terminals', body: `${decision.reason}. New terminals and apps now use it; anything already open keeps its account.` }).show();
         dispatchNotification(settings, buildNotificationPayload({ kind: 'switch', event: 'default_switched', provider: decision.provider, to: decision.to, reason: decision.reason }));
         continue;
       }
@@ -1131,7 +1303,7 @@ async function runQuotaWatch() {
             const freshTarget = fresh.accounts.find((a) => a.id === decision.to);
             const login = freshTarget ? await cachedLoginState(freshTarget, true) : null;
             if (login?.signedIn !== true) {
-              new Notification({ title: 'Switchboard did not switch', body: `That ${decision.provider} account is no longer signed in.` }).show();
+              new Notification({ title: 'Switchboard did not switch', body: `That ${toolName(decision.provider)} account is no longer signed in.` }).show();
               return;
             }
             setActive(fresh, decision.to);
@@ -1151,6 +1323,11 @@ async function runQuotaWatch() {
 }
 
 app.whenReady().then(async () => {
+  // Read before anything below registers an account: whether this computer used
+  // Switchboard before decides whether this start counts as the first (wasSetUpBefore).
+  const startSettings = loadSettings();
+  const setUpBefore = wasSetUpBefore({ accountCount: registry().accounts.length, windowBounds: startSettings.windowBounds });
+
   // First run: register vendor folders that already exist, generically labeled. Only for
   // tools this machine actually has: registering a folder for a missing tool produced an
   // account nobody asked for, which then outlived the tool and kept an empty section and
@@ -1159,13 +1336,26 @@ app.whenReady().then(async () => {
   const installedIds = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
   const found = detectDefaults(reg, undefined, { isInstalled: (id) => installedIds.has(id) });
   if (found.length) {
-    for (const f of found) addAccount(reg, f);
+    // for (const f of found) addAccount(reg, f);
+    // A new install offers each found sign-in a name instead of "Default" (core/account-cards.js).
+    for (const id of registerFoundAccounts(reg, found, { newInstall: !setUpBefore }).offerNames) nameOffers.add(id);
     saveRegistry(reg);
   }
 
-  const trayIcon = nativeImage.createFromPath(path.join(here, '..', 'assets', 'tray.png'));
-  tray = new Tray(trayIcon);
+  // An entry written before the start-up marker existed gets it now, written from this
+  // program's own path, and the start that finds one stays quiet: Windows may have made it
+  // (windowAtStart).
+  // A computer set up before the Getting started panel existed starts with it hidden. The
+  // marks are saved before the tray exists, so a settings file that cannot be written must
+  // cost only the marks (saveSettingsOrSay), never the tray.
+  const atStart = await judgeStart({ startSettings, setUpBefore, repair: () => repairStartupEntry({ target: startupTarget() }), reader: startup, argv: process.argv, takeInstallerMarker: () => takeInstallerMarkerFile({ packaged: app.isPackaged, exePath: process.execPath }), load: loadSettings, save: saveSettingsOrSay });
+  watchMode.start();
+
+  // const trayIcon = nativeImage.createFromPath(path.join(here, '..', 'assets', 'tray.png'));
   const startupTray = trayInputs();
+  trayIconShown = trayIconFile(startupTray.status);
+  tray = new Tray(trayIconImage(trayIconShown));
+  attention.drawn(startupTray.status);
   tray.setContextMenu(buildTrayMenu(startupTray));
   tray.setToolTip(loadSettings().trayHoverFlyout ? '' : trayTooltip(startupTray));
   // Option C: left-click toggles the read-only Quota Flyout; double-click opens the main
@@ -1191,6 +1381,12 @@ app.whenReady().then(async () => {
   tray.on('mouse-leave', () => {
     if (trayHoverTimer) { clearTimeout(trayHoverTimer); trayHoverTimer = null; }
   });
+  // The menu's Start with Windows tick is read again when the pointer reaches the icon, so
+  // a change made from the command line or in Windows' own Startup apps page is in the
+  // menu by the time it opens. A right-click (a keyboard or touch opening) reads too, for
+  // the next time.
+  tray.on('mouse-enter', () => { startup.fresh({ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS }); });
+  tray.on('right-click', () => { startup.fresh({ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS }); });
 
   applyThemeSetting(loadSettings().theme);
   nativeTheme.on('updated', () => {
@@ -1198,14 +1394,21 @@ app.whenReady().then(async () => {
   });
 
   createWindow();
+  if (atStart.open) showWindow();
   if (loadSettings().flyoutPinned) {
     showFlyout({ focus: false });
   }
 
   if (loadSettings().gateway?.enabled) {
+    // gatewayServer.start().catch((err) => {
+    //   console.error('gateway startup error', err);
+    // });
+    // The tray was drawn before lending started, so until it has, the sentence says lending
+    // is off; once the start has finished (or failed) the checks run again and every screen
+    // is redrawn from the new answer.
     gatewayServer.start().catch((err) => {
       console.error('gateway startup error', err);
-    });
+    }).finally(() => { attention.recheckSoon(); });
     // The wrapper inside each WSL distro follows this version of the app; a copy that
     // already matches is left alone, and so is a symlink (a developer's link into a checkout).
     if (process.platform === 'win32') {
@@ -1221,7 +1424,12 @@ app.whenReady().then(async () => {
     // Claude it finds there in the wrapper's place, on this machine's own sign-in.
     refreshStaleT3Environments().catch(() => {});
   }
-  settingsWatcher = createSettingsWatcher({ file: settingsFile(), onChange: applyGatewaySettings });
+  // settingsWatcher = createSettingsWatcher({ file: settingsFile(), onChange: () => { applyGatewaySettings(); watchMode.noticeFileChange(); } });
+  // A key made or cancelled, a T3 Code environment, the switching list or lending changed in
+  // the file (from the window or `switchboard` in a terminal) runs the checks again; the first
+  // reading is only remembered.
+  attention.noticeSettings(loadSettings());
+  settingsWatcher = createSettingsWatcher({ file: settingsFile(), onChange: () => { applyGatewaySettings(); watchMode.noticeFileChange(); attention.noticeSettings(loadSettings()); } });
 
   // Rules from one source: build every tool's instruction file now, again the moment a
   // source file is saved, and on a slow timer in case a folder cannot be watched. Files
@@ -1242,6 +1450,17 @@ app.whenReady().then(async () => {
   // ends by refreshing the menu, which is what keeps the account notes current.
   setTimeout(runQuotaWatch, 20 * 1000);
   setInterval(runQuotaWatch, 5 * 60 * 1000);
+  // The amber dot on the tray icon and the status sentence follow the health checks, which
+  // otherwise run only when the window asks. So the tray takes an answer at most five
+  // minutes old: shortly after start-up, then on the quota watch's timer. An answer the
+  // window caused within the last minute is reused rather than run again.
+  // const checksForTray = () => { doctorRuns.recent(DOCTOR_REUSE_MS).catch(() => {}); };
+  const checksForTray = () => { attention.recent(DOCTOR_REUSE_MS).catch(() => {}); };
+  setTimeout(checksForTray, 25 * 1000);
+  setInterval(checksForTray, 5 * 60 * 1000);
+  // The same pass reads Start with Windows again, as the tray did before it moved into the
+  // window, so the tick is never more than five minutes behind a change made elsewhere.
+  setInterval(() => { startup.fresh({ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS }); }, 5 * 60 * 1000);
 
   // Update check: shortly after startup, then twice a day. Renderer shows the button.
   const updateCheck = async () => {
@@ -1278,6 +1497,12 @@ function runSkillsSync(installedToolIds) {
     // Kept for the Customizations tab rather than thrown out of a timer or a watcher.
     lastSkillsSync = { at: new Date().toISOString(), error: e.message, skills: [], targets: [] };
   }
+  // The status answer's skills part is taken from this sync rather than worked out again
+  // by a dry run on the next status run (sharedNeeds).
+  sharedNeeds.set('skills', skillsKey(installedToolIds), skillsNeeds(stateAfterSync(lastSkillsSync)));
+  // A sync that wrote or failed something changes whether skills are out of step, which
+  // the status sentence counts; one that found every copy in step changes nothing.
+  attention.notice('skills-sync', syncOutcome(lastSkillsSync));
   return lastSkillsSync;
 }
 
@@ -1296,7 +1521,37 @@ function runRulesSync(installedToolIds) {
     // for the Customizations tab rather than throwing out of a timer.
     lastRulesSync = { at: new Date().toISOString(), error: e.message, sources: loadRulesSources(), targets: [] };
   }
+  sharedNeeds.set('rules', rulesKey(installedToolIds), rulesNeeds(stateAfterSync(lastRulesSync)));
+  attention.notice('rules-sync', syncOutcome(lastRulesSync));
   return lastRulesSync;
+}
+
+/**
+ * The MCP, rules and skills parts of the status answer, kept between runs with what each was
+ * worked out from (core/attention.js keptAnswers), so a status run does no file work of its
+ * own on the main process unless something they read has changed. The rules and skills
+ * parts are set by every sync (the watched one, the ten-minute one, Sync now) from what it
+ * just did, and by Add-ons when it reads the same state; they are worked out again only for
+ * another shared AI folder, rules list or set of tools. The MCP part is kept with a
+ * fingerprint of the files it reads (mcpFilesStamp, read without blocking) and read again
+ * only when one of them changed, each file once (core/mcp.js readsOnce).
+ */
+const sharedNeeds = keptAnswers();
+const sortedIds = (ids) => [...(ids ?? [])].sort();
+function rulesKey(installedToolIds) {
+  return JSON.stringify([loadSettings().sharedAiFolder ?? null, sortedIds(installedToolIds), loadRulesSources()]);
+}
+function skillsKey(installedToolIds) {
+  return JSON.stringify([loadSettings().sharedAiFolder ?? null, sortedIds(installedToolIds)]);
+}
+async function mcpKey(clients) {
+  const usable = clients.filter((c) => c.available).map((c) => c.id);
+  return JSON.stringify([usable, await mcpFilesStamp(usable)]);
+}
+
+/** What a rules or skills sync did, file by file, to compare with the one before. */
+function syncOutcome(result) {
+  return JSON.stringify([result?.error ?? null, (result?.targets ?? []).map((t) => [t.file ?? t.path ?? null, t.action ?? null])]);
 }
 
 function watchRuleSources(installedToolIds) {
@@ -1437,6 +1692,32 @@ ipcMain.handle('sb:setTrayFlyoutSettings', (_e, { trayHoverFlyout, flyoutPinned 
   return { ok: true, trayHoverFlyout: s.trayHoverFlyout, flyoutPinned: s.flyoutPinned };
 });
 
+/**
+ * The Everyday settings card on Settings, General: both settings that used to be only in
+ * the tray menu, worded by core, and the two warning levels. Windows is asked afresh, so
+ * the card never shows an older answer than the tray menu.
+ */
+ipcMain.handle('sb:everydaySettings', () => everydaySettingsFor({ load: loadSettings, installedTools: () => installedToolIds(detectInstalled), accounts: () => registry().accounts, startWithWindows: () => startup.fresh({ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS }), unread: STARTUP_UNREAD }));
+
+ipcMain.handle('sb:setWatchMode', (_e, mode) => watchMode.fromWindow(mode));
+
+ipcMain.handle('sb:setStartWithWindows', (_e, on) => startWithWindows.fromWindow(on));
+
+// The Getting started panel: Hide, Got it, the ? button and Settings, About save what the
+// person did through core. Only the Accounts page shows the panel, and it redraws itself
+// after the answer, so nothing else is told.
+ipcMain.handle('sb:setGettingStarted', (_e, change) => gettingStartedFromWindow(change, { write: writeGettingStarted }));
+
+// The panel's one question when "Switch automatically" is chosen: put a tool's accounts on
+// the switching list. The answer is decided in core (applyListAnswer), which asks the
+// question again from the records as they are now, so the page never decides what goes
+// on the list, and adds each row the way the Switching list page does. The rows and the
+// answer are saved together, so the question is asked once.
+ipcMain.handle('sb:answerListQuestion', (_e, toolId, yes) => answerListQuestionFromWindow(toolId, yes, { installedTools: () => installedToolIds(detectInstalled), loadSettings, saveSettings, accounts: () => registry().accounts, laneAccounts: () => resolveAllAccounts(registry()), refresh }));
+
+// "Quit Switchboard" on Settings, General: the same as Quit in the tray menu.
+ipcMain.handle('sb:quit', () => quitFromWindow({ markQuitting: () => { quitting = true; }, quit: () => app.quit() }));
+
 ipcMain.handle('sb:flyoutAction', async (_e, action) => {
   if (action === 'toggle-pin') {
     const s = loadSettings();
@@ -1556,7 +1837,7 @@ ipcMain.handle('sb:configImport', async () => {
   const imported = parseSwitchboardConfig(fs.readFileSync(filePath, 'utf8'));
   const summary = configSummary(imported);
   const filesPlan = imported.files ? planFilesImport(imported.files) : null;
-  let detail = `${summary.accounts} account registration(s), ${summary.customApps} custom app(s), and ${summary.mcpServers} custom MCP server(s) will be imported.`;
+  let detail = `${summary.accounts} account(s), ${summary.customApps} custom app(s), and ${summary.mcpServers} custom MCP server(s) will be imported.`;
   if (filesPlan) {
     const f = filesPlan.summary;
     detail += `\n\nFiles: ${f.folders} folder(s), ${f.files} file(s), ${formatBytes(f.bytes)}. A file already here with different text is kept beside it as <file>.before-import-<time>.`;
@@ -1566,7 +1847,7 @@ ipcMain.handle('sb:configImport', async () => {
     if (filesPlan.refused) detail += `\nThe backup names ${filesPlan.refused.folder} as its shared AI folder. That is not used, because ${filesPlan.refused.reason}.`;
     if (f.skipped) detail += `\n\nLeft out when the backup was made:\n${describeSkipped(imported.files.skipped, 15, imported.files.skippedMore).join('\n')}`;
   }
-  detail += '\n\nThis does not copy, delete, or change vendor credential folders. MCP client registrations and sign-ins also remain untouched.';
+  detail += '\n\nThis does not copy, delete, or change any tool\'s own sign-in folder. The MCP servers each tool already has, and every sign-in, stay as they are.';
   const buttons = filesPlan ? ['Import', 'Import into another folder...', 'Cancel'] : ['Import', 'Cancel'];
   const answer = await dialog.showMessageBox(win, {
     type: 'warning',
@@ -1658,7 +1939,7 @@ ipcMain.handle('sb:configImport', async () => {
     try {
       setActive(nextRegistry, id);
     } catch (error) {
-      warnings.push(`Could not make ${provider} account ${id} active: ${error.message || error}`);
+      warnings.push(`Could not set the ${toolName(provider)} account new terminals use (${id}): ${error.message || error}`);
     }
   }
   authCache.clear();
@@ -1699,7 +1980,7 @@ ipcMain.handle('sb:setActive', async (_e, id) => {
 // A brand-new account: Switchboard makes the folder, and the page then opens sign-in.
 ipcMain.handle('sb:createAccount', (_e, provider, label) => {
   const def = PROVIDERS[provider];
-  if (!def) throw new Error(`unknown provider: ${provider}`);
+  if (!def) throw new Error(`unknown tool: ${provider}`);
   const reg = registry();
   const account = createAccount(reg, { provider, label });
   saveRegistry(reg);
@@ -1712,9 +1993,9 @@ ipcMain.handle('sb:createAccount', (_e, provider, label) => {
 // An account whose folder already exists somewhere, picked by hand.
 ipcMain.handle('sb:addAccount', async (_e, provider) => {
   const def = PROVIDERS[provider];
-  if (!def) throw new Error(`unknown provider: ${provider}`);
+  if (!def) throw new Error(`unknown tool: ${provider}`);
   const picked = await dialog.showOpenDialog(win, {
-    title: `Choose (or create) a config folder for a ${def.name} account`,
+    title: `Choose (or create) the folder for a ${def.name} account`,
     defaultPath: path.dirname(def.defaultHome()),
     properties: ['openDirectory', 'createDirectory'],
   });
@@ -1730,13 +2011,18 @@ ipcMain.handle('sb:addAccount', async (_e, provider) => {
   quotaCache.clear();
   quotaInflight.clear();
   refresh();
-  return { ok: true, account, loginHint: def.loginHint };
+  // return { ok: true, account, loginHint: def.loginHint };
+  // Whether the folder picked is already signed in, read from the folder itself, so the
+  // window offers a sign-in only to a folder that needs one.
+  return { ok: true, account, loginHint: def.loginHint, signedIn: accountLoginState(account).signedIn ?? null };
 });
 
 ipcMain.handle('sb:rename', (_e, id, label) => {
   const reg = registry();
   const account = renameAccount(reg, id, label);
   saveRegistry(reg);
+  // A name given in the box a new install opened, even the one offered, closes that box.
+  nameOffers.delete(id);
   refresh();
   return { ok: true, account };
 });
@@ -1796,15 +2082,21 @@ ipcMain.handle('sb:register', (_e, candidate) => {
 });
 
 ipcMain.handle('sb:fix', async (_e, action, args) => {
+  // Sign in on a Health line opens the account's sign-in terminal and waits for it, as the
+  // card's own button does.
+  if (action === 'signin') {
+    startSignIn(String(args?.id ?? ''), {}, signInDeps);
+    return { ok: true, did: SIGN_IN_OPENED };
+  }
   // Minting a lane token needs a person at a real console (see laneTokenTerminal), so this
   // fix opens one rather than changing anything itself. The window's own lane-token command
   // stores the token, and the settings watcher picks it up.
   if (action === 'mint-lane-token') {
     const laneId = String(args?.laneId ?? '');
     const lane = loadSettings().lanes?.find((l) => l.id === laneId && l.harness === 'claude');
-    if (!lane) throw new Error(`no Claude lane with id "${laneId}"`);
+    if (!lane) throw new Error(`that row is no longer on the switching list (${laneId})`);
     const account = registry().accounts.find((a) => a.id === lane.accountId);
-    if (!account) throw new Error(`lane ${laneId} names an unregistered account (${lane.accountId})`);
+    if (!account) throw new Error(`that switching list row names an account that is no longer on Switchboard's list (${lane.accountId})`);
     if (!claudeExecutablePromise) claudeExecutablePromise = toolExecutable('claude');
     const claudePath = await claudeExecutablePromise;
     if (!claudePath) throw new Error('Claude Code is not installed or not on PATH');
@@ -1830,15 +2122,15 @@ ipcMain.handle('sb:fix', async (_e, action, args) => {
   return result;
 });
 
-ipcMain.handle('sb:signin', (_e, accountId) => {
-  const account = registry().accounts.find((a) => a.id === accountId);
-  if (!account) throw new Error(`no such account: ${accountId}`);
+/**
+ * Open an account's sign-in terminal. A visible terminal with the account's folder
+ * preselected, so the vendor's own login flow lands in the right home. The folder travels
+ * in the child's environment, never in the command text: see core/signin.js for why.
+ */
+function openSigninTerminal(account) {
   // Preserve the last known usage while the interactive login runs, but invalidate
   // an old-token request so it cannot repopulate the cache after authentication.
-  quotaInflight.delete(accountId);
-  // A visible terminal with the account's folder preselected, so the vendor's own
-  // login flow lands in the right home. The folder travels in the child's environment,
-  // never in the command text: see core/signin.js for why.
+  quotaInflight.delete(account.id);
   const { command, env: signinEnv } = signinTerminal(account);
   spawn('cmd.exe', ['/c', 'start', 'powershell', '-NoExit', '-Command', command], {
     detached: true,
@@ -1846,8 +2138,22 @@ ipcMain.handle('sb:signin', (_e, accountId) => {
     windowsHide: false,
     env: { ...accountScopedEnv(account, process.env), ...signinEnv },
   }).unref();
-  return { ok: true };
-});
+}
+
+// What a sign-in needs from this process (core's startSignIn). `before` is what was known
+// of the sign-in when the terminal opened, so a second sign-in is noticed by its new file.
+const signInDeps = {
+  accounts: () => registry().accounts,
+  open: openSigninTerminal,
+  waits: signInWaits,
+  before: (account) => ({ signedIn: authCache.get(account.id)?.result?.signedIn ?? accountLoginState(account).signedIn ?? null, stamp: credentialStamp(account) }),
+};
+
+// `added` marks an account that "+ Add <tool> account" has just made.
+ipcMain.handle('sb:signin', (_e, accountId, opts) => startSignIn(accountId, { added: opts?.added === true }, signInDeps));
+
+// "Stop waiting" on the waiting card. The account stays listed, as not signed in.
+ipcMain.handle('sb:stopWaiting', (_e, accountId) => ({ ok: signInWaits.stop(String(accountId)) }));
 
 ipcMain.handle('sb:signout', async (_e, accountId) => {
   const account = registry().accounts.find((a) => a.id === accountId);
@@ -1945,25 +2251,185 @@ ipcMain.handle('sb:install', (_e, toolId, mode = 'install') => {
   return { ok: true, cmd };
 });
 
-ipcMain.handle('sb:doctor', async () => {
-  const accounts = registry().accounts;
-  const loginStates = {};
-  await Promise.all(accounts.map(async (account) => {
-    loginStates[account.id] = await cachedLoginState(account);
-  }));
-  // Settings ride along so a dead lane token surfaces here; the checks only ever name
-  // the lane and account, never the token value.
-  const installedIds = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
-  return runChecks({ accounts, loginStates, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), ...t3HealthInputs() });
+// The Health tab's dot asks whether anything needs the person. When the checks have just
+// run, or are running now, that answer is reused rather than running every check a second
+// time a moment later (core/attention.js).
+const DOCTOR_REUSE_MS = 60 * 1000;
+
+async function runDoctorChecks() {
+  // const accounts = registry().accounts;
+  // const loginStates = {};
+  // await Promise.all(accounts.map(async (account) => {
+  //   loginStates[account.id] = await cachedLoginState(account);
+  // }));
+  // // Settings ride along so a dead lane token surfaces here; the checks only ever name
+  // // the lane and account, never the token value.
+  // const installedIds = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
+  // return runChecks({ accounts, loginStates, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), ...t3HealthInputs() });
+  // Settings ride along so a dead lane token surfaces here; the checks only ever name the
+  // lane and account, never the token value. The registry is read without blocking the main
+  // process (runChecksWithoutBlocking), because this also runs on a timer with the window shut.
+  return runChecksWithoutBlocking({ accounts: registry().accounts, loginStateOf: (account) => cachedLoginState(account), settings: loadSettings(), extra: t3HealthInputs() });
+}
+
+// /**
+//  * The other things that need the person that take a run to find, found after the checks:
+//  * switching list rows that cannot be used until fixed, and sign-ins T3 Code still needs. The
+//  * registry reading the checks just took is reused (readEnvironmentHives), so the PATH
+//  * lookups behind the accounts a row can name start no waiting `reg` either.
+//  */
+// async function statusExtras() {
+//   await readEnvironmentHives({ freshFor: 10 * 1000 });
+//   const reg = registry();
+//   const settings = loadSettings();
+//   const antigravity = await antigravityPresence().catch(() => null);
+//   const laneAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });
+//   return [...switchingListNeeds({ settings, accounts: laneAccounts }), ...t3SignInNeeds(currentT3Status({ settings, registry: reg }))];
+// }
+/**
+ * Local models' part of the status answer (core/ollama.js localModelsNeeds) is built from saved
+ * state: each try at adding the models, and whether this computer's Pi can run the chosen
+ * fallback, as the last status run read it. What a check of the server found is not kept here:
+ * a status run never asks the server, so it cannot know, and the page shows a check's answer as
+ * the result of something just done.
+ */
+// The page's last check of the server is no longer kept: one kept here was filed under the
+// address saved when it landed (two overlapping checks could be kept for the wrong address),
+// and nothing the command line does could clear it.
+// let ollamaChecked = null;
+let ollamaFallbackSeen = null;
+
+/**
+ * The other things the window draws in amber or red that take a run to find, beside the
+ * checks: switching list rows that cannot be used until fixed, sign-ins T3 Code still needs,
+ * MCP servers that need the person, shared rules or skills out of step, and whether this
+ * computer can run the chosen Local models fallback, each read the way its page reads it,
+ * writing nothing. The checks start the registry listing first in the same
+ * pass and this joins it (readEnvironmentHives), so the PATH lookups behind the accounts a row
+ * can name start no waiting `reg` and no second listing. Each part is found on its own: one
+ * that fails keeps its last answer rather than taking the others with it.
+ */
+const lastExtras = {};
+async function statusExtras() {
+  await readEnvironmentHives({ freshFor: 10 * 1000 });
+  const reg = registry();
+  const settings = loadSettings();
+  const part = async (name, find) => {
+    try {
+      lastExtras[name] = await find();
+    } catch (e) {
+      console.error(`status ${name} could not be read`, e);
+    }
+    return lastExtras[name] ?? [];
+  };
+  const parts = await Promise.all([
+    part('switching', async () => {
+      const antigravity = await antigravityPresence().catch(() => null);
+      const laneAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });
+      return switchingListNeeds({ settings, accounts: laneAccounts, registered: reg.accounts });
+    }),
+    part('t3', async () => t3SignInNeeds(currentT3Status({ settings, registry: reg }))),
+    // part('mcp', async () => {
+    //   const needs = mcpNeeds(mcpWindowState({ registry: loadServers(), clients: await cachedMcpClients(), sync: () => {} }));
+    //   attention.notice('mcp', JSON.stringify(needs));
+    //   return needs;
+    // }),
+    // part('shared', async () => {
+    //   const installedToolIds = await installedCustomizationToolIds();
+    //   const rules = rulesNeeds(rulesState(installedToolIds));
+    //   const skills = skillsNeeds(skillsState(installedToolIds));
+    //   attention.notice('rules', JSON.stringify(rules));
+    //   attention.notice('skills', JSON.stringify(skills));
+    //   return [...rules, ...skills];
+    // }),
+    // Each part is the kept answer while what it reads is unchanged (sharedNeeds), and is
+    // remembered under the name its page notices it by (sb:mcpState, sb:rulesState,
+    // sb:skillsSyncState) without starting another run: this run already holds it, so a
+    // page that later shows the same answer starts nothing, and one showing another does.
+    part('mcp', async () => {
+      const clients = await cachedMcpClients();
+      const needs = sharedNeeds.get('mcp', await mcpKey(clients), () => mcpNeeds(mcpWindowState({ registry: loadServers(), clients, sync: () => {} })));
+      attention.remember('mcp', JSON.stringify(needs));
+      return needs;
+    }),
+    part('shared', async () => {
+      const installedToolIds = await installedCustomizationToolIds();
+      const rules = sharedNeeds.get('rules', rulesKey(installedToolIds), () => rulesNeeds(rulesState(installedToolIds)));
+      const skills = sharedNeeds.get('skills', skillsKey(installedToolIds), () => skillsNeeds(skillsState(installedToolIds)));
+      attention.remember('rules', JSON.stringify(rules));
+      attention.remember('skills', JSON.stringify(skills));
+      return [...rules, ...skills];
+    }),
+    // Whether this computer's Pi can run the chosen Local models fallback, read without
+    // blocking (nothing is read when none is chosen). It is kept for statusFacts, which counts
+    // it with the rest of Local models; nothing here asks the Ollama server.
+    part('local-models', async () => {
+      ollamaFallbackSeen = await savedFallbackNowWithoutBlocking(settings);
+      return [];
+    }),
+  ]);
+  return parts.flat();
+}
+
+// const doctorRuns = oneRunAtATime(runDoctorChecks);
+// The one status answer (core/attention.js, statusKeeper): the last run of the checks and the
+// extras, and the facts read at the moment of asking. Whenever the answer would be drawn
+// differently it redraws everything at once: the tray icon, menu and hover, the window's
+// sentence and Health dot, and the Usage Monitor (refresh).
+const attention = statusKeeper({ check: runDoctorChecks, extras: statusExtras, facts: () => statusFacts(), redraw: () => refresh() });
+const doctorRuns = attention;
+
+/** What the status answer reads at the moment of asking; nothing here starts a run. */
+function statusFacts(inputs = trayFactsNow()) {
+  // return { settings: loadSettings(), running: gatewayServer.isRunning(), warnings: (opts) => trayWarningNeeds(inputs, opts) };
+  const settings = loadSettings();
+  return {
+    settings,
+    running: gatewayServer.isRunning(),
+    warnings: (opts) => trayWarningNeeds(inputs, opts),
+    // others: localModelsNeeds({ settings, check: ollamaChecked, fallbackNow: ollamaFallbackSeen }),
+    others: localModelsNeeds({ settings, fallbackNow: ollamaFallbackSeen }),
+  };
+}
+
+/**
+ * Redraws everything when the status answer has changed: after lending is turned on or off
+ * or a key is made or cancelled, which can change whether lending needs the person. A run of
+ * the checks does this itself.
+ */
+function noteStatusChange() {
+  attention.changed();
+}
+
+/**
+ * The status sentence now (core/attention.js, statusView): the last health checks and extras,
+ * the "When an account runs out" setting, whether lending is running and the tray's warnings,
+ * all read as they are at this moment. Nothing is run to build it, so the tray can ask on
+ * every redraw.
+ */
+function statusNow(inputs) {
+  return attention.answer(statusFacts(inputs));
+}
+
+ipcMain.handle('sb:doctor', (_e, opts) => (opts?.fresh ? doctorRuns.fresh() : doctorRuns.run()));
+
+// Whether the window is on screen, asked by the page before its first check at start-up.
+ipcMain.handle('sb:isWindowShown', () => Boolean(win && !win.isDestroyed() && win.isVisible()));
+// Whether anything needs the person, decided in core/attention.js from the health checks.
+// ipcMain.handle('sb:attention', async () => attentionSummary({ checks: await doctorRuns.recent(DOCTOR_REUSE_MS) }));
+// The answer is the status sentence too, which carries the same count and list, so the
+// Health dot and the sentence under the tab strip are drawn from one answer.
+ipcMain.handle('sb:attention', async () => {
+  await doctorRuns.recent(DOCTOR_REUSE_MS);
+  return statusNow();
 });
+// The same sentence from the checks already run, for a redraw that must not start them.
+ipcMain.handle('sb:status', () => statusNow());
 
 // A vendor status page belongs to the tool, not to any one account, so this needs
 // none of sb:doctor's account/settings gathering. `force` is what the Health tab's
 // "Check now" button sends to skip the shared five-minute cache.
-ipcMain.handle('sb:providerHealth', async (_e, force = false) => {
-  const health = await fetchAllProviderStatus({ force });
-  return TOOLS.map((t) => ({ id: t.id, name: t.name, ...health[t.id] }));
-});
+ipcMain.handle('sb:providerHealth', (_e, force = false) => loadServiceStatus(TOOLS, { fetchHealth: () => fetchAllProviderStatus({ force }), readInstalled: installedCustomizationToolIds }));
 
 /**
  * MCP servers. Switchboard keeps the definition (a name and an https url, or a local
@@ -1971,35 +2437,25 @@ ipcMain.handle('sb:providerHealth', async (_e, force = false) => {
  * and nothing is proxied: every client still signs in for itself and keeps its own
  * credentials.
  */
+// What the page draws is decided in core (mcpWindowState), which also shares every
+// account's servers first and says why each tool cannot take a server.
+// ipcMain.handle('sb:mcpState', async () => mcpWindowState({ registry: loadServers(), clients: await cachedMcpClients() }));
+// A page that shows a different set of MCP servers needing the person from the last run's
+// has the checks run again, so the status sentence follows what the page shows.
+// The answer is also kept for the status run (sharedNeeds), with the fingerprint taken
+// before the lists were read, so a file changed in between is read again on the next run.
 ipcMain.handle('sb:mcpState', async () => {
-  const reg = loadServers();
-  // Opening the tab is when someone wants to see every account's servers, so it is when
-  // they are shared across accounts. A failure here must not stop the tab from opening.
-  try { syncClientAccountMirrors(reg); } catch { /* the panel still shows what each file has */ }
   const clients = await cachedMcpClients();
-  // Only ask about clients that are actually here; reading a config for a tool that is
-  // not installed would report nothing anyway and just muddies the panel.
-  const usable = clients.filter((c) => c.available).map((c) => c.id);
-  return { servers: registrationMatrix(activeServers(reg, usable), usable), local: reg.servers, clients };
+  const key = await mcpKey(clients);
+  const state = mcpWindowState({ registry: loadServers(), clients });
+  const needs = mcpNeeds(state);
+  sharedNeeds.set('mcp', key, needs);
+  attention.notice('mcp', JSON.stringify(needs));
+  return state;
 });
 
 /** The browse screen: the whole catalogue, filtered, with the categories to filter by. */
-ipcMain.handle('sb:mcpBrowse', async (_e, { query = '', category = '' } = {}) => {
-  const reg = loadServers();
-  const all = browseServers(reg);
-  const clients = await cachedMcpClients();
-  const usable = clients.filter((c) => c.available).map((c) => c.id);
-  const matched = searchCatalog(all, { query, category });
-  return {
-    total: all.length,
-    matched: matched.length,
-    categories: categoriesOf(all),
-    // The catalogue ships with the application and is a few dozen rows, so it is sent
-    // whole. It was once capped at sixty, which hid four servers behind a search box on a
-    // screen whose whole job is to show what is available.
-    servers: registrationMatrix(matched, usable),
-  };
-});
+ipcMain.handle('sb:mcpBrowse', async (_e, { query = '', category = '' } = {}) => mcpBrowseState({ registry: loadServers(), clients: await cachedMcpClients(), query, category }));
 
 ipcMain.handle('sb:mcpAdd', (_e, payload = {}) => {
   const reg = loadServers();
@@ -2020,7 +2476,13 @@ ipcMain.handle('sb:mcpRemove', (_e, name) => {
 // cannot invent one.
 const resolveServer = (name) => resolveServerByName(name);
 
-ipcMain.handle('sb:mcpRegister', (_e, clientId, name) => registerServer(clientId, resolveServer(name)));
+// Through the same read-back as `switchboard mcp register` and "Add to my tools".
+ipcMain.handle('sb:mcpRegister', (_e, clientId, name) => registerAndConfirm(clientId, resolveServer(name)));
+
+// "Add to my tools": one server into every tool here that takes MCP servers, or into the
+// ones the person chose, with one line per tool saying what happened (core/mcp.js
+// addServerToTools).
+ipcMain.handle('sb:mcpAddToTools', async (_e, name, clientIds = null) => addServerToTools(resolveServer(name), await cachedMcpClients(), clientIds));
 
 ipcMain.handle('sb:mcpUnregister', (_e, clientId, name) => unregisterServer(clientId, resolveServer(name)));
 
@@ -2047,20 +2509,11 @@ ipcMain.handle('sb:customizationsState', async () => {
   return serializable;
 });
 
-ipcMain.handle('sb:customizationsMarketplace', (_e, opts = {}) => {
-  const all = loadMarketplaceCatalog();
-  const matched = searchMarketplace(all, opts);
-  return {
-    total: all.length,
-    matched: matched.length,
-    sources: MARKETPLACE_SOURCES,
-    items: matched,
-  };
-});
+ipcMain.handle('sb:customizationsMarketplace', (_e, opts = {}) => marketplacePage(loadMarketplaceCatalog(), opts));
 
 ipcMain.handle('sb:customizationsInstall', async (_e, { target = '', clients = [] } = {}) => {
   const cleanTarget = String(target ?? '').trim();
-  if (!cleanTarget) throw new Error('specify a marketplace item name or a GitHub owner/repo');
+  if (!cleanTarget) throw new Error('name an item from Browse, or a GitHub owner/repo');
   const installedToolIds = await installedCustomizationToolIds();
   if (cleanTarget.includes('/') || cleanTarget.startsWith('http')) {
     return installFromGitHub(cleanTarget, { clients, installedToolIds });
@@ -2096,31 +2549,82 @@ ipcMain.handle('sb:customizationsSyncRule', async (_e, { text = '', clients = []
 });
 // Rules from one source. State is a dry run, so opening the tab never writes anything;
 // saving a new list restarts the watcher on the new files and syncs straight away.
+// ipcMain.handle('sb:rulesState', async () => {
+//   const installedToolIds = await installedCustomizationToolIds();
+//   try {
+//     return { ...syncRules({ dryRun: true, installedToolIds }), last: lastRulesSync };
+//   } catch (e) {
+//     return { error: e.message, sources: loadRulesSources(), targets: [], last: lastRulesSync };
+//   }
+// });
+// The page's line and the status sentence read the same state (rulesState); a page that
+// shows a different answer from the last run's has the checks run again.
 ipcMain.handle('sb:rulesState', async () => {
   const installedToolIds = await installedCustomizationToolIds();
+  const state = rulesState(installedToolIds);
+  const needs = rulesNeeds(state);
+  sharedNeeds.set('rules', rulesKey(installedToolIds), needs);
+  attention.notice('rules', JSON.stringify(needs));
+  return state;
+});
+
+/** The shared rules as they stand, as a dry run that writes nothing. */
+function rulesState(installedToolIds) {
   try {
     return { ...syncRules({ dryRun: true, installedToolIds }), last: lastRulesSync };
   } catch (e) {
     return { error: e.message, sources: loadRulesSources(), targets: [], last: lastRulesSync };
   }
-});
+}
 
+// ipcMain.handle('sb:rulesSetSources', async (_e, sources = []) => {
+//   saveRulesSources(sources);
+//   return startRulesSync(await installedCustomizationToolIds());
+// });
+// An error core marked as holding a next step (core/command-text.js) is answered in the
+// window's words, so the window shows it in a message that stays rather than a toast.
 ipcMain.handle('sb:rulesSetSources', async (_e, sources = []) => {
-  saveRulesSources(sources);
+  try {
+    saveRulesSources(sources);
+  } catch (e) {
+    if (isMarked(e)) return windowFailure(e);
+    throw e;
+  }
   return startRulesSync(await installedCustomizationToolIds());
 });
 
 ipcMain.handle('sb:rulesSync', async () => runRulesSync(await installedCustomizationToolIds()));
 
+// What "Set up" on Add-ons, Rules lists before anything changes: every rules file the
+// first sync would replace or make. Read only.
+ipcMain.handle('sb:rulesSetupPlan', async () => planRulesSetup({ installedToolIds: await installedCustomizationToolIds() }));
+
 // Skills from the shared AI folder (core/skills-sync.js). State is a dry run, as for rules.
+// ipcMain.handle('sb:skillsSyncState', async () => {
+//   const installedToolIds = await installedCustomizationToolIds();
+//   try {
+//     return { ...syncSkills({ dryRun: true, installedToolIds }), last: lastSkillsSync };
+//   } catch (e) {
+//     return { error: e.message, skills: [], targets: [], last: lastSkillsSync };
+//   }
+// });
 ipcMain.handle('sb:skillsSyncState', async () => {
   const installedToolIds = await installedCustomizationToolIds();
+  const state = skillsState(installedToolIds);
+  const needs = skillsNeeds(state);
+  sharedNeeds.set('skills', skillsKey(installedToolIds), needs);
+  attention.notice('skills', JSON.stringify(needs));
+  return state;
+});
+
+/** The shared skills as they stand, as a dry run that writes nothing. */
+function skillsState(installedToolIds) {
   try {
     return { ...syncSkills({ dryRun: true, installedToolIds }), last: lastSkillsSync };
   } catch (e) {
     return { error: e.message, skills: [], targets: [], last: lastSkillsSync };
   }
-});
+}
 
 ipcMain.handle('sb:skillsSync', async () => runSkillsSync(await installedCustomizationToolIds()));
 
@@ -2130,7 +2634,14 @@ ipcMain.handle('sb:skillsSync', async () => runSkillsSync(await installedCustomi
 ipcMain.handle('sb:rulesHistory', (_e, file) => listRuleVersions(String(file ?? '')));
 
 ipcMain.handle('sb:rulesRestore', async (_e, file, version) => {
-  const restored = restoreRuleVersion(String(file ?? ''), String(version ?? ''));
+  // const restored = restoreRuleVersion(String(file ?? ''), String(version ?? ''));
+  let restored;
+  try {
+    restored = restoreRuleVersion(String(file ?? ''), String(version ?? ''));
+  } catch (e) {
+    if (isMarked(e)) return windowFailure(e);
+    throw e;
+  }
   return { restored, ...startRulesSync(await installedCustomizationToolIds()) };
 });
 
@@ -2180,7 +2691,13 @@ ipcMain.handle('sb:rulesAddSource', async () => {
     filters: [{ name: 'Rule files', extensions: ['md', 'txt'] }, { name: 'All files', extensions: ['*'] }],
   });
   if (picked.canceled || !picked.filePaths[0]) return { ok: false, ...sharedFolderSnapshot() };
-  saveRulesSources([...loadRulesSources(), picked.filePaths[0]]);
+  // saveRulesSources([...loadRulesSources(), picked.filePaths[0]]);
+  try {
+    saveRulesSources([...loadRulesSources(), picked.filePaths[0]]);
+  } catch (e) {
+    if (isMarked(e)) return { ...sharedFolderSnapshot(), ...windowFailure(e) };
+    throw e;
+  }
   startRulesSync(await installedCustomizationToolIds());
   return { ok: true, ...sharedFolderSnapshot() };
 });
@@ -2217,10 +2734,10 @@ ipcMain.handle('sb:automationsToggle', (_e, { id, enabled } = {}) => {
 ipcMain.handle('sb:automationsRun', (_e, id) => {
   const state = loadAutomations();
   const target = state.automations.find((a) => a.id === id);
-  if (!target) throw new Error(`Automation not found: ${id}`);
+  if (!target) throw new Error(`that scheduled prompt is no longer on the list (${id})`);
   recordAutomationRun(state, id, {
     status: 'launched',
-    summary: `Launched via Switchboard failover lane pool at ${new Date().toLocaleTimeString()}`,
+    summary: `Run noted at ${new Date().toLocaleTimeString()}; nothing runs saved prompts yet`,
   });
   saveAutomations(state);
   return { ok: true, item: target };
@@ -2266,7 +2783,7 @@ ipcMain.handle('sb:addBridge', (_e, entry) => {
   const settings = loadSettings();
   const label = entry.label.trim();
   const match = entry.match.trim();
-  if (settings.bridges.some((b) => b.match === match)) return { ok: false, error: 'that match text is already being watched' };
+  if (settings.bridges.some((b) => b.match === match)) return { ok: false, error: 'another background program already looks for that command-line text' };
   settings.bridges.push({ id: `bridge-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, label, match });
   saveSettings(settings);
   return { ok: true };
@@ -2284,7 +2801,7 @@ ipcMain.handle('sb:renameBridge', (_e, { id, label } = {}) => {
   if (problem) return { ok: false, error: problem };
   const settings = loadSettings();
   const bridge = settings.bridges.find((b) => b.id === id);
-  if (!bridge) return { ok: false, error: 'bridge not found' };
+  if (!bridge) return { ok: false, error: 'that background program is no longer on the list' };
   bridge.label = label.trim();
   saveSettings(settings);
   return { ok: true };
@@ -2424,9 +2941,18 @@ ipcMain.handle('sb:removeCustomApp', (_e, appId) => {
   return { ok: true };
 });
 
-ipcMain.handle('sb:antigravityQuota', (_e, force = false) => getAntigravityQuota(force));
+// ipcMain.handle('sb:antigravityQuota', (_e, force = false) => getAntigravityQuota(force));
+// The card's own reading is filed where the tray pass files its, so the Antigravity row on
+// the Switching list reads the figures the card has just drawn, not an older pass's.
+ipcMain.handle('sb:antigravityQuota', async (_e, force = false) => {
+  const reading = await getAntigravityQuota(force);
+  trayFacts.antigravityQuota = reading;
+  return reading;
+});
 
-ipcMain.handle('sb:antigravity', () => antigravityPresence());
+// ipcMain.handle('sb:antigravity', () => antigravityPresence());
+// With where Accounts shows it: a card only when it is installed or signed in.
+ipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));
 
 ipcMain.handle('sb:presence', () => detectPresence());
 
@@ -2623,7 +3149,7 @@ ipcMain.handle('sb:setUsageSource', async (_e, accountId) => {
   const account = registry().accounts.find((a) => a.id === accountId);
   if (!account) throw new Error(`no such account: ${accountId}`);
   const picked = await dialog.showOpenDialog(win, {
-    title: 'Choose the Claude Desktop profile folder for this account (it contains plan-usage-history.json)',
+    title: 'Choose the Claude Desktop folder that holds this account\'s usage (it contains plan-usage-history.json)',
     defaultPath: process.env.APPDATA ? path.join(process.env.APPDATA, 'Claude') : undefined,
     properties: ['openDirectory'],
   });
@@ -2633,7 +3159,7 @@ ipcMain.handle('sb:setUsageSource', async (_e, accountId) => {
     return { ok: false, error: 'Switchboard cannot identify this Claude account well enough to match Desktop usage safely.' };
   }
   if (!desktopFallbackIsUnambiguous(account)) {
-    return { ok: false, error: 'More than one registered Claude account belongs to this organization, so Desktop usage cannot be assigned to one card safely.' };
+    return { ok: false, error: 'More than one Claude account on Switchboard\'s list belongs to this organization, so Desktop usage cannot be assigned to one card safely.' };
   }
   const usage = readDesktopUsage(picked.filePaths[0], Date.now(), identity.organizationUuid);
   if (usage.error) {
@@ -2743,6 +3269,10 @@ ipcMain.handle('sb:updateLaneOrder', (_e, laneIds) => {
   return { ok: true };
 });
 
+// "Put my accounts on the list" on the Switching list, and "Add both accounts" under a tool
+// on Accounts: core decides which accounts go on and adds each row as the add form does.
+ipcMain.handle('sb:putOnList', (_e, toolId) => putOnListFromWindow(toolId, { loadSettings, saveSettings, accounts: () => registry().accounts, laneAccounts: () => resolveAllAccounts(registry()), activeId: (id) => activeAccount(registry(), id)?.id ?? null, refresh }));
+
 ipcMain.handle('sb:setLaneBudget', (_e, laneId, budget) => {
   try {
     saveSettings(setLaneBudget(loadSettings(), laneId, budget));
@@ -2784,6 +3314,9 @@ ipcMain.handle('sb:setNotifySettings', (_e, { webhookUrl, command, thresholds } 
     s.thresholds = { ...s.thresholds, ...thresholds };
   }
   saveSettings(s);
+  // The Getting started panel on Accounts names the two warning levels, and Accounts is not
+  // redrawn when its tab is opened again, so it is told here.
+  if (thresholds && typeof thresholds === 'object') refresh();
   return { ok: true };
 });
 
@@ -2796,7 +3329,7 @@ ipcMain.handle('sb:testNotify', async () => {
     accountId: 'test',
     accountLabel: 'Test Account',
     window: 'session',
-    windowLabel: 'Session (5h)',
+    windowLabel: 'Five-hour',
     usedPercent: 82,
     threshold: s.thresholds?.session ?? 80,
     resetsAt: Date.now() + 2 * 3600 * 1000,
@@ -2805,7 +3338,57 @@ ipcMain.handle('sb:testNotify', async () => {
 });
 
 ipcMain.handle('sb:gatewayState', async () => {
-  return gatewayServer.status();
+  const status = await gatewayServer.status();
+  // Recent activity words each request by what it asked for. Core reads that from the path
+  // by the rule that routed it, so a sub-path such as a token count is not mistaken for
+  // something Switchboard refused, and names the tool, so the page keeps no list of names.
+  // The Who may connect words come from core for the same reason: the T3 Code setup text
+  // names one of them, and the choices on the page must read the same.
+  // The setup box at the top of the tab ticks its steps from the same settings and readings
+  // (core/lending-steps.js). The start-up entry is read at most twice a minute, the rule the
+  // Accounts page keeps, because the tab is drawn again every five seconds while it shows.
+  // The status line under the box and the folded cards' statuses come from the same call,
+  // with lending's own reading of what it would lend first, so "ready" is never said while
+  // lending would refuse.
+  // Step 5 for WSL also needs the WSL distros (the same kept listing Connect T3 Code reads,
+  // so no new wsl.exe call). That reading and the T3 Code one are taken through core's
+  // lendingReadings, which hands either one that failed on as null, so the steps say it could
+  // not be read rather than no WSL or no environment, and a test holds that.
+  const settings = loadSettings();
+  // let t3Environments = [];
+  // try { t3Environments = currentT3Status(); } catch { t3Environments = null; }
+  // let wslDistros = null;
+  // try { wslDistros = await wslDistrosRead(); } catch { wslDistros = null; }
+  const { t3Environments, wslDistros } = await lendingReadings();
+  const setup = lendingSetup({
+    settings,
+    accounts: registry().accounts,
+    running: status.running === true,
+    startWithWindows: (await startup.fresh({ maxAgeMs: STARTUP_PAGE_MAX_AGE_MS })) ?? STARTUP_UNREAD,
+    t3Environments,
+    route: status.routes?.claude ?? null,
+    events: status.events ?? [],
+    wslDistros,
+  });
+  // How to connect shows each key's line with its masked hint only; Copy fetches the real
+  // line through sb:gatewayCopyConnectLine.
+  const connect = keyConnectViews(status.keys, status.endpointUrl, settings);
+  return { ...status, scopeWords: LENDING_SCOPE_WORDS, events: (status.events ?? []).map((ev) => ({ ...ev, ...gatewayRecordFacts(ev) })), setup, connect };
+});
+
+// Copy on How to connect: the line that connects another computer, with the access key
+// itself, goes straight onto the clipboard from here. The key is never sent to the window,
+// so it is never drawn there and cannot be read back out of the page.
+ipcMain.handle('sb:gatewayCopyConnectLine', async (_e, keyId) => {
+  try {
+    const { endpointUrl } = await gatewayServer.status();
+    const found = connectLineFor(loadSettings(), keyId, endpointUrl);
+    if (!found.ok) return found;
+    clipboard.writeText(found.line);
+    return { ok: true, keyLabel: found.keyLabel };
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  }
 });
 
 ipcMain.handle('sb:gatewayToggle', async (_e, enabled) => {
@@ -2815,10 +3398,13 @@ ipcMain.handle('sb:gatewayToggle', async (_e, enabled) => {
     gw.enabled = Boolean(enabled);
     s.gateway = gw;
     saveSettings(s);
-    const status = gw.enabled ? await gatewayServer.start() : await gatewayServer.stop();
-    return { ok: true, status };
+    const answer = gw.enabled ? await gatewayServer.start() : await gatewayServer.stop();
+    return { ok: true, status: answer };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
+  } finally {
+    // Also when the start failed: the sentence then says lending is off, as it is.
+    noteStatusChange();
   }
 });
 
@@ -2858,21 +3444,24 @@ ipcMain.handle('sb:gatewaySetPort', async (_e, port) => {
 
 ipcMain.handle('sb:gatewayCreateKey', async (_e, { label, scope } = {}) => {
   try {
-    const { settings, key, secret } = createGatewayKey(loadSettings(), { label, scope });
-    saveSettings(settings);
-    // Every scope, `lan` included: a LAN gateway's own WSL distros and local callers use
-    // the same key file and wrapper, and leaving them out made a `lan` key a hand install.
-    let provisioned = null;
-    try {
-      provisioned = await provisionLocalAndWslClient({
-        token: secret,
-        leaseScriptPath: path.join(here, '..', 'bin', 'switchboard-lease'),
-      });
-    } catch {
-      provisioned = null;
-    }
+    // const { settings, key, secret } = createGatewayKey(loadSettings(), { label, scope });
+    // saveSettings(settings);
+    // Every scope, `lan` included: a LAN gateway's own WSL distros and local callers use the
+    // same key file and wrapper, and leaving them out made a `lan` key a hand install. Core's
+    // makeAccessKeyForWindow puts the key in place exactly as `gateway provision-client` does,
+    // so the window and the command line agree; the box after it says when WSL may be
+    // refused with the key. The key itself stays in this process (makeAccessKeyForWindow answers
+    // without it): Copy on How to connect fetches the line through sb:gatewayCopyConnectLine
+    // when a person asks.
+    const { key, provisioned } = await makeAccessKeyForWindow(loadSettings(), { label, scope }, {
+      save: saveSettings,
+      provision: provisionLocalAndWslClient,
+      leaseScriptPath: path.join(here, '..', 'bin', 'switchboard-lease'),
+    });
     const status = await gatewayServer.status();
-    return { ok: true, key, secret, provisioned, status };
+    noteStatusChange();
+    // return { ok: true, key, secret, provisioned, status };
+    return { ok: true, key, provisioned, status };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
   }
@@ -2885,7 +3474,7 @@ ipcMain.handle('sb:gatewayInstallClient', async (_e, keyId = null) => {
     const entries = Object.values(map).filter((e) => e && typeof e.token === 'string' && !e.unreadable);
     const target = keyId ? map[keyId] : entries[0];
     if (!target || typeof target.token !== 'string') {
-      return { ok: false, error: 'No active client key found. Generate a client key first.' };
+      return { ok: false, error: 'There is no access key yet. Make an access key first.' };
     }
     const res = await provisionLocalAndWslClient({
       token: target.token,
@@ -2912,6 +3501,7 @@ ipcMain.handle('sb:gatewayRevokeKey', async (_e, keyId) => {
     const next = revokeGatewayKey(loadSettings(), keyId);
     saveSettings(next);
     const status = await gatewayServer.status();
+    noteStatusChange();
     return { ok: true, status };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
@@ -2922,7 +3512,10 @@ ipcMain.handle('sb:gatewayRevokeKey', async (_e, keyId) => {
 // core/t3env-run.js; one setup runs at a time, shared with the start-up refresh.
 ipcMain.handle('sb:t3EnvState', async () => {
   try {
-    return { ok: true, environments: currentT3Status(), distros: await wslDistrosCached(), local: process.platform === 'win32' };
+    // Each line carries core's words for its state (environmentStateView), so the window
+    // draws them and decides nothing.
+    const environments = currentT3Status().map((e) => ({ ...e, view: environmentStateView(e) }));
+    return { ok: true, environments, distros: await wslDistrosCached(), local: process.platform === 'win32' };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
   }
@@ -2940,12 +3533,60 @@ ipcMain.handle('sb:t3EnvSetup', async (_e, { targets = [], replaceSymlink = fals
     return res.value;
   } catch (e) {
     return { ok: false, error: String(e.message || e), lines };
+  } finally {
+    // A set-up environment changes whether lending being off needs the person, and what
+    // its checks and sign-ins say.
+    attention.recheckSoon();
   }
 });
 ipcMain.handle('sb:t3EnvForget', async (_e, targetId) => {
   try {
     forgetT3(String(targetId));
     return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  } finally {
+    attention.recheckSoon();
+  }
+});
+
+// Local models (Tools tab): the Ollama server, its two models, giving them to T3 Code and the
+// fallback. The same core functions as `switchboard t3 ollama` and `switchboard t3 setup
+// --ollama-only`. The server is asked only when the page asks (on opening it and on Check),
+// never on a timer; reading the page's state asks nothing over the network.
+ipcMain.handle('sb:localModels', async () => localModelsState({ settings: loadSettings(), distros: await wslDistrosCached().catch(() => []), local: process.platform === 'win32' }));
+// ipcMain.handle('sb:localModelsCheck', (_e, address) => checkOllama(typeof address === 'string' ? address : null));
+// ipcMain.handle('sb:localModelsFallback', (_e, choice) => { try { return { ok: true, ...setOllamaFallback(choice) }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+// // The answer is kept for the status answer (keptOllamaCheck), which is redrawn at once if it
+// // now reads differently, so a server the page found not working is counted without a run.
+// ipcMain.handle('sb:localModelsCheck', async (_e, address) => {
+//   const answer = await checkOllama(typeof address === 'string' ? address : null);
+//   ollamaChecked = keptOllamaCheck(ollamaChecked, answer, loadSettings());
+//   noteStatusChange();
+//   return answer;
+// });
+// The answer goes to the page only: it is the result of a check just done, which the status
+// answer does not count (a status run never asks the server, and a kept answer could be filed
+// under the wrong address or outlive a server that is back). A typed address the check saves
+// is a settings change, which starts a run of the checks by itself.
+ipcMain.handle('sb:localModelsCheck', (_e, address) => checkOllama(typeof address === 'string' ? address : null));
+// A model this computer cannot run is refused in the window's own words (a marked error,
+// core/command-text.js), which the page shows in a message that stays.
+ipcMain.handle('sb:localModelsFallback', (_e, choice) => {
+  try {
+    return { ok: true, ...setOllamaFallback(choice) };
+  } catch (e) {
+    if (isMarked(e)) return windowFailure(e);
+    return { ok: false, error: String(e.message || e) };
+  }
+});
+ipcMain.handle('sb:localModelsHandOver', (_e, targets) => handOverModels(targets));
+// Remove and Clear on Use in T3 Code: only Switchboard's own record of adding the models goes,
+// judged again from the settings as they are at the press (never forgetT3, which also drops a
+// T3 Code environment set up for lending).
+ipcMain.handle('sb:localModelsDrop', async (_e, targetId, how) => {
+  try {
+    return dropOllamaHandover(String(targetId), how, { distros: await wslDistrosCached().catch(() => []), local: process.platform === 'win32' });
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
   }

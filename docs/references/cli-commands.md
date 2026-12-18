@@ -95,6 +95,7 @@ Claude accounts the lease broker lends, so T3 there needs no Claude sign-in of i
 
 ```
 switchboard t3 ollama [url] [--json]
+switchboard t3 ollama fallback [qwen-7b|qwen-14b|off] [--json]
 switchboard t3 setup [local|wsl:<distro>|ssh:<host> ...] [--all] [--ollama-only] [--replace-symlink] [--no-proof] [--json]
 switchboard t3 status [--saved] [--json]
 switchboard t3 sign-in <local|wsl:<distro>|ssh:<host>>
@@ -113,6 +114,54 @@ when you want to review commands. Both lanes stay outside automatic account sele
 `switchboard run --fallback-lane qwen-7b -- "Explain this project"` tries the
 normal account pool first and uses Pi only when no account can start the run.
 It never replays a partially completed run on Pi. Use a plain prompt with these flags.
+
+`switchboard t3 ollama fallback qwen-7b` saves that lane as the fallback for
+`switchboard run -- "<prompt>"`: when no account lane can start the run, the prompt goes to
+Pi on this computer, on that model, with the same line as `--fallback-lane`. It is off until
+chosen, and `off` switches it off again. A model is refused until it could run: a server
+address has to be saved ("Configure Ollama first with t3 ollama <url>.") and this
+computer's own Pi has to have the models for that address ("This computer does not have the
+models yet. Run t3 setup local --ollama-only first.", or the same for "another server
+address"). A blank or unknown value is refused ("Choose qwen-14b, qwen-7b or off."), never
+read as off. With no value it prints the choice (`Fallback: qwen-7b`, or `Fallback: off`);
+`--json` prints `{ "fallback": "qwen-7b" }`, with `null` for off.
+
+A chosen model can stop being able to run later: the address changed, or this computer's Pi
+is gone. Then every command says it in one line, `Fallback: qwen-7b is chosen, but cannot
+run on this computer now: <reason>`, with the same reasons as above: `t3 ollama fallback`
+prints that line in place of `Fallback: qwen-7b` (`--json` adds `"fallbackCannotRun": {
+"reason": "older", "message": "..." }`, where reason is `not-set`, `missing` or `older`),
+`t3 ollama <url>` prints it after the model lines when the address it saved leaves the
+fallback unable to run (on stderr with `--json`, so that answer is unchanged), and `run`
+prints the reason no account lane could start the run and then that line, with exit 1,
+instead of starting Pi.
+
+Only a run that is nothing but one quoted argument of several words after `--` moves
+(`run -- "explain this project"`). Without `--fallback-lane` a run hands its words to the
+account's tool one by one, so anything else could mean the tool's own command or flag
+there: a run with its own options (`--spec`, `--account`, `--quiet`), a tool's flags
+(`run -- "fix it" --model opus`), a tool's command (`run -- mcp list`, `run -- update`), or
+unquoted words (`run -- explain this`) fails as before. `--lane` and `--fallback-lane`
+keep their own model and their released rule (any words after `--` whose first is not a
+flag, joined into one prompt for either lane). `switchboard dry-run` names the saved
+fallback whenever `run` with the same arguments would take it: the text form adds a
+`Fallback: qwen-7b (...)` line under the reason, `--json` adds a `fallback` field
+(`laneId`, `harness`, `model`), and `available` stays false with exit 1, since no account
+lane is free. When that model cannot run on this computer now, the added line is the one
+`run` stops with, and `--json` also carries `fallbackCannotRun` beside `fallback`. An
+explicit `--fallback-lane` is not part of the `dry-run` answer.
+
+The window's Tools, Local models page sets the same value, and checks the server, adds the
+models to T3 Code and changes the address with the same code as `t3 ollama` and
+`t3 setup --ollama-only`. Giving the models to an environment, from either, is remembered
+with its time, address and outcome, and the window lists every environment so remembered
+(an ssh computer given the models with `t3 setup ssh:<host> --ollama-only` too). A
+settings file that cannot be written costs only that note: every environment is still
+tried, and the report adds a line saying the note was not kept. `t3 forget <target>` forgets
+only an environment set up for lending, as before, and leaves the note. The window's Remove
+(for an environment listed only because of its note) and Clear (for one whose last try
+failed) drop the note alone and have no command. `switchboard t3 ollama ""` and
+an address of spaces are refused as they always were.
 
 - A bare name is a WSL distro when one by that name exists, otherwise an ssh host (an alias
   from `~/.ssh/config` works). With no target, every WSL distro is set up. `--all` sets up
@@ -166,8 +215,9 @@ It never replays a partially completed run on Pi. Use a plain prompt with these 
   `settings.json.before-switchboard-<time>`, a settings file that cannot be read is never
   overwritten, and if T3 saved the file while the setup ran it is planned again.
 - The proof sends one short message per account through its wrapper on the target (Haiku),
-  from the home folder, and reports which answered. An account out of allowance at that
-  moment is reported as such and does not make the environment fail. `--no-proof` skips it.
+  from the home folder, and reports which answered. An account that could
+  not be lent at that moment (at its limit, or its sign-in on this computer has run out) is
+  reported as not proven and does not make the environment fail. `--no-proof` skips it.
 - A symlinked `switchboard-lease` (a developer's link into a checkout) is left alone and
   named; `--replace-symlink` installs a copy instead.
 - Codex and Antigravity get the same entries the main machine has: one Codex entry per Codex
@@ -211,7 +261,7 @@ It never replays a partially completed run on Pi. Use a plain prompt with these 
   setup or proof failed, its key was revoked, the start-up refresh failed, or, on this machine,
   T3 would start a real Claude found in a wrapper folder), each with its age. It asks
   every machine at once which Codex and Antigravity sign-ins are done (read-only) and saves the
-  answer with its time, so `--saved` and the Gateway tab show it afterwards with its age; a
+  answer with its time, so `--saved` and the Other places tab show it afterwards with its age; a
   machine that does not answer keeps its last reading and is marked as not reached, with the
   reason. A Codex state it cannot read keeps what was known before. When there is nothing to
   ask (no Codex account, Antigravity not in use) no machine is contacted. `--saved` skips the
@@ -225,7 +275,7 @@ It never replays a partially completed run on Pi. Use a plain prompt with these 
   settings and never proves. Because it proves nothing and adds no account, it leaves the result
   of the last full setup as it was; if the refresh itself fails, the environment shows as not
   working with that reason until the next run. `t3 forget` stops listing one;
-  nothing on the machine is changed. The Gateway tab's T3 Code Environments card does all of
+  nothing on the machine is changed. The Other places tab's Connect T3 Code card does all of
   this in clicks.
 - The lease wrapper itself passes `--version` and `--help` straight to claude without
   borrowing (T3 checks each provider with `--version` every few minutes), refuses to run

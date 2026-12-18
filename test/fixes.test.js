@@ -70,7 +70,7 @@ test('unregister-account removes the registration and leaves the folder alone', 
   });
 
   assert.equal(result.ok, true);
-  assert.match(result.did, /untouched/);
+  assert.match(result.did, /its sign-in stay/);
   assert.ok(written, 'the change is saved');
   assert.deepEqual(written.accounts.map((a) => a.id), ['claude-default']);
 });
@@ -83,6 +83,6 @@ test('unregister-account says so rather than failing when the account is already
   });
 
   assert.equal(result.ok, true);
-  assert.match(result.did, /no longer registered/);
+  assert.match(result.did, /no longer on Switchboard's list/);
   assert.equal(written, null, 'nothing to change means nothing is written');
 });

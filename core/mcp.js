@@ -43,7 +43,7 @@ export const FEATURED = [
     name: 'atlassian',
     label: 'Atlassian (Jira, Confluence)',
     url: 'https://mcp.atlassian.com/v1/mcp',
-    note: 'Registers itself automatically and needs no client secret.',
+    note: 'Signs in by itself, with no secret to set up first.',
   },
   {
     name: 'sentry',
@@ -76,7 +76,7 @@ export const FEATURED = [
     // work. Naming the clients that can use it stops the attempt rather than explaining
     // the wreckage afterwards.
     only: ['claude'],
-    caveat: 'Only clients Slack has pre-registered can sign in. Others cannot use it at all.',
+    caveat: 'Only apps Slack has approved in advance can sign in. Others cannot use it at all.',
   },
 ].map((s) => ({ ...s, transport: s.transport ?? 'http', featured: true }));
 
@@ -198,7 +198,7 @@ export const CLIENTS = {
     listArgs: () => ['mcp', 'list'],
     site: 'https://developers.openai.com/codex',
     format: 'toml',
-    configFile: () => path.join(readUserEnv('CODEX_HOME') || path.join(os.homedir(), '.codex'), 'config.toml'),
+    configFile: () => codexConfigFile(),
   },
   /**
    * Antigravity's `agy` CLI. Its flags must come before the server name; a flag placed
@@ -275,6 +275,29 @@ export const CLIENTS = {
     configFile: () => path.join(process.env.APPDATA || path.join(os.homedir(), '.config'), 'Code', 'User', 'mcp.json'),
   },
 };
+
+/** Codex's own config. CODEX_HOME moves the folder it sits in. */
+export function codexConfigFile(envReader = readUserEnv, home = os.homedir()) {
+  return path.join(envReader('CODEX_HOME') || path.join(home, '.codex'), 'config.toml');
+}
+
+/**
+ * The config a tool's own command writes to, for the environment the command ran with.
+ * The command inherits that environment, so a terminal Switchboard opened on a second
+ * Codex account (its own CODEX_HOME) adds the server to that account's config.toml, which
+ * is not the one the saved default points at. Only the tools whose own command writes the
+ * config are here; Switchboard writes the others itself, into the file it reads.
+ */
+export function commandConfigFiles(clientId, env = process.env, home = os.homedir()) {
+  const get = (name) => {
+    const key = Object.keys(env ?? {}).find((k) => (process.platform === 'win32' ? k.toUpperCase() === name : k === name));
+    return key && env[key] ? String(env[key]) : null;
+  };
+  if (clientId === 'claude') return [claudeUserConfigFile(get, home)];
+  if (clientId === 'codex') return [codexConfigFile(get, home)];
+  if (clientId === 'antigravity') return [antigravityConfigFile(get, home)];
+  return [];
+}
 
 /**
  * Claude Code keeps user-scope servers in `.claude.json`, but where that file lives
@@ -510,7 +533,16 @@ export function parseClaudeAuthorizedUrls(text) {
  */
 export function parseJsonServerEntries(text, rootKey) {
   try {
-    const map = JSON.parse(text)?.[rootKey];
+    return serverEntriesOf(JSON.parse(text), rootKey);
+  } catch {
+    return [];
+  }
+}
+
+/** The same, from a config already parsed (one pass parses each file once, readsOnce). */
+function serverEntriesOf(doc, rootKey) {
+  try {
+    const map = doc?.[rootKey];
     if (!map || typeof map !== 'object' || Array.isArray(map)) return [];
     return Object.entries(map)
       .filter(([, entry]) => !(entry && typeof entry === 'object' && entry.disabled === true))
@@ -659,7 +691,7 @@ export function addServer(registry, { name, url, command, args, env, label, note
   };
   assertValidServer(candidate);
   if (registry.servers.some((s) => s.name === name)) {
-    throw new Error(`a server named ${name} is already registered`);
+    throw new Error(`an MCP server named ${name} is already on the list`);
   }
   // A url wins when both arrive, exactly as it does when the server is registered, so what
   // is stored is what a client would actually be given.
@@ -868,7 +900,10 @@ function client(clientId) {
   return c;
 }
 
-const execOpts = { windowsHide: true, timeout: 60000 };
+// How long a tool's own MCP command may take before it is stopped. The window's line for
+// a command stopped this way names the same time (addFailureReason).
+const MCP_CLI_TIMEOUT_MS = 60000;
+const execOpts = { windowsHide: true, timeout: MCP_CLI_TIMEOUT_MS };
 
 function runMcpCli(bin, rawArgs) {
   if (process.platform === 'win32') {
@@ -934,6 +969,186 @@ export function supportsClient(server, clientId) {
 }
 
 /**
+ * Why a server cannot be put into one client, in one sentence, or null when it can.
+ *
+ * Two different reasons, said apart. A server that cannot work in that client at all
+ * (Slack's pre-registered sign-in) says so in the catalogue's own caveat. A server that
+ * could work there but that Switchboard has no safe way to write (a name another client
+ * may refuse, a command line with characters that would reach a shell, a loopback
+ * address) has to be set up inside that client, and the sentence names which part is the
+ * problem, so nobody goes off to fix the wrong thing. The window's greyed entries and the
+ * lines after "Add to my tools" both read this, so they cannot disagree.
+ */
+export function cannotAddReason(server, clientId) {
+  const clientName = CLIENTS[clientId]?.name ?? String(clientId);
+  const name = server?.label || server?.title || server?.name;
+  if (!supportsClient(server, clientId)) return server?.caveat || `${name} cannot be used from ${clientName}.`;
+  if (canRegister(server)) return null;
+  if (!isValidServerName(server?.name)) {
+    return `${name} has a name Switchboard does not copy between tools (lowercase letters, digits and hyphens only), so it has to be set up inside ${clientName}.`;
+  }
+  if (!server?.url) {
+    return `${name} starts a program with characters Switchboard will not put on a command line, so it has to be set up inside ${clientName}.`;
+  }
+  return `Switchboard adds remote https servers only, so ${name} has to be set up inside ${clientName}.`;
+}
+
+/**
+ * Whether a tool is signed in to a server, as far as Switchboard can tell:
+ * 'none' when there is nothing to sign in to (a program the tool starts itself, or a
+ * loopback address), 'signed-in' or 'needed' when the tool records its sign-ins where
+ * Switchboard can read them, and 'unknown' when it does not. Codex, Antigravity, Junie
+ * and VS Code keep theirs in places Switchboard cannot read, so for them the honest
+ * answer is unknown, never a guess either way.
+ */
+export function signInState(server, clientId, readAuth = authorizedUrls) {
+  if (!isValidHttpUrl(server?.url)) return 'none';
+  const urls = readAuth(clientId);
+  if (urls === null || urls === undefined) return 'unknown';
+  return urls.includes(server.url) ? 'signed-in' : 'needed';
+}
+
+/**
+ * The one line the window shows for one tool after "Add to my tools", built only from
+ * what happened and what Switchboard can read afterwards.
+ */
+export function addOutcomeLine(result) {
+  const who = result.clientName;
+  const signIn = {
+    needed: `. Sign in to it inside ${who} the first time it connects.`,
+    unknown: ', sign-in not known.',
+    'signed-in': ', and already signed in.',
+    none: '.',
+  }[result.signIn] ?? '.';
+  if (result.outcome === 'added') return `${who}: added${signIn}`;
+  if (result.outcome === 'already') return `${who}: already had it${signIn}`;
+  if (result.outcome === 'cannot') return `${who}: cannot use it. ${result.reason}`;
+  if (result.outcome === 'unknown') return `${who}: not known whether it was added. ${result.reason}`;
+  return `${who}: could not add it. ${result.reason}`;
+}
+
+/**
+ * Why adding a server to one tool failed, in fixed words, one sentence for each kind of
+ * failure Switchboard can tell apart. The window keeps these lines on screen, so nothing
+ * a tool printed and no command line goes into them: either can carry a key, in more
+ * shapes than any cleaning can be trusted to catch. Where the tool had something of its
+ * own to say, the line ends by saying how to read it: add the server inside that tool.
+ * The command line still prints the tool's own reason (registerServer's message),
+ * because a terminal is the person's own.
+ */
+export function addFailureReason(kind, clientName) {
+  const who = clientName;
+  const ownWords = ` To see ${who}'s own message, add the server inside ${who}.`;
+  switch (kind) {
+    case 'not-listed': return `${who} said it added it, but its config does not list it.`;
+    case 'tool-error': return `${who}'s own command reported an error.${ownWords}`;
+    case 'timeout': return `${who} did not answer within ${MCP_CLI_TIMEOUT_MS / 1000} seconds, so Switchboard stopped waiting.${ownWords}`;
+    case 'missing': return `${who} is not on this computer.`;
+    case 'cannot': return `This server cannot be used from ${who}.`;
+    case 'refused': return 'Switchboard does not add this server\'s address or command, so nothing was tried.';
+    case 'config': return `${who}'s config file could not be written, or it will not parse, so Switchboard left it alone.`;
+    default: return 'Switchboard ran into a problem of its own while adding it.';
+  }
+}
+
+/**
+ * Register one server with one tool, then read the tool's config back. Both front ends
+ * add through here, so they give the same answer for the same state.
+ *
+ * Two configs are read back: the ones Switchboard reads for that tool, and the one the
+ * tool's command was pointed at by the environment it ran with (commandConfigFiles). They
+ * differ in a terminal Switchboard opened on a second Codex account, or a run through a
+ * lane on one: the command adds the server to that account's config, which is true, and
+ * reading only the saved default's config called that a failure. Found in either counts
+ * as added (`confirmed: true`). Found in neither, with both read: a failure, thrown like
+ * any other with `kind` 'not-listed', so the command line ends the way it ends for a
+ * failed register. Found in neither, with one that could not be read: `confirmed: null`
+ * with the reason, which is not a failure, because nobody knows.
+ *
+ * The window and the command line both call this with no `env`, so both run the tool's
+ * command with this process's own environment and read back the same two places: for the
+ * command line that is its terminal's, for the window the one Switchboard started with.
+ * So a window started before a Codex account switch adds to the account it started with,
+ * and says so truly, while its rows read the account new terminals use. `register`,
+ * `readList` and `env` exist for the tests, which must not reach a real tool or a real
+ * config file; `env` stands for the environment the command inherits.
+ */
+export async function registerAndConfirm(clientId, server, { register = registerServer, readList = readServerNames, env = process.env } = {}) {
+  const res = await register(clientId, server);
+  const name = CLIENTS[clientId]?.name ?? String(clientId);
+  const readBack = (...args) => {
+    try { return readList(clientId, ...args); } catch { return { names: [], unreadable: true }; }
+  };
+  const own = commandConfigFiles(clientId, env);
+  const reads = [readBack(), ...(own.length ? [readBack(own)] : [])];
+  if (reads.some((r) => r.names.includes(server.name))) return { ...res, confirmed: true };
+  if (reads.some((r) => r.unreadable)) {
+    return { ...res, confirmed: null, reason: `${name} said it added it, but its config could not be read afterwards.` };
+  }
+  const err = new Error(`${name} could not add ${server.name}: ${addFailureReason('not-listed', name)}`);
+  err.kind = 'not-listed';
+  throw err;
+}
+
+/**
+ * Put one server into several tools and say, for each, what happened. A tool that
+ * cannot take the server is never tried (its line gives the reason), one whose config
+ * already lists it is left alone, and one whose own command fails is reported without
+ * stopping the others. "Added" is said only once the server's name reads back from that
+ * tool's config (registerAndConfirm). A config that cannot be read beforehand says
+ * nothing either way, so the tool is asked and the read-back afterwards decides.
+ *
+ * A failure's line gives the fixed reason for its kind (addFailureReason), never the
+ * tool's own words. `register`, `readList` and `readAuth` exist for the tests, which
+ * must not reach a real tool or a real config file.
+ */
+export async function addServerToClients(server, clientIds, {
+  register = registerServer,
+  readList = readServerNames,
+  readAuth = authorizedUrls,
+  env = process.env,
+} = {}) {
+  const results = [];
+  for (const id of clientIds) {
+    const clientName = CLIENTS[id]?.name ?? String(id);
+    const base = { clientId: id, clientName };
+    const reason = cannotAddReason(server, id);
+    let result;
+    if (reason) {
+      result = { ...base, outcome: 'cannot', reason };
+    } else {
+      let before = null;
+      try { before = readList(id); } catch { before = null; }
+      if (before && before.names.includes(server.name)) {
+        result = { ...base, outcome: 'already', signIn: signInState(server, id, readAuth) };
+      } else {
+        try {
+          const res = await registerAndConfirm(id, server, { register, readList, env });
+          result = res.confirmed === null
+            ? { ...base, outcome: 'unknown', reason: res.reason }
+            : { ...base, outcome: 'added', signIn: signInState(server, id, readAuth) };
+        } catch (e) {
+          result = { ...base, outcome: 'failed', reason: addFailureReason(e?.kind, clientName) };
+        }
+      }
+    }
+    results.push({ ...result, line: addOutcomeLine(result) });
+  }
+  return results;
+}
+
+/**
+ * "Add to my tools" from the window (sb:mcpAddToTools): one server into every tool here
+ * that takes MCP servers, or into the ones the person chose. Only tools that are here are
+ * tried, and a chosen id that is not one of them is ignored rather than trusted.
+ */
+export async function addServerToTools(server, clients, clientIds = null, opts = {}) {
+  const here = (Array.isArray(clients) ? clients : []).filter((c) => c.available).map((c) => c.id);
+  const chosen = Array.isArray(clientIds) ? here.filter((id) => clientIds.includes(id)) : here;
+  return { server: server.name, title: server.label || server.title || server.name, results: await addServerToClients(server, chosen, opts) };
+}
+
+/**
  * Trim a CLI failure down to the part a person can act on.
  *
  * Raw, these arrive as the whole invocation followed by the tool's own stack of prefixes:
@@ -952,6 +1167,25 @@ export function cleanCliError(text) {
   const kept = parts.filter((p) => (seen.has(p.toLowerCase()) ? false : seen.add(p.toLowerCase())));
   const out = (kept.length ? kept[kept.length - 1] : s).trim();
   return out || 'the command failed without saying why';
+}
+
+/**
+ * Which kind of failure a tool's own command ended in, for the window's fixed reasons
+ * (addFailureReason). Stopped by the time limit, or a program that could not be found
+ * (on Windows the command prompt says so in its own fixed words); anything else is the
+ * tool's own error.
+ */
+function commandFailureKind(e) {
+  if (e?.killed === true) return 'timeout';
+  if (e?.code === 'ENOENT' || /is not recognized as an internal or external command/i.test(String(e?.stderr ?? ''))) return 'missing';
+  return 'tool-error';
+}
+
+/** Mark an error with its kind of failure, leaving its message exactly as it was. */
+function withKind(e, kind) {
+  const err = e instanceof Error ? e : new Error(String(e));
+  err.kind = kind;
+  return err;
 }
 
 /**
@@ -1108,36 +1342,51 @@ function removeFromClientMirrorFiles(clientId, name, files = clientConfigFiles(c
 /**
  * Register one server with one client. Sign-in is the client's own business and may
  * open a browser; that is the vendor's flow and Switchboard neither drives nor sees it.
+ *
+ * Every error thrown carries a `kind` (see addFailureReason), so the window can say which
+ * kind of failure it was without repeating the message, which holds the tool's own words.
+ * `run` and `files` exist for the tests, as for unregisterServer: the client's CLI and the
+ * lists it reads can be replaced, so no real CLI or config is reached.
  */
-export async function registerServer(clientId, server) {
+export async function registerServer(clientId, server, { run = runMcpCli, files } = {}) {
   const c = client(clientId);
-  assertValidServer(server);
+  try {
+    assertValidServer(server);
+  } catch (e) {
+    throw withKind(e, 'refused');
+  }
   if (!supportsClient(server, c.id)) {
-    throw new Error(`${server.label ?? server.name} cannot be used from ${c.name}.`);
+    throw withKind(new Error(`${server.label ?? server.name} cannot be used from ${c.name}.`), 'cannot');
   }
   if (c.via === 'file') {
-    const file = c.configFile();
-    const out = upsertJsonServer(readIfPresent(file), c.rootKey, server.name, c.entry(server));
-    writeConfig(file, out);
+    const file = files ? files[0] : c.configFile();
+    try {
+      const out = upsertJsonServer(readIfPresent(file), c.rootKey, server.name, c.entry(server));
+      writeConfig(file, out);
+    } catch (e) {
+      throw withKind(e, 'config');
+    }
     return { ok: true, client: c.id, server: server.name, output: `Wrote ${server.name} to ${file}` };
   }
 
   // Some CLIs write the entry and then fail signing in, leaving a server the client lists
   // but cannot use. Left alone it reads as registered, which is the opposite of the truth,
   // so anything this call created is taken back out before the error is reported.
-  const wasThere = registeredNames(c.id).includes(server.name);
+  const lists = files ?? clientConfigFiles(c.id);
+  const wasThere = registeredNames(c.id, lists).includes(server.name);
   try {
-    const { stdout, stderr } = await runMcpCli(c.bin, c.addArgs(server));
-    if (c.entry) addToClientMirrorFiles(c.id, server.name, c.entry(server));
+    const { stdout, stderr } = await run(c.bin, c.addArgs(server));
+    if (c.entry) addToClientMirrorFiles(c.id, server.name, c.entry(server), lists);
     return { ok: true, client: c.id, server: server.name, output: `${stdout ?? ''}${stderr ?? ''}`.trim() };
   } catch (e) {
-    if (!wasThere && registeredNames(c.id).includes(server.name) && c.removeArgs) {
+    if (!wasThere && registeredNames(c.id, lists).includes(server.name) && c.removeArgs) {
       try {
-        await runMcpCli(c.bin, c.removeArgs(server));
+        await run(c.bin, c.removeArgs(server));
       } catch { /* best effort: the reported failure matters more than a tidy rollback */ }
     }
     const err = new Error(`${c.name} could not add ${server.name}: ${cleanCliError(e?.stderr || e?.message || e)}`);
     err.rolledBack = !wasThere;
+    err.kind = commandFailureKind(e);
     throw err;
   }
 }
@@ -1248,11 +1497,12 @@ export function pruneBackups(file, keep = BACKUPS_KEPT, fsImpl = fs) {
  * For a client that keeps several lists, a server in any of them counts: the sync makes
  * them agree, and until it has, the server is still one a session of that client can use.
  */
-export function registeredServers(clientId, files = clientConfigFiles(clientId)) {
+export function registeredServers(clientId, files = clientConfigFiles(clientId), reads = readsOnce({ keep: false })) {
   const c = client(clientId);
   if (c.format === 'toml') {
     try {
-      return parseCodexServerEntries(fs.readFileSync(files[0], 'utf8'));
+      // return parseCodexServerEntries(fs.readFileSync(files[0], 'utf8'));
+      return parseCodexServerEntries(reads.text(files[0]));
     } catch {
       return []; // no config yet, or unreadable: nothing is registered as far as we can tell
     }
@@ -1260,7 +1510,8 @@ export function registeredServers(clientId, files = clientConfigFiles(clientId))
   const byName = new Map();
   for (const file of files) {
     try {
-      for (const entry of parseJsonServerEntries(fs.readFileSync(file, 'utf8'), c.rootKey)) {
+      // for (const entry of parseJsonServerEntries(fs.readFileSync(file, 'utf8'), c.rootKey)) {
+      for (const entry of serverEntriesOf(reads.doc(file), c.rootKey)) {
         if (!byName.has(entry.name)) byName.set(entry.name, entry);
       }
     } catch { /* no config there yet */ }
@@ -1268,9 +1519,137 @@ export function registeredServers(clientId, files = clientConfigFiles(clientId))
   return [...byName.values()];
 }
 
+/**
+ * How the MCP lists are read: each file's text, and the same text parsed (null when it is
+ * empty or will not parse; a file that cannot be read throws, as fs does). With `keep`, one
+ * pass over the lists (mcpWindowState) reads and parses each file once, however many
+ * questions it asks of it: a Claude Code config holds the whole history of its sessions
+ * and runs to megabytes, and was read three times a pass. Without it every call reads the
+ * file afresh, as the callers that ask one question expect.
+ */
+export function readsOnce({ keep = true } = {}) {
+  const texts = new Map();
+  const docs = new Map();
+  const text = (file) => {
+    if (!keep) return fs.readFileSync(file, 'utf8');
+    if (!texts.has(file)) {
+      try { texts.set(file, { text: fs.readFileSync(file, 'utf8') }); } catch (error) { texts.set(file, { error }); }
+    }
+    const got = texts.get(file);
+    if (got.error) throw got.error;
+    return got.text;
+  };
+  const doc = (file, already = undefined) => {
+    if (keep && docs.has(file)) return docs.get(file);
+    const raw = already ?? text(file);
+    let parsed = null;
+    try { parsed = raw.trim() ? JSON.parse(raw) : null; } catch { parsed = null; }
+    if (keep) docs.set(file, parsed);
+    return parsed;
+  };
+  return { text, doc };
+}
+
 /** Just the names, for the callers that only need to know whether a server is there. */
 export function registeredNames(clientId, files) {
   return registeredServers(clientId, files).map((s) => s.name);
+}
+
+/**
+ * What a client has, told apart from what could not be read. `names` are the servers in
+ * every list that could be read; `unreadable` is true when a list that exists could not
+ * be read, is empty, will not parse, or holds something other than a server map (an
+ * empty JSON file is most likely one its tool is part way through writing). A list that
+ * does not exist yet is simply empty. `unreadableCount` is how many lists that exist could
+ * not be read. `partial` is true when a list could not be read and another of the same
+ * tool could (Claude Code and Antigravity keep several), so what is named is known and only
+ * the rest is not.
+ *
+ * registeredServers keeps its old answer, an unreadable list counting as empty, for the
+ * callers that only show what is there. A yes or no about one server reads this instead,
+ * so a file nobody could read is never taken for one that does not list it.
+ */
+export function readServerNames(clientId, files = clientConfigFiles(clientId), reads = readsOnce({ keep: false })) {
+  const c = client(clientId);
+  const names = new Set();
+  let unreadableCount = 0;
+  let read = 0;
+  for (const file of c.format === 'toml' ? files.slice(0, 1) : files) {
+    let text;
+    try {
+      // text = fs.readFileSync(file, 'utf8');
+      text = reads.text(file);
+    } catch (e) {
+      if (e?.code !== 'ENOENT') unreadableCount += 1;
+      continue;
+    }
+    if (c.format === 'toml') {
+      for (const s of parseCodexServerEntries(text)) names.add(s.name);
+      read += 1;
+      continue;
+    }
+    // let doc = null;
+    // try { doc = text.trim() ? JSON.parse(text) : null; } catch { doc = null; }
+    const doc = reads.doc(file, text);
+    const map = doc && typeof doc === 'object' && !Array.isArray(doc) ? doc[c.rootKey] : null;
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc)
+      || (map !== undefined && (!map || typeof map !== 'object' || Array.isArray(map)))) {
+      unreadableCount += 1;
+      continue;
+    }
+    // for (const s of parseJsonServerEntries(text, c.rootKey)) names.add(s.name);
+    for (const s of serverEntriesOf(doc, c.rootKey)) names.add(s.name);
+    read += 1;
+  }
+  const unreadable = unreadableCount > 0;
+  return { names: [...names], unreadable, unreadableCount, partial: unreadable && read > 0 };
+}
+
+/**
+ * One line for each tool whose MCP list could not be read, for the top of the window's
+ * MCP servers and Browse. A tool that keeps several lists and could read some of them
+ * (`partial`) is said so: the servers read from those are known, the rest are not. The
+ * line says how many lists could not be read when that is more than one, because "one of
+ * its configs" for two was a number the code had not counted. The window's rows then show
+ * that tool as not known for each server it was not read to have (withUnknownTools), and
+ * `switchboard mcp list` prints the same state as `unknown`.
+ */
+export function unreadableConfigLines(clientIds, readList = readServerNames) {
+  const lines = [];
+  for (const id of clientIds ?? []) {
+    let read;
+    try { read = readList(id); } catch { read = { unreadable: true, partial: false }; }
+    if (read?.unreadable !== true) continue;
+    const clientName = CLIENTS[id]?.name ?? String(id);
+    const count = Number.isInteger(read.unreadableCount) && read.unreadableCount > 1 ? read.unreadableCount : 1;
+    const which = count > 1 ? `${count} of its configs` : (read.partial === true ? 'one of its configs' : 'its config');
+    const line = read.partial === true
+      ? `Not known which other MCP servers ${clientName} has: Switchboard could not read ${which}.`
+      : `Not known which MCP servers ${clientName} has: Switchboard could not read ${which}.`;
+    lines.push({ clientId: id, clientName, line });
+  }
+  return lines;
+}
+
+/**
+ * The window's copy of the rows, with each tool whose list could not be read shown as not
+ * known rather than off: a server that tool was not read to have gets the state 'unknown'
+ * and, in `unknown`, one sentence for the row. A server it was read to have keeps its
+ * state, because that much is known. Kept apart from registrationMatrix for the same
+ * reason as withCannotReasons: `switchboard mcp list --json` prints those rows as they are.
+ */
+export function withUnknownTools(rows, unreadableIds = []) {
+  const ids = Array.isArray(unreadableIds) ? unreadableIds : [];
+  return (rows ?? []).map((s) => {
+    const unknown = {};
+    const state = { ...(s.state ?? {}) };
+    for (const id of ids) {
+      if (state[id] !== 'off') continue;
+      state[id] = 'unknown';
+      unknown[id] = `Not known whether ${CLIENTS[id]?.name ?? String(id)} has it.`;
+    }
+    return { ...s, state, unknown };
+  });
 }
 
 /**
@@ -1451,6 +1830,114 @@ export function registrationMatrix(servers, clientIds = Object.keys(CLIENTS), re
       return [id, auth[id].has(s.url) ? 'ready' : 'needs-auth'];
     })),
   }));
+}
+
+/**
+ * The window's copy of registrationMatrix rows: each row also carries `cannot`, one
+ * sentence (cannotAddReason) for every client that cannot take that server, for its
+ * greyed entries and its ticks. Kept apart from registrationMatrix because
+ * `switchboard mcp list --json` prints those rows as they are, and a `--json` shape does
+ * not change for the window's sake.
+ */
+export function withCannotReasons(rows, clientIds = Object.keys(CLIENTS)) {
+  return (rows ?? []).map((s) => ({
+    ...s,
+    cannot: Object.fromEntries(clientIds.map((id) => [id, cannotAddReason(s, id)]).filter(([, why]) => why)),
+  }));
+}
+
+/**
+ * What the MCP servers page draws (sb:mcpState): every server against every tool here,
+ * each row with the reasons for the tools that cannot take it (withCannotReasons) and with
+ * a tool whose list could not be read shown as not known (withUnknownTools), the servers
+ * on Switchboard's own list, the tools, and a line for each tool whose list could not be
+ * read. Opening the page is when someone wants to see every account's servers, so it is
+ * when they are shared across accounts first; a failure there must not stop the page from
+ * opening. `sync` and `read` exist for the tests.
+ */
+export function mcpWindowState({ registry = loadServers(), clients = [], sync = syncClientAccountMirrors, read: given = {}, configFiles = clientConfigFiles } = {}) {
+  try { sync(registry); } catch { /* the page still shows what each file has */ }
+  // Only the tools that are here are asked about: reading a config for a tool that is
+  // not installed would report nothing anyway.
+  const usable = (Array.isArray(clients) ? clients : []).filter((c) => c.available).map((c) => c.id);
+  // One pass reads and parses each config file once (readsOnce), and lists each tool's
+  // files once, for the rows, the switched-on states and the lines for lists that cannot
+  // be read alike. A caller's own readers (the tests') are used as given.
+  const read = { ...onePassReaders(configFiles), ...given };
+  const rows = registrationMatrix(activeServers(registry, usable, read.servers ?? registeredServers), usable, read);
+  const unreadable = unreadableConfigLines(usable, read.list ?? readServerNames);
+  return {
+    // servers: withUnknownTools(withCannotReasons(rows, usable), unreadable.map((u) => u.clientId)),
+    // Each row carries its colour (mcpRowState), the one the status sentence counts.
+    servers: withRowStates(withUnknownTools(withCannotReasons(rows, usable), unreadable.map((u) => u.clientId)), usable),
+    local: registry.servers,
+    clients,
+    unreadable,
+  };
+}
+
+/**
+ * A fingerprint of every file one pass over the MCP lists reads for these tools: each tool's
+ * lists and its sign-in file, and Switchboard's own list of servers, by size and time of
+ * change, read without blocking. The status run keeps its last MCP answer with this and
+ * reads the lists again only when it changed (src/main.js statusExtras), so a run with
+ * nothing changed parses none of them on the main process.
+ */
+export async function mcpFilesStamp(clientIds, { serversFile = mcpFile() } = {}) {
+  const files = [serversFile];
+  for (const id of Array.isArray(clientIds) ? clientIds : []) {
+    try { files.push(...clientConfigFiles(id)); } catch { /* an unknown tool has no files */ }
+    try { if (CLIENTS[id]?.authFile) files.push(CLIENTS[id].authFile()); } catch { /* no sign-in file */ }
+  }
+  const parts = await Promise.all(files.map((file) => fs.promises.stat(file).then((st) => `${file}|${st.size}|${st.mtimeMs}`, () => `${file}|-`)));
+  return parts.join('\n');
+}
+
+/** The readers mcpWindowState uses for one pass: each tool's files listed once, each file read once. */
+function onePassReaders(configFiles = clientConfigFiles) {
+  const reads = readsOnce();
+  const once = (fn) => {
+    const kept = new Map();
+    return (id) => {
+      if (!kept.has(id)) kept.set(id, fn(id));
+      return kept.get(id);
+    };
+  };
+  const filesOf = once((id) => configFiles(id));
+  const servers = once((id) => registeredServers(id, filesOf(id), reads));
+  return {
+    servers,
+    names: (id) => servers(id).map((s) => s.name),
+    list: once((id) => readServerNames(id, filesOf(id), reads)),
+  };
+}
+
+/**
+ * Browse's MCP servers (sb:mcpBrowse): the whole catalogue, filtered, with the categories
+ * to filter by, and, as on MCP servers, a tool whose list could not be read shown as not
+ * known on each row and named in a line of its own.
+ * The catalogue ships with the application and is a few dozen rows, so it is sent whole.
+ * It was once capped at sixty, which hid four servers behind a search box on a screen
+ * whose whole job is to show what is available.
+ */
+export function mcpBrowseState({ registry = loadServers(), clients = [], query = '', category = '', read = {} } = {}) {
+  const all = browseServers(registry);
+  const usable = (Array.isArray(clients) ? clients : []).filter((c) => c.available).map((c) => c.id);
+  const matched = searchCatalog(all, { query, category });
+  const unreadable = unreadableConfigLines(usable, read.list ?? readServerNames);
+  return {
+    total: all.length,
+    matched: matched.length,
+    categories: categoriesOf(all),
+    // servers: withUnknownTools(withCannotReasons(registrationMatrix(matched, usable, read), usable), unreadable.map((u) => u.clientId)),
+    servers: withRowStates(withUnknownTools(withCannotReasons(registrationMatrix(matched, usable, read), usable), unreadable.map((u) => u.clientId)), usable),
+    unreadable,
+  };
+}
+
+/** Each row with its colour and the tools behind an amber one (mcpRowState). */
+function withRowStates(rows, usable) {
+  return rows.map((server) => ({ ...server, row: mcpRowState(server, usable) }));
 }
 
 /** Raw `mcp list` output, for the panel to show what a client currently believes. */
@@ -1655,7 +2142,7 @@ export async function disableServer(name, {
     }
   }
   if (!Object.keys(kept).length) {
-    throw new Error(failed.length ? failed.join('; ') : `${name} is not registered with any client`);
+    throw new Error(failed.length ? failed.join('; ') : `${name} is not turned on for any tool`);
   }
   const previous = (registry.disabled ?? []).find((d) => d.name === name);
   registry.disabled = [...(registry.disabled ?? []).filter((d) => d.name !== name), {
@@ -1715,4 +2202,53 @@ export function disabledServers(registry = loadServers()) {
       disabledClients: Object.keys(held.clients ?? {}),
     };
   });
+}
+
+/**
+ * Whether one MCP server's row on Add-ons, MCP servers is a thing that needs the person, and
+ * how the row is coloured, decided here so the page and the status sentence agree: amber when
+ * it is switched off in Switchboard but a tool still has it on, or when a tool has it on but
+ * holds no sign-in for it yet; grey when it is switched off; green when a tool has it on;
+ * grey otherwise. A catalogue caveat (a server only some apps can sign in to) is a note in the
+ * row's words, not a state, so it does not colour the row. `clientIds` are the tools the page
+ * lists. Returns the level and, for an amber row, the ids of the tools concerned.
+ */
+export function mcpRowState(server, clientIds = []) {
+  const state = server?.state && typeof server.state === 'object' ? server.state : {};
+  const ids = Array.isArray(clientIds) ? clientIds : [];
+  const off = Boolean(server?.disabled);
+  const still = off ? ids.filter((id) => state[id] === 'on-despite-disabled') : [];
+  const pending = ids.filter((id) => state[id] === 'needs-auth');
+  const anyOn = ids.some((id) => !['off', 'unknown'].includes(state[id] || 'off'));
+  if (still.length) return { level: 'warn', still, pending: [] };
+  if (off) return { level: 'off', still: [], pending: [] };
+  if (pending.length) return { level: 'warn', still: [], pending };
+  return { level: anyOn ? 'ok' : 'info', still: [], pending: [] };
+}
+
+/**
+ * The MCP servers that need the person, for the status sentence (core/attention.js), from the
+ * state Add-ons, MCP servers is drawn from (mcpWindowState): each amber row (mcpRowState) and
+ * each tool whose MCP list could not be read, which the page shows as an amber line above the
+ * rows. Show goes to MCP servers.
+ */
+export function mcpNeeds(state) {
+  const clients = (Array.isArray(state?.clients) ? state.clients : []);
+  const ids = clients.map((c) => c.id);
+  const nameOf = (id) => clients.find((c) => c.id === id)?.name ?? CLIENTS[id]?.name ?? String(id);
+  const names = (list) => list.map(nameOf).join(' and ');
+  const place = 'mcp:mcp';
+  const needs = [];
+  for (const u of Array.isArray(state?.unreadable) ? state.unreadable : []) {
+    needs.push({ id: `mcp-unreadable-${u.clientId}`, level: 'warn', title: `Switchboard could not read the MCP servers of ${u.clientName ?? nameOf(u.clientId)}`, place });
+  }
+  for (const server of Array.isArray(state?.servers) ? state.servers : []) {
+    const row = mcpRowState(server, ids);
+    if (row.level !== 'warn') continue;
+    const name = server.label || server.name;
+    needs.push(row.still.length
+      ? { id: `mcp-still-on-${server.name}`, level: 'warn', title: `MCP server ${name} is switched off, but still on in ${names(row.still)}`, place }
+      : { id: `mcp-sign-in-${server.name}`, level: 'warn', title: `MCP server ${name} is waiting for a sign-in in ${names(row.pending)}`, place });
+  }
+  return needs;
 }

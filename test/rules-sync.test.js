@@ -2,15 +2,22 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { tempDir } from '../test-support/tempdir.js';
 import {
   createRulesWatcher,
   composeRules,
   loadRulesSources,
+  planRulesSetup,
+  describeRulesSetup,
   planRulesSync,
   saveRulesSources,
   syncRules,
+  rulesNeeds,
+  stateAfterSync,
 } from '../core/rules-sync.js';
+import { skillsNeeds } from '../core/skills-sync.js';
+import { withoutComments } from '../test-support/code-only.js';
 
 // A fake machine: a home folder holding the rule sources and whichever tool
 // folders a test asks for, plus Switchboard's own files beside it.
@@ -243,4 +250,162 @@ test('setting sources refuses to save over a settings file that will not parse',
   fs.writeFileSync(m.cFile, '{ "installedPlugins": [ broken', 'utf8');
   assert.throws(() => saveRulesSources([a], m.cFile, { home: m.home }), /will not parse/);
   assert.equal(read(m.cFile), '{ "installedPlugins": [ broken', 'the unreadable file is left exactly as it was');
+});
+
+test('the setup plan lists every rules file the first sync would write, before any rule file is chosen, and changes nothing', () => {
+  const m = machine({ tools: ['.codex', '.gemini'] });
+  const codexFile = path.join(m.home, '.codex', 'AGENTS.md');
+  fs.writeFileSync(codexFile, '# My own Codex rules\n', 'utf8');
+  const plan = planRulesSetup(m.opts()).targets;
+  const codex = plan.find((t) => t.file === codexFile);
+  assert.ok(codex, 'the Codex file is listed');
+  assert.equal(codex.action, 'replace', 'a file that is there is replaced');
+  assert.equal(codex.handWritten, true, 'and a person wrote it, so the first sync keeps a copy that is never pruned');
+  assert.deepEqual(codex.clientNames, ['Codex']);
+  assert.equal(codex.shown, '~/.codex/AGENTS.md', 'shown under ~, the way the generated header shows paths');
+  const gemini = plan.filter((t) => t.file === path.join(m.home, '.gemini', 'GEMINI.md'));
+  assert.equal(gemini.length, 1, 'a file two tools share is listed once');
+  assert.equal(gemini[0].action, 'create', 'a file that is not there yet is made');
+  assert.deepEqual(gemini[0].clientNames, ['Antigravity', 'Gemini CLI'], 'naming both tools that read it');
+  assert.equal(fs.existsSync(path.join(m.home, '.grok')), false, 'a tool that is not on the machine is not listed and gets no folder');
+  assert.equal(read(codexFile), '# My own Codex rules\n', 'nothing was written');
+  assert.equal(fs.existsSync(gemini[0].file), false);
+});
+
+test('the setup plan does not list a rules file in a tool folder that does not exist yet', () => {
+  const m = machine({ tools: ['.codex'] });
+  const targets = planRulesSetup(m.opts({ installedToolIds: ['codex', 'claude'] })).targets;
+  assert.deepEqual(targets.map((t) => t.clientId), ['codex'], 'Claude Code counts as installed, but it has no folder here yet');
+  assert.equal(fs.existsSync(path.join(m.home, '.claude')), false, 'and none is made');
+});
+
+test('what the setup plan promises about the old file is what the first sync does', () => {
+  const m = machine({ tools: ['.codex'] });
+  const codexFile = path.join(m.home, '.codex', 'AGENTS.md');
+  fs.writeFileSync(codexFile, '# My own Codex rules\n', 'utf8');
+  const [planned] = planRulesSetup(m.opts()).targets;
+  assert.equal(planned.action, 'replace');
+  syncRules(m.opts({ sources: [m.source('global.md', '# Shared\n')] }));
+  assert.equal(read(`${codexFile}.before-switchboard-rules`), '# My own Codex rules\n', 'a copy of the old one is kept');
+  assert.equal(backupsOf(codexFile).length, 1, 'beside the timed backup every replaced file gets');
+  const [again] = planRulesSetup(m.opts()).targets;
+  assert.equal(again.handWritten, false, 'a file an earlier sync wrote is not a person\'s own');
+});
+
+// The Set up box once said "This replaces the current rules file of each tool" for every
+// plan, beside a list where each file "is made" because none existed yet. The words come
+// from core with the plan, one case each.
+test('Set up says a file is replaced only when one really is, and says what is true otherwise', () => {
+  const replace = { clientId: 'codex', clientNames: ['Codex'], shown: '~/.codex/AGENTS.md', action: 'replace' };
+  const create = { clientId: 'claude', clientNames: ['Claude Code'], shown: '~/.claude/CLAUDE.md', action: 'create' };
+  const all = describeRulesSetup([replace]);
+  assert.equal(all.warning, 'This replaces the current rules file of each tool. A copy of the old one is kept.', 'the plan\'s own words when every file is replaced');
+  assert.match(all.note, /^The copy sits beside the file it came from\./);
+  assert.deepEqual(all.items, ['Codex: ~/.codex/AGENTS.md is replaced']);
+
+  const fresh = describeRulesSetup([create]);
+  assert.equal(fresh.warning, null, 'nothing is replaced, so nothing says so');
+  assert.doesNotMatch(fresh.note, /copy/i, 'and no copy is promised');
+  assert.match(fresh.note, /^Each of these files is new, so nothing is replaced\./);
+  assert.equal(fresh.title, 'Turning on shared rules makes these files');
+
+  const mixed = describeRulesSetup([replace, create]);
+  assert.match(mixed.warning, /marked "is replaced"; the others are new/, 'only the files listed as replaced');
+
+  const none = describeRulesSetup([]);
+  assert.equal(none.warning, null);
+  assert.match(none.empty, /nothing changes until one is/);
+  assert.equal(none.title, 'Turning on shared rules changes no file yet');
+});
+
+// Field by field, a field the window draws could go with no test failing (a Set up box with
+// no heading). So every case is compared whole: the five keys, word for word.
+test('the words for Set up are the whole answer in every case, each field as the box draws it', () => {
+  const next = 'Next, choose the file you keep your rules in; every tool\'s rules file is then built from it, and more files can be added afterwards under Shared AI folder.';
+  const replace = { clientId: 'codex', clientNames: ['Codex'], shown: '~/.codex/AGENTS.md', action: 'replace' };
+  const create = { clientId: 'claude', clientNames: ['Claude Code'], shown: '~/.claude/CLAUDE.md', action: 'create' };
+  const unknown = { clientId: 'antigravity', clientNames: ['Antigravity', 'Gemini CLI'], shown: '~/.gemini/GEMINI.md', action: 'unknown' };
+  assert.deepEqual(describeRulesSetup([]), {
+    title: 'Turning on shared rules changes no file yet',
+    items: [],
+    empty: 'None of your AI tools that read a rules file is on this computer, so nothing changes until one is.',
+    warning: null,
+    note: next,
+  });
+  assert.deepEqual(describeRulesSetup([unknown, create]), {
+    title: 'Turning on shared rules changes these files',
+    items: ['Antigravity and Gemini CLI: ~/.gemini/GEMINI.md could not be read, so whether it is replaced is not known', 'Claude Code: ~/.claude/CLAUDE.md is made (it does not exist yet)'],
+    empty: null,
+    warning: 'Some of these files could not be read, so it is not known whether they are replaced. A copy of each file that is replaced is kept.',
+    note: `The copy sits beside the file it came from. ${next}`,
+  });
+  assert.deepEqual(describeRulesSetup([create]), {
+    title: 'Turning on shared rules makes these files',
+    items: ['Claude Code: ~/.claude/CLAUDE.md is made (it does not exist yet)'],
+    empty: null,
+    warning: null,
+    note: `Each of these files is new, so nothing is replaced. ${next}`,
+  });
+  assert.deepEqual(describeRulesSetup([replace]), {
+    title: 'Turning on shared rules changes these files',
+    items: ['Codex: ~/.codex/AGENTS.md is replaced'],
+    empty: null,
+    warning: 'This replaces the current rules file of each tool. A copy of the old one is kept.',
+    note: `The copy sits beside the file it came from. ${next}`,
+  });
+  assert.deepEqual(describeRulesSetup([replace, create]).warning, 'This replaces the rules files marked "is replaced"; the others are new. A copy of each old one is kept.');
+});
+
+test('Set up and a sync both find a tool\'s rules file in the folder its saved variable names', () => {
+  const m = machine();
+  const second = path.join(m.home, 'codex-two');
+  fs.mkdirSync(second, { recursive: true });
+  const envReader = (name) => (name === 'CODEX_HOME' ? second : null);
+  const setup = planRulesSetup(m.opts({ envReader }));
+  assert.deepEqual(setup.targets.map((t) => t.file), [path.join(second, 'AGENTS.md')], 'Set up lists the file in that folder');
+  const sync = planRulesSync(m.opts({ envReader, sources: [m.source('global.md', '# Shared\n')] }));
+  assert.deepEqual(sync.targets.map((t) => t.file), [path.join(second, 'AGENTS.md')], 'and a sync writes there');
+});
+
+test('the setup plan carries its own words, worked out from the files it found', () => {
+  const m = machine({ tools: ['.codex'] });
+  const plan = planRulesSetup(m.opts());
+  assert.equal(plan.targets.length, 1);
+  assert.equal(plan.targets[0].action, 'create');
+  assert.equal(plan.warning, null, 'a computer where no rules file exists yet is not told one is replaced');
+  fs.writeFileSync(path.join(m.home, '.codex', 'AGENTS.md'), '# Mine\n', 'utf8');
+  assert.match(planRulesSetup(m.opts()).warning, /^This replaces the current rules file of each tool\./);
+});
+
+// A rules file that is there but cannot be read was listed as "is made (it does not exist
+// yet)", a clean answer from a read that failed.
+test('a rules file that cannot be read is listed as not known, never as new', () => {
+  const m = machine({ tools: ['.codex'] });
+  fs.mkdirSync(path.join(m.home, '.codex', 'AGENTS.md'));
+  const plan = planRulesSetup(m.opts());
+  assert.equal(plan.targets[0].action, 'unknown');
+  assert.deepEqual(plan.items, ['Codex: ~/.codex/AGENTS.md could not be read, so whether it is replaced is not known']);
+  assert.equal(plan.warning, 'Some of these files could not be read, so it is not known whether they are replaced. A copy of each file that is replaced is kept.');
+  assert.doesNotMatch(plan.note, /Each of these files is new/);
+});
+
+// Pinned at source because main.js needs the whole app to run.
+test('Set up asks core for its plan, with the tools that are installed', () => {
+  const main = withoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main.js'), 'utf8'));
+  assert.match(main, /ipcMain\.handle\('sb:rulesSetupPlan', async \(\) => planRulesSetup\(\{ installedToolIds: await installedCustomizationToolIds\(\) \}\)\);/);
+});
+
+test('the status answer can be taken from a sync that just ran: what it wrote is in step, and what failed still counts', () => {
+  const t = (action) => ({ clientId: 'claude', file: `x-${action}`, action });
+  // A rules sync that wrote two copies and kept one.
+  const rules = { sources: ['a.md'], targets: [t('write'), t('create'), t('same'), t('skip')] };
+  assert.equal(rulesNeeds(rules).length, 1, 'a dry run before it found two out of step');
+  assert.deepEqual(rulesNeeds(stateAfterSync(rules)), [], 'after it, nothing is');
+  assert.deepEqual(rulesNeeds(stateAfterSync({ ...rules, outsideSharedFolder: ['a.md'] })).map((n) => n.id), ['rules-outside'], 'a source outside the shared AI folder still counts');
+  assert.deepEqual(rulesNeeds(stateAfterSync({ error: 'a source file is missing' })).map((n) => n.id), ['rules-error']);
+  // A skills sync with a copy it could not write: counted as that, in red.
+  const skills = { skills: ['s'], targets: [{ action: 'write', path: 'p1' }, { action: 'remove', path: 'p2' }, { action: 'failed', path: 'p3' }] };
+  assert.deepEqual(skillsNeeds(stateAfterSync(skills)).map((n) => [n.id, n.level]), [['skills-failed', 'bad']]);
+  assert.deepEqual(skillsNeeds(stateAfterSync({ skills: ['s'], targets: [{ action: 'adopt', path: 'p' }] })), []);
+  assert.equal(stateAfterSync(null), null);
 });

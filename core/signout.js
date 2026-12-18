@@ -90,9 +90,24 @@ export async function signOutAccount(account, {
       detail: `${def.name} ran its sign-out but the credential in this folder is still readable.`,
     };
   }
+  // return {
+  //   ok: false,
+  //   signedIn: login?.signedIn ?? null,
+  //   detail: `${def.name} could not complete its sign-out. Try "${def.logout.bin} ${def.logout.args.join(' ')}" in this account's terminal.`,
+  //   command: `${def.logout.bin} ${def.logout.args.join(' ')}`,
+  //   windowDetail: `${def.name} could not complete its sign-out. Run this in this account's terminal:`,
+  // };
+  // The window offers no command to copy: pasted into an ordinary terminal, it would sign out
+  // whichever account that terminal uses (the one new terminals use), not this one. It offers
+  // Open terminal on this account instead (`openTerminal`, the scoped terminal every card
+  // opens), and says what to type there.
+  const command = `${def.logout.bin} ${def.logout.args.join(' ')}`;
+  const label = account?.label ?? def.name;
   return {
     ok: false,
     signedIn: login?.signedIn ?? null,
-    detail: `${def.name} could not complete its sign-out. Try "${def.logout.bin} ${def.logout.args.join(' ')}" in this account's terminal.`,
+    detail: `${def.name} could not complete its sign-out. Try "${command}" in this account's terminal.`,
+    windowDetail: `${def.name} could not finish signing out ${label}. Open a terminal on ${label} and type ${command} there: that terminal uses ${label}'s folder.`,
+    openTerminal: { bin: def.logout.bin, accountId: account?.id ?? null },
   };
 }

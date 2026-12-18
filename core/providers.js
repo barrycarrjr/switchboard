@@ -6,6 +6,8 @@ import path from 'node:path';
 import { freshPathDirs } from './env.js';
 import { agyUpdateClaim, markAgyCheckDone } from './agy-updates.js';
 import { cliLaunch } from './cli-launch.js';
+import { PROVIDERS } from './accounts.js';
+import { toolUpdateTone } from './state-tones.js';
 
 const run = promisify(execFile);
 
@@ -42,9 +44,35 @@ export const TOOLS = [
   { id: 'cursor', name: 'Cursor CLI (cursor-agent)', url: 'https://cursor.com', note: 'No automated Windows install from the vendor yet', bin: 'cursor-agent', versionArgs: ['--version'], install: { via: 'manual', url: 'https://cursor.com' } },
   { id: 'muse', name: 'Muse Code (Meta)', url: 'https://dev.meta.ai', bin: 'muse', versionArgs: ['--version'], install: { via: 'vendor', cmd: 'irm https://dev.meta.ai/install.ps1 | iex' } },
   { id: 'aider', name: 'Aider', url: 'https://aider.chat', note: 'Installs with pip (needs Python)', bin: 'aider', versionArgs: ['--version'], install: { via: 'pip', cmd: 'python -m pip install aider-install; aider-install' } },
-  { id: 'antigravity', name: 'Antigravity CLI (agy)', url: 'https://antigravity.google', note: 'The desktop app is separate (see Apps)', bin: 'agy', versionArgs: ['--version'], appPaths: () => [path.join(process.env.LOCALAPPDATA || '', 'agy', 'bin', 'agy.exe'), path.join(os.homedir(), '.local', 'bin', 'agy'), path.join(os.homedir(), '.agy', 'bin', 'agy')], install: { via: 'vendor', cmd: 'irm https://antigravity.google/cli/install.ps1 | iex' } },
+  { id: 'antigravity', name: 'Antigravity CLI (agy)', url: 'https://antigravity.google', note: 'The desktop app is separate (see Tools, Desktop apps)', bin: 'agy', versionArgs: ['--version'], appPaths: () => [path.join(process.env.LOCALAPPDATA || '', 'agy', 'bin', 'agy.exe'), path.join(os.homedir(), '.local', 'bin', 'agy'), path.join(os.homedir(), '.agy', 'bin', 'agy')], install: { via: 'vendor', cmd: 'irm https://antigravity.google/cli/install.ps1 | iex' } },
   { id: 'ollama', name: 'Ollama', url: 'https://ollama.com', bin: 'ollama', versionArgs: ['--version'], appPaths: () => [path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe')], install: { via: 'winget', cmd: 'winget install --id Ollama.Ollama -e' } },
 ];
+
+/**
+ * The name a person reads for a tool id: "Claude Code" for 'claude'. The id is a settings
+ * value and stays in every machine-read field (an alert's `provider`, a lane's `harness`);
+ * text a person reads names the tool. An id this list does not know is returned as it is,
+ * because it is the only name there is for it.
+ */
+export function toolName(id) {
+  const key = String(id ?? '');
+  return TOOLS.find((t) => t.id === key)?.name ?? key;
+}
+
+/**
+ * Whether Switchboard can keep several accounts of a tool, each in its own folder. Only
+ * the tools in core/accounts.js PROVIDERS can; every other tool has one sign-in per
+ * computer. The Tools page labels a card "Several accounts" and offers "Add account"
+ * from this answer, so the page never keeps a second list of its own.
+ */
+export function holdsSeveralAccounts(id) {
+  return Object.prototype.hasOwnProperty.call(PROVIDERS, String(id ?? ''));
+}
+
+/** Every tool's name by its id, for a page that names tools from data core sends. */
+export function toolNames() {
+  return Object.fromEntries(TOOLS.map((t) => [t.id, t.name]));
+}
 
 /** The uninstall command for a tool, when its mechanism supports one. */
 export function uninstallCmdFor(tool) {
@@ -138,7 +166,7 @@ export async function toolExecutable(id) {
 }
 
 export async function detectTool(tool) {
-  const out = { id: tool.id, name: tool.name, url: tool.url ?? null, note: tool.note ?? null, bin: tool.bin ?? null, installed: false, onPath: false, version: null, path: null, install: tool.install, uninstallCmd: uninstallCmdFor(tool) };
+  const out = { id: tool.id, name: tool.name, url: tool.url ?? null, note: tool.note ?? null, bin: tool.bin ?? null, installed: false, onPath: false, version: null, path: null, install: tool.install, uninstallCmd: uninstallCmdFor(tool), severalAccounts: holdsSeveralAccounts(tool.id) };
   const found = await locate(tool);
   out.path = found.path;
   out.onPath = found.onPath;
@@ -151,7 +179,20 @@ export async function detectTool(tool) {
   // itself instead, so the check is marked done first (see core/agy-updates.js).
   if (tool.id === 'antigravity') markAgyCheckDone();
   if (found.onPath) out.version = await binVersion(out.path, tool.versionArgs || ['--version']);
+  out.pathNote = offPathNote(out);
   return out;
+}
+
+/**
+ * What a tool that was found in a known install folder but not on PATH needs, in words: Open
+ * terminal and Sign in start a tool by name, so both fail until its folder is on PATH. Null
+ * for a tool that is on PATH, has no command, or is not installed. Its card on Command-line
+ * tools and its health check (core/doctor.js) say the same words.
+ */
+export function offPathNote(t) {
+  if (!t || t.installed !== true || !t.bin || t.onPath === true) return null;
+  const folder = t.path ? path.dirname(t.path) : null;
+  return `Open terminal and Sign in cannot start ${t.name}, because it is not on PATH. ${folder ? `Add ${folder} to PATH` : 'Add its folder to PATH'}, or install it again.`;
 }
 
 /**
@@ -162,7 +203,9 @@ export async function detectTool(tool) {
 export async function detectInstalled() {
   return Promise.all(TOOLS.map(async (tool) => {
     const found = await locate(tool);
-    return { id: tool.id, name: tool.name, bin: tool.bin ?? null, installed: found.path != null };
+    // return { id: tool.id, name: tool.name, bin: tool.bin ?? null, installed: found.path != null };
+    // Where it was found too, so the health checks can say when it is not on PATH.
+    return { id: tool.id, name: tool.name, bin: tool.bin ?? null, installed: found.path != null, onPath: found.onPath, path: found.path ?? null };
   }));
 }
 
@@ -177,9 +220,25 @@ export async function detectToolById(id) {
   return detectTool(tool);
 }
 
+/**
+ * What winget's own "nothing to do" messages mean, or null when the text is neither.
+ *
+ * "No applicable upgrade" is an answer: winget knows the package and has nothing newer.
+ * "No installed package found" is not: winget does not know this copy at all (it came
+ * from the vendor's own installer, or from npm), so it cannot say whether a newer version
+ * exists. Reading that as "up to date" showed a green "Installed, up to date" for a tool
+ * whose updates nobody had checked.
+ */
+function wingetNothingToDo(text) {
+  if (/No applicable up(grade|date)/i.test(text)) return { updateAvailable: false, latest: null };
+  if (/No installed package/i.test(text)) return { updateAvailable: null, latest: null };
+  return null;
+}
+
 /** Pure parser for `winget upgrade --id X` output. Exported for tests. */
 export function parseWingetUpgrade(stdout, id) {
-  if (/No applicable up(grade|date)|No installed package/i.test(stdout)) return { updateAvailable: false, latest: null };
+  const settled = wingetNothingToDo(stdout);
+  if (settled) return settled;
   const row = stdout.split(/\r?\n/).find((l) => l.includes(id));
   if (!row) return { updateAvailable: null, latest: null }; // unparseable: claim nothing
   const versions = row.match(/\d+[\w.-]*\.\d+[\w.-]*/g) || [];
@@ -229,7 +288,8 @@ export async function checkUpdate(tool, installedVersion, state = {}) {
   } catch (e) {
     // winget exits non-zero when no upgrade applies; read its message before giving up
     const text = String(e.stdout || e.message || '');
-    if (/No applicable up(grade|date)|No installed package/i.test(text)) return { updateAvailable: false, latest: null };
+    const settled = wingetNothingToDo(text);
+    if (settled) return settled;
   }
   return { updateAvailable: null, latest: null };
 }
@@ -238,7 +298,10 @@ export async function checkAllUpdates(detected, state = {}) {
   const out = {};
   await Promise.all(detected.filter((d) => d.installed).map(async (d) => {
     const tool = TOOLS.find((t) => t.id === d.id);
-    out[d.id] = await checkUpdate(tool, d.version, state);
+    // out[d.id] = await checkUpdate(tool, d.version, state);
+    // Each answer carries the tone its line is drawn in (core/state-tones.js).
+    const update = await checkUpdate(tool, d.version, state);
+    out[d.id] = { ...update, tone: toolUpdateTone(update) };
   }));
   return out;
 }

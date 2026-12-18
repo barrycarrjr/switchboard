@@ -33,6 +33,8 @@ test('a stray API key is a hard failure naming the scope, with a user-scope fix'
 test('no API keys reads as ok', async () => {
   const checks = await runChecks({ env: envNone, fetchImpl: noFetch });
   assert.equal(checks.find((x) => x.id === 'billing-override').level, 'ok');
+  // Said as what is not happening, in the window and in `switchboard doctor` alike.
+  assert.equal(checks.find((x) => x.id === 'billing-override').title, 'No API key is set that would bill Claude Code per use');
 });
 
 test('a persistent oauth token warns, and offers a user-scope removal fix', async () => {
@@ -89,6 +91,37 @@ test('a missing credential file reads as not signed in, with the login hint', as
   assert.match(c.detail, /claude auth login --claudeai/);
 });
 
+test('Health names a signed-out account plainly and puts Sign in on the same line, with the command only in the terminal words', async () => {
+  const account = { id: 'claude-work', provider: 'claude', label: 'Work', home: tmpHome() };
+  const checks = await runChecks({ accounts: [account], env: envNone, fetchImpl: noFetch });
+  const c = checks.find((x) => x.id === 'cred-claude-work');
+  assert.equal(c.title, 'Claude Code Work is not signed in');
+  assert.deepEqual(c.fix, { action: 'signin', args: { id: 'claude-work' }, label: 'Sign in' });
+  assert.equal(c.windowDetail, 'Not signed in.');
+  assert.doesNotMatch(c.windowDetail, /claude auth/);
+  // `switchboard doctor` prints `detail`, which keeps the command for a terminal.
+  assert.match(c.detail, /Sign in with: claude auth login --claudeai/);
+});
+
+test('a sign-in that has ended or ends soon gets Sign in again on its Health line; a good one gets no button', async () => {
+  const states = {
+    'claude-soon': { signedIn: true, level: 'warn', detail: 'Login expires in 2 days, on 1/1/2027. Sign in again before then.' },
+    'claude-fine': { signedIn: true, level: 'ok', detail: 'Signed in' },
+    'claude-what': { signedIn: null, level: 'info', detail: 'Sign-in status unavailable' },
+  };
+  const accounts = Object.keys(states).map((id) => ({ id, provider: 'claude', label: id.slice(7), home: tmpHome() }));
+  const checks = await runChecks({ accounts, loginStates: states, env: envNone, fetchImpl: noFetch });
+  const soon = checks.find((x) => x.id === 'cred-claude-soon');
+  // assert.equal(soon.title, 'Claude Code soon is signed in');
+  assert.equal(soon.title, 'Claude Code soon needs a new sign-in', 'what needs the person, in the card\'s words');
+  assert.equal(soon.needs, 'Claude Code soon needs a new sign-in');
+  assert.deepEqual(soon.fix, { action: 'signin', args: { id: 'claude-soon' }, label: 'Sign in again' });
+  assert.equal(checks.find((x) => x.id === 'cred-claude-fine').fix, undefined);
+  const what = checks.find((x) => x.id === 'cred-claude-what');
+  assert.equal(what.title, 'Claude Code what: sign-in is unknown');
+  assert.equal(what.fix, undefined);
+});
+
 test('a codex custom base_url is flagged; the vendor default is not', async () => {
   const custom = tmpHome();
   fs.writeFileSync(path.join(custom, 'config.toml'), 'base_url = "http://127.0.0.1:9999/v1"\n');
@@ -111,6 +144,35 @@ test('unreachable ollama is informational, not an error', async () => {
   assert.equal(checks.find((x) => x.id === 'ollama').level, 'info');
 });
 
+test('a computer without Ollama is not told to start it, and nothing asks for it', async () => {
+  let asked = 0;
+  const counting = async () => { asked += 1; throw new Error('offline'); };
+  const checks = await runChecks({ env: envNone, fetchImpl: counting, isInstalled: (id) => id === 'claude' });
+  assert.equal(checks.some((x) => x.id === 'ollama'), false, 'no Ollama row on a computer without Ollama');
+  assert.equal(asked, 0, 'and its service is not even asked');
+});
+
+test('with Ollama installed the check runs as before, for the window and the command line alike', async () => {
+  const installed = await runChecks({ env: envNone, fetchImpl: noFetch, isInstalled: (id) => id === 'ollama' });
+  assert.equal(installed.find((x) => x.id === 'ollama')?.level, 'info', 'installed but not running is still said');
+  const running = await runChecks({ env: envNone, fetchImpl: async () => ({ ok: true }), isInstalled: (id) => id === 'ollama' });
+  assert.equal(running.find((x) => x.id === 'ollama')?.level, 'ok');
+});
+
+test('the Ollama check says the same words as before, whole, and gives up on a service that does not answer', async () => {
+  const signals = [];
+  const running = await runChecks({ env: envNone, fetchImpl: async (url, opts) => { signals.push(opts && opts.signal); return { ok: true }; }, isInstalled: (id) => id === 'ollama' });
+  assert.deepEqual(running.find((x) => x.id === 'ollama'), { id: 'ollama', level: 'ok', title: 'Ollama service is running', detail: 'Local models are available' });
+  assert.ok(signals[0] instanceof AbortSignal, 'the request can be stopped, so a service that hangs does not hold up every check');
+  const stopped = await runChecks({ env: envNone, fetchImpl: noFetch, isInstalled: (id) => id === 'ollama' });
+  assert.deepEqual(stopped.find((x) => x.id === 'ollama'), { id: 'ollama', level: 'info', title: 'Ollama service not running', detail: 'Start it to use local models' });
+});
+
+test('without a way to tell what is installed, the Ollama check still runs', async () => {
+  const checks = await runChecks({ env: envNone, fetchImpl: noFetch, isInstalled: null });
+  assert.ok(checks.find((x) => x.id === 'ollama'), 'not knowing is no reason to hide it');
+});
+
 test('a dead lane token warns, naming the account and the re-mint command, never the value', async () => {
   // Assembled at runtime so the fixture is a realistic secret without the source-tree
   // ratchet (generic.test.js) seeing the credential prefix in this file.
@@ -129,8 +191,9 @@ test('a dead lane token warns, naming the account and the re-mint command, never
   });
   const c = checks.find((x) => x.id === 'lane-token-lane-1');
   assert.equal(c.level, 'warn');
-  assert.equal(c.title, 'Lane token for Work was revoked or expired');
-  assert.match(c.detail, /switchboard lane-token lane-1/);
+  assert.equal(c.title, 'The approval (setup token) for Work was cancelled or has expired');
+  assert.match(c.detail, /\(switchboard lane-token lane-1\)/, 'the window\'s words, with the command in brackets');
+  assert.equal(c.fix.label, 'Approve again');
   assert.equal(JSON.stringify(checks).includes(secret), false);
   // A live token is not a finding; only a dead one earns a warning.
   assert.equal(checks.find((x) => x.id === 'lane-token-lane-2'), undefined);
@@ -184,7 +247,7 @@ test('a stamped token whose folder identity is unreadable warns rather than trus
   });
   const c = checks.find((x) => x.id === 'lane-token-identity-lane-1');
   assert.equal(c.level, 'warn');
-  assert.match(c.detail, /unreadable/);
+  assert.match(c.detail, /sign-in cannot be read/);
 });
 
 test('a dead token whose account is gone still warns, under the account id it knew', async () => {
@@ -273,7 +336,7 @@ test('epoch seconds and epoch milliseconds are both understood', () => {
 
 // ---- Login state on the Accounts page ----
 //
-// The card offers "Sign in / re-authenticate" whatever the state, so without this the link
+// The card offers "Sign in again" whatever the state, so without this the link
 // reads the same whether the login is good for a month or ran out yesterday.
 
 test('an account with no credential file reads as not signed in', () => {
@@ -688,7 +751,7 @@ test('Health names provider-routing overrides that bypass account folders', asyn
   const checks = await runChecks({ env, fetchImpl: noFetch });
   const override = checks.find((check) => check.id === 'routing-override-CLAUDE_CODE_USE_BEDROCK');
   assert.equal(override.level, 'warn');
-  assert.match(override.detail, /ignore the account folder/i);
+  assert.match(override.detail, /ignore the account Switchboard set for new terminals/i);
   assert.equal(override.fix.args.name, 'CLAUDE_CODE_USE_BEDROCK');
 });
 
@@ -715,7 +778,9 @@ test('a registration whose tool has gone is reported, with a fix that only unreg
   assert.equal(stray.level, 'info', 'nothing is broken, so it is not a warning');
   assert.equal(stray.fix.action, 'unregister-account');
   assert.equal(stray.fix.args.id, 'qwen-default');
-  assert.match(stray.detail, /folder .* and its sign-in are left alone/);
+  assert.match(stray.detail, /folder .* and its sign-in stay/);
+  assert.equal(stray.fix.label, 'Remove');
+  assert.match(stray.fix.confirm, /Its folder and sign-in stay on this computer/);
   assert.equal(checks.some((c) => c.id === 'stray-account-claude-default'), false, 'an installed tool is not flagged');
 });
 
@@ -742,8 +807,11 @@ test('a lane token this machine cannot decrypt warns once, and is not also repor
   });
   const c = checks.find((x) => x.id === 'lane-token-unreadable-lane-1');
   assert.equal(c.level, 'warn');
-  assert.equal(c.title, 'Lane token for Work cannot be read on this machine');
+  assert.equal(c.title, 'The approval (setup token) for Work cannot be read on this computer');
+  assert.equal(c.fix.label, 'Approve again');
   assert.match(c.detail, /switchboard lane-token lane-1/);
+  // The window shows the same reason without the command, because the fix is a button there.
+  assert.equal(c.windowDetail, 'It was saved under a different user name, computer name or home folder, so this account cannot be lent and switchboard run gets no setup token from it; terminals on this computer still use its own sign-in.');
   assert.deepEqual(c.fix.args, { laneId: 'lane-1', label: 'Work' });
   assert.equal(checks.find((x) => x.id === 'lane-token-identity-lane-1'), undefined);
 });
@@ -775,13 +843,14 @@ test('an API key for a tool nobody uses here is none of Health\'s business', asy
   assert.equal(checks.some((x) => x.id.startsWith('ignored-key-')), false);
 });
 
-test('a Claude lane that holds no setup token at all is a warning, with the one-command fix', async () => {
+test('a Claude lane that holds no setup token at all is a warning while lending is on, with the one-command fix', async () => {
   const account = { id: 'claude-work', provider: 'claude', label: 'Work', home: tmpHome() };
   const checks = await runChecks({
     accounts: [account],
     env: envNone,
     fetchImpl: noFetch,
     settings: {
+      gateway: { enabled: true },
       lanes: [
         { id: 'lane-1', harness: 'claude', provider: 'claude', accountId: 'claude-work', billing: 'subscription' },
         { id: 'lane-2', harness: 'claude', provider: 'claude', accountId: 'claude-work', billing: 'subscription' },
@@ -796,21 +865,42 @@ test('a Claude lane that holds no setup token at all is a warning, with the one-
   });
   const c = checks.find((x) => x.id === 'lane-token-missing-lane-1');
   assert.equal(c.level, 'warn');
-  assert.equal(c.title, 'Lane lane-1 (Work) has no setup token');
+  assert.equal(c.title, 'Lending for Work needs approval');
+  // The window's words leave the command out: the Approve button is on the same line.
+  for (const x of checks.filter((y) => y.id.startsWith('lane-token'))) assert.doesNotMatch(x.windowDetail, /switchboard lane-token/, x.id);
   assert.match(c.detail, /switchboard lane-token lane-1/);
   assert.match(c.detail, /switchboard lane-token --missing/);
   assert.equal(checks.find((x) => x.id === 'lane-token-missing-lane-2'), undefined, 'a live token is not a finding');
   assert.equal(checks.find((x) => x.id === 'lane-token-missing-lane-3'), undefined, 'only Claude lanes carry setup tokens');
   assert.equal(checks.find((x) => x.id === 'lane-token-missing-lane-4'), undefined, 'a dead token has its own line');
   assert.ok(checks.find((x) => x.id === 'lane-token-lane-4'));
-  // Both the missing and the dead token carry the Get new token button for their own lane.
+  // Both the missing and the dead token carry the approve button for their own row: Approve
+  // for one never approved, Approve again for one whose approval ran out.
   assert.deepEqual(c.fix.args, { laneId: 'lane-1', label: 'Work' });
   assert.equal(c.fix.action, 'mint-lane-token');
-  assert.equal(c.fix.label, 'Get new token');
+  assert.equal(c.fix.label, 'Approve');
+  assert.equal(checks.find((x) => x.id === 'lane-token-lane-4').fix.label, 'Approve again');
+  // These lines are shown in the window, so none of them teaches the word lane or the broker.
+  for (const x of checks.filter((y) => y.id.startsWith('lane-token'))) {
+    const words = `${x.title} ${x.detail.replace(/\(switchboard lane-token[^)]*\)/g, '')} ${x.fix.label} ${x.fix.confirm}`;
+    assert.doesNotMatch(words, /\blanes?\b|broker|\bmint/i, x.id);
+  }
   assert.match(c.fix.confirm, /paste it back/);
   assert.deepEqual(checks.find((x) => x.id === 'lane-token-lane-4').fix.args, { laneId: 'lane-4', label: 'Work' });
   // No doctor text may send a caller inside WSL to a "folder mode" it never had.
   assert.ok(!checks.some((x) => /folder mode/i.test(`${x.title} ${x.detail}`)));
+});
+
+test('a missing approval raises no alarm while lending is off: the row stays, as information, with its Approve button', async () => {
+  const account = { id: 'claude-work', provider: 'claude', label: 'Work', home: tmpHome() };
+  const lanes = [{ id: 'lane-1', harness: 'claude', provider: 'anthropic', accountId: 'claude-work', billing: 'subscription' }];
+  for (const gateway of [undefined, { enabled: false }]) {
+    const checks = await runChecks({ accounts: [account], env: envNone, fetchImpl: noFetch, settings: { lanes, ...(gateway ? { gateway } : {}) } });
+    const c = checks.find((x) => x.id === 'lane-token-missing-lane-1');
+    assert.equal(c.level, 'info', JSON.stringify(gateway));
+    assert.equal(c.title, 'Lending for Work needs approval');
+    assert.equal(c.fix.label, 'Approve');
+  }
 });
 
 test('a T3 environment whose setup failed, or whose wrapper is older than this Switchboard, is a warning with the command that fixes it', async () => {
@@ -826,6 +916,9 @@ test('a T3 environment whose setup failed, or whose wrapper is older than this S
   const t3 = checks.filter((c) => c.id.startsWith('t3-env-'));
   assert.deepEqual(t3.map((c) => c.id).sort(), ['t3-env-ssh:w', 't3-env-wsl:U']);
   assert.match(t3.find((c) => c.id === 't3-env-ssh:w').detail, /cannot reach the broker.*switchboard t3 setup ssh:w/);
+  // The window gives the button to press instead of the command.
+  assert.match(t3.find((c) => c.id === 't3-env-ssh:w').windowDetail, /cannot reach the broker.*\. Use Set up again on Other places\.$/);
+  assert.doesNotMatch(t3.find((c) => c.id === 't3-env-ssh:w').windowDetail, /switchboard t3/);
   assert.match(t3.find((c) => c.id === 't3-env-wsl:U').title, /out of date/);
 });
 
@@ -843,7 +936,7 @@ test('this machine\'s T3 is a warning while T3 would start a real Claude in a wr
   const c = checks.find((x) => x.id === 't3-env-local');
   assert.equal(c.level, 'warn');
   assert.match(c.title, /cannot borrow accounts from Switchboard/);
-  assert.match(c.detail, /copy of Claude found in switchboard-lease in place of Switchboard's wrapper.*Run: switchboard t3 setup local/);
+  assert.match(c.detail, /copy of Claude found in switchboard-lease in place of Switchboard's start script.*Run: switchboard t3 setup local/);
 
   const untidy = await runChecks({ settings, env: envNone, fetchImpl: noFetch, t3LeaseSha: 'new', t3LocalFolders: { takenOver: [], extras: ['t3-claude-default'] } });
   assert.match(untidy.find((x) => x.id === 't3-env-local').title, /out of date/);
@@ -863,7 +956,7 @@ test('Health says to restart T3 Code for a day after a real Claude was moved out
   const c = (await runChecks({ ...inputs, now })).find((x) => x.id === 't3-env-local');
   assert.equal(c.level, 'info', 'not a warning: Switchboard cannot tell whether T3 was restarted since');
   assert.match(c.title, /T3 Code may need a restart/);
-  assert.match(c.detail, /a copy of Claude was moved out of its wrapper folders 1 h ago \(kept in \/kept\/here\): restart T3 Code if its Switchboard entries do not start\.$/);
+  assert.match(c.detail, /a copy of Claude was moved out of its start-script folders 1 h ago \(kept in \/kept\/here\): restart T3 Code if its Switchboard entries do not start\.$/);
   assert.doesNotMatch(c.detail, /switchboard t3 setup/, 'setting up again would change nothing');
 
   assert.equal((await runChecks({ ...inputs, now: now + 25 * hour })).find((x) => x.id === 't3-env-local'), undefined);

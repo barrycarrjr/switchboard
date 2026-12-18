@@ -36,10 +36,10 @@ export function applyFix(action, args = {}, { deleteEnv = deleteUserEnv, readReg
       // real file from a test is not hypothetical: it happened while building this.
       const reg = readRegistry();
       const account = reg.accounts.find((a) => a.id === args.id);
-      if (!account) return { ok: true, did: 'That account is no longer registered; nothing to do.' };
+      if (!account) return { ok: true, did: "That account is no longer on Switchboard's list; nothing to do." };
       removeAccount(reg, args.id);
       writeRegistry(reg);
-      return { ok: true, did: `Unregistered "${account.label}". The folder ${account.home} and its sign-in are untouched.` };
+      return { ok: true, did: `Removed "${account.label}" from Switchboard's list. The folder ${account.home} and its sign-in stay.` };
     }
     case 'remove-user-env': {
       if (!REMOVABLE_USER_ENV_VARS.includes(args.name)) throw new Error(`not a removable variable: ${args.name}`);

@@ -2,10 +2,11 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir, writeJsonAtomic } from './paths.js';
+import { toolName } from './providers.js';
 
 /**
  * Default thresholds for notifications, in integer percentages (0-100).
- * The Session (5h) window moves fastest, so 80% gives warning before hitting limits.
+ * The five-hour window moves fastest, so 80% gives warning before hitting limits.
  * The Weekly window (all models) moves slower, so 85% provides hours of runway.
  */
 export const DEFAULT_THRESHOLDS = {
@@ -30,6 +31,16 @@ export function normalizeThresholds(input) {
 }
 
 /**
+ * A meter's name inside a sentence: 'five-hour' in "of its five-hour limit". A window that
+ * came with no name is named from its key, so the key 'session', a retired word, is never
+ * what a person reads.
+ */
+function meterInSentence(label, key) {
+  const name = label || (key === 'session' ? 'Five-hour' : key === 'week' ? 'Week' : key || 'usage');
+  return String(name).replace(/^(Five-hour|Week)\b/, (m) => m.toLowerCase());
+}
+
+/**
  * Format a human-readable notification sentence suitable for display, desktop
  * toast, and chat applications like Slack.
  */
@@ -37,20 +48,23 @@ export function formatNotificationText(event) {
   if (!event) return '[Switchboard] Notification';
   if (event.kind === 'threshold') {
     const label = event.accountLabel || event.accountId || 'Account';
-    const providerStr = event.provider ? ` (${event.provider})` : '';
+    // The payload keeps the tool's id in `provider` for programs that read it; the sentence
+    // a person reads names the tool.
+    const providerStr = event.provider ? ` (${toolName(event.provider)})` : '';
     const resetStr = event.resetsAt ? `, resets at ${new Date(event.resetsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
-    return `[Switchboard] ${label}${providerStr} reached ${event.usedPercent}% of ${event.windowLabel || event.window} (threshold: ${event.threshold}%)${resetStr}.`;
+    return `[Switchboard] ${label}${providerStr} reached ${event.usedPercent}% of its ${meterInSentence(event.windowLabel, event.window)} limit (threshold: ${event.threshold}%)${resetStr}.`;
   }
   if (event.kind === 'switch') {
-    return `[Switchboard] Switched default ${event.provider || 'account'}: ${event.reason || 'lane handover'}.`;
+    // Alerts are read by a person, so they use the window's words, not the internal ones.
+    return `[Switchboard] Switched new ${event.provider ? toolName(event.provider) : 'AI'} terminals: ${event.reason || 'the next ready account on the switching list took over'}.`;
   }
   if (event.kind === 'exhausted') {
     const resetStr = event.resetsAt ? `, earliest reset at ${new Date(event.resetsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
-    return `[Switchboard] Quota exhausted: no ${event.provider || 'AI'} account has room${resetStr}.`;
+    return `[Switchboard] Usage limit reached: no ${event.provider ? toolName(event.provider) : 'AI'} account has room${resetStr}.`;
   }
   if (event.kind === 'test') {
     const label = event.accountLabel || 'Test Account';
-    return `[Switchboard] Test alert: notification hooks are configured and working for ${label} (${event.windowLabel || 'Session'}: ${event.usedPercent}%).`;
+    return `[Switchboard] Test alert: alerts are set up and working for ${label} (${event.windowLabel || 'five-hour limit'}: ${event.usedPercent}%).`;
   }
   return `[Switchboard] ${event.reason || event.event || 'Notification'}`;
 }
@@ -172,7 +186,7 @@ export function checkThresholds({
         accountId: account.id,
         accountLabel: account.label,
         window: w.key,
-        windowLabel: w.label || w.key,
+        windowLabel: w.label || (w.key === 'session' ? 'Five-hour' : w.key === 'week' ? 'Week' : w.key),
         usedPercent: used,
         threshold,
         resetsAt: w.resetsAt ?? null,

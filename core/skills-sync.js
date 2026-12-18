@@ -488,3 +488,26 @@ export function createSkillsWatcher({ dir, onChange, debounceMs = 1500, watch = 
 }
 
 export const __testing = { sameOrInside, readMarker, keepPathFor, sharedSkillsDirOf };
+
+/**
+ * What the shared skills need from the person, for the status sentence (core/attention.js),
+ * from the same state Add-ons, Skills draws its one line from (syncSkills with `dryRun`, as
+ * sb:skillsSyncState answers it): red when the sync cannot run or a copy could not be
+ * written, amber when a copy is out of step or a shared skill is also in Switchboard's own
+ * store. Each is one thing that needs the person here, so the sentence never says nothing
+ * needs the person beside it. Skills that are off need nothing. `test/ui-tone-rules.test.js`
+ * holds the page's line and this to the same answer.
+ */
+export function skillsNeeds(state) {
+  if (!state || typeof state !== 'object' || state.off) return [];
+  const place = 'mcp:skills';
+  if (state.error) return [{ id: 'skills-error', level: 'bad', title: 'Shared skills cannot be put in step', place }];
+  const targets = Array.isArray(state.targets) ? state.targets : [];
+  const failed = targets.filter((t) => t && t.action === 'failed').length;
+  if (failed) return [{ id: 'skills-failed', level: 'bad', title: `${failed} shared skill cop${failed === 1 ? 'y' : 'ies'} could not be written`, place }];
+  const pending = targets.filter((t) => t && t.action !== 'same' && t.action !== 'skip').length;
+  if (pending) return [{ id: 'skills-out-of-step', level: 'warn', title: `${pending} shared skill cop${pending === 1 ? 'y is' : 'ies are'} out of step`, place }];
+  const central = (Array.isArray(state.overridesCentral) ? state.overridesCentral : []).length;
+  if (central) return [{ id: 'skills-central', level: 'warn', title: `${central} shared skill${central === 1 ? ' is' : 's are'} also in Switchboard's own store`, place }];
+  return [];
+}

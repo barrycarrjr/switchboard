@@ -1420,7 +1420,8 @@ export function loadMarketplaceCatalog({
 
 /**
  * Filter and search the unified Marketplace catalog by query text, kind (`plugin`,
- * `skill`, `mcp-remote`, `mcp-stdio`, `mcp-docker`), vendor source (`google`, `anthropic`,
+ * `skill`, `mcp-remote`, `mcp-stdio`, `mcp-docker`, `mcp` for any of the three, or
+ * `skills-and-plugins` for everything else), vendor source (`google`, `anthropic`,
  * `openai`, `mcp-registry`), or category.
  */
 export function searchMarketplace(items = loadMarketplaceCatalog(), {
@@ -1436,7 +1437,12 @@ export function searchMarketplace(items = loadMarketplaceCatalog(), {
 
   return items.filter((item) => {
     if (k && k !== 'all') {
-      if (k === 'mcp' && !String(item.kind).startsWith('mcp')) return false;
+      const isMcp = String(item.kind).startsWith('mcp');
+      // Everything that is not an MCP server: Browse lists MCP servers from the MCP
+      // catalogue, which holds every one this catalogue has and says which tools have each.
+      if (k === 'skills-and-plugins') {
+        if (isMcp) return false;
+      } else if (k === 'mcp' && !isMcp) return false;
       else if (k !== 'mcp' && item.kind !== k) return false;
     }
     if (src && src !== 'all' && !(item.sources ?? []).includes(src)) return false;
@@ -1464,6 +1470,24 @@ export function searchMarketplace(items = loadMarketplaceCatalog(), {
 }
 
 /**
+ * One answer for Browse's skills and plugins (sb:customizationsMarketplace): what matched,
+ * how many the catalogue has, and `kindTotal`, how many of the kind asked for before the
+ * search and the source filter, so Browse counts its skills and plugins without the MCP
+ * servers it lists elsewhere.
+ */
+export function marketplacePage(items, opts = {}) {
+  const all = Array.isArray(items) ? items : [];
+  const matched = searchMarketplace(all, opts ?? {});
+  return {
+    total: all.length,
+    kindTotal: searchMarketplace(all, { kind: opts?.kind ?? 'all' }).length,
+    matched: matched.length,
+    sources: MARKETPLACE_SOURCES,
+    items: matched,
+  };
+}
+
+/**
  * Install a plugin or skill from the aggregated Marketplace into Switchboard's central
  * store and fan out its skills to the chosen target clients (`claude`, `codex`,
  * `antigravity`, `grok`, `qwen`, etc.).
@@ -1479,7 +1503,7 @@ export function installMarketplaceItem(name, {
 } = {}) {
   const catalog = loadMarketplaceCatalog({ home, envReader });
   const item = catalog.find((i) => i.name === name || canonicalCatalogKey(i) === canonicalCatalogKey({ name }));
-  if (!item) throw new Error(`no such marketplace item: ${name}`);
+  if (!item) throw new Error(`Browse has nothing called ${name} (switchboard customizations marketplace)`);
 
   const allClients = customizationClients({ home, envReader, accountsPath, installedToolIds });
   const chosenClients = targetClientIds.length

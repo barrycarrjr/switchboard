@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir, writeJsonAtomic } from './paths.js';
 import { PROVIDERS, antigravityAccount } from './accounts.js';
-import { DESKTOP_STALE_MS, heldReadingIsNewer, inheritResetTimes, providerQuota } from './quota.js';
+import { DESKTOP_STALE_MS, heldReadingIsNewer, inheritResetTimes, providerQuota, withPlainLabels } from './quota.js';
 
 /**
  * A quota reading shared across processes, on disk.
@@ -62,7 +62,8 @@ export function readSharedQuota(accountId, key, now = Date.now(), file = quotaCa
     // rather than serving a reading whose age cannot be known.
     if (typeof entry.at !== 'number' || entry.at > now || now - entry.at > ttl) return null;
     if (!entry.result || entry.result.error) return null;
-    return { ...entry.result, observedAt: entry.at, cached: true };
+    // A reading an older version wrote can carry a retired meter name until it is replaced.
+    return { ...withPlainLabels(entry.result), observedAt: entry.at, cached: true };
   } catch {
     return null;
   }
@@ -125,7 +126,8 @@ export function lastSharedQuota(accountId, file = quotaCacheFile()) {
   try {
     const entry = JSON.parse(fs.readFileSync(file, 'utf8'))?.[accountId];
     if (!entry?.result || entry.result.error) return null;
-    return typeof entry.at === 'number' ? { ...entry.result, observedAt: entry.at } : entry.result;
+    const result = withPlainLabels(entry.result);
+    return typeof entry.at === 'number' ? { ...result, observedAt: entry.at } : result;
   } catch {
     return null;
   }

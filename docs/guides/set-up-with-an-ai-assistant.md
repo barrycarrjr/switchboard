@@ -25,9 +25,12 @@ can be dropped from it once the app changes:
 
 - `switchboard lane-token` cannot get a token when run through the installed command
   (`bin/cli.js` refuses when it has no terminal for its input, which is always the case
-  there). The prompt sends you to the "Get new token" button on the Health page instead.
-- The "When an account runs out" setting can only be changed from the tray menu, so the
-  prompt asks you to click it.
+  there). The prompt sends you to the "Approve" button on the Health page instead.
+- The "When an account runs out" setting and "Start with Windows" could only be changed
+  from the tray menu in that version. Newer versions have both on Settings, General (the
+  Everyday settings card) and as `switchboard settings watch` and
+  `switchboard settings start-with-windows`, so the prompt runs those commands and keeps the
+  window as the way to do it by hand.
 - The command line has no help option, and several commands run for real when `--help` is
   added. The prompt forbids it.
 
@@ -42,7 +45,7 @@ a person, one at a time.
 0. Look at what is there, and tell me which parts are worth setting up for me.
 1. Accounts: every subscription I have is registered, named and signed in.
 2. Lanes: each account is added to the pool Switchboard may use.
-3. Automatic switching: I switch it on in the tray menu.
+3. Automatic switching: switched on, and Switchboard starts with Windows.
 4. Lending to WSL and T3 Code (only if I want that).
 5. One set of rules and skills for every tool (only if I want that).
 6. MCP servers in every tool.
@@ -145,9 +148,16 @@ If a command says Switchboard is not running, ask me to start it from the Start 
 
 ## Phase 1. Accounts
 
+The Switchboard window may be open on the Accounts tab with a "Getting started" panel at the
+top. It shows the same things this setup checks (sign-ins, a second account, "When an
+account runs out", "Start with Windows") and ticks each one by itself as it is done, so it
+is a fair way for me to see progress. "Start with Windows" changed from a command ticks
+there within about a minute while the panel shows, or as soon as I click into the window. It needs nothing from you; I can press "Hide" when we are finished.
+
 1. Run `switchboard accounts` and show me the list. Switchboard has already registered the
-   sign-in folders it found. Each one is named "Default", or after the end of its folder
-   name. It does not say which email a folder is signed in as, so ask me: "Which of your
+   sign-in folders it found. On a new install the tool's own folder is named after the part
+   of my Claude Code email before the @, or "Main"; an older install keeps "Default". Any
+   other folder is named after the end of its folder name. It does not say which email a folder is signed in as, so ask me: "Which of your
    subscriptions is each of these, do you have any that are not listed, and what short name
    do you want for each?"
 2. An account that is already listed needs no `add`. There is no command that renames an
@@ -172,7 +182,7 @@ If a command says Switchboard is not running, ask me to start it from the Start 
    clicks from step 4. If it reports an API key overriding subscription billing, tell me
    this: while that variable is set, `claude` bills the key and not my subscription, and
    Switchboard will not switch Claude accounts by itself. Let me decide. If I want it gone,
-   that is a step for me: Switchboard window, "Health & Settings" tab, the remove button on
+   that is a step for me: Switchboard window, "Health" tab, "Checks", the remove button on
    that line, then a new terminal.
 
 Done when: `switchboard accounts` lists every Claude and Codex subscription I named, and
@@ -201,15 +211,16 @@ first. Then ask: "Is there an account you want used only as a last resort, for e
 somebody else pays for?" If yes, I choose "Tell me" instead, and my order is followed as
 set.
 
-1. Only the tray menu can do this (there is no command and no setting in the window). I
-   right-click the Switchboard icon in the system tray and point at the line that starts
-   "When an account runs out:". On a new install it reads "When an account runs out: Do
-   nothing". In the small menu that opens I choose "Switch automatically". Back in the main
-   tray menu I tick "Start with Windows" (just above "Quit").
-2. Check both: the first line of `switchboard lanes` should say the watch is set to switch
-   automatically, and
-   `reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v io.switchboard.app`
-   should find a value.
+1. Run `switchboard settings watch auto` (or `notify` if I chose "Tell me"), then
+   `switchboard settings start-with-windows on`. If either says it cannot, I do it in the
+   window instead: Settings tab, General, the Everyday settings card at the top. There I
+   choose "Switch automatically" under "When an account runs out" (one setting for all
+   tools) and turn on "Start with Windows". Both are also steps 3 and 4 of the Getting
+   started panel at the top of the Accounts tab (once that panel is hidden, the choice is a
+   row there instead), and the tray menu keeps both as shortcuts.
+2. Check both: `switchboard settings` lists "When an account runs out" and "Start with
+   Windows" near the end, and the first line of `switchboard lanes` should say the watch is
+   set to switch automatically.
 
 ## Phase 4. Lend my Claude accounts to WSL and T3 Code
 
@@ -233,8 +244,9 @@ than `docker-desktop` and `docker-desktop-data`; if it offers to install WSL, do
    replaces it.
 2. Lane tokens are a step for me, in the Switchboard window, and you must not see it. I
    right-click the tray icon and choose "Run health checks". Each Claude lane without a
-   token has a line "Lane ... has no setup token" with a button "Get new token". For each
-   one I click the button and confirm. A window opens and my browser asks me to approve. I
+   token has a line "... has no approval (setup token) yet" with a button "Approve" (Approve in
+   step 2 of the setup box on the Other places tab, or on a Claude Code row of the Switching
+   list, asks the same question and opens the same window). For each one I click the button and confirm. A window opens and my browser asks me to approve. I
    copy the long token that window prints, paste it at the prompt in that same window, and
    close it once it says the token is stored. Without this, WSL and T3 Code get nothing
    from that lane. Switchboard's own messages suggest `switchboard lane-token --missing`:
@@ -305,7 +317,7 @@ keep their own.
    settings file. Tell me a browser page may open asking me to sign in to that service.
    Then, for each one: `switchboard mcp register <name> all` (allow up to 5 minutes). If it
    ends with an error that names one client, the other clients still got the server: tell
-   me which client refused and carry on.
+   me which client could not add it, with the reason the error gives, and carry on.
 3. Some servers are built in, so nothing needs adding first: `atlassian` (Jira and
    Confluence), `sentry`, `linear`, `notion`, `zapier`, and `slack` (Claude Code only). Ask
    me whether I want any of them. For example: `switchboard mcp register atlassian all`,
@@ -334,7 +346,7 @@ Then give me a short report in three parts:
 1. What I have now: one line per part that was set up, in plain words (not phase numbers).
 2. Skipped: what and why.
 3. Still for me to do: every sign-in that is still missing, with the exact clicks. A doctor
-   warning "Lane ... has no setup token" matters only if Phase 4 applied to me. If it was
+   warning "... has no approval (setup token) yet" matters only if Phase 4 applied to me. If it was
    skipped, say it is expected and needs nothing.
 
 Finish with these lines on how I use it from now on (leave out the ones for skipped phases):
@@ -355,5 +367,5 @@ Finish with these lines on how I use it from now on (leave out the ones for skip
   `AGENTS.md` or `GEMINI.md` directly, because Switchboard rebuilds them.
 - When something looks wrong: `switchboard doctor`, or right-click the tray icon and choose
   "Run health checks".
-- To back up this setup: Switchboard window, "Health & Settings" tab, About, "Export...".
+- To back up this setup: Switchboard window, "Settings" tab, "Backup", "Export...".
   It holds no sign-ins or tokens.

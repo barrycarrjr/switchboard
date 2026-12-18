@@ -6,6 +6,7 @@ import { readUserEnv } from './env.js';
 import { loadSettings } from './settings.js';
 import { activeSharedFolder, isInsideFolder } from './shared-folder.js';
 import { recordRulesHistory, rulesHistoryDir } from './rules-history.js';
+import { commandError } from './command-text.js';
 import {
   customizationClients,
   loadCustomizationsState,
@@ -119,7 +120,12 @@ export function saveRulesSources(sources, file = customizationsFile(), { home = 
   const outside = sourcesOutsideSharedFolder(unique, sharedFolder)
     .filter((s) => !state.rulesSources.some((old) => samePath(old, s)));
   if (outside.length) {
-    throw new Error(`rule file is outside the shared AI folder (${sharedFolder}): ${outside.join(', ')}. Move it into that folder, or change the folder with: switchboard settings shared-folder <folder>`);
+    // throw new Error(`rule file is outside the shared AI folder (${sharedFolder}): ${outside.join(', ')}. Move it into that folder, or change the folder with: switchboard settings shared-folder <folder>`);
+    // The window has its own place to change the folder, so its words name that place
+    // and carry no command (core/command-text.js).
+    throw commandError(`rule file is outside the shared AI folder (${sharedFolder}): ${outside.join(', ')}. Move it into that folder, or change the folder with: switchboard settings shared-folder <folder>`, {
+      windowText: `This rule file is outside the shared AI folder (${sharedFolder}): ${outside.join(', ')}. Move it into that folder, or choose another shared AI folder above.`,
+    });
   }
   saveCustomizationsState({ ...state, rulesSources: unique }, file);
   return unique;
@@ -207,6 +213,125 @@ export function composeRules(sources, { home = os.homedir(), budget = Infinity }
 }
 
 /**
+ * The instruction files a sync writes, one entry per distinct file, with every tool
+ * that reads it and the smallest byte budget among them. Two tools can share one file,
+ * and then the smaller of their budgets has to win or the tighter tool would be cut
+ * short again. Only tools Switchboard counts as available, and only account folders
+ * that already exist, are included.
+ */
+function rulesTargetFiles({ clientIds = null, home = os.homedir(), envReader = readUserEnv, accountsPath = accountsFile(), installedToolIds = null } = {}) {
+  const clients = customizationClients({ home, envReader, accountsPath, installedToolIds })
+    .filter((c) => c.available && (!clientIds || clientIds.includes(c.id)));
+  const byFile = [];
+  for (const client of clients) {
+    for (const h of client.homes) {
+      if (!fs.existsSync(h)) continue;
+      const file = path.join(h, client.ruleFile);
+      let entry = byFile.find((e) => samePath(e.file, file));
+      if (!entry) {
+        entry = { clientId: client.id, clientNames: [], home: h, file, ruleFile: client.ruleFile, budget: Infinity };
+        byFile.push(entry);
+      }
+      if (!entry.clientNames.includes(client.name)) entry.clientNames.push(client.name);
+      entry.budget = Math.min(entry.budget, RULES_BYTE_BUDGET[client.id] ?? Infinity);
+    }
+  }
+  return byFile;
+}
+
+/**
+ * What turning shared rules on would change, before any rule file is chosen: every
+ * instruction file the first sync would write, whether it is there now (and so would be
+ * replaced) or not (and so would be made), and whether a person wrote it rather than an
+ * earlier sync. The window shows this list before it changes anything.
+ *
+ * What it can promise about the old text comes from syncRules: every file a sync
+ * replaces is first copied beside itself (`<file>.bak-<time>`, the newest few kept), and
+ * the first time it replaces a file a person wrote, that text is also kept as
+ * `<file>.before-switchboard-rules`, which is never pruned.
+ *
+ * One case it cannot know yet: a Claude Code account whose rules folder will already
+ * hold every chosen file is left alone by the sync. Which files those are is only known
+ * once they are chosen, so such an account is listed here as one that would change.
+ *
+ * The answer also carries the words the window shows for it (describeRulesSetup), so
+ * the sentence about replacing files is said only when a file really is replaced.
+ *
+ * @returns {{targets: Array<{clientId: string, clientNames: string[], file: string, shown: string, action: 'replace'|'create'|'unknown', handWritten: boolean}>, title: string, items: string[], empty: string|null, warning: string|null, note: string}}
+ */
+export function planRulesSetup({ home = os.homedir(), ...opts } = {}) {
+  const targets = rulesTargetFiles({ home, ...opts }).map((e) => {
+    // Only a file that is not there is made. One that is there but cannot be read (a
+    // folder in its place, a file another program holds) is 'unknown': calling it new
+    // would be a guess.
+    let current = null;
+    let action = 'replace';
+    try {
+      current = fs.readFileSync(e.file, 'utf8');
+    } catch (err) {
+      action = err?.code === 'ENOENT' ? 'create' : 'unknown';
+    }
+    return {
+      clientId: e.clientId,
+      clientNames: e.clientNames,
+      file: e.file,
+      shown: displayPath(e.file, home),
+      action,
+      handWritten: current !== null && !current.includes(GENERATED_MARK),
+    };
+  });
+  return { targets, ...describeRulesSetup(targets) };
+}
+
+/**
+ * The words the window's Set up box shows for a plan: a heading, one line per file, and
+ * what happens to the old text. "This replaces the current rules file of each tool" was
+ * once said for every plan, also when every file was new or no tool read one at all, so
+ * each case has its own sentence here and the window keeps no copy of its own.
+ */
+export function describeRulesSetup(targets) {
+  const list = Array.isArray(targets) ? targets : [];
+  const replaced = list.filter((t) => t.action === 'replace').length;
+  const unknown = list.filter((t) => t.action === 'unknown').length;
+  const next = 'Next, choose the file you keep your rules in; every tool\'s rules file is then built from it, and more files can be added afterwards under Shared AI folder.';
+  const items = list.map((t) => {
+    const who = (t.clientNames && t.clientNames.length ? t.clientNames : [t.clientId]).join(' and ');
+    const what = { replace: 'is replaced', unknown: 'could not be read, so whether it is replaced is not known' }[t.action] ?? 'is made (it does not exist yet)';
+    return `${who}: ${t.shown} ${what}`;
+  });
+  if (!list.length) {
+    return {
+      title: 'Turning on shared rules changes no file yet',
+      items,
+      empty: 'None of your AI tools that read a rules file is on this computer, so nothing changes until one is.',
+      warning: null,
+      note: next,
+    };
+  }
+  if (unknown) {
+    return {
+      title: 'Turning on shared rules changes these files',
+      items,
+      empty: null,
+      warning: 'Some of these files could not be read, so it is not known whether they are replaced. A copy of each file that is replaced is kept.',
+      note: `The copy sits beside the file it came from. ${next}`,
+    };
+  }
+  if (!replaced) {
+    return { title: 'Turning on shared rules makes these files', items, empty: null, warning: null, note: `Each of these files is new, so nothing is replaced. ${next}` };
+  }
+  return {
+    title: 'Turning on shared rules changes these files',
+    items,
+    empty: null,
+    warning: replaced === list.length
+      ? 'This replaces the current rules file of each tool. A copy of the old one is kept.'
+      : 'This replaces the rules files marked "is replaced"; the others are new. A copy of each old one is kept.',
+    note: `The copy sits beside the file it came from. ${next}`,
+  };
+}
+
+/**
  * Work out, without writing anything, what a sync would do to each instruction
  * file. One entry per distinct file, so two tools sharing a file (Gemini and
  * Antigravity both read `~/.gemini/GEMINI.md`) are written once.
@@ -228,24 +353,7 @@ export function planRulesSync({
   if (!sources.length) return { text: null, texts: new Map(), targets: [] };
   // Read once up front, so a missing source refuses the sync before anything else.
   const text = composeRules(sources, { home });
-  const clients = customizationClients({ home, envReader, accountsPath, installedToolIds })
-    .filter((c) => c.available && (!clientIds || clientIds.includes(c.id)));
-
-  // Group by file first: two tools can share one file, and then the smaller of
-  // their budgets has to win or the tighter tool would be cut short again.
-  const byFile = [];
-  for (const client of clients) {
-    for (const h of client.homes) {
-      if (!fs.existsSync(h)) continue;
-      const file = path.join(h, client.ruleFile);
-      let entry = byFile.find((e) => samePath(e.file, file));
-      if (!entry) {
-        entry = { clientId: client.id, home: h, file, ruleFile: client.ruleFile, budget: Infinity };
-        byFile.push(entry);
-      }
-      entry.budget = Math.min(entry.budget, RULES_BYTE_BUDGET[client.id] ?? Infinity);
-    }
-  }
+  const byFile = rulesTargetFiles({ clientIds, home, envReader, accountsPath, installedToolIds });
 
   // A source that is also a file this sync writes would feed its own output back
   // in: every sync would wrap it in one more header, and the watcher would fire on
@@ -372,3 +480,39 @@ export function createRulesWatcher({ sources = loadRulesSources(), onChange, deb
 }
 
 export const __testing = { GENERATED_MARK, isInside, displayPath };
+
+/**
+ * What the shared rules need from the person, for the status sentence (core/attention.js),
+ * from the same state Add-ons, Rules draws its one line from (syncRules with `dryRun`, as
+ * sb:rulesState answers it): the line is red when the sync cannot run and amber when a rules
+ * file is out of step with the sources or a source is outside the shared AI folder, and each
+ * of those is one thing that needs the person here, so the sentence never says nothing needs
+ * the person beside it. Shared rules that are off, or a state that could not be read at all,
+ * need nothing. `test/ui-tone-rules.test.js` holds the page's line and this to the same answer.
+ */
+/**
+ * How the copies stand right after a real rules or skills sync, from what it answered: a
+ * copy it wrote, made, took over or removed is now in step ('same'), and one that failed
+ * stays failed. So the status answer can be taken from the sync that just ran, rather than
+ * from a dry run that hashes every copy again (src/main.js). Works for either sync's answer:
+ * both keep each copy's planned action on success and say 'failed' otherwise.
+ */
+export function stateAfterSync(result) {
+  if (!result || typeof result !== 'object') return result;
+  const targets = Array.isArray(result.targets) ? result.targets : [];
+  return { ...result, targets: targets.map((t) => (t && !['skip', 'failed', 'same'].includes(t.action) ? { ...t, action: 'same' } : t)) };
+}
+
+export function rulesNeeds(state) {
+  if (!state || typeof state !== 'object') return [];
+  const place = 'mcp:rules';
+  if (state.error) return [{ id: 'rules-error', level: 'bad', title: 'Shared rules cannot be put in step', place }];
+  const sources = Array.isArray(state.sources) ? state.sources : [];
+  if (!sources.length) return [];
+  const written = (Array.isArray(state.targets) ? state.targets : []).filter((t) => t && t.action !== 'skip');
+  const behind = written.filter((t) => t.action !== 'same').length;
+  const outside = (Array.isArray(state.outsideSharedFolder) ? state.outsideSharedFolder : []).length;
+  if (behind) return [{ id: 'rules-out-of-step', level: 'warn', title: `${behind} of ${written.length} rules files ${behind === 1 ? 'is' : 'are'} out of step with the shared rules`, place }];
+  if (outside) return [{ id: 'rules-outside', level: 'warn', title: `${outside} shared rules file${outside === 1 ? ' is' : 's are'} outside the shared AI folder`, place }];
+  return [];
+}

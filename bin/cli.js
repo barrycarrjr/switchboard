@@ -2,12 +2,12 @@
 // The scriptable core. Everything the tray can do, headless.
 import { spawn } from 'node:child_process';
 import { loadRegistry, saveRegistry, addAccount, createAccount, envValueForHome, removeAccount, setAccountColor, detectDefaults, detectCandidates, activeAccount, activeHome, setActive, normalizeHome, PROVIDERS, accountScopedEnv, configuredClaudeCredentialOverrides } from '../core/accounts.js';
-import { detectAll, detectInstalled, TOOLS, toolExecutable } from '../core/providers.js';
+import { detectAll, detectInstalled, offPathNote, TOOLS, toolExecutable } from '../core/providers.js';
 import { runChecks, accountLoginState } from '../core/doctor.js';
 import { lastSharedQuota, sharedProviderQuota } from '../core/quota-cache.js';
 import { collectStatus, formatStatus } from '../core/status.js';
 import { loadSettings, saveSettings } from '../core/settings.js';
-import { endpoint, checkModels, ollamaLanes, qwenChoice, runQwen } from '../core/ollama.js';
+import { ollamaLanes, qwenChoice, runQwen, checkOllama, setOllamaFallback, savedFallbackChoice, runArgsOfDryRun, savedFallbackNow, fallbackCannotRunLine } from '../core/ollama.js';
 import { addLane, removeLane, reorderLanes, setLaneBudget, unknownLaneIds, setLaneToken, removeLaneToken, BILLING_KINDS, resolveAllAccounts } from '../core/lane-admin.js';
 import { laneTokenFor, laneTokenIdentityMatches, validateLaneTokens, mergeLaneTokenResults, extractSetupToken, probeSetupToken, laneTokenState, claudeLanesWithoutToken } from '../core/lane-tokens.js';
 import { readClaudeAccountIdentity } from '../core/quota.js';
@@ -20,7 +20,7 @@ import { parseRunArgs, loadRunSpec, resolveSpecArgv, drivableHarnesses, childStd
 import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, DEFAULT_THRESHOLDS, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
 import { recordPipedInput } from '../core/piped-input.js';
 import { matchT3Colors, readT3Instances } from '../core/t3colors.js';
-import { CLIENTS as MCP_CLIENTS, activeServers, loadServers, saveServers, addServer, removeServer, resolveServerByName, registerServer, unregisterServer, disableServer, enableServer, registrationMatrix, registeredNames, clientAvailable, syncClientAccountMirrors, parseMcpAddArgs, supportsClient } from '../core/mcp.js';
+import { CLIENTS as MCP_CLIENTS, activeServers, loadServers, saveServers, addServer, removeServer, resolveServerByName, registerServer, registerAndConfirm, unregisterServer, disableServer, enableServer, registrationMatrix, registeredNames, clientAvailable, syncClientAccountMirrors, parseMcpAddArgs, supportsClient, unreadableConfigLines, withUnknownTools } from '../core/mcp.js';
 import {
   customizationsSnapshot,
   loadMarketplaceCatalog,
@@ -43,6 +43,8 @@ import { sharedFolderState, withBackupFolders, withSharedFolder } from '../core/
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, forgetT3, runT3SignIn, liveT3Status } from '../core/t3env-run.js';
 import { createGatewayKey, updateGatewayKey, revokeGatewayKey, listGatewayKeys, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, GATEWAY_SCOPE_LABELS, chooseProvisionKey, gatewayEnabledSettings } from '../core/gateway-keys.js';
+import { RUN_OUT_CHOICES, readWatchMode, writeWatchMode } from '../core/everyday.js';
+import { readStartupEntry, writeStartupEntry } from '../core/startup.js';
 import readline from 'node:readline/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,11 +52,6 @@ import { fileURLToPath } from 'node:url';
 const [cmd, ...args] = process.argv.slice(2);
 const out = (s) => process.stdout.write(s + '\n');
 const here = path.dirname(fileURLToPath(import.meta.url));
-// The value name Electron registers the tray under in the user's Run key: the app id from
-// package.json (`build.appId`), which is also the AppUserModelId. test/gateway.test.js
-// holds the two equal.
-const LOGIN_ITEM_NAME = 'io.switchboard.app';
-const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 const providerList = Object.keys(PROVIDERS).join('|');
 
 function fmtWindow(w) {
@@ -163,24 +160,21 @@ function describeDistroProvision(d) {
 }
 
 /**
- * Whether the tray is registered to start with Windows, read from the Run key Electron
- * writes. null when the question has no answer here (not Windows, or reg.exe failed).
+ * The program "Start with Windows" starts, when this command is the installed app's own
+ * (build/switchboard.cmd runs cli.js inside Switchboard.exe). A checkout run with node has
+ * no program to register, so it is null there. The entry itself is written by core
+ * (writeStartupEntry), the same function the tray menu and the window use.
  */
-async function loginItemPresent() {
-  if (process.platform !== 'win32') return null;
-  return new Promise((resolve) => {
-    const child = spawn('reg.exe', ['query', RUN_KEY, '/v', LOGIN_ITEM_NAME], { windowsHide: true, stdio: 'ignore' });
-    child.on('error', () => resolve(null));
-    child.on('close', (code) => resolve(code === 0));
-  });
+function installedExe() {
+  return process.platform === 'win32' && /switchboard\.exe$/i.test(process.execPath) ? process.execPath : null;
 }
 
-async function addLoginItem(exePath) {
-  return new Promise((resolve) => {
-    const child = spawn('reg.exe', ['add', RUN_KEY, '/v', LOGIN_ITEM_NAME, '/t', 'REG_SZ', '/d', `"${exePath}"`, '/f'], { windowsHide: true, stdio: 'ignore' });
-    child.on('error', () => resolve(false));
-    child.on('close', (code) => resolve(code === 0));
-  });
+/** Start with Windows in words, from readStartupEntry, saying so when it cannot be read. */
+function startWithWindowsWords(st) {
+  if (!st.supported) return 'not available on this system';
+  if (st.on === null) return 'unknown (Switchboard could not read the start-up entry)';
+  if (st.disabledByWindows) return 'off (switched off in Windows, under Startup apps)';
+  return st.on ? 'on' : 'off';
 }
 
 /**
@@ -364,7 +358,8 @@ async function mintLaneToken({ laneId, registry, settings, fromEnv = false }) {
   // token ever appeared. Say where minting does work instead of hanging.
   if (!process.stdin.isTTY) {
     out('This terminal cannot run Claude\'s sign-in tool through Switchboard, so nothing was minted.');
-    out('Open Switchboard, go to Health, and click "Get new token" on this lane.');
+    // The window's button for this was renamed, so this one line names it as the window does.
+    out('Open Switchboard, go to Health, and click "Approve" (or "Approve again") on this account.');
     return false;
   }
 
@@ -548,7 +543,21 @@ async function main() {
 
       if (!selected) {
         const reason = selectionFailure(pool, filteredPool);
-        out(asJson ? JSON.stringify({ available: false, reason, ...narrowedTo }) : reason);
+        // The model chosen with `t3 ollama fallback`, named whenever `run` with the same
+        // arguments would turn to it, so this answer stays the run's own. Still exit 1 and
+        // available false: no account lane is free, and a caller that reads this to pick an
+        // account's tool must not be handed Pi. A chosen model that cannot run here now is
+        // said with core's reason (savedFallbackNow), as run then refuses with it.
+        const fallback = savedFallbackChoice(settings, runArgsOfDryRun(args));
+        if (fallback) {
+          const said = { laneId: fallback.lane.id, harness: fallback.lane.harness, model: fallback.lane.model };
+          const now = savedFallbackNow(settings);
+          const cannot = fallbackCannotRunLine(now);
+          out(asJson ? JSON.stringify({ available: false, reason, ...narrowedTo, fallback: said, ...(cannot ? { fallbackCannotRun: { reason: now.reason, message: now.message } } : {}) })
+            : `${reason}\n${cannot ?? `Fallback: ${fallback.lane.id} (switchboard run hands this prompt to Pi on this computer, with ${fallback.lane.model} from your Ollama server)`}`);
+        } else {
+          out(asJson ? JSON.stringify({ available: false, reason, ...narrowedTo }) : reason);
+        }
         process.exitCode = 1;
         return;
       }
@@ -642,9 +651,22 @@ async function main() {
         : null;
 
       if (!selected) {
-        if (choice?.fallback) {
-          say('No account lane is available. Using ' + choice.lane.id);
-          process.exitCode = await runQwen(settings.ollamaEndpoint, choice);
+        // An explicit --fallback-lane wins; otherwise the model chosen with
+        // `t3 ollama fallback` (off unless someone chose one) takes a run that is only
+        // `-- "<prompt of several words>"` (savedFallbackChoice).
+        const fallback = choice?.fallback ? choice : savedFallbackChoice(settings, args);
+        // A saved choice that cannot run here now stops with core's reason, the words dry-run,
+        // `t3 ollama fallback` and the window give, rather than announcing Pi and then failing.
+        const cannot = fallback && !choice?.fallback ? fallbackCannotRunLine(savedFallbackNow(settings)) : null;
+        if (cannot) {
+          say(selectionFailure(settings.lanes, currentPool));
+          say(cannot);
+          process.exitCode = 1;
+          return;
+        }
+        if (fallback) {
+          say('No account lane is available. Using ' + fallback.lane.id);
+          process.exitCode = await runQwen(settings.ollamaEndpoint, fallback);
           return;
         }
         say(selectionFailure(settings.lanes, currentPool));
@@ -1270,8 +1292,11 @@ async function main() {
       return;
     }
     case 'doctor': {
-      const installedIds = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
-      const checks = await runChecks({ accounts: registry.accounts, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), ...t3HealthInputs() });
+      // const installedIds = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
+      // const checks = await runChecks({ accounts: registry.accounts, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), ...t3HealthInputs() });
+      const tools = await detectInstalled();
+      const installedIds = new Set(tools.filter((t) => t.installed).map((t) => t.id));
+      const checks = await runChecks({ accounts: registry.accounts, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), offPath: tools.filter((t) => offPathNote(t)), ...t3HealthInputs() });
       const mark = { ok: 'OK  ', info: 'INFO', warn: 'WARN', bad: 'FAIL' };
       for (const c of checks) out(`${mark[c.level]}  ${c.title}\n      ${c.detail}`);
       if (checks.some((c) => c.level === 'bad')) process.exitCode = 1;
@@ -1286,7 +1311,7 @@ async function main() {
         out(`${a.label} (${a.home})`);
         const q = await sharedProviderQuota(a, { usageSource: settings.usageSources[a.id] ?? null });
         if (q.error === 'no-credentials') out('  usage unavailable: no access credential or matching Claude Desktop sample');
-        else if (q.error === 'auth') out('  quota unavailable: the sign-in needs a refresh (run this account once, or re-authenticate it in Switchboard)');
+        else if (q.error === 'auth') out('  quota unavailable: the sign-in needs a refresh (run this account once, or click Sign in again on its card in Switchboard)');
         else if (q.error === 'no-usage-data') out('  no usage recorded yet: run this account once and the figures appear');
         else if (q.error) out('  quota unavailable right now');
         else {
@@ -1601,7 +1626,7 @@ async function main() {
           accountId: 'test',
           accountLabel: 'Test Account',
           window: 'session',
-          windowLabel: 'Session (5h)',
+          windowLabel: 'Five-hour',
           usedPercent: 82,
           threshold: settings.thresholds?.session ?? DEFAULT_THRESHOLDS.session,
           resetsAt: Date.now() + 2 * 3600 * 1000,
@@ -1682,7 +1707,11 @@ async function main() {
           return;
         }
         out(`Clients: ${clients.map((c) => `${c.id}(${c.available ? 'ready' : 'missing'})`).join(', ')}`);
-        for (const r of rows) {
+        // A tool whose config cannot be read is not known to lack a server, so its servers
+        // read "unknown" rather than "off", the same state the window shows. The --json
+        // rows above stay as they always were.
+        const unreadableIds = unreadableConfigLines(usable).map((u) => u.clientId);
+        for (const r of withUnknownTools(rows, unreadableIds)) {
           const states = usable.map((id) => `${id}:${r.state[id]}`).join(' ');
           const target = r.url || (r.command ? `stdio:${r.command}` : '');
           out(`  ${r.name.padEnd(20)} ${states}  ${target}`);
@@ -1733,8 +1762,11 @@ async function main() {
             continue;
           }
           try {
-            const res = await registerServer(id, server);
-            out(`${id}: registered ${res.server}`);
+            // The same read-back as the window's "Add to my tools": a config that does not
+            // list the server afterwards is a failure, and one that cannot be read is not
+            // known either way.
+            const res = await registerAndConfirm(id, server);
+            out(res.confirmed === null ? `${id}: not known whether it was added. ${res.reason}` : `${id}: registered ${res.server}`);
           } catch (e) {
             if (target !== 'all') throw e;
             failures.push(`${id}: ${e.message}`);
@@ -1977,8 +2009,27 @@ async function main() {
         if (args.includes('--clear')) settings = withBackupFolders(settings, []);
         else if (values.length) settings = withBackupFolders(settings, values);
         if (args.includes('--clear') || values.length) saveSettings(settings);
+      } else if (sub === 'watch') {
+        // "When an account runs out", the setting the window shows on Settings, General and
+        // the tray menu keeps as a shortcut. Read and written by core, as they do it.
+        if (values.length > 1) throw new Error('usage: switchboard settings watch [off|notify|auto]');
+        if (values.length) writeWatchMode(values[0]);
+        const mode = readWatchMode();
+        if (json) { out(JSON.stringify({ watch: mode }, null, 2)); return; }
+        out(`When an account runs out: ${RUN_OUT_CHOICES.find((c) => c.id === mode)?.label ?? mode}. One setting for all tools.${values.length ? '' : ' Change it with: switchboard settings watch off|notify|auto'}`);
+        return;
+      } else if (sub === 'start-with-windows') {
+        if (values.length > 1 || (values.length && !['on', 'off'].includes(values[0]))) throw new Error('usage: switchboard settings start-with-windows [on|off]');
+        if (values.length) {
+          if (values[0] === 'on' && !installedExe()) throw new Error('Only the installed Switchboard can start with Windows; run this from it, or turn it on in Settings, General.');
+          await writeStartupEntry(values[0] === 'on', { exePath: installedExe() });
+        }
+        const st = await readStartupEntry();
+        if (json) { out(JSON.stringify({ startWithWindows: st.on, supported: st.supported, disabledByWindows: st.disabledByWindows }, null, 2)); return; }
+        out(`Start with Windows: ${startWithWindowsWords(st)}`);
+        return;
       } else if (sub !== 'show') {
-        throw new Error(`unknown settings subcommand: ${sub}. Use shared-folder|backup-folders`);
+        throw new Error(`unknown settings subcommand: ${sub}. Use shared-folder|backup-folders|watch|start-with-windows`);
       }
       const state = sharedFolderState(settings);
       if (json) { out(JSON.stringify(state, null, 2)); return; }
@@ -1995,6 +2046,10 @@ async function main() {
         const absent = state.backupFolders.filter((n) => !state.subfolders.some((f) => f.name.toLowerCase() === n.toLowerCase()));
         if (absent.length) out(`  Not in the folder now, so not backed up: ${absent.join(', ')}`);
       }
+      // The two everyday settings from Settings, General, in text only: the --json answer
+      // above keeps the shape scripts already read.
+      out(`When an account runs out: ${RUN_OUT_CHOICES.find((c) => c.id === settings.quotaWatch)?.label ?? settings.quotaWatch} (switchboard settings watch off|notify|auto)`);
+      out(`Start with Windows: ${startWithWindowsWords(await readStartupEntry())} (switchboard settings start-with-windows on|off)`);
       return;
     }
     case 'automations': {
@@ -2055,7 +2110,7 @@ async function main() {
         out(`  Issued keys:  ${st.keys.length}`);
         return;
       }
-      // One command for what the Gateway tab does in clicks: broker on, a key with the
+      // One command for what the window's Other places tab does in clicks: broker on, a key with the
       // gateway's scope, the key file here and in every WSL distro, the wrapper there.
       // Then the two things only a person may decide, each asked (or --yes): the tray
       // starting with Windows, and a lane for each Claude account without one. Prints
@@ -2093,11 +2148,11 @@ async function main() {
         // The broker lives in the tray, so a tray that does not start with Windows leaves
         // every caller without lanes after a restart. Asked, never assumed. Only the
         // packaged app has an exe to register; a checkout run with node has not.
-        if (process.platform === 'win32' && /switchboard\.exe$/i.test(process.execPath) && (await loginItemPresent()) === false) {
+        if (installedExe() && (await readStartupEntry()).on === false) {
           say('Switchboard does not start with Windows yet, and the broker runs inside the tray, so every caller loses its lanes after a restart.');
           if (await askYes('Start Switchboard with Windows?', { yes, quiet: asJson })) {
-            const added = await addLoginItem(process.execPath);
-            say(added ? 'Switchboard now starts with Windows.' : 'Could not write the Run entry; turn on "Start with Windows" in the tray menu.');
+            const added = await writeStartupEntry(true, { exePath: installedExe() }).then(() => true, () => false);
+            say(added ? 'Switchboard now starts with Windows.' : 'Could not write the Run entry; turn on "Start with Windows" in Settings, General.');
             report.notes.push(added ? 'start-with-windows: enabled' : 'start-with-windows: failed');
           } else {
             report.notes.push('start-with-windows: declined');
@@ -2173,14 +2228,38 @@ async function main() {
       // A bare `switchboard t3`, or one with only flags, is the status.
       const sub = !args[0] || args[0].startsWith('--') ? 'status' : args[0];
       const asJson = args.includes('--json');
+      if (sub === 'ollama' && args[1] === 'fallback') {
+        // The model `switchboard run` uses when no account lane can start a prompt
+        // (savedFallbackChoice says which runs). The window's Local models page sets the same
+        // value, through the same function and its same refusals.
+        const value = args.slice(2).find(a => !a.startsWith('--'));
+        if (value === undefined) {
+          // Shown with core's answer about whether it can run here now (savedFallbackNow).
+          const now = savedFallbackNow(loadSettings());
+          const cannot = fallbackCannotRunLine(now);
+          if (asJson) out(JSON.stringify({ fallback: now.fallback, ...(cannot ? { fallbackCannotRun: { reason: now.reason, message: now.message } } : {}) }, null, 2));
+          else out(cannot ?? 'Fallback: ' + (now.fallback ?? 'off'));
+          return;
+        }
+        const result = setOllamaFallback(value);
+        if (asJson) out(JSON.stringify(result, null, 2));
+        else out('Fallback: ' + (result.fallback ?? 'off'));
+        return;
+      }
       if (sub === 'ollama') {
+        // The same check, and the same rule for saving a typed address, as the window's
+        // Local models page (core/ollama.js checkOllama).
         const value = args.slice(1).find(a => !a.startsWith('--'));
-        const origin = endpoint(value ?? loadSettings().ollamaEndpoint);
-        const lanes = await checkModels(origin, ollamaLanes);
-        if (lanes.some(l => !l.available)) process.exitCode = 1;
-        else if (value) saveSettings({ ...loadSettings(), ollamaEndpoint: origin });
-        if (asJson) out(JSON.stringify({ origin, lanes }, null, 2));
-        else for (const l of lanes) out(`${l.id}  ${l.model}  ${!l.available ? 'missing' : l.warm == null ? 'warm state unknown' : l.warm ? 'warm' : 'available'}`);
+        const result = await checkOllama(value ?? null);
+        if (!result.ok) throw new Error(result.problem.message);
+        if (!result.complete) process.exitCode = 1;
+        const words = { missing: 'missing', unknown: 'warm state unknown', warm: 'warm', available: 'available' };
+        if (asJson) out(JSON.stringify({ origin: result.origin, lanes: result.lanes }, null, 2));
+        else for (const l of result.lanes) out(`${l.id}  ${l.model}  ${words[result.states[l.id]]}`);
+        // A new address can leave a chosen fallback unable to run until this computer gets the
+        // models for it. Said once; on stderr with --json, so the released answer is unchanged.
+        const cannot = result.saved ? fallbackCannotRunLine(savedFallbackNow(loadSettings())) : null;
+        if (cannot) (asJson ? process.stderr.write(cannot + '\n') : out(cannot));
         return;
       }
       if (sub === 'status') {
@@ -2233,7 +2312,7 @@ async function main() {
         for (const r of reports) {
           out('');
           out(`${r.target}: ${r.ok ? 'ready' : 'NOT ready'}${r.error ? ` (${r.error})` : ''}`);
-          for (const p of r.proof ?? []) out(`  ${p.ok ? 'ok    ' : p.cooling ? 'COOLING' : 'FAILED'} ${p.label}${p.ok ? '' : p.cooling ? ' (out of allowance right now; not a setup fault)' : `: exit ${p.code ?? '?'} ${p.detail.split(/\r?\n/).filter(Boolean).pop() ?? ''}`}`);
+          for (const p of r.proof ?? []) out(`  ${p.ok ? 'ok    ' : p.cooling ? 'COOLING' : 'FAILED'} ${p.label}${p.ok ? '' : p.cooling ? ' (not proven: Switchboard had no account ready to lend right now)' : `: exit ${p.code ?? '?'} ${p.detail.split(/\r?\n/).filter(Boolean).pop() ?? ''}`}`);
           for (const s of r.skipped ?? []) out(`  not added: ${s.label} (${s.reason})`);
           for (const l of r.leftovers ?? []) out(`  left alone: ${l.displayName} (${l.note})`);
           for (const s of (r.signIns ?? []).filter((x) => x.state !== 'signed-in')) out(`  still to sign in: ${s.what}: ${s.how}`);
@@ -2350,6 +2429,7 @@ async function main() {
       out('  gateway [status|serve|enable|disable|scope|port]   manage the local pass-through API gateway and lease broker');
       out('  gateway provision-client [--label <text>] [--replace-symlink] [--yes] [--json]   broker on, a key with the gateway scope, key file and wrapper here and in every WSL distro');
       out('  t3 ollama [url] [--json]   configure or check the two private Pi lanes');
+      out('  t3 ollama fallback [qwen-7b|qwen-14b|off] [--json]   the Pi lane that run -- "<prompt of several words>" uses here when no account lane can start it (off by default)');
       out('  run --lane <qwen-7b|qwen-14b> -- <prompt>   run a specific managed Pi model');
       out('  t3 setup [local|wsl:<distro>|ssh:<host> ...] [--all] [--ollama-only] [--replace-symlink] [--no-proof] [--json]   configure T3 providers (no target: every WSL distro)');
       out('  t3 status [--saved] [--json]   the T3 environments set up so far, their sign-ins asked of each machine now (--saved: last reading, no network)');
@@ -2366,6 +2446,8 @@ async function main() {
       out('  rules [status|sources <file> [file ...]|sources --clear|sync] [--dry-run] [--json]   build every tool\'s global rules file from one list of files');
       out('  rules history <file> | rules restore <file> <version>   the saved copies of a rule file, and putting one back (then syncing)');
       out('  settings [shared-folder [<folder>|--clear]|backup-folders [name ...|--clear]] [--json]   the shared AI folder (default ~/.ai) and which of its folders a backup carries');
+      out('  settings watch [off|notify|auto]           When an account runs out: Do nothing, Tell me or Switch automatically (one setting for all tools)');
+      out('  settings start-with-windows [on|off]       whether Switchboard starts when you sign in to Windows');
       out('  automations [list|add|remove|toggle]   manage low-level provider-agnostic scheduled routines');
       out('  dry-run [--provider <p>] [--account <id>] [--harnesses <a,b>] [--spec <file>] [--json] [--with-token]   explain which lane would be selected');
       out('  run [--provider <p>] [--account <id>] [--harnesses <a,b>] [--no-fallback] [--yes] [--quiet] [--spec <file>] <args...>   launch in the selected lane');
