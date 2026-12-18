@@ -669,7 +669,8 @@
   /* The Switching list: the rule in force, what the list is used for, one line per row. */
   .provider-head.sl-head{flex-direction:row;align-items:baseline;gap:var(--sp-5);margin-top:var(--sp-2)}
   .provider-head.sl-head .provider-summary{text-align:right;flex:0 0 auto}
-  .sl-lead{font-size:var(--fs-md);line-height:1.45;color:var(--ink);margin:0 var(--sp-1) var(--sp-4)}
+  /* The list's first words are grey notes under it now (noteUnderContent). */
+  /* .sl-lead{font-size:var(--fs-md);line-height:1.45;color:var(--ink);margin:0 var(--sp-1) var(--sp-4)} */
   .sl-rule{background:var(--subtle);border-radius:6px;padding:var(--sp-3) var(--sp-4);margin:0 0 var(--sp-5);font-size:var(--fs-sm);line-height:1.5;color:var(--ink);text-wrap:pretty}
   .sl-rule b{font-weight:600}
   .sl-rule .linkbtn,.sl-uses .linkbtn,.linkbtn.in-sentence{font-size:inherit;text-decoration:underline;text-underline-offset:2px}
@@ -2317,6 +2318,17 @@ function noteFold(html, { title = 'How this works', cls = 'panelnote', textCls =
 }
 
 /**
+ * The one way a calm page draws the explanation of a section: whole and in plain sight (each
+ * is a one line the words reference promises, so it never folds), but under the section's
+ * content, at its end, before the next heading or the row of what is not set up yet. Above
+ * the content it pushed the first card or row a third of the way down the window, under the
+ * status sentence, the purpose line and the sub-page buttons. `html` is already safe to draw.
+ */
+function noteUnderContent(html) {
+  return el('p', 'panelnote under-content', html);
+}
+
+/**
  * The one way the window says a list is empty: grey words that say what the list is for,
  * no mark and no box, and at most one button after them. `html` is already safe to draw.
  */
@@ -3815,7 +3827,8 @@ async function renderAccounts() {
 
   // What an account is and what NEW TERMINALS means, in plain sight under the cards rather
   // than above them, before the tools that are not set up yet.
-  if (top.accountsNote) panel.appendChild(el('p', 'panelnote accounts-note', ACCOUNTS_NOTE));
+  // if (top.accountsNote) panel.appendChild(el('p', 'panelnote accounts-note', ACCOUNTS_NOTE));
+  if (top.accountsNote) panel.appendChild(noteUnderContent(ACCOUNTS_NOTE));
 
   // Nothing registered yet is the one case where the catalogue IS the page.
   // if (absent.length) panel.appendChild(shelfSection(absent, present.length === 0, state.accounts));
@@ -4399,7 +4412,7 @@ async function renderProviders() {
   if (!isCurrentRender('providers', seq)) return;
   const panel = el('div');
   panel.appendChild(tabSubtabs('providers', 'providers'));
-  panel.appendChild(el('p', 'panelnote lead', TOOL_NOTE));
+  // panel.appendChild(el('p', 'panelnote lead', TOOL_NOTE));
   const { installed, absent } = splitToolsForPage(tools);
   panel.appendChild(el('div', 'grouphead', `On this computer (${installed.length})`));
   if (!installed.length) panel.appendChild(el('div', 'empty', 'No AI tool is installed yet. Install the ones you use from the list below.'));
@@ -4410,6 +4423,8 @@ async function renderProviders() {
     setStatus[t.id] = built.setStatus;
     panel.appendChild(built.card);
   }
+  // What a tool is, under the installed tools rather than above them (noteUnderContent).
+  panel.appendChild(noteUnderContent(TOOL_NOTE));
   if (absent.length) panel.appendChild(toolShelf(absent, installed.length > 0));
   else panel.appendChild(noteFold(toolsInstallNote(false)));
   realPanel.replaceChildren(...panel.childNodes);
@@ -4948,8 +4963,8 @@ function switchingListPage(view) {
   panel.appendChild(tabSubtabs('accounts', 'lanes'));
   const section = toolSection('lanes', 'Switching list', view.count);
   section.querySelector('.provider-head').classList.add('sl-head');
-  if (view.intro) section.appendChild(el('p', 'sl-lead', esc(view.intro)));
-  section.appendChild(el('p', 'sl-lead', esc(view.lead)));
+  // if (view.intro) section.appendChild(el('p', 'sl-lead', esc(view.intro)));
+  // section.appendChild(el('p', 'sl-lead', esc(view.lead)));
   if (view.rule) section.appendChild(switchingRuleLine(view.rule));
   section.appendChild(switchingUses(view.uses));
   if (view.rows.length) {
@@ -4968,6 +4983,10 @@ function switchingListPage(view) {
   add.type = 'button';
   add.addEventListener('click', () => add.replaceWith(switchingAddForm(view.add, add)));
   section.appendChild(add);
+  // The first words of an empty list and what the list is, under the rows and the add button
+  // rather than above them (noteUnderContent), before the foot.
+  if (view.intro) section.appendChild(noteUnderContent(esc(view.intro)));
+  section.appendChild(noteUnderContent(esc(view.lead)));
   // section.appendChild(el('p', 'panelnote sl-foot', esc(view.foot)));
   section.appendChild(el('p', 'panelnote sl-foot', commandHtml(view.foot)));
   // The keyboard leaving the page lets a change held back while it was there be drawn.
@@ -7148,7 +7167,7 @@ function drawLocalModels(realPanel, state) {
   const putFocusBack = keepFocus(realPanel);
   const panel = el('div');
   panel.appendChild(tabSubtabs('providers', 'local-models'));
-  panel.appendChild(el('p', 'panelnote lead', esc(LOCAL_MODELS_NOTE)));
+  // panel.appendChild(el('p', 'panelnote lead', esc(LOCAL_MODELS_NOTE)));
   const actions = {
     check: () => localModelsAsk(),
     edit: () => { localModelsEditing = true; localModelsTyped = state.endpoint || ''; localModelsFormNote = null; localModelsRedraw(); },
@@ -7159,6 +7178,10 @@ function drawLocalModels(realPanel, state) {
     drop: (target, how) => localModelsDrop(target, how),
   };
   panel.appendChild(localModelsServerSection(state, localModelsCheck, now, actions));
+  // What the page is for, under the server section rather than above it (noteUnderContent):
+  // the first section it explains, and still on the first screen, where its "Skip this"
+  // can still save the reader the rest of the page.
+  panel.appendChild(noteUnderContent(esc(LOCAL_MODELS_NOTE)));
   panel.appendChild(localModelsModelsSection(state, localModelsCheck, now));
   panel.appendChild(localModelsT3Section(state, localModelsCheck, now, actions));
   panel.appendChild(localModelsFallbackSection(state, actions));
@@ -10381,7 +10404,7 @@ async function renderMcp() {
   // rules file, and custom agents.
   if (mcpView === 'rules') {
     panel.appendChild(el('div', 'grouphead', 'Shared rules'));
-    panel.appendChild(el('p', 'panelnote', 'The instructions each AI tool reads when it starts (CLAUDE.md, AGENTS.md), built from one set of files you choose.'));
+    // panel.appendChild(el('p', 'panelnote', 'The instructions each AI tool reads when it starts (CLAUDE.md, AGENTS.md), built from one set of files you choose.'));
     // The shared folder answer already carries the rule file list, so a computer with
     // none gets "Set up" at once instead of a line that says "Checking..." first.
     const knownOff = Boolean(sharedState && Array.isArray(sharedState.rulesSources) && !sharedState.rulesSources.length);
@@ -10433,6 +10456,8 @@ async function renderMcp() {
     }
     // The shared AI folder is chosen here and nowhere else; Settings, Backup links here.
     if (sharedState) panel.appendChild(sharedFolderSection(sharedState));
+    // What shared rules are, at the end of their section rather than above it (noteUnderContent).
+    panel.appendChild(noteUnderContent('The instructions each AI tool reads when it starts (CLAUDE.md, AGENTS.md), built from one set of files you choose.'));
     panel.appendChild(el('div', 'grouphead', 'Each tool\'s rules file (' + rulesList.length + ')'));
     if (!rulesList.length) {
       const tools = el('button', 'btn', 'Open Tools');
@@ -10487,11 +10512,11 @@ async function renderMcp() {
     }
     const filteredServers = servers.filter((s) => matchesQuery([s.name, s.label, s.title, s.description, s.url, s.command].join(' ')));
     panel.appendChild(el('div', 'grouphead', 'MCP servers (' + filteredServers.length + ')'));
-    // "Add one here" only where the page can: with no tool that takes MCP servers there is
-    // no way to add one, and the line under it says why.
-    panel.appendChild(el('p', 'panelnote', usable.length
-      ? 'Connections that let an AI tool use another service, such as Jira. Add one here and switch it on for the tools you choose.'
-      : 'Connections that let an AI tool use another service, such as Jira.'));
+    // // "Add one here" only where the page can: with no tool that takes MCP servers there is
+    // // no way to add one, and the line under it says why.
+    // panel.appendChild(el('p', 'panelnote', usable.length
+    //   ? 'Connections that let an AI tool use another service, such as Jira. Add one here and switch it on for the tools you choose.'
+    //   : 'Connections that let an AI tool use another service, such as Jira.'));
     if (!usable.length) panel.appendChild(el('div', 'empty', 'No tool that takes MCP servers was found on this computer.'));
     for (const row of mcpUnreadableRows(state.unreadable)) panel.appendChild(row);
 
@@ -10506,6 +10531,12 @@ async function renderMcp() {
     for (const s of filteredServers) {
       panel.appendChild(mcpRow(s, usable, renderMcp, { forgettable: localNames.has(s.name), togglable: true }));
     }
+    // What an MCP server is, under the list rather than above it (noteUnderContent). "Add one
+    // here" only where the page can: with no tool that takes MCP servers there is no way to
+    // add one, and the line above it says why.
+    panel.appendChild(noteUnderContent(usable.length
+      ? 'Connections that let an AI tool use another service, such as Jira. Add one here and switch it on for the tools you choose.'
+      : 'Connections that let an AI tool use another service, such as Jira.'));
 
     // With a tool here, the ones that are not wait in a folded row; with none, they are the
     // way forward, so they stay open.

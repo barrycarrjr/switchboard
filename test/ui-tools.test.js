@@ -181,7 +181,8 @@ test('Command-line tools draws its grey line, the "On this computer" heading and
   const { renderProviders, panel } = toolsPage({ installedIds: ['claude', 'codex'], updates: { claude: { updateAvailable: false }, codex: { updateAvailable: null } } });
   await renderProviders();
   const words = textOf(panel);
-  assert.ok(words.includes('You only need the ones you already use.'), 'the line under the sub-page buttons');
+  // assert.ok(words.includes('You only need the ones you already use.'), 'the line under the sub-page buttons');
+  assert.ok(words.includes('You only need the ones you already use.'), 'the grey line, under the cards (test/ui-calm-top.test.js)');
   assert.ok(panel.querySelector('.grouphead').innerHTML === 'On this computer (2)', 'the heading, with the count');
   assert.equal(panel.querySelectorAll('.tool-card').length - panel.querySelector('.tool-shelf').querySelectorAll('.tool-card').length, 2, 'two cards above the fold');
   assert.ok(words.includes('12 more tools you can add'), 'and the folded row');

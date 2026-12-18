@@ -23,7 +23,7 @@ const RAW = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
 const HTML = pageWithoutComments(RAW);
 const lift = lifter(HTML);
 
-const HELPERS = ['el', 'esc', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'LIST_ROOM_PX', 'fitsChoices', 'commandHtml', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
+const HELPERS = ['el', 'esc', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'LIST_ROOM_PX', 'fitsChoices', 'commandHtml', 'noteUnderContent', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
   'switchingRuleLine', 'switchingSettingLink', 'switchingUses', 'switchingRow', 'switchingAction', 'switchingDrag', 'putOnListButton',
   'switchingAddForm', 'switchingListPage', 'switchingWatch', 'switchingBusy', 'editingIn', 'keepFocus', 'shouldPollUsage', 'USAGE_POLL_MS'];
 
@@ -402,18 +402,23 @@ test('the mockup\'s page, drawn whole from core\'s view', () => {
   const drawn = page.switchingListPage(MOCKUP);
   const section = drawn.children[1];
   assert.equal(drawn.children[0].className, 'subtabs accounts-lanes');
-  assert.deepEqual(section.children.map((n) => n.className), ['provider-head sl-head', 'sl-lead', 'sl-rule', 'sl-uses', 'sl-list', 'addbtn', 'panelnote sl-foot']);
+  // assert.deepEqual(section.children.map((n) => n.className), ['provider-head sl-head', 'sl-lead', 'sl-rule', 'sl-uses', 'sl-list', 'addbtn', 'panelnote sl-foot']);
+  // What the list is comes under the rows and the add button, before the foot (noteUnderContent).
+  assert.deepEqual(section.children.map((n) => n.className), ['provider-head sl-head', 'sl-rule', 'sl-uses', 'sl-list', 'addbtn', 'panelnote under-content', 'panelnote sl-foot']);
   assert.equal(outline(section.children[0]), lines(`
     div.provider-head.sl-head
       h2.grouphead id=provider-lanes "Switching list"
       div.provider-summary "3 rows · drag to reorder"
   `));
   assert.equal(section.attrs['aria-labelledby'], 'provider-lanes');
-  assert.equal(section.children[1].textContent, 'The accounts Switchboard may move work between or lend, and how each is billed.');
-  const rows = section.children[4].children;
+  // assert.equal(section.children[1].textContent, 'The accounts Switchboard may move work between or lend, and how each is billed.');
+  // const rows = section.children[4].children;
+  assert.equal(section.children[5].textContent, 'The accounts Switchboard may move work between or lend, and how each is billed.');
+  const rows = section.children[3].children;
   assert.deepEqual(rows.map((r) => [r.draggable, byClass(r, 'sl-num')[0].textContent, byClass(r, 'sl-name')[0].textContent]), [[true, '1', 'Work'], [true, '2', 'Personal'], [true, '3', 'Main']]);
   assert.deepEqual(rows.map((r) => Object.keys(r.handlers).sort().join(',')), Array(3).fill('dragend,dragleave,dragover,dragstart,drop'), 'every row can be dragged');
-  assert.equal(outline(section.children[5]), 'button.addbtn type=button on:click "+ Add an account to the list"');
+  // assert.equal(outline(section.children[5]), 'button.addbtn type=button on:click "+ Add an account to the list"');
+  assert.equal(outline(section.children[4]), 'button.addbtn type=button on:click "+ Add an account to the list"');
   // assert.equal(outline(section.children[6]), 'p.panelnote.sl-foot "The command line calls each row a lane (switchboard lanes)."');
   assert.equal(outline(section.children[6]), 'p.panelnote.sl-foot "The command line calls each row a lane (<code class=\\"cmd\\">switchboard lanes</code>)."');
 });
@@ -422,13 +427,19 @@ test('an empty list draws its first words, no rows, Put my accounts on the list,
   const page = load();
   const drawn = page.switchingListPage(EMPTY);
   const section = drawn.children[1];
-  assert.deepEqual(section.children.map((n) => n.className), ['provider-head sl-head', 'sl-lead', 'sl-lead', 'sl-uses', 'btn sl-put', 'addbtn', 'panelnote sl-foot']);
+  // assert.deepEqual(section.children.map((n) => n.className), ['provider-head sl-head', 'sl-lead', 'sl-lead', 'sl-uses', 'btn sl-put', 'addbtn', 'panelnote sl-foot']);
+  // The first words and what the list is come under the add button, before the foot.
+  assert.deepEqual(section.children.map((n) => n.className), ['provider-head sl-head', 'sl-uses', 'btn sl-put', 'addbtn', 'panelnote under-content', 'panelnote under-content', 'panelnote sl-foot']);
   assert.equal(section.children[0].children[1].textContent, 'Nothing on the list yet');
-  assert.equal(section.children[1].textContent, EMPTY.intro);
+  // assert.equal(section.children[1].textContent, EMPTY.intro);
+  assert.equal(section.children[4].textContent, EMPTY.intro);
+  assert.equal(section.children[5].textContent, EMPTY.lead);
   await button(section, 'Put my accounts on the list').click();
   assert.deepEqual(page.calls, [['putOnList', null], ['renderLanes']]);
-  await section.children[5].click();
-  assert.equal(section.children[5].className, 'sl-add acct', 'the add button gives way to the form');
+  // await section.children[5].click();
+  // assert.equal(section.children[5].className, 'sl-add acct', 'the add button gives way to the form');
+  await section.children[3].click();
+  assert.equal(section.children[3].className, 'sl-add acct', 'the add button gives way to the form');
   // One row: no grip, no drag.
   const one = switchingListView({ settings: { lanes: [lane('lane-1', 'claude-work', 'claude', 'anthropic')] }, accounts: [work], now: NOW });
   const row = page.switchingListPage(one).children[1].children.find((n) => n.className === 'sl-list').children[0];
@@ -825,7 +836,8 @@ test('the stylesheet rules the Switching list work added are pinned whole', () =
     '  /* The Switching list: the rule in force, what the list is used for, one line per row. */',
     '  .provider-head.sl-head{flex-direction:row;align-items:baseline;gap:var(--sp-5);margin-top:var(--sp-2)}',
     '  .provider-head.sl-head .provider-summary{text-align:right;flex:0 0 auto}',
-    '  .sl-lead{font-size:var(--fs-md);line-height:1.45;color:var(--ink);margin:0 var(--sp-1) var(--sp-4)}',
+    '  /* The list\'s first words are grey notes under it now (noteUnderContent). */',
+    '  /* .sl-lead{font-size:var(--fs-md);line-height:1.45;color:var(--ink);margin:0 var(--sp-1) var(--sp-4)} */',
     '  .sl-rule{background:var(--subtle);border-radius:6px;padding:var(--sp-3) var(--sp-4);margin:0 0 var(--sp-5);font-size:var(--fs-sm);line-height:1.5;color:var(--ink);text-wrap:pretty}',
     '  .sl-rule b{font-weight:600}',
     '  .sl-rule .linkbtn,.sl-uses .linkbtn,.linkbtn.in-sentence{font-size:inherit;text-decoration:underline;text-underline-offset:2px}',

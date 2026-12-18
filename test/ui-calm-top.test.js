@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TOOLS, holdsSeveralAccounts } from '../core/providers.js';
-import { toolSummaries } from '../core/switching-list.js';
+import { toolSummaries, switchingListView } from '../core/switching-list.js';
+import { localModelsState } from '../core/ollama.js';
+import { describeRulesSetup } from '../core/rules-sync.js';
+import { tempDir } from '../test-support/tempdir.js';
 import { loadPage, makeNode, all } from '../test-support/fake-page.js';
 import { rulesOf, styleOf, pageText } from '../test-support/stylesheet.js';
 
@@ -14,6 +17,12 @@ import { rulesOf, styleOf, pageText } from '../test-support/stylesheet.js';
  * own drawing code on a calm screen (nothing to report) and keep the words drawn above the
  * first card within a bound, and keep the stylesheet's gaps above it within one too, so an
  * explanation or a gap that grows back fails here rather than in a picture.
+ *
+ * The same held on Command-line tools, Rules, MCP servers, Local models and the empty
+ * Switching list: a heading and two or more lines of explanation between the sub-page
+ * buttons and the first card or row. Each explanation is now drawn the one way the note
+ * about accounts is (noteUnderContent), under the content, and the tests below hold every
+ * one of those pages to it.
  */
 
 /**
@@ -33,6 +42,27 @@ function wordsBefore(panel, isContent) {
 }
 
 const total = (words) => words.reduce((sum, w) => sum + w.text.length, 0);
+
+/**
+ * A section's explanation, drawn the one way every calm page draws it (noteUnderContent):
+ * once, whole, as a plain grey line outside any fold, and after the first node `isContent`
+ * picks rather than above it, so the page opens on its content. Above that node no
+ * explanation is drawn at all.
+ */
+function assertUnderContent(panel, start, isContent, where) {
+  const nodes = all(panel);
+  const first = nodes.findIndex(isContent);
+  assert.ok(first >= 0, `${where}: the page drew its content`);
+  const notes = nodes.map((n, i) => [n, i]).filter(([n]) => String(n.innerHTML ?? '').startsWith(start));
+  assert.equal(notes.length, 1, `${where}: the explanation is drawn once`);
+  const [note, at] = notes[0];
+  assert.ok(at > first, `${where}: under the first content, not above it`);
+  const above = wordsBefore(panel, isContent);
+  assert.deepEqual(above.filter((w) => /panelnote|sl-lead/.test(w.cls)), [], `${where}: no grey explanation above the first content`);
+  assert.equal(note.tag, 'p', `${where}: as a line of its own`);
+  assert.match(note.className, /\bpanelnote under-content\b/, `${where}: drawn the shared way`);
+  assert.equal(note.closest?.('details') ?? null, null, `${where}: in plain sight, not folded`);
+}
 
 // About two lines of the window's small grey text at its real width. What a calm page may
 // say above its first card: a heading, its one line, the run-out row's label and its line.
@@ -146,7 +176,7 @@ const TOOL_PAGE = ['renderSeqs', 'beginRender', 'isCurrentRender', 'TOOL_COLORS'
   'splitToolsForPage', 'toolShelfTitle', 'toolShelfHint', 'toolStatusView', 'openTerminalTitle', 'installedToolCard',
   'absentToolCard', 'toolShelf', 'renderProviders'];
 
-test('a calm Command-line tools page draws at most two short lines of words above its first tool card', async () => {
+test('a calm Command-line tools page draws at most two short lines of words above its first tool card, and what a tool is under the cards', async () => {
   const installed = ['claude', 'codex'];
   const panel = makeNode('div');
   panel.id = 'tab-providers';
@@ -167,6 +197,12 @@ test('a calm Command-line tools page draws at most two short lines of words abov
   await renderProviders();
   const above = wordsBefore(panel, (n) => /\btool-card\b/.test(n.className));
   assert.ok(total(above) <= WORDS_ABOVE_CONTENT, `words above the first card: ${total(above)} characters\n${above.map((w) => `${w.cls}: ${w.text}`).join('\n')}`);
+  // What a tool is: under the installed tools, before the row of the ones that are not.
+  assertUnderContent(panel, 'A tool is an AI coding program on this computer', (n) => /\btool-card\b/.test(n.className), 'Command-line tools');
+  const nodes = all(panel);
+  const note = nodes.findIndex((n) => /under-content/.test(n.className));
+  assert.ok(note < nodes.findIndex((n) => /\btool-shelf\b/.test(n.className)), 'before the tools that are not installed');
+  assert.equal(panel.querySelector('.grouphead').innerHTML, 'On this computer (2)', 'the heading with its count stays first');
 });
 
 /** One length from the stylesheet, with the scale's steps (`var(--sp-N)`) worked out. */
@@ -210,4 +246,121 @@ test('the gaps between the status sentence, the purpose line, the sub-page butto
   assert.equal(decl('.runout-row', 'display'), 'grid');
   assert.equal(decl('.runout-row .choices', 'grid-row'), '1 / span 2');
   assert.equal(decl('.runout-row .runout-hint', 'grid-column'), '1');
+});
+
+const ADDONS_PAGE = ['MARK', 'MCP_CHIP', 'mcpStillOn', 'mcpWhyNotAddable', 'mcpAddPayload', 'mcpRemoveQuestion', 'mcpDisableQuestion',
+  'mcpClientNames', 'mcpError', 'mcpToggle', 'mcpChip', 'mcpProviderControl', 'mcpAddLineLevel', 'mcpAddResultBox',
+  'mcpToolTicks', 'mcpAddToMyTools', 'mcpAddToOneTool', 'mcpOwnServerStart', 'mcpAddControl', 'mcpWhere', 'mcpDetailsItem',
+  'mcpOpenDetails', 'mcpActionsLabel', 'mcpRowLevel', 'mcpRow', 'renderSeqs', 'beginRender', 'isCurrentRender', 'custInstalledQuery',
+  'toolAccountsSuffix', 'customizationClientChip', 'customizationProviderControl', 'addonsEmptyText', 'addonsEmptyRow', 'addonsInput',
+  'fieldBox', 'rulesSourceSummary', 'skillsSyncSummary', 'rulesSetupView', 'openRulesSetup', 'rulesSetupRow', 'rulesSetupBox',
+  'mcpUnreadableRows', 'mcpMissingShelf', 'renderMcp'];
+const TWO = [{ id: 'claude', name: 'Claude Code', canRemove: true, available: true }, { id: 'codex', name: 'Codex', canRemove: true, available: true }];
+
+/** One Add-ons sub-page on a calm, new computer: two tools, nothing added, no rule files chosen. */
+async function drawAddons(view) {
+  const tab = makeNode('div');
+  tab.id = 'tab-mcp';
+  const page = loadPage(ADDONS_PAGE, ['renderMcp'], {
+    roots: [tab],
+    lets: { mcpView: view, custSkillFilter: 'all', rulesSetupOpen: false, mcpLastAdd: null, mcpMissingOpen: false },
+    globals: {
+      sb: {
+        mcpState: async () => ({ servers: [], local: [], clients: TWO }),
+        customizationsState: async () => ({ clients: TWO, plugins: [], skills: [], agents: [], rules: { instructionFiles: [] } }),
+        sharedFolderState: async () => ({ rulesSources: [] }),
+        rulesSetupPlan: async () => ({ targets: [], ...describeRulesSetup([]) }),
+        rulesState: async () => ({ sources: [], targets: [] }),
+        skillsSyncState: async () => ({ off: true }),
+      },
+      tabSubtabs: () => { const nav = makeNode('nav'); nav.className = 'subtabs'; return nav; },
+      openTab: () => {},
+      toast: () => {},
+      confirm: () => false,
+      sharedFolderSection: () => { const box = makeNode('section'); box.className = 'shared-folder'; return box; },
+      openMarketplaceOverviewModal: () => {},
+    },
+  });
+  await page.renderMcp();
+  return tab;
+}
+
+test('a calm Rules page opens on Shared rules: off, with what shared rules are at the end of their section', async () => {
+  const tab = await drawAddons('rules');
+  const isRow = (n) => /^hc\b/.test(n.className);
+  assertUnderContent(tab, 'The instructions each AI tool reads when it starts', isRow, 'Rules');
+  const nodes = all(tab);
+  const note = nodes.findIndex((n) => /under-content/.test(n.className));
+  assert.ok(note > nodes.findIndex((n) => n.className === 'shared-folder'), 'after the shared AI folder, the rest of the section');
+  assert.equal(nodes[note + 1].innerHTML, 'Each tool\'s rules file (0)', 'and right before the next heading');
+});
+
+test('a calm MCP servers page opens on its empty list, with what an MCP server is under it', async () => {
+  const tab = await drawAddons('mcp');
+  const isList = (n) => /\bempty-state\b/.test(n.className);
+  assertUnderContent(tab, 'Connections that let an AI tool use another service, such as Jira. Add one here', isList, 'MCP servers');
+  assert.equal(tab.querySelector('.grouphead').innerHTML, 'MCP servers (0)', 'the heading with its count stays first');
+  const nodes = all(tab);
+  const note = nodes.findIndex((n) => /under-content/.test(n.className));
+  assert.ok(note < nodes.findIndex((n) => n.innerHTML === 'Add your own'), 'before Add your own');
+});
+
+const SWITCHING_PAGE = ['STATUS_TONES', 'statusTone', 'statusMark', 'cardButton', 'toolSection', 'switchingRuleLine', 'switchingSettingLink',
+  'switchingUses', 'putOnListButton', 'switchingAddForm', 'switchingListPage'];
+
+test('an empty Switching list opens on its add row, with its first words and what the list is under it', () => {
+  const accounts = [
+    { id: 'claude-main', provider: 'claude', label: 'Main' },
+    { id: 'codex-main', provider: 'codex', label: 'Main' },
+  ];
+  const view = switchingListView({ settings: { lanes: [], quotaWatch: 'off' }, accounts, toolNames: { claude: 'Claude Code', codex: 'Codex' } });
+  assert.ok(view.intro, 'the view of an empty list has its first words');
+  const page = loadPage(SWITCHING_PAGE, ['switchingListPage'], {
+    globals: {
+      sb: {},
+      tabSubtabs: () => { const nav = makeNode('nav'); nav.className = 'subtabs'; return nav; },
+      renderLanes: () => {},
+      openTab: () => {},
+      toast: () => {},
+      switchingHoldOver: () => {},
+    },
+  });
+  const panel = page.switchingListPage(view);
+  const isAddRow = (n) => /\baddbtn\b/.test(n.className);
+  assertUnderContent(panel, view.intro, isAddRow, 'Switching list, first words');
+  assertUnderContent(panel, view.lead, isAddRow, 'Switching list, what it is');
+  const nodes = all(panel);
+  const notes = nodes.map((n, i) => (/under-content/.test(n.className) ? i : -1)).filter((i) => i >= 0);
+  assert.ok(notes.every((i) => i < nodes.findIndex((n) => /\bsl-foot\b/.test(n.className))), 'above the foot, which stays last');
+  assert.equal(nodes.find((n) => /\bprovider-summary\b/.test(n.className)).innerHTML, 'Nothing on the list yet', 'the heading keeps its count');
+});
+
+const LOCAL_MODELS_PAGE = ['renderSeqs', 'beginRender', 'isCurrentRender', 'cardButton', 'LOCAL_MODELS_NOTE', 'LOCAL_MODELS_LOADED_NOTE',
+  'LOCAL_MODELS_FALLBACK_NOTE', 'localModelsAge', 'localModelsProblemText', 'localModelsServerView', 'localModelsModelView',
+  'localModelsAddView', 'localModelsNextStep', 'localModelsTargetText', 'localModelsResultLines', 'localModelsSaveNote',
+  'localModelsForm', 'localModelsServerSection', 'localModelsModelsSection', 'localModelsT3Section', 'localModelsFallbackSection',
+  'drawLocalModels', 'localModelsRedraw', 'localModelsAsk', 'localModelsSave', 'localModelsAdd', 'localModelsChooseFallback',
+  'localModelsChosen', 'localModelsFallbackWhy', 'localModelsDrop', 'keepFocus', 'STATUS_TONES', 'statusTone', 'statusMark', 'fieldBox',
+  'localModelsTone', 'failureNote'];
+
+test('a calm Local models page opens on the Ollama server, with what the page is for under that section', () => {
+  const state = localModelsState({ settings: {}, distros: [], local: false, home: tempDir('sb-ollama-') });
+  const panel = makeNode('div');
+  panel.id = 'tab-local-models';
+  panel.className = 'panel on';
+  const page = loadPage(LOCAL_MODELS_PAGE, ['drawLocalModels'], {
+    roots: [panel],
+    globals: { sb: {}, tabSubtabs: () => { const nav = makeNode('nav'); nav.className = 'subtabs'; return nav; }, toast: () => {}, openTab: () => {} },
+    lets: {
+      localModelsCheck: null, localModelsShown: null, localModelsEditing: false, localModelsTyped: '', localModelsFormNote: null,
+      localModelsSaving: false, localModelsPicked: null, localModelsBusy: false, localModelsResult: null, localModelsProbeSeq: 0,
+      localModelsHost: '', localModelsShownAt: 0,
+    },
+  });
+  page.drawLocalModels(panel, state);
+  const isServer = (n) => /\blm-server\b/.test(n.className);
+  assertUnderContent(panel, 'Qwen coding models that run on your own Ollama server', isServer, 'Local models');
+  const nodes = all(panel);
+  const note = nodes.findIndex((n) => /under-content/.test(n.className));
+  assert.ok(note < nodes.findIndex((n) => n.innerHTML === 'Models'), 'before the Models section, so it stays on the first screen');
 });

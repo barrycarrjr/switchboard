@@ -184,6 +184,18 @@ Short name and What it does (a new skill), Name, Prompt to run and How often (a 
 prompt), Name and Text in its command line (a background program), Repository (where
 updates come from).
 
+A one line that explains a section is drawn whole and in plain sight just under the content
+it explains, not above it, so a calm page opens on its first card or row: the note about
+accounts under the cards on Accounts; "A tool is an AI coding program ..." under the
+installed tools on Command-line tools, before the tools that are not installed; "Qwen coding
+models ..." under the Ollama server section on Local models; "The instructions each AI tool
+reads ..." at the end of the Shared rules section on Rules; "Connections that let an AI tool
+use another service ..." under the list on MCP servers; and on the Switching list "The
+accounts Switchboard may move work between or lend ..." (after "You may not need this yet.
+..." on an empty list) under the add button, above the foot. A heading that carries a count
+and each tab's purpose line stay above the content. `test/ui-calm-top.test.js` holds each of
+these pages to it.
+
 One status sentence sits under the tab strip, at the top of the Usage Monitor and first in
 the tray hover text, decided in one place so the three never disagree: "Nothing needs you.
 Switching: automatic. Lending: on." (Switching is automatic, tell me or off, after "When an

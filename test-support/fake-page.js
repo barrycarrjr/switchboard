@@ -222,7 +222,8 @@ export const buttonNamed = (node, label) => buttonsOf(node).find((b) => buttonNa
  */
 /** Shared page helpers every loaded page gets, as it gets el and esc. */
 // export const SHARED = ['CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone', 'stripMeters', 'foldToggle', 'foldRow'];
-export const SHARED = ['CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone', 'stripMeters', 'foldToggle', 'foldRow', 'RULES_FILES', 'SKILL_COPIES', 'syncFailure', 'LIST_ROOM_PX', 'fitsChoices', 'commandHtml'];
+// export const SHARED = ['CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone', 'stripMeters', 'foldToggle', 'foldRow', 'RULES_FILES', 'SKILL_COPIES', 'syncFailure', 'LIST_ROOM_PX', 'fitsChoices', 'commandHtml'];
+export const SHARED = ['CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'noteUnderContent', 'emptyState', 'meterTone', 'stripMeters', 'foldToggle', 'foldRow', 'RULES_FILES', 'SKILL_COPIES', 'syncFailure', 'LIST_ROOM_PX', 'fitsChoices', 'commandHtml'];
 
 export function loadPage(names, exportNames, { globals = {}, lets = {}, roots = [] } = {}) {
   const body = makeNode('body');

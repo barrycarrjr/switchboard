@@ -263,7 +263,8 @@ test('Accounts draws the top and the tool lines from those helpers, and main.js 
   // Both of its sentences are one lines the words reference promises in plain sight, so the
   // note is drawn whole and never folded; it sits under the cards (test/ui-calm-top.test.js).
   // assert.match(render, /\n  if \(top\.accountsNote\) panel\.appendChild\(el\('p', 'panelnote', ACCOUNTS_NOTE\)\);/);
-  assert.match(render, /\n  if \(top\.accountsNote\) panel\.appendChild\(el\('p', 'panelnote accounts-note', ACCOUNTS_NOTE\)\);/);
+  // assert.match(render, /\n  if \(top\.accountsNote\) panel\.appendChild\(el\('p', 'panelnote accounts-note', ACCOUNTS_NOTE\)\);/);
+  assert.match(render, /\n  if \(top\.accountsNote\) panel\.appendChild\(noteUnderContent\(ACCOUNTS_NOTE\)\);/);
   const main = readCode('src', 'main.js');
   const from = main.indexOf('async function stateSnapshot(');
   const snapshot = main.slice(from, main.indexOf('\n}\n', from));
