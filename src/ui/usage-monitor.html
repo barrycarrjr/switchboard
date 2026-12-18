@@ -1091,6 +1091,19 @@ function attachRowResizer(group, getGroups) {
       const nextHeights = [...startHeights];
       let neededFromOthers = desiredTarget - startHeights[idx];
 
+      if (selfStartedCompacted && includeSelf && neededFromOthers > 0) {
+        const proportional = Math.min(neededFromOthers, Math.max(0, natHeights[idx] - startHeights[idx]));
+        const activeOthers = [];
+        for (let i = 0; i < groups.length; i++) if (i !== idx && !isOtherCompacted(i)) activeOthers.push(i);
+        const avail = activeOthers.map((i) => Math.max(0, nextHeights[i] - floorHeights[i]));
+        const availSum = avail.reduce((sum, x) => sum + x, 0);
+        if (availSum > 0) {
+          const take = Math.min(proportional, availSum);
+          activeOthers.forEach((i, pos) => { nextHeights[i] -= take * (avail[pos] / availSum); });
+          neededFromOthers -= take;
+        }
+      }
+
       // First absorb from rows below idx, then from rows above idx so total height stays constant
       // and no row ever shrinks below its full natural card height (natHeights).
       const order = [];

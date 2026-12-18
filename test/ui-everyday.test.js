@@ -639,10 +639,10 @@ test('saved Usage Monitor row weights and sizes ignore bad storage entries and c
     assert.deepEqual(probe.loadRowWeights(), {});
     assert.deepEqual(probe.loadRowRatios(), {});
   }
-  store.set('sb:flyoutRowWeights', '{"__proto__":{"polluted":1},"constructor":2,"claude":1.5,"bad":"0x10","bool":true,"neg":-2,"huge":1e308}');
+  store.set('sb:flyoutRowWeights', '{"__proto__":{"polluted":1},"constructor":2,"claude":1.5,"tiny":0.001,"bad":"0x10","bool":true,"neg":-2,"huge":1e308}');
   store.set('sb:flyoutRowRatios', '{"__proto__":{"polluted":1},"claude":0.2,"codex":9.5,"nearOne":1.01,"str":"1.4","arr":[2],"ok":1.4}');
   assert.equal(({}).polluted, undefined, 'no prototype pollution');
-  assert.deepEqual(probe.loadRowWeights(), { claude: 1.5, huge: 20 });
+  assert.deepEqual(probe.loadRowWeights(), { claude: 1.5, tiny: 0.005, huge: 20 });
   assert.deepEqual(probe.loadRowRatios(), { claude: 0.68, codex: 3, ok: 1.4 });
 });
 
@@ -785,7 +785,8 @@ test('dragging a Usage Monitor tool row divider grows or compacts a row, trades 
   winListeners.mousemove({ clientY: 165 }); // 165 / 168 = 0.982, inside 1x snap band
   winListeners.mouseup();
   assert.equal(s1.dataset.laneRatio, '1');
-  assert.ok(Number(s1.style['--prov-weight']) < 0.2, `row at 1x snap floor keeps floor weight instead of jumping (${s1.style['--prov-weight']})`);
+  assert.ok(Number(s1.style['--prov-weight']) < 0.02, `row at 1x snap floor keeps 0.005 floor weight (${s1.style['--prov-weight']})`);
+  assert.equal(snapRun.api.loadRowWeights().claude, 0.005, '0.005 floor weight persists and reloads without dropping to defaultWeight');
   store.clear();
 
   // 3. Lone row stretched by fill-height (or lone compacted row expanding back into fill-height):
@@ -855,7 +856,17 @@ test('dragging a Usage Monitor tool row divider grows or compacts a row, trades 
   assert.ok(Number(w1.dataset.laneRatio) < 0.75, `upward nudge shrinks compacted ratio without pixel creep (${w1.dataset.laneRatio})`);
   assert.equal(w2.style['--prov-weight'], beforeW2, 'nudging an already-compacted row does not drain the neighbour below it');
   assert.equal(w3.style['--prov-weight'], beforeW3, 'other active rows keep their exact share');
-  // Now drag compacted w1 down +82 px (directBaseH 124 + 82 = 206, 38 px above 168 natural height):
+  // Snap back to 1x from equal active neighbours (380 / 380): recovery up to natural height is shared proportionally.
+  w2.setHeight(380);
+  w3.setHeight(380);
+  weightRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 136, preventDefault() {} });
+  winListeners.mousemove({ clientY: 178 }); // directBaseH 124 + 42 = 166, inside 1x snap band
+  winListeners.mouseup();
+  assert.equal(w1.dataset.laneRatio, '1');
+  assert.equal(w2.style['--prov-weight'], w3.style['--prov-weight'], 'recovery up to natural height is shared proportionally across active rows');
+  // Reset w1 compacted again and drag +82 px past natural height (directBaseH 124 + 82 = 206, 38 px above 168):
+  w1.dataset.laneRatio = '0.738';
+  w1.setHeight(136);
   weightRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 136, preventDefault() {} });
   winListeners.mousemove({ clientY: 218 });
   winListeners.mouseup();
