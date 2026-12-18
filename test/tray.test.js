@@ -847,7 +847,7 @@ test('main window and Usage Monitor share Light / Dark / System theme and green/
   assert.match(usageMonitorHtml, /--ok-fill: #107c41;/);
   assert.match(usageMonitorHtml, /--warn-fill: #d99a00;/);
   assert.match(usageMonitorHtml, /--bad-fill: #d13438;/);
-  // Words of a meter that is fine stay in ink, as every OK state does; amber and red colour them.
+  // Earlier rule kept OK meter percentage words in ink and coloured only amber and red:
   // assert.match(usageMonitorHtml, /\.meter-left\.warn,\s*\.meter-left\.bad \{ color: var\(--tone\); \}/);
   // Every meter's percentage text takes the same green, amber or red state colour as its bar.
   assert.match(usageMonitorHtml, /\.meter-left\.ok,\s*\.meter-left\.warn,\s*\.meter-left\.bad \{ color: var\(--tone\); \}/);

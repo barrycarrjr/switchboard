@@ -167,95 +167,205 @@ test('sb:cycleTheme steps through all three appearance modes even though Electro
   assert.equal(savedFixed.handler().theme, 'system');
 });
 
-test('moving the compact Usage Monitor or maximising then restoring it keeps userSized false until a real resize', async () => {
-  const flyoutSrc = mainSlice('const DEFAULT_FLYOUT_WIDTH = 480;', '\nfunction createFlyoutWindow()');
-  let saved = { flyoutBounds: null, flyoutPinned: true };
-  const timers = [];
-  const fakeSetTimeout = (fn) => { timers.push(fn); return timers.length; };
-  const fakeClearTimeout = () => {};
-  const flushTimers = () => { while (timers.length) timers.shift()(); };
+test('moving, restarting, maximising, restoring or closing the compact Usage Monitor keeps its fitted height and keeps userSized false until a real resize', async () => {
+  const flyoutSrc = mainSlice('const DEFAULT_FLYOUT_WIDTH = 480;', '\nfunction showFlyout(');
+  let persisted = { flyoutBounds: null, flyoutPinned: true };
 
-  let bounds = { x: 800, y: 380, width: 480, height: 650 };
-  let maximized = false;
-  let refreshes = 0;
-  const listeners = {};
-  const flyoutWin = {
-    isDestroyed: () => false,
-    isMaximized: () => maximized,
-    isMinimized: () => false,
-    getBounds: () => ({ ...bounds }),
-    on: (ev, fn) => { listeners[ev] = fn; },
-    maximize() {
-      maximized = true;
-      bounds = { x: 0, y: 0, width: 1920, height: 1080 };
-      listeners.resize?.();
-      listeners.maximize?.();
-    },
-    unmaximize() {
-      // Electron sets isMaximized() to false and restores bounds BEFORE firing resize and unmaximize.
-      maximized = false;
-      bounds = { x: 220, y: 140, width: 480, height: 650 };
-      listeners.resize?.();
-      listeners.move?.();
-      listeners.unmaximize?.();
-    },
-    webContents: { send: (ch) => { if (ch === 'sb:refresh') refreshes += 1; } },
-  };
-  const screen = { getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }] };
-  const loadSettings = () => ({ ...saved });
-  const saveSettings = (next) => { saved = { ...next }; };
+  const startSession = () => {
+    const timers = [];
+    const fakeSetTimeout = (fn) => { timers.push(fn); return timers.length; };
+    const fakeClearTimeout = () => {};
+    const flushTimers = () => { while (timers.length) timers.shift()(); };
 
-  // eslint-disable-next-line no-new-func
-  const api = new Function(
-    'flyoutWin', 'screen', 'loadSettings', 'saveSettings', 'setTimeout', 'clearTimeout',
-    `${flyoutSrc}
-    flyoutWin.on('resize', rememberFlyoutBounds);
-    flyoutWin.on('move', rememberFlyoutBounds);
-    flyoutWin.on('maximize', () => { flyoutWasMaximized = true; });
-    flyoutWin.on('unmaximize', () => { setTimeout(() => { if (!flyoutWin.isMaximized()) flyoutWasMaximized = false; }, 100); });
+    let refreshes = 0;
+    let lastWin = null;
+    class FakeBrowserWindow {
+      constructor(opts) {
+        this.opts = opts;
+        this.destroyed = false;
+        this.maximized = false;
+        this.bounds = { x: opts.x ?? 800, y: opts.y ?? 380, width: opts.width, height: opts.height };
+        this.preMaxBounds = { ...this.bounds };
+        this.listeners = {};
+        this.webContents = { send: (ch) => { if (ch === 'sb:refresh') refreshes += 1; } };
+        lastWin = this;
+      }
+      loadFile() {}
+      isDestroyed() { return this.destroyed; }
+      isMaximized() { return this.maximized; }
+      isMinimized() { return false; }
+      getBounds() { return { ...this.bounds }; }
+      setBounds(b) { this.bounds = { ...b }; }
+      setSize(w, h) { this.bounds = { ...this.bounds, width: w, height: h }; }
+      on(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
+      emit(ev) { for (const fn of (this.listeners[ev] || [])) fn(); }
+      maximize() {
+        this.preMaxBounds = { ...this.bounds };
+        // Simulate a transitional resize before maximize is reported, covered by toggle-maximize's flag.
+        this.bounds = { x: 0, y: 0, width: 1920, height: 1040 };
+        this.emit('resize');
+        this.maximized = true;
+        this.emit('maximize');
+      }
+      unmaximize() {
+        // Electron clears isMaximized() first and can emit a resize while bounds still reflect
+        // the maximised frame before restoring pre-maximise bounds and emitting unmaximize.
+        this.maximized = false;
+        this.emit('resize');
+        this.bounds = { ...this.preMaxBounds };
+        this.emit('resize');
+        this.emit('move');
+        this.emit('unmaximize');
+      }
+      closeForReal() {
+        this.destroyed = true;
+        this.emit('closed');
+      }
+    }
+
+    const screen = {
+      getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }],
+      getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }),
+    };
+    const tray = { getBounds: () => ({ x: 1700, y: 1040, width: 24, height: 24 }) };
+    const loadSettings = () => ({ ...persisted });
+    const saveSettings = (next) => { persisted = { ...next }; };
+
+    // eslint-disable-next-line no-new-func
+    const env = new Function(
+      'BrowserWindow', 'path', 'here', 'screen', 'tray', 'loadSettings', 'saveSettings', 'hideFlyout', 'setTimeout', 'clearTimeout',
+      `let flyoutWin = null;
+      ${flyoutSrc}
+      const scope = {
+        get flyoutWin() { return flyoutWin; },
+        set flyoutWin(v) { flyoutWin = v; },
+        get liveFlyoutBounds() { return liveFlyoutBounds; },
+        set liveFlyoutBounds(v) { liveFlyoutBounds = v; },
+        get flyoutWasMaximized() { return flyoutWasMaximized; },
+        set flyoutWasMaximized(v) { flyoutWasMaximized = v; },
+        get flyoutProgrammaticResize() { return flyoutProgrammaticResize; },
+        set flyoutProgrammaticResize(v) { flyoutProgrammaticResize = v; },
+        get flyoutBoundsTimer() { return flyoutBoundsTimer; },
+        get autoFlyoutBounds() { return autoFlyoutBounds; },
+        set autoFlyoutBounds(v) { autoFlyoutBounds = v; },
+        DEFAULT_FLYOUT_WIDTH, DEFAULT_FLYOUT_HEIGHT,
+        createFlyoutWindow, positionFlyoutWindow, restorableFlyoutBounds, isFlyoutUserSized,
+        screen, loadSettings, saveSettings, hideFlyout,
+        runQuotaWatch: async () => {}, showWindow: () => {},
+        setTimeout, clearTimeout,
+      };
+      return scope;`,
+    )(FakeBrowserWindow, path, path.join(root, 'src'), screen, tray, loadSettings, saveSettings, () => {}, fakeSetTimeout, fakeClearTimeout);
+
+    const proxyScope = new Proxy(env, {
+      has: (target, prop) => prop in target,
+      get: (target, prop) => target[prop],
+      set: (target, prop, val) => { target[prop] = val; return true; },
+    });
+    const flyoutResizeSrc = MAIN.slice(
+      MAIN.indexOf("\nipcMain.handle('sb:flyoutResize',") + 1,
+      MAIN.indexOf('\n});\n', MAIN.indexOf("\nipcMain.handle('sb:flyoutResize',")) + 4,
+    );
+    const flyoutActionSrc = MAIN.slice(
+      MAIN.indexOf("\nipcMain.handle('sb:flyoutAction',") + 1,
+      MAIN.indexOf('\n});\n', MAIN.indexOf("\nipcMain.handle('sb:flyoutAction',")) + 4,
+    );
+    const handlers = {};
+    // eslint-disable-next-line no-new-func
+    new Function('ipcMain', 'scope', `with (scope) {\n${flyoutResizeSrc}\n${flyoutActionSrc}\n}`)(
+      { handle: (c, fn) => { handlers[c] = fn; } },
+      proxyScope,
+    );
+
     return {
-      restorableFlyoutBounds,
-      isFlyoutUserSized,
-      getState: () => ({ liveFlyoutBounds }),
-      setFlags: (f) => {
-        if ('flyoutProgrammaticResize' in f) flyoutProgrammaticResize = f.flyoutProgrammaticResize;
-        if ('flyoutWasMaximized' in f) flyoutWasMaximized = f.flyoutWasMaximized;
-        if ('liveFlyoutBounds' in f) liveFlyoutBounds = f.liveFlyoutBounds;
-      },
-    };`,
-  )(flyoutWin, screen, loadSettings, saveSettings, fakeSetTimeout, fakeClearTimeout);
+      env,
+      flyoutResize: (h) => handlers['sb:flyoutResize'](null, h),
+      flyoutAction: (a) => handlers['sb:flyoutAction'](null, a),
+      getWin: () => lastWin,
+      getRefreshes: () => refreshes,
+      flushTimers,
+    };
+  };
 
-  // 1. Plain move of the 480x650 compact panel: userMoved becomes true, userSized stays false.
-  bounds = { x: 220, y: 140, width: 480, height: 650 };
-  listeners.move();
-  flushTimers();
+  // 1. Session 1: auto-fit docked panel to 480x800, then drag by title bar to (300, 100).
+  const s1 = startSession();
+  s1.env.createFlyoutWindow();
+  s1.env.positionFlyoutWindow();
+  s1.flushTimers();
+  s1.flyoutResize(800);
+  s1.flushTimers();
+  assert.deepEqual(s1.getWin().getBounds().height, 800);
+
+  s1.getWin().bounds = { x: 300, y: 100, width: 480, height: 800 };
+  s1.getWin().emit('move');
+  s1.flushTimers();
   assert.deepEqual(
-    { moved: api.restorableFlyoutBounds().userMoved, sized: api.restorableFlyoutBounds().userSized },
-    { moved: true, sized: false },
-    'dragging the panel by its title bar never turns on userSized',
+    { moved: s1.env.restorableFlyoutBounds().userMoved, sized: s1.env.restorableFlyoutBounds().userSized, height: persisted.flyoutBounds.height },
+    { moved: true, sized: false, height: 800 },
+    'moving a fitted 800 px compact panel saves height 800 with userSized false',
   );
-  assert.equal(saved.flyoutBounds.userSized, false, 'persisted settings record userSized: false');
-  assert.equal(refreshes, 1, 'notified renderer so the Dock button shows');
 
-  // Legacy settings entry without userSized property at default 480x650 also reads userSized: false.
-  assert.equal(api.isFlyoutUserSized({ x: 220, y: 140, width: 480, height: 650 }), false);
-  assert.equal(api.isFlyoutUserSized({ x: 220, y: 140, width: 540, height: 780 }), true);
+  // 2. Session 2 (restart): reopens at 480x800 (not 650!) with userSized false, and another move keeps both.
+  const s2 = startSession();
+  s2.env.createFlyoutWindow();
+  s2.env.positionFlyoutWindow();
+  s2.flushTimers();
+  assert.equal(s2.getWin().opts.height, 800, 'restarted moved panel opens at its saved 800 px height');
+  assert.equal(s2.env.restorableFlyoutBounds().userSized, false);
+  s2.getWin().bounds = { x: 340, y: 120, width: 480, height: 800 };
+  s2.getWin().emit('move');
+  s2.flushTimers();
+  assert.equal(s2.env.restorableFlyoutBounds().userSized, false, 'moving again after restart still keeps userSized false');
+  assert.equal(persisted.flyoutBounds.height, 800);
 
-  // 2. Maximise and restore (both via toggle-maximize and via OS Win+Down where resize fires with
-  //    isMaximized() already false): userSized stays false.
-  flyoutWin.maximize();
-  flyoutWin.unmaximize();
-  flushTimers();
-  assert.equal(api.restorableFlyoutBounds().userSized, false, 'maximise then restore keeps userSized false');
+  // Legacy settings entry without userSized property at default 480x650 reads false; custom size reads true.
+  assert.equal(s2.env.isFlyoutUserSized({ x: 220, y: 140, width: 480, height: 650 }), false);
+  assert.equal(s2.env.isFlyoutUserSized({ x: 220, y: 140, width: 540, height: 780 }), true);
 
-  // 3. Real manual resize by the user on the already-moved panel: userSized flips to true and notifies renderer.
-  const beforeResizeRefreshes = refreshes;
-  bounds = { x: 220, y: 140, width: 560, height: 820 };
-  listeners.resize();
-  flushTimers();
-  assert.equal(api.restorableFlyoutBounds().userSized, true, 'manual resize turns on userSized');
-  assert.equal(saved.flyoutBounds.userSized, true);
-  assert.equal(refreshes, beforeResizeRefreshes + 1, 'renderer refreshed when userSized turns on');
+  // 3. Maximise and restore via toggle-maximize AND via native OS Win+Up / Win+Down: userSized stays false.
+  await s2.flyoutAction('toggle-maximize');
+  s2.flushTimers();
+  assert.equal(s2.getWin().isMaximized(), true);
+  await s2.flyoutAction('toggle-maximize');
+  s2.flushTimers();
+  assert.equal(s2.env.restorableFlyoutBounds().userSized, false, 'button maximise then restore keeps userSized false');
+
+  // Native OS maximize/unmaximize (bypassing toggle-maximize):
+  s2.getWin().maximized = true;
+  s2.getWin().preMaxBounds = { x: 340, y: 120, width: 480, height: 800 };
+  s2.getWin().bounds = { x: 0, y: 0, width: 1920, height: 1040 };
+  s2.getWin().emit('maximize');
+  s2.getWin().unmaximize();
+  assert.equal(s2.env.restorableFlyoutBounds().userSized, false, 'OS restore resize burst does not mark userSized');
+  s2.flushTimers();
+
+  // 4. After the 100 ms unmaximize clear, a real manual resize IS recorded and refreshes the panel.
+  const beforeResizeRefreshes = s2.getRefreshes();
+  s2.getWin().bounds = { x: 340, y: 120, width: 620, height: 860 };
+  s2.getWin().emit('resize');
+  s2.flushTimers();
+  assert.equal(s2.env.restorableFlyoutBounds().userSized, true, 'manual resize after restore is recorded');
+  assert.equal(s2.getRefreshes(), beforeResizeRefreshes + 1);
+
+  // 5. dock-tray resets saved bounds and userSized back to false.
+  await s2.flyoutAction('dock-tray');
+  s2.flushTimers();
+  assert.equal(s2.env.restorableFlyoutBounds().userSized, false);
+  assert.equal(s2.env.restorableFlyoutBounds().userMoved, false);
+
+  // 6. Closing the window for real (Alt+F4) while maximised resets flyoutWasMaximized so the next
+  //    window records moves and resizes normally.
+  await s2.flyoutAction('toggle-maximize');
+  s2.flushTimers();
+  assert.equal(s2.env.flyoutWasMaximized, true);
+  s2.getWin().closeForReal();
+  s2.env.createFlyoutWindow();
+  s2.getWin().bounds = { x: 200, y: 120, width: 700, height: 900 };
+  s2.getWin().emit('move');
+  s2.getWin().emit('resize');
+  s2.flushTimers();
+  assert.equal(s2.env.restorableFlyoutBounds().userMoved, true, 'reopened window after Alt+F4 records moves');
+  assert.equal(s2.env.restorableFlyoutBounds().userSized, true, 'reopened window after Alt+F4 records resizes');
 });
 
 // ---- a redraw after a change Switchboard did not make itself

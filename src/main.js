@@ -617,8 +617,8 @@ function restorableFlyoutBounds() {
     return { width: DEFAULT_FLYOUT_WIDTH, height: DEFAULT_FLYOUT_HEIGHT, x: null, y: null, userSized: false, userMoved: false };
   }
   const userSized = isFlyoutUserSized(saved);
-  const width = userSized && Number.isFinite(Number(saved.width)) ? Math.max(MIN_FLYOUT_WIDTH, Math.round(Number(saved.width))) : DEFAULT_FLYOUT_WIDTH;
-  const height = userSized && Number.isFinite(Number(saved.height)) ? Math.max(MIN_FLYOUT_HEIGHT, Math.round(Number(saved.height))) : autoFlyoutBounds.height;
+  const width = Number.isFinite(Number(saved.width)) ? Math.max(MIN_FLYOUT_WIDTH, Math.round(Number(saved.width))) : DEFAULT_FLYOUT_WIDTH;
+  const height = Number.isFinite(Number(saved.height)) ? Math.max(MIN_FLYOUT_HEIGHT, Math.round(Number(saved.height))) : autoFlyoutBounds.height;
   const hasPos = typeof saved.x === 'number' && typeof saved.y === 'number' && Number.isFinite(saved.x) && Number.isFinite(saved.y);
   const visible = hasPos && screen.getAllDisplays().some((d) => {
     const a = d.workArea;
@@ -667,7 +667,13 @@ function rememberFlyoutBounds() {
 
 function createFlyoutWindow() {
   if (flyoutWin && !flyoutWin.isDestroyed()) return flyoutWin;
+  flyoutWasMaximized = false;
+  flyoutProgrammaticResize = false;
+  clearTimeout(flyoutBoundsTimer);
   const initial = restorableFlyoutBounds();
+  if (!initial.userSized) {
+    autoFlyoutBounds = { x: initial.x, y: initial.y, width: initial.width, height: initial.height };
+  }
   flyoutWin = new BrowserWindow({
     title: 'Usage Monitor',
     width: initial.width,
@@ -711,7 +717,12 @@ function createFlyoutWindow() {
     if (loadSettings().flyoutPinned) return;
     if (flyoutWin && !flyoutWin.isDestroyed()) hideFlyout({ force: true });
   });
-  flyoutWin.on('closed', () => { flyoutWin = null; });
+  flyoutWin.on('closed', () => {
+    flyoutWin = null;
+    flyoutWasMaximized = false;
+    flyoutProgrammaticResize = false;
+    clearTimeout(flyoutBoundsTimer);
+  });
   return flyoutWin;
 }
 
@@ -722,8 +733,8 @@ function positionFlyoutWindow() {
     const saved = restorableFlyoutBounds();
     const curBounds = flyoutWin.getBounds();
     if (saved.userMoved && saved.x != null && saved.y != null) {
-      const targetW = saved.userSized ? saved.width : curBounds.width;
-      const targetH = saved.userSized ? saved.height : curBounds.height;
+      const targetW = Number.isFinite(Number(saved.width)) ? saved.width : curBounds.width;
+      const targetH = Number.isFinite(Number(saved.height)) ? saved.height : curBounds.height;
       flyoutProgrammaticResize = true;
       flyoutWin.setBounds({ x: saved.x, y: saved.y, width: targetW, height: targetH }, false);
       setTimeout(() => { flyoutProgrammaticResize = false; }, 60);
