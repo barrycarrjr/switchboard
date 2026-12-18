@@ -6,6 +6,7 @@ import { readUserEnv } from './env.js';
 import { loadSettings } from './settings.js';
 import { activeSharedFolder, isInsideFolder } from './shared-folder.js';
 import { recordRulesHistory, rulesHistoryDir } from './rules-history.js';
+import { commandError } from './command-text.js';
 import {
   customizationClients,
   loadCustomizationsState,
@@ -119,7 +120,12 @@ export function saveRulesSources(sources, file = customizationsFile(), { home = 
   const outside = sourcesOutsideSharedFolder(unique, sharedFolder)
     .filter((s) => !state.rulesSources.some((old) => samePath(old, s)));
   if (outside.length) {
-    throw new Error(`rule file is outside the shared AI folder (${sharedFolder}): ${outside.join(', ')}. Move it into that folder, or change the folder with: switchboard settings shared-folder <folder>`);
+    // throw new Error(`rule file is outside the shared AI folder (${sharedFolder}): ${outside.join(', ')}. Move it into that folder, or change the folder with: switchboard settings shared-folder <folder>`);
+    // The window has its own place to change the folder, so its words name that place
+    // and carry no command (core/command-text.js).
+    throw commandError(`rule file is outside the shared AI folder (${sharedFolder}): ${outside.join(', ')}. Move it into that folder, or change the folder with: switchboard settings shared-folder <folder>`, {
+      windowText: `This rule file is outside the shared AI folder (${sharedFolder}): ${outside.join(', ')}. Move it into that folder, or choose another shared AI folder above.`,
+    });
   }
   saveCustomizationsState({ ...state, rulesSources: unique }, file);
   return unique;
@@ -474,3 +480,39 @@ export function createRulesWatcher({ sources = loadRulesSources(), onChange, deb
 }
 
 export const __testing = { GENERATED_MARK, isInside, displayPath };
+
+/**
+ * What the shared rules need from the person, for the status sentence (core/attention.js),
+ * from the same state Add-ons, Rules draws its one line from (syncRules with `dryRun`, as
+ * sb:rulesState answers it): the line is red when the sync cannot run and amber when a rules
+ * file is out of step with the sources or a source is outside the shared AI folder, and each
+ * of those is one thing that needs the person here, so the sentence never says nothing needs
+ * the person beside it. Shared rules that are off, or a state that could not be read at all,
+ * need nothing. `test/ui-tone-rules.test.js` holds the page's line and this to the same answer.
+ */
+/**
+ * How the copies stand right after a real rules or skills sync, from what it answered: a
+ * copy it wrote, made, took over or removed is now in step ('same'), and one that failed
+ * stays failed. So the status answer can be taken from the sync that just ran, rather than
+ * from a dry run that hashes every copy again (src/main.js). Works for either sync's answer:
+ * both keep each copy's planned action on success and say 'failed' otherwise.
+ */
+export function stateAfterSync(result) {
+  if (!result || typeof result !== 'object') return result;
+  const targets = Array.isArray(result.targets) ? result.targets : [];
+  return { ...result, targets: targets.map((t) => (t && !['skip', 'failed', 'same'].includes(t.action) ? { ...t, action: 'same' } : t)) };
+}
+
+export function rulesNeeds(state) {
+  if (!state || typeof state !== 'object') return [];
+  const place = 'mcp:rules';
+  if (state.error) return [{ id: 'rules-error', level: 'bad', title: 'Shared rules cannot be put in step', place }];
+  const sources = Array.isArray(state.sources) ? state.sources : [];
+  if (!sources.length) return [];
+  const written = (Array.isArray(state.targets) ? state.targets : []).filter((t) => t && t.action !== 'skip');
+  const behind = written.filter((t) => t.action !== 'same').length;
+  const outside = (Array.isArray(state.outsideSharedFolder) ? state.outsideSharedFolder : []).length;
+  if (behind) return [{ id: 'rules-out-of-step', level: 'warn', title: `${behind} of ${written.length} rules files ${behind === 1 ? 'is' : 'are'} out of step with the shared rules`, place }];
+  if (outside) return [{ id: 'rules-outside', level: 'warn', title: `${outside} shared rules file${outside === 1 ? ' is' : 's are'} outside the shared AI folder`, place }];
+  return [];
+}

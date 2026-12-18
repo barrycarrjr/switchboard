@@ -8,7 +8,7 @@ import { tempDir } from '../test-support/tempdir.js';
 import { addLane, resolveAllAccounts } from '../core/lane-admin.js';
 import {
   ADD_TO_LIST, BILLING_CHOICES, PUT_ON_LIST, REMOVE_ROW_CONFIRM, SWITCHING_LIST_EMPTY, SWITCHING_LIST_FOOT, SWITCHING_LIST_LEAD,
-  accountsOffList, putAccountsOnList, putOnListFromWindow, readWhen, resetWhen, switchingListView, toolSummaries, toolSummary,
+  accountsOffList, putAccountsOnList, putOnListFromWindow, readWhen, resetWhen, switchingListNeeds, switchingListView, toolSummaries, toolSummary,
 } from '../core/switching-list.js';
 import { accountCardView } from '../core/account-cards.js';
 import { ANTIGRAVITY_NO_CLI_NOTE, USAGE_NOT_REPORTED, usageReadings, usageReporting } from '../core/usage-reading.js';
@@ -215,11 +215,12 @@ test('a row\'s state: not signed in with Sign in, sign-in not known, a limit wit
     settings: { lanes: [L1, L2], quotaWatch: 'off', ...settings }, accounts: [work, account], quotas: { 'claude-work': reading(1, 1), 'claude-personal': quota }, activeIds: { claude: 'claude-work' }, now: NOW, format: FORMAT, ...view,
   }).rows[1].state;
   assert.deepEqual(row({ ...personal, login: signedOut }, null), { tone: 'warn', text: 'Not signed in', action: { kind: 'signin', label: 'Sign in' } });
-  assert.deepEqual(row({ ...personal, login: null }, null), { tone: 'unknown', text: 'Sign-in not known', action: null }, 'with no time to give');
-  assert.deepEqual(row(personal, reading(100, 40)), { tone: 'warn', text: 'Limit reached, back Thu 2:00 PM', action: null });
-  assert.deepEqual(row(personal, { windows: [{ key: 'week', usedPercent: 100 }] }), { tone: 'warn', text: 'Limit reached', action: null }, 'no reset stated');
-  assert.deepEqual(row(personal, reading(5, 5), { cooldowns: { 'lane-2': NOW + 2 * DAY } }), { tone: 'warn', text: 'Limit reached, back Sat 12:00 PM', action: null }, 'a row held after a refusal');
-  assert.deepEqual(row(personal, { error: 'unavailable' }), { tone: 'unknown', text: 'Usage unknown', action: null }, 'read, but it failed');
+  assert.deepEqual(row({ ...personal, login: null }, null), { tone: 'off', text: 'Sign-in not known', action: null }, 'with no time to give');
+  // A limit reached is red, as LIMIT REACHED is on the account's card (core/state-tones.js).
+  assert.deepEqual(row(personal, reading(100, 40)), { tone: 'bad', text: 'Limit reached, back 2:00 PM', action: null });
+  assert.deepEqual(row(personal, { windows: [{ key: 'week', usedPercent: 100 }] }), { tone: 'bad', text: 'Limit reached', action: null }, 'no reset stated');
+  assert.deepEqual(row(personal, reading(5, 5), { cooldowns: { 'lane-2': NOW + 2 * DAY } }), { tone: 'bad', text: 'Limit reached, back Sat 12:00 PM', action: null }, 'a row held after a refusal');
+  assert.deepEqual(row(personal, { error: 'unavailable' }), { tone: 'off', text: 'Usage unknown', action: null }, 'read, but it failed');
   assert.deepEqual(row(personal, reading(20, 96, 2 * DAY)), { tone: 'warn', text: 'Nearly at limit, resets Sat 12:00 PM', action: null });
   assert.deepEqual(row(personal, { windows: [{ key: 'week', usedPercent: 96 }] }), { tone: 'warn', text: 'Nearly at limit', action: null }, 'no reset stated');
   // A reading with no five-hour or weekly figure cannot show room for the default, so the
@@ -252,7 +253,7 @@ test('a row of a tool Switchboard reads no usage for says Usage not reported, as
   for (const quotaWatch of ['off', 'notify', 'auto']) {
     const view = switchingListView({ settings: { lanes, quotaWatch }, accounts: [gemA, gemB, qwenA], activeIds: { gemini: 'gemini-a', qwen: 'qwen-a' }, now: NOW, format: FORMAT });
     // Every row says it, the account new terminals use too, as every card of the tool does.
-    assert.deepEqual(view.rows.map((r) => r.state), Array(3).fill({ tone: 'unknown', text: 'Usage not reported', action: null }), quotaWatch);
+    assert.deepEqual(view.rows.map((r) => r.state), Array(3).fill({ tone: 'off', text: 'Usage not reported', action: null }), quotaWatch);
     if (quotaWatch === 'auto') assert.equal(view.uses[0].text, 'Gemini CLI reports no usage, so its plan accounts are not switched.', 'the line above says the same thing');
   }
   // The words are the card's (the window sends usageReporting's title as the card's title),
@@ -293,7 +294,7 @@ test('an Antigravity row reads the usage the tray menu shows, judged on the wind
   // Light use is ready on every setting, as the Usage Monitor's 5% and 8% say.
   for (const mode of ['off', 'notify', 'auto']) assert.deepEqual(view(antigravityReading([5, 10, 3, 8]), mode), { tone: 'ok', text: 'Ready', action: null }, mode);
   // One window near its limit says so, with that window's reset.
-  assert.deepEqual(view(antigravityReading([5, 10, 97, 8])), { tone: 'warn', text: 'Nearly at limit, resets Thu 4:00 PM', action: null });
+  assert.deepEqual(view(antigravityReading([5, 10, 97, 8])), { tone: 'warn', text: 'Nearly at limit, resets 4:00 PM', action: null });
   assert.deepEqual(view(antigravityReading([5, 96, 3, 8])), { tone: 'warn', text: 'Nearly at limit, resets Sun 12:00 PM', action: null });
   // assert.equal(view({ ...reading(5, 100), observedAt: NOW }).text, 'Limit reached, back Sun 12:00 PM');
   assert.equal(view(antigravityReading([5, 100, 3, 8])).text, 'Limit reached, back Sun 12:00 PM');
@@ -311,7 +312,7 @@ test('an Antigravity row says Usage not reported where its card does: the deskto
     accounts: [], laneAccounts: [ag], quotas: usageReadings({ antigravityQuota: { error: 'unavailable' } }), now: NOW, antigravity: presence,
   }).rows;
   const card = antigravityForWindow(presence).usage;
-  assert.deepEqual(row.state, { tone: 'unknown', text: card.title, action: null });
+  assert.deepEqual(row.state, { tone: 'off', text: card.title, action: null });
   assert.equal(card.title, USAGE_NOT_REPORTED);
   assert.equal(card.note, ANTIGRAVITY_NO_CLI_NOTE);
 });
@@ -469,10 +470,15 @@ test('"switchboard run:" names the move between tools only when the list holds t
   assert.equal(run([L1, L3, lane('g', 'gemini', 'gemini', 'google')]), 'a job moves to the next ready row, also from one tool to another.');
 });
 
-test('a reset time reads as a short weekday and time within the week, otherwise as a date', () => {
-  assert.equal(resetWhen(NOW + 8 * HOUR, NOW, FORMAT), 'Thu 8:00 PM');
+test('a reset time is the time alone today, the weekday and time up to seven days out, and the date alone further out', () => {
+  // One function words a reset for the Switching list and the Usage Monitor (core/lanes-util.js).
+  assert.equal(resetWhen(NOW + 8 * HOUR, NOW, FORMAT), '8:00 PM');
   assert.equal(resetWhen(NOW + 2 * DAY, NOW, FORMAT), 'Sat 12:00 PM');
-  assert.equal(resetWhen(NOW + 10 * DAY, NOW, FORMAT), 'Dec 27, 12:00 PM');
+  assert.equal(resetWhen(NOW + 6.25 * DAY, NOW, FORMAT), 'Wed 6:00 PM', 'a weekly limit more than six days out keeps its time');
+  assert.equal(resetWhen(NOW + 6.5 * DAY, NOW, FORMAT), 'Dec 24, 12:00 AM', 'six and a half days out falls on today\'s weekday, so the date and time');
+  assert.equal(resetWhen(NOW + 7 * DAY - HOUR, NOW, FORMAT), 'Dec 24, 11:00 AM', 'on today\'s weekday next week it is the date and time, never a weekday that reads as today');
+  assert.equal(resetWhen(NOW + 7 * DAY, NOW, FORMAT), 'Dec 24');
+  assert.equal(resetWhen(NOW + 10 * DAY, NOW, FORMAT), 'Dec 27');
 });
 
 // ---- putting accounts on the list
@@ -577,4 +583,45 @@ test('every tool gets its line, from its own accounts', () => {
   assert.deepEqual(Object.keys(lines), ['claude', 'codex']);
   assert.equal(lines.claude.text, 'New terminals use: Work. There is no other account to switch to.');
   assert.equal(lines.codex.text, 'New terminals use: Work. There is no other account to switch to.');
+});
+
+test('every amber row the Switching list draws is counted once by the status sentence, with or without a health check', () => {
+  // One row of every kind that can be amber or red. A presence tool (here Copilot CLI) and
+  // Antigravity are on the list without being one of Switchboard's own accounts, so no
+  // health check names them; Switchboard's own signed-out account is named by its check.
+  const copilot = { id: 'copilot', provider: 'copilot', label: 'Copilot CLI', singleSignIn: true, login: { signedIn: false, level: 'warn', detail: 'CLI installed' } };
+  const renewing = { ...personal, login: { signedIn: true, level: 'warn', detail: 'Login expires in 3 days' } };
+  const out = { ...main, login: signedOut };
+  const spare = { id: 'claude-spare', provider: 'claude', label: 'Spare', home: 'D:\\s', login: signedIn };
+  const payOut = { id: 'claude-pay', provider: 'claude', label: 'Pay', home: 'D:\\pay', login: signedOut };
+  const registered = [work, renewing, out, spare, payOut];
+  const laneAccounts = [...registered, copilot];
+  const lanes = [
+    L1,
+    lane('lane-renew', 'claude-personal', 'claude', 'anthropic'),
+    lane('lane-out', 'codex-main', 'codex', 'openai'),
+    lane('lane-copilot', 'copilot', 'copilot', 'github'),
+    lane('lane-gone', 'claude-gone', 'claude', 'anthropic'),
+    lane('lane-metered', 'claude-spare', 'claude', 'anthropic', 'metered'),
+    lane('lane-pay-out', 'claude-pay', 'claude', 'anthropic', 'metered'),
+  ];
+  const settings = { lanes, quotaWatch: 'auto', laneTokens: { 'lane-1': APPROVED } };
+  const view = switchingListView({ settings, accounts: registered, laneAccounts, quotas: {}, activeIds: { claude: 'claude-work' }, toolNames: TOOL_NAMES, now: NOW, format: FORMAT, identityOf });
+  const needs = switchingListNeeds({ settings, accounts: laneAccounts, registered });
+  const counted = new Map(needs.map((n) => [n.id.replace(/^lane-(gone|budget|signed-out)-/, ''), n]));
+  const state = Object.fromEntries(view.rows.map((r) => [r.id, r.state]));
+  assert.deepEqual(state['lane-renew'], { tone: 'warn', text: 'Needs a new sign-in', action: { kind: 'signin', label: 'Sign in again' } }, 'the same state, words and colour as its card');
+  assert.equal(state['lane-copilot'].text, 'Not signed in');
+  assert.equal(state['lane-pay-out'].text, 'Not signed in', 'a pay per use row that is signed out says only that');
+  // A sign-in on one of Switchboard's own accounts is named by its health check.
+  const byCheck = new Set(['lane-renew', 'lane-out', 'lane-pay-out']);
+  for (const row of view.rows) {
+    const amber = row.state.tone === 'warn' || row.state.tone === 'bad';
+    if (!amber) continue;
+    if (byCheck.has(row.id)) assert.equal(counted.has(row.id), false, `${row.id} is counted by its health check, not twice`);
+    else assert.ok(counted.has(row.id), `${row.id} (${row.state.text}) is counted`);
+  }
+  assert.deepEqual(needs.map((n) => n.id).sort(), ['lane-budget-lane-metered', 'lane-gone-lane-gone', 'lane-signed-out-lane-copilot']);
+  assert.equal(counted.get('lane-copilot').title, 'Copilot CLI on the switching list is not signed in');
+  assert.ok(needs.every((n) => n.place === 'lanes' && n.level === 'warn'));
 });

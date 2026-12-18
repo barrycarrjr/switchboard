@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pageWithoutComments } from '../test-support/code-only.js';
+import { mcpRowState } from '../core/mcp.js';
 
 /**
  * The MCP panel lives in the single-file UI, so there is nothing to import. These tests
@@ -61,8 +62,15 @@ const CLIENTS = [
   { id: 'codex', name: 'Codex', canRemove: true },
 ];
 
-const rowParts = ['MARK', 'MCP_CHIP', 'mcpStillOn', 'mcpWhyNotAddable', 'mcpRemoveQuestion', 'mcpDisableQuestion', 'mcpClientNames', 'mcpError', 'mcpToggle', 'mcpChip', 'mcpProviderControl', 'mcpToolTicks', 'mcpAddControl', 'mcpWhere', 'mcpDetailsItem', 'mcpActionsLabel', 'mcpRow'];
-const loadRow = () => load(rowParts, ['mcpRow', 'mcpChip', 'mcpProviderControl', 'mcpWhyNotAddable', 'mcpToggle', 'mcpClientNames', 'mcpDisableQuestion', 'mcpRemoveQuestion']);
+const rowParts = ['MARK', 'MCP_CHIP', 'mcpStillOn', 'mcpWhyNotAddable', 'mcpRemoveQuestion', 'mcpDisableQuestion', 'mcpClientNames', 'mcpError', 'mcpToggle', 'mcpChip', 'mcpProviderControl', 'mcpToolTicks', 'mcpAddControl', 'mcpWhere', 'mcpDetailsItem', 'mcpActionsLabel', 'mcpRowLevel', 'mcpRow'];
+// const loadRow = () => load(rowParts, ['mcpRow', 'mcpChip', 'mcpProviderControl', 'mcpWhyNotAddable', 'mcpToggle', 'mcpClientNames', 'mcpDisableQuestion', 'mcpRemoveQuestion']);
+// Core sends every row with its colour (core/mcp.js mcpRowState); the rows here are given it
+// the same way, so the page draws what core decided.
+const withRow = (server) => (server.row ? server : { ...server, row: mcpRowState(server, CLIENTS.map((c) => c.id)) });
+const loadRow = () => {
+  const page = load(rowParts, ['mcpRow', 'mcpChip', 'mcpProviderControl', 'mcpWhyNotAddable', 'mcpToggle', 'mcpClientNames', 'mcpDisableQuestion', 'mcpRemoveQuestion']);
+  return { ...page, mcpRow: (server, ...rest) => page.mcpRow(withRow(server), ...rest) };
+};
 
 /** The words a row shows, buttons included. */
 function readRow(row) {

@@ -654,3 +654,82 @@ test('a failed try for an older address, as every record is right after Check an
   for (const id of ['local', 'wsl:docker-desktop', 'ssh:worker']) assert.deepEqual(dropOllamaHandover(id, 'clear', io), { ok: true, dropped: true }, id);
   assert.deepEqual(Object.keys(held.ollamaHandovers), ['ssh:gpu-bx'], 'each cleared record went, and only those');
 });
+
+// ---- The status answer: what Local models draws in amber, counted from what is known ----
+
+import * as ollamaModule from '../core/ollama.js';
+import { localModelsNeeds, savedFallbackNowWithoutBlocking } from '../core/ollama.js';
+import { isMarked, windowFailure } from '../core/command-text.js';
+import { stateTone } from '../core/state-tones.js';
+
+test('a status run reads whether the fallback can run without blocking, and judges the file exactly as the command line does', async () => {
+  const homes = { ready: piHome(origin), older: piHome('http://before.test:11434'), missing: piHome(null) };
+  for (const [name, home] of Object.entries(homes)) {
+    const settings = { ollamaEndpoint: origin, ollamaFallback: 'qwen-7b' };
+    const reads = [];
+    const readFile = (file, enc) => { reads.push(file); return fs.promises.readFile(file, enc); };
+    const quiet = await savedFallbackNowWithoutBlocking(settings, { home, readFile });
+    const { endpoint: about, ...rest } = quiet;
+    assert.deepEqual(rest, savedFallbackNow(settings, { home }), `${name}: the same answer as savedFallbackNow`);
+    assert.equal(about, origin, 'with the address it was judged for');
+    assert.equal(reads.length, 1, `${name}: one read, through the reader that does not block`);
+  }
+  // A fallback that is off needs no reading at all; one with no server saved cannot run.
+  const reads = [];
+  const off = await savedFallbackNowWithoutBlocking({ ollamaEndpoint: origin }, { home: homes.ready, readFile: async (f) => { reads.push(f); return ''; } });
+  assert.equal(off.fallback, null);
+  assert.deepEqual(reads, []);
+  const noServer = await savedFallbackNowWithoutBlocking({ ollamaFallback: 'qwen-7b' }, { home: homes.ready });
+  assert.deepEqual([noServer.can, noServer.reason], [false, 'not-set']);
+});
+
+// test('only a check of the saved server is kept for the status answer, about the address it checked', ...
+// The kept check was removed: a status run never asks the server, so what a check found is the
+// result of something just done on the page, and nothing about it is kept or counted.
+test('no check of the server is kept for the status answer: a status run cannot know what the server holds', async () => {
+  assert.equal(ollamaModule.keptOllamaCheck, undefined, 'core keeps no check of the server');
+  const settings = { ollamaEndpoint: origin };
+  const down = await checkOllama(null, { ...memory(settings), request: async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); }, now: () => 7 });
+  const short = await checkOllama(null, { ...memory(settings), request: ollama({ tags: [M14] }).request, now: () => 8 });
+  assert.equal(down.ok, false);
+  assert.equal(short.lanes.find((l) => l.id === 'qwen-7b').available, false);
+  // Even handed a check, as the kept one was, the answer counts nothing about the server.
+  for (const check of [down, short, { endpoint: origin, ok: false, missing: [] }, { endpoint: origin, ok: true, missing: ['qwen-7b'] }]) {
+    assert.deepEqual(localModelsNeeds({ settings, check }), [], 'a check is not counted');
+  }
+});
+
+test('every amber mark Local models draws from saved state is a thing that needs the person, and nothing grey or stale is', () => {
+  const lane7 = ollamaLanes.find((l) => l.id === 'qwen-7b');
+  const settings = { ollamaEndpoint: origin, ollamaFallback: 'qwen-7b' };
+  const ids = (o) => localModelsNeeds(o).map((n) => n.id);
+  assert.deepEqual(ids({ settings: {} }), [], 'nothing set up asks for nothing');
+  assert.deepEqual(ids({ settings, fallbackNow: { fallback: 'qwen-7b', lane: lane7, can: true, endpoint: origin } }), []);
+  const cannot = { fallback: 'qwen-7b', lane: lane7, can: false, reason: 'missing', endpoint: origin };
+  assert.deepEqual(localModelsNeeds({ settings, fallbackNow: cannot }), [{ id: 'ollama-fallback', level: 'warn', title: 'Qwen2.5-Coder 7B is chosen for a job no account can take, but cannot run on this computer now', place: 'local-models' }]);
+  assert.deepEqual(ids({ settings: { ...settings, ollamaFallback: 'qwen-14b' }, fallbackNow: cannot }), [], 'a reading of another choice is not used');
+  assert.deepEqual(ids({ settings: { ...settings, ollamaEndpoint: 'http://new.test:11434' }, fallbackNow: cannot }), [], 'nor one of another address');
+  assert.deepEqual(ids({ settings: { ...settings, ollamaFallback: null }, fallbackNow: { ...cannot, fallback: null } }), [], 'none chosen: only a note');
+  let withTries = rememberOllamaHandover(settings, 'wsl:Ubuntu', { ok: false, error: 'Pi could not list both models.', origin }, 1);
+  withTries = rememberOllamaHandover(withTries, 'ssh:worker', { ok: true, origin }, 2);
+  withTries = rememberOllamaHandover(withTries, 'local', { ok: false, error: 'x', origin }, 3);
+  assert.deepEqual(localModelsNeeds({ settings: withTries }).map((n) => n.title), [
+    'Adding the models to T3 Code did not finish (This computer)',
+    'Adding the models to T3 Code did not finish (WSL: Ubuntu)',
+  ], 'each try that did not finish, named as its row is, and none that did');
+  // The page draws each of these in core's amber, and the grey ones grey. The server's and a
+  // model's amber are a check's answer, the result of something just done (not counted).
+  const tones = localModelsState({ settings, home: piHome(null) }).tones;
+  for (const state of ['ollama-server-not-working', 'ollama-model-missing', 'ollama-handover-failed', 'ollama-fallback-cannot-run']) assert.equal(tones[state], 'warn', state);
+  for (const state of ['ollama-server-not-checked', 'ollama-model-on-server', 'ollama-model-unknown']) assert.equal(tones[state], 'off', state);
+  for (const [state, tone] of Object.entries(tones)) assert.equal(tone, stateTone(state), `${state} from the one table`);
+});
+
+test('a fallback this computer cannot run is refused in the window\'s own words, and the command line keeps its command', () => {
+  const none = memory({ ollamaEndpoint: origin });
+  let refused = null;
+  try { setOllamaFallback('qwen-7b', { ...none, home: piHome(null) }); } catch (e) { refused = e; }
+  assert.ok(refused && isMarked(refused));
+  assert.match(refused.message, /Run t3 setup local --ollama-only first\./);
+  assert.deepEqual(windowFailure(refused), { ok: false, error: 'Not saved: this computer cannot run that model now. Local models says why and how to fix it, under When no account can take a job.', command: null });
+});

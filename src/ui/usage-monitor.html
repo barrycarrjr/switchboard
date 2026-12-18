@@ -14,16 +14,21 @@
     --line: #e2e5e9;
     --ink: #1b1b1b;
     --sub: #616a75;
+    /* The four states, the same as the window's (test/ui-status.test.js keeps the two copies
+       equal): green OK, amber Needs you, red Not working, grey Off. */
     --ok: #107c41;
     --ok-bg: #e2f3e9;
+    --ok-fill: #107c41;
     --warn: #9a6700;
     --warn-bg: #fff1cc;
-    --err: #b42318;
-    --err-bg: #fde8e6;
+    --warn-fill: #d99a00;
+    --bad: #b42318;
+    --bad-bg: #fde8e6;
+    --bad-fill: #d13438;
+    --off: #616a75;
+    --off-bg: #eceef1;
+    --off-fill: #8a939e;
     --bar-track: #e5e7eb;
-    --bar-good: #107c41;
-    --bar-warn: #d99a00;
-    --bar-hot: #d13438;
     --btn-bg: #ffffff;
     --btn-border: #c9ced6;
   }
@@ -40,14 +45,17 @@
       --sub: #9ca3af;
       --ok: #22c55e;
       --ok-bg: rgba(34, 197, 94, 0.16);
+      --ok-fill: #22c55e;
       --warn: #f59e0b;
       --warn-bg: rgba(245, 158, 11, 0.16);
-      --err: #ef4444;
-      --err-bg: rgba(239, 68, 68, 0.18);
+      --warn-fill: #f59e0b;
+      --bad: #ef4444;
+      --bad-bg: rgba(239, 68, 68, 0.18);
+      --bad-fill: #ef4444;
+      --off: #9ca3af;
+      --off-bg: rgba(156, 163, 175, 0.14);
+      --off-fill: #6b7280;
       --bar-track: #323843;
-      --bar-good: #22c55e;
-      --bar-warn: #f59e0b;
-      --bar-hot: #ef4444;
       --btn-bg: #282c34;
       --btn-border: #3e4451;
     }
@@ -64,18 +72,27 @@
     --sub: #9ca3af;
     --ok: #22c55e;
     --ok-bg: rgba(34, 197, 94, 0.16);
+    --ok-fill: #22c55e;
     --warn: #f59e0b;
     --warn-bg: rgba(245, 158, 11, 0.16);
-    --err: #ef4444;
-    --err-bg: rgba(239, 68, 68, 0.18);
+    --warn-fill: #f59e0b;
+    --bad: #ef4444;
+    --bad-bg: rgba(239, 68, 68, 0.18);
+    --bad-fill: #ef4444;
+    --off: #9ca3af;
+    --off-bg: rgba(156, 163, 175, 0.14);
+    --off-fill: #6b7280;
     --bar-track: #323843;
-    --bar-good: #22c55e;
-    --bar-warn: #f59e0b;
-    --bar-hot: #ef4444;
     --btn-bg: #282c34;
     --btn-border: #3e4451;
   }
   * { box-sizing: border-box; }
+  /* Which state a tone class names, as in the window: core's badge tones (current, warn,
+     err) and the meter tones (good, warn, hot) each land on one of the four states. */
+  .ok, .good { --tone: var(--ok); --tone-bg: var(--ok-bg); --tone-fill: var(--ok-fill); }
+  .warn { --tone: var(--warn); --tone-bg: var(--warn-bg); --tone-fill: var(--warn-fill); }
+  .bad, .err, .hot, .failed { --tone: var(--bad); --tone-bg: var(--bad-bg); --tone-fill: var(--bad-fill); }
+  .off, .info, .unknown { --tone: var(--off); --tone-bg: var(--off-bg); --tone-fill: var(--off-fill); }
   html, body {
     margin: 0;
     padding: 0;
@@ -124,12 +141,15 @@
     min-width: 0;
     padding: 8px 0;
   }
+  /* The window buttons never shrink, but the link beside them may wrap its words, so a
+     long setting name cannot push the close button past the edge. */
   .head-right {
     display: flex;
     align-items: stretch;
     gap: 2px;
     -webkit-app-region: no-drag;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
     align-self: stretch;
   }
   /* "When an account runs out" is a link that opens Settings, General, where it is changed.
@@ -145,13 +165,15 @@
     border: none;
     padding: 0;
     text-align: left;
-    white-space: nowrap;
+    white-space: normal;
+    min-width: 0;
     align-self: center;
     margin-right: 6px;
     cursor: pointer;
   }
   .mode-link .ml-line { display: block; }
   .mode-link .ml-text { text-decoration: underline; text-underline-offset: 3px; }
+  .mode-link .ml-change { white-space: nowrap; }
   .mode-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
   .mode-link svg {
     width: 11px;
@@ -168,6 +190,7 @@
     display: flex;
     align-items: stretch;
     -webkit-app-region: no-drag;
+    flex-shrink: 0;
   }
   .win-btn {
     -webkit-app-region: no-drag;
@@ -224,6 +247,38 @@
     gap: 8px;
     min-height: 0;
   }
+  /* The one status sentence (core/attention.js, statusView), the same words as under the
+     window's tab strip and in the tray hover text. It wraps rather than being cut. */
+  .status-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--ink);
+    padding: 0 2px;
+    flex-shrink: 0;
+  }
+  .status-line i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--tone-fill, var(--off-fill));
+    flex: 0 0 auto;
+    margin-top: 0.42em;
+  }
+  .status-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .status-text button {
+    font: inherit;
+    font-weight: 600;
+    color: var(--accent);
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
   .warn-banner {
     display: flex;
     align-items: center;
@@ -254,6 +309,7 @@
   }
   .prov-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     gap: 10px;
@@ -359,13 +415,14 @@
   .dot {
     width: calc(12px * var(--row-scale, 1));
     height: calc(12px * var(--row-scale, 1));
-    border-radius: 50%;
+    border-radius: 2px;
     flex-shrink: 0;
     background: var(--sub);
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
   }
   .acct-badges {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
@@ -381,19 +438,24 @@
     background: var(--accent-soft);
     color: var(--accent);
   }
-  .badge.warn {
-    background: var(--warn-bg);
-    color: var(--warn);
-  }
+  .badge.warn,
+  .badge.bad,
   .badge.err {
-    background: var(--err-bg);
-    color: var(--err);
+    background: var(--tone-bg);
+    color: var(--tone);
   }
   .badge.note {
     background: var(--subtle);
     color: var(--sub);
     border: 1px solid var(--line);
     font-weight: 550;
+  }
+  /* A chip that is a state needing the person (Not signed in) takes that state's colour. */
+  .badge.note.warn,
+  .badge.note.bad {
+    background: var(--tone-bg);
+    color: var(--tone);
+    border-color: transparent;
   }
   .meters {
     width: 100%;
@@ -415,22 +477,27 @@
   }
   .meter-top {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
     font-size: calc(0.76rem * var(--row-scale, 1));
     margin-bottom: calc(4px * var(--pad-scale, 1));
   }
+  /* Each label stays on one line. When there is no room for both on one line, the reset
+     time moves under the name as a whole (the row wraps); the text is never enlarged that
+     far (updateRowScales), and the words are never cut. */
   .meter-left {
     font-weight: 600;
-    color: var(--accent);
+    color: var(--ink);
     display: inline-flex;
     align-items: baseline;
     gap: 4px;
+    white-space: nowrap;
   }
-  .meter-left.good { color: var(--bar-good); }
-  .meter-left.warn { color: var(--bar-warn); }
-  .meter-left.hot { color: var(--bar-hot); }
+  .meter-left.good,
+  .meter-left.warn,
+  .meter-left.hot { color: var(--tone); }
   .meter-name {
     color: var(--ink);
     font-weight: 600;
@@ -439,8 +506,6 @@
     font-size: calc(0.72rem * var(--row-scale, 1));
     color: var(--sub);
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .bar {
     width: 100%;
@@ -453,11 +518,11 @@
     display: block;
     height: 100%;
     border-radius: calc(3px * var(--bar-scale, 1));
-    background: var(--bar-good);
+    background: var(--ok-fill);
     transition: width 0.25s ease;
   }
-  .bar.warn > i { background: var(--bar-warn); }
-  .bar.hot > i { background: var(--bar-hot); }
+  .bar.warn > i,
+  .bar.hot > i { background: var(--tone-fill); }
   .prov-resizer {
     height: 10px;
     margin: 1px 0 -3px;
@@ -489,6 +554,7 @@
   }
   .flyout-foot {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     padding: 10px 14px;
@@ -503,6 +569,7 @@
   }
   .foot-btns {
     display: flex;
+    flex-wrap: wrap;
     gap: 7px;
   }
   .btn {
@@ -564,7 +631,8 @@
   </div>
   <div class="flyout-body" id="body"></div>
   <div class="flyout-foot">
-    <div class="readonly-note" id="footNote">Read-only &middot; live auto-refresh</div>
+    <!-- <div class="readonly-note" id="footNote">Read-only &middot; live auto-refresh</div> -->
+    <div class="readonly-note" id="footNote">To switch accounts, open Switchboard.</div>
     <div class="foot-btns">
       <button class="btn" id="btnLanes">Switching list</button>
       <button class="btn primary" id="btnOpen">Open Switchboard</button>
@@ -673,10 +741,16 @@ function updateRowScales() {
     const barScale = Math.max(1, Math.min(2.7, 1 + Math.max(0, ratio - 1) * 0.72));
     const padScale = Math.max(1, Math.min(1.85, 1 + Math.max(0, ratio - 1) * 0.42));
     const headScale = Math.max(1, Math.min(1.35, 1 + Math.max(0, ratio - 1) * 0.22));
-    g.style.setProperty('--row-scale', rowScale.toFixed(3));
+    // g.style.setProperty('--row-scale', rowScale.toFixed(3));
     g.style.setProperty('--bar-scale', barScale.toFixed(3));
     g.style.setProperty('--pad-scale', padScale.toFixed(3));
     g.style.setProperty('--head-scale', headScale.toFixed(3));
+    // The text grows only as far as every reset time still fits beside its meter's name.
+    const textScale = largestFittingScale(rowScale, (scale) => {
+      g.style.setProperty('--row-scale', scale.toFixed(3));
+      return labelsOnOneLine(g);
+    });
+    g.style.setProperty('--row-scale', textScale.toFixed(3));
   }
 }
 
@@ -804,22 +878,146 @@ function barTone(pct) {
 }
 
 function formatResetInfo(win, now = Date.now()) {
-  if (win?.resetsAt) {
-    const resetMs = Number(win.resetsAt);
-    if (resetMs < now) {
-      return ' &middot; Reset passed';
-    }
-    const d = new Date(resetMs);
-    const isToday = d.toDateString() === new Date(now).toDateString();
-    const timeStr = isToday
-      ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-      : d.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    return ' &middot; Resets ' + esc(timeStr);
-  }
-  if (win?.resetLabel) {
-    return ' &middot; Resets ' + esc(win.resetLabel);
-  }
+  // The words after "Resets" come from core (resetText, core/lanes-util.js resetWhen), the
+  // same function the Switching list words its times with; the page only says when the time
+  // has already passed since the panel's figures were read.
+  if (win?.resetsAt && Number(win.resetsAt) < now) return ' &middot; Reset passed';
+  if (win?.resetText) return ' &middot; Resets ' + esc(win.resetText);
+  if (win?.resetLabel) return ' &middot; Resets ' + esc(win.resetLabel);
   return '';
+}
+
+// The page used to word the time itself:
+// function formatResetInfo(win, now = Date.now()) {
+//   if (win?.resetsAt) {
+//     const resetMs = Number(win.resetsAt);
+//     if (resetMs < now) {
+//       return ' &middot; Reset passed';
+//     }
+//     const d = new Date(resetMs);
+//     const isToday = d.toDateString() === new Date(now).toDateString();
+//     // const timeStr = isToday
+//     //   ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+//     //   : d.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+//     // Short, so it fits beside the meter: the time today, the day and time within the coming
+//     // week ("Sun 5:45 PM"), and only the date further out, where a day name alone would not
+//     // say which week.
+//     const withinWeek = resetMs - now < 6 * 24 * 60 * 60 * 1000;
+//     const timeStr = isToday
+//       ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+//       : withinWeek
+//         ? d.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+//         : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+//     return ' &middot; Resets ' + esc(timeStr);
+//   }
+//   if (win?.resetLabel) {
+//     return ' &middot; Resets ' + esc(win.resetLabel);
+//   }
+//   return '';
+// }
+
+/**
+ * One of the four state colours by the tone core gave (core/state-tones.js); a tone this
+ * page does not know is grey. The page never picks a state's colour itself.
+ */
+function toneClass(tone) {
+  return ['ok', 'warn', 'bad', 'off'].includes(tone) ? tone : 'off';
+}
+
+/**
+ * The badge beside an account's name: core's words and tone (accountBadge). NEW TERMINALS
+ * has no tone and is drawn in the accent; nothing for an account with no badge.
+ */
+function badgeNode(a) {
+  if (!a || !a.badge) return null;
+  const b = document.createElement('span');
+  b.className = 'badge ' + (a.badgeTone === 'current' ? 'current' : toneClass(a.badgeTone));
+  b.textContent = a.badge;
+  return b;
+}
+
+/** The chip beside the badges (Not signed in, usage unknown), in core's tone (noteChipOf). */
+function noteChipNode(a) {
+  if (!a || !a.noteChip) return null;
+  const n = document.createElement('span');
+  n.className = 'badge note ' + toneClass(a.noteTone);
+  n.textContent = a.noteChip;
+  return n;
+}
+
+/** The footer line: when the panel was drawn, and where accounts are switched. */
+function footNoteText(timeStr) {
+  return `Updated ${timeStr}. To switch accounts, open Switchboard.`;
+}
+
+/**
+ * The status line for one paint: the line already drawn when the answer is drawn the same,
+ * so the status region is not built again on every paint (a screen reader could read it
+ * out again each time), and a new line only when the answer changed.
+ */
+const statusShown = { key: null, node: null };
+function keptStatusLine(status) {
+  const key = JSON.stringify([status?.text ?? null, status?.tone ?? null, status?.needed ?? null, status?.show?.action ?? null]);
+  if (statusShown.node && statusShown.key === key) return statusShown.node;
+  const node = statusLineNode(status);
+  statusShown.key = node ? key : null;
+  statusShown.node = node;
+  return node;
+}
+
+/**
+ * The status sentence from core (core/attention.js, statusView), as the window draws it under
+ * its tab strip: a dot in the state's colour, the words, and "Show" while something needs
+ * the person, which opens Switchboard on the tab of the first such thing. Nothing for an
+ * answer with no sentence.
+ */
+function statusLineNode(status) {
+  if (!status || typeof status.text !== 'string' || !status.text.trim()) return null;
+  // const tone = status.needed ? 'warn' : status.known === false ? 'off' : 'ok';
+  // The colour is core's (statusView's tone), the same the window's line takes.
+  const tone = toneClass(status.tone);
+  const line = document.createElement('div');
+  line.className = `status-line ${tone}`;
+  line.setAttribute('role', 'status');
+  const dot = document.createElement('i');
+  const text = document.createElement('span');
+  text.className = 'status-text';
+  text.textContent = status.text;
+  line.appendChild(dot);
+  line.appendChild(text);
+  // const place = status.needed && status.show && status.show.place ? String(status.show.place) : '';
+  // Where Show goes, with the check to bring into view, as core words it (show.action).
+  const action = status.needed && status.show && status.show.action ? String(status.show.action) : '';
+  if (action) {
+    const show = document.createElement('button');
+    show.type = 'button';
+    show.textContent = 'Show';
+    show.addEventListener('click', () => sb.flyoutAction(action));
+    text.appendChild(document.createTextNode(' '));
+    text.appendChild(show);
+  }
+  return line;
+}
+
+/**
+ * The largest text size from `wanted` down to 1 at which `fits(scale)` holds, in small steps.
+ * The cards grow their text when the panel is taller than they need, but never so far that
+ * a meter's reset time no longer fits beside its name (labelsOnOneLine).
+ */
+function largestFittingScale(wanted, fits, step = 0.05) {
+  let scale = Math.max(1, Number(wanted) || 1);
+  while (scale > 1 && !fits(scale)) scale = Math.max(1, Math.round((scale - step) * 1000) / 1000);
+  return scale;
+}
+
+/** Whether every meter in one tool's group has its name and its reset time on one line. */
+function labelsOnOneLine(group) {
+  for (const top of group.querySelectorAll('.meter-top')) {
+    const left = top.querySelector('.meter-left');
+    const right = top.querySelector('.meter-right');
+    if (left && right && right.offsetTop > left.offsetTop + 2) return false;
+  }
+  return true;
 }
 
 function renderMeter(title, win, now = Date.now()) {
@@ -866,9 +1064,18 @@ async function paint() {
   mode.className = 'ml-line';
   const modeText = document.createElement('span');
   modeText.className = 'ml-text';
-  modeText.textContent = `${model.watchMode?.label ?? 'Do nothing'}. Change`;
+  // modeText.textContent = `${model.watchMode?.label ?? 'Do nothing'}. Change`;
+  // mode.appendChild(modeText);
+  // mode.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg>');
+  // "Change" and its arrow are kept together, so a long setting name wraps before "Change"
+  // rather than leaving the arrow alone on a line of its own.
+  modeText.textContent = `${model.watchMode?.label ?? 'Do nothing'}. `;
+  const change = document.createElement('span');
+  change.className = 'ml-change';
+  change.textContent = 'Change';
+  change.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg>');
+  modeText.appendChild(change);
   mode.appendChild(modeText);
-  mode.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg>');
   link.replaceChildren(lead, mode);
 
   const pinBtn = document.getElementById('btnPin');
@@ -896,13 +1103,18 @@ async function paint() {
   const footNote = document.getElementById('footNote');
   if (footNote) {
     const timeStr = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    footNote.innerHTML = `Read-only &middot; updated ${esc(timeStr)}`;
+    // footNote.innerHTML = `Read-only &middot; updated ${esc(timeStr)}`;
+    footNote.textContent = footNoteText(timeStr);
   }
 
   const body = document.getElementById('body');
   body.innerHTML = '';
   const savedWeights = loadRowWeights();
   const renderedGroups = [];
+
+  // const statusLine = statusLineNode(model.status);
+  const statusLine = keptStatusLine(model.status);
+  if (statusLine) body.appendChild(statusLine);
 
   for (const w of (model.warnings ?? [])) {
     const wb = document.createElement('div');
@@ -959,28 +1171,40 @@ async function paint() {
 
       // The words and their colour both come from core/tray.js, so a change of wording there
       // can never leave a card without its badge.
-      if (a.badge && ['current', 'err', 'warn'].includes(a.badgeTone)) {
-        const b = document.createElement('span');
-        b.className = 'badge ' + a.badgeTone;
-        b.textContent = a.badge;
-        left.appendChild(b);
-      }
+      // if (a.badge && ['current', 'err', 'warn'].includes(a.badgeTone)) {
+      //   const b = document.createElement('span');
+      //   b.className = 'badge ' + a.badgeTone;
+      //   b.textContent = a.badge;
+      //   left.appendChild(b);
+      // }
+      const badge = badgeNode(a);
+      if (badge) left.appendChild(badge);
 
       top.appendChild(left);
 
       const badges = document.createElement('div');
       badges.className = 'acct-badges';
-      if (a.noteChip) {
-        const n = document.createElement('span');
-        n.className = 'badge note';
-        n.textContent = a.noteChip;
-        badges.appendChild(n);
+      // if (a.noteChip) {
+      //   const n = document.createElement('span');
+      //   n.className = 'badge note';
+      //   n.textContent = a.noteChip;
+      //   badges.appendChild(n);
+      // }
+      const chip = noteChipNode(a);
+      if (chip) badges.appendChild(chip);
+      // const rank = document.createElement('span');
+      // rank.className = 'acct-rank';
+      // rank.textContent = `#${a.rank}`;
+      // rank.title = `Number ${a.rank} in the order Switchboard would use these accounts`;
+      // badges.appendChild(rank);
+      // Where the account stands in the order, in words, only while that order is used
+      // (core/tray.js, orderWords); nothing for a tool with one account.
+      if (a.order) {
+        const rank = document.createElement('span');
+        rank.className = 'acct-rank';
+        rank.textContent = a.order;
+        badges.appendChild(rank);
       }
-      const rank = document.createElement('span');
-      rank.className = 'acct-rank';
-      rank.textContent = `#${a.rank}`;
-      rank.title = `Number ${a.rank} in the order Switchboard would use these accounts`;
-      badges.appendChild(rank);
       top.appendChild(badges);
       acctHead.appendChild(top);
       row.appendChild(acctHead);

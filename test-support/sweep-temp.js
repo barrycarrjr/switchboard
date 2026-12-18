@@ -26,6 +26,9 @@ import { pathToFileURL } from 'node:url';
  * scratch dir in a finally, so there is nothing of its to collect.
  */
 export const PREFIXES = [
+  'sb-amber-',
+  'sb-ct-',
+  'sb-dn-',
   'sb-rules-',
   'sb-renew-',
   'sb-skills-',

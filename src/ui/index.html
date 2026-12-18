@@ -9,11 +9,15 @@
     --accent:#0067c0; --accent-soft:#e3f0fb;
     --ink:#1b1b1b; --muted:#616a75; --line:#e2e5e9;
     --winbg:#f3f3f3; --card:#ffffff; --subtle:#f8fafc;
-    --ok:#107c41; --ok-bg:#e2f3e9;
-    --warn:#9a6700; --warn-bg:#fff1cc;
-    --bad:#b42318; --bad-bg:#fde8e6;
-    --info:#175cd3; --info-bg:#e6effc;
-    --bar-track:#e5e7eb; --bar-good:#107c41; --bar-warn:#d99a00; --bar-hot:#d13438;
+    /* The four states, the same in the window and the Usage Monitor (test/ui-status.test.js
+       keeps the two copies equal): green OK, amber Needs you, red Not working, grey Off.
+       Each has a text colour, a soft background and a fill for dots and meters. Blue (the
+       accent) is never a state: it is for buttons and the lit tab. */
+    --ok:#107c41; --ok-bg:#e2f3e9; --ok-fill:#107c41;
+    --warn:#9a6700; --warn-bg:#fff1cc; --warn-fill:#d99a00;
+    --bad:#b42318; --bad-bg:#fde8e6; --bad-fill:#d13438;
+    --off:#616a75; --off-bg:#eceef1; --off-fill:#8a939e;
+    --bar-track:#e5e7eb;
     --btn-bg:#ffffff; --btn-border:#c9ced6;
     --seg-bg:#e4e8ef; --seg-active:#ffffff;
     --hover-soft:#dde3ec;
@@ -23,17 +27,24 @@
     --accent:#4da3ff; --accent-soft:rgba(77,163,255,.16);
     --ink:#f3f4f6; --muted:#9ca3af; --line:#333842;
     --winbg:#181a1f; --card:#21252b; --subtle:#282c34;
-    --ok:#22c55e; --ok-bg:rgba(34,197,94,.16);
-    --warn:#f59e0b; --warn-bg:rgba(245,158,11,.16);
-    --bad:#ef4444; --bad-bg:rgba(239,68,68,.18);
-    --info:#60a5fa; --info-bg:rgba(96,165,250,.16);
-    --bar-track:#323843; --bar-good:#22c55e; --bar-warn:#f59e0b; --bar-hot:#ef4444;
+    --ok:#22c55e; --ok-bg:rgba(34,197,94,.16); --ok-fill:#22c55e;
+    --warn:#f59e0b; --warn-bg:rgba(245,158,11,.16); --warn-fill:#f59e0b;
+    --bad:#ef4444; --bad-bg:rgba(239,68,68,.18); --bad-fill:#ef4444;
+    --off:#9ca3af; --off-bg:rgba(156,163,175,.14); --off-fill:#6b7280;
+    --bar-track:#323843;
     --btn-bg:#282c34; --btn-border:#3e4451;
     --seg-bg:#12151a; --seg-active:#2c323d;
     --hover-soft:#252a33;
   }
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;max-width:100vw;overflow-x:hidden}
+  /* Which state a tone class names. Core and the pages use a few older tone names as well
+     (good, hot, err, failed, info, unknown); each one maps onto one of the four states here,
+     so a component colours itself with --tone and never picks a state colour of its own. */
+  .ok,.good{--tone:var(--ok);--tone-bg:var(--ok-bg);--tone-fill:var(--ok-fill)}
+  .warn{--tone:var(--warn);--tone-bg:var(--warn-bg);--tone-fill:var(--warn-fill)}
+  .bad,.err,.hot,.failed{--tone:var(--bad);--tone-bg:var(--bad-bg);--tone-fill:var(--bad-fill)}
+  .off,.info,.unknown{--tone:var(--off);--tone-bg:var(--off-bg);--tone-fill:var(--off-fill)}
   body{background:var(--winbg);color:var(--ink);font:14px/1.5 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column}
   .titlebar{display:flex;align-items:center;gap:9px;padding:10px 14px 6px;background:var(--card)}
   .appicon{width:24px;height:24px;border-radius:6px;background:#0067c0;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
@@ -93,7 +104,7 @@
      new install at the window's real size, the whole panel and the top of the first account
      card fit without scrolling. */
   .gs{background:var(--card);border:1px solid var(--accent);border-radius:8px;overflow:hidden;margin:0 0 2px}
-  .gs-top{display:flex;align-items:baseline;gap:12px;padding:9px 12px 0}
+  .gs-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;padding:9px 12px 0}
   .gs-top h2{font-size:.98rem;line-height:1.3;font-weight:700;margin:0;flex:1}
   .gs-count{color:var(--muted);font-size:.76rem}
   .gs-top .linkbtn{font-size:.82rem;text-decoration:underline;text-underline-offset:2px}
@@ -107,7 +118,7 @@
   .step-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .step-title{font-size:.86rem;font-weight:600;line-height:1.35}
   .step-opt{color:var(--muted);font-size:.74rem}
-  .step-right{margin-left:auto;display:flex;align-items:center;gap:6px;flex:0 0 auto}
+  .step-right{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:0 0 auto}
   .step-right .btn{padding:2px 9px}
   .step-note{color:var(--muted);font-size:.76rem;line-height:1.42}
   .step-note .linkbtn{font-size:.76rem;margin-left:4px}
@@ -125,7 +136,7 @@
      used, and five steps, each with one control at the right. The rings, titles and grey
      lines are the Getting started panel's own, so a step looks the same on both pages. */
   .lend-head{padding:10px 12px 12px}
-  .lend-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .lend-top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:10px}
   .lend-top .account-name{white-space:normal}
   .lend-count{flex:0 0 auto;color:var(--muted);font-size:.76rem;white-space:nowrap}
   .lend-text{font-size:.82rem;line-height:1.45;margin:5px 0 0}
@@ -139,7 +150,8 @@
   .lend-field{display:flex;align-items:center;gap:7px;margin-top:5px;font-size:.76rem;color:var(--ink)}
   .lend-field span{flex:0 0 auto;white-space:nowrap}
   .lend-field select{flex:1 1 auto;min-width:0;font:inherit;font-size:.78rem;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
-  .lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--warn)}
+  /* .lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--accent)} */
+  .lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--tone,var(--muted))}
   .lend-act{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:3px;align-self:center}
   .lend-act .btn{min-height:32px;padding:4px 9px}
   .lend-act small{color:var(--muted);font-size:.7rem;line-height:1.2}
@@ -193,8 +205,16 @@
   .tab:hover{color:var(--ink)}
   .tab.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
   /* Lit while a health check needs the person; the count is in its label. */
-  .tab-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bar-warn);margin-left:5px;vertical-align:middle;position:relative;top:-1px}
+  .tab-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn-fill);margin-left:5px;vertical-align:middle;position:relative;top:-1px}
   .tab-dot[hidden]{display:none}
+  /* The one status sentence under the strip (core/attention.js, statusView): a dot in the
+     state's colour and the words, which wrap rather than being cut. "Show" ends the sentence. */
+  .status-line{flex:0 0 auto;display:flex;align-items:flex-start;gap:7px;padding:8px 14px 0;font-size:.8rem;line-height:1.45;color:var(--ink)}
+  .status-line[hidden]{display:none}
+  .status-line i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto;margin-top:.42em}
+  .status-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+  .status-text .linkbtn{font-size:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px}
+  .hc.hc-shown{outline:2px solid var(--warn-fill);outline-offset:2px;border-radius:6px}
   /* The line under the strip that says what the tab is for, the same place on every tab. */
   .purpose{color:var(--ink);font-size:.84rem;line-height:1.45;margin:0;padding:12px 14px 0;text-wrap:pretty;flex:0 0 auto}
   .panel{display:none;padding:12px;overflow-y:auto;overflow-x:hidden;flex:1;min-width:0;max-width:100%;box-sizing:border-box}
@@ -217,7 +237,7 @@
   .btn.link:hover{color:var(--accent)}
   .account-actions .btn.link{padding:4px 7px}
   /* Registered, but the client says it has no sign-in for it yet. */
-  .btn.pending{border-color:var(--warn,#c98a00);color:var(--warn,#c98a00);background:var(--warn-bg)}
+  .btn.pending{border-color:var(--warn);color:var(--warn);background:var(--warn-bg)}
   .subtabs{display:inline-flex;align-items:center;gap:4px;margin:2px 0 12px;padding:3px;background:var(--seg-bg);border:1px solid var(--btn-border);border-radius:8px;box-shadow:inset 0 1px 2px rgba(0,0,0,.06);flex-wrap:wrap}
   .subtab{font:inherit;font-size:.82rem;font-weight:500;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);padding:5px 13px;cursor:pointer;transition:background .12s ease,color .12s ease,border-color .12s ease,box-shadow .12s ease}
   .subtab:hover{color:var(--ink);background:var(--hover-soft)}
@@ -229,8 +249,7 @@
   .mcpcount{font-size:.74rem;color:var(--muted);padding:2px 2px 8px}
   .bar{height:6px;border-radius:4px;background:var(--bar-track);margin-top:3px;overflow:hidden}
   .bar i{display:block;height:100%;border-radius:4px;background:var(--accent)}
-  .bar.warn i{background:var(--bar-warn)}
-  .bar.hot i{background:var(--bar-hot)}
+  .bar.warn i,.bar.hot i{background:var(--tone-fill)}
   .qnote{color:var(--muted);font-size:.78rem;margin-top:7px}
   .qnote a{color:var(--accent);cursor:pointer;text-decoration:underline}
   /* The login state leads the row; the action follows it and stays quiet when nothing is wrong. */
@@ -239,7 +258,7 @@
   .qnote.needsauth{color:var(--warn);background:var(--warn-bg);border-radius:6px;padding:5px 8px;margin-top:8px}
   .qnote.needsauth .loginstate{color:var(--warn)}
   .provider-section{margin:0 0 12px}
-  .provider-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:10px 2px 6px}
+  .provider-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:10px;margin:10px 2px 6px}
   .provider-section:first-child .provider-head{margin-top:2px}
   .provider-head .grouphead{margin:0}
   .provider-summary{color:var(--muted);font-size:.74rem;text-align:right}
@@ -259,27 +278,28 @@
      the same reason: a border would push the card's contents down by its width. */
   .account-card.has-color{box-shadow:inset 0 3px 0 var(--acct-color)}
   .account-card.has-color.is-default{box-shadow:inset 3px 0 0 var(--accent),inset 0 3px 0 var(--acct-color)}
-  .account-dot{flex:0 0 auto;width:12px;height:12px;border-radius:50%;border:0;padding:0;background:var(--acct-color);box-shadow:0 0 0 1px rgba(0,0,0,.2)}
+  .account-dot{flex:0 0 auto;width:12px;height:12px;border-radius:2px;border:0;padding:0;background:var(--acct-color);box-shadow:0 0 0 1px rgba(0,0,0,.2)}
   button.account-dot{cursor:pointer}
   button.account-dot:hover,button.account-dot:focus-visible{outline:none;box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--accent)}
-  .account-dot.unset{background:none;box-shadow:none;border:1.5px dashed #9aa3ad}
-  .color-dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:0 0 auto;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
+  .account-dot.unset{background:none;box-shadow:none;border:1.5px dashed var(--muted)}
+  .color-dot{display:inline-block;width:9px;height:9px;border-radius:2px;flex:0 0 auto;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
   .btn em .color-dot{margin-right:5px}
-  .btn.term i.color-dot{padding:0;border-radius:50%}
+  .btn.term i.color-dot{padding:0;border-radius:2px}
   .btn.primary .color-dot{box-shadow:0 0 0 1.5px #fff}
   .menu button.has-dot{display:flex;align-items:flex-start;gap:8px}
   .menu button.has-dot .color-dot{margin-top:.45em}
   .color-picker{position:fixed;z-index:50;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 22px rgba(20,30,50,.18);padding:10px;width:226px}
   .color-swatches{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-bottom:9px}
-  .color-swatches button{width:18px;height:18px;border-radius:50%;border:0;padding:0;cursor:pointer;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+  .color-swatches button{width:18px;height:18px;border-radius:3px;border:0;padding:0;cursor:pointer;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
   .color-swatches button.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
   .color-hex{display:flex;gap:6px;align-items:center;margin-bottom:8px}
   .color-hex input[type=text]{flex:1;min-width:0;font:inherit;font-size:.8rem;border:1px solid var(--btn-border);border-radius:5px;padding:3px 6px}
   .color-hex input[type=color]{flex:0 0 auto;width:30px;height:26px;border:1px solid var(--btn-border);border-radius:5px;padding:1px;background:none;cursor:pointer}
-  .color-foot{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:6px}
+  .color-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:6px}
   .color-foot .btn.link{padding:2px 0;font-size:.76rem}
   .default-badge{flex:0 0 auto;background:var(--accent-soft);color:var(--accent)}
   .default-badge.out-badge{background:var(--bad-bg);color:var(--bad)}
+  .default-badge.ok,.default-badge.warn,.default-badge.bad,.default-badge.off{background:var(--tone-bg);color:var(--tone)}
   .account-path{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:none;color:var(--muted);font:inherit;font-size:.74rem;text-align:left;padding:0;margin:2px 0 0;cursor:pointer}
   .account-path:hover{color:var(--accent);text-decoration:underline}
   .account-person{color:var(--ink);font-size:.74rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
@@ -306,33 +326,30 @@
   .lane-billing{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.78rem;margin-bottom:5px}
   .lane-billing .chip{margin-left:0}
   .chip.bad{background:var(--bad-bg);color:var(--bad)}
-  .card-form{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px}
+  .card-form{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin-top:2px}
   .card-form select,.card-form input{font:inherit;font-size:.85rem;padding:5px 8px;border:1px solid var(--btn-border);border-radius:6px;background:var(--card);color:var(--ink)}
-  .card-form select{flex:1 1 150px;min-width:0}
+  .card-form > select{flex:1 1 150px;min-width:0}
   .card-form .btn{flex:0 0 auto;min-height:32px;padding:4px 9px}
   .card-links{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
   .linkbtn{border:0;background:none;padding:0;font:inherit;font-size:.78rem;color:var(--accent);cursor:pointer;text-align:left}
   .linkbtn:hover{text-decoration:underline}
   .account-area.signin-area{margin-top:auto;background:var(--subtle)}
   .account-area.signin-area.warn{background:var(--warn-bg)}
-  .account-area.signin-area.unknown{background:var(--info-bg)}
-  .area-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:5px}
+  .account-area.signin-area.unknown{background:var(--off-bg)}
+  .area-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:5px}
   .area-title{font-size:.7rem;line-height:1.2;letter-spacing:.055em;text-transform:uppercase;color:var(--muted);margin:0}
   .usage-summary{font-size:.74rem;font-weight:600;color:var(--muted);text-align:right}
-  .usage-summary.warn{color:var(--warn)}
-  .usage-summary.hot{color:var(--bad)}
+  .usage-summary.warn,.usage-summary.hot{color:var(--tone)}
   .usage-content[aria-busy="true"]{opacity:.8}
   .usage-state{border-radius:6px;background:var(--subtle);padding:7px 9px;color:var(--muted);font-size:.76rem;line-height:1.4}
   .usage-state strong{display:block;color:var(--ink);font-size:.8rem;margin-bottom:1px}
-  .usage-state.warn{background:var(--warn-bg)}
-  .usage-state.warn strong{color:var(--warn)}
-  .usage-state.bad{background:var(--bad-bg)}
-  .usage-state.bad strong{color:var(--bad)}
+  .usage-state.warn,.usage-state.bad{background:var(--tone-bg)}
+  .usage-state.warn strong,.usage-state.bad strong{color:var(--tone)}
   .usage-state-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
   .usage-state-actions .btn{min-height:32px;padding:4px 9px;background:var(--btn-bg)}
   .usage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
   .usage-metric{min-width:0}
-  .quota-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;color:var(--muted);font-size:.74rem}
+  .quota-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px;color:var(--muted);font-size:.74rem}
   .quota-head strong{color:var(--ink);font-size:.78rem;white-space:nowrap}
   .quota-bar{height:7px;margin-top:3px}
   .quota-detail,.quota-reset,.quota-value-note{color:var(--muted);font-size:.7rem;line-height:1.35;margin-top:2px}
@@ -340,21 +357,18 @@
   .quota-value{border-left:3px solid var(--line);padding-left:7px;margin-top:3px}
   .quota-value strong{display:block;font-size:.82rem;color:var(--ink)}
   .quota-source{display:flex;align-items:baseline;gap:6px;border:1px solid var(--line);border-radius:6px;background:var(--subtle);color:var(--muted);font-size:.74rem;line-height:1.4;margin-top:7px;padding:5px 7px}
-  .quota-source strong{flex:0 0 auto;color:var(--info)}
+  .quota-source strong{flex:0 0 auto;color:var(--ink)}
   .quota-source .btn{flex:0 0 auto;align-self:center;margin-left:auto;font-size:.72rem;padding:2px 8px}
   .quota-source.warn{background:var(--warn-bg);border-color:var(--warn)}
   .quota-source.warn strong{color:var(--warn)}
   .signin-status{display:flex;align-items:center;gap:7px;min-width:0;color:var(--muted);font-size:.76rem;line-height:1.4;flex-wrap:wrap}
   .signin-headline{display:flex;align-items:flex-start;gap:7px;min-width:0;flex:0 1 auto}
-  .signin-status .status-dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:0 0 auto;margin-top:.34em}
-  .signin-status.warn .status-dot{background:var(--warn)}
-  .signin-status.unknown .status-dot{background:var(--info)}
+  .signin-status .status-dot{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--ok-fill));flex:0 0 auto;margin-top:.34em}
   .signin-status strong{color:var(--ink);font-size:.78rem;min-width:0}
-  .signin-status.warn strong{color:var(--warn)}
-  .signin-status.unknown strong{color:var(--info)}
+  .signin-status.warn strong,.signin-status.unknown strong,.signin-status.off strong{color:var(--tone)}
   .signin-verified{color:var(--muted);font-size:.7rem}
   .signin-status .btn{min-height:32px;padding:4px 9px;flex:0 0 auto}
-  .signin-actions{display:flex;gap:6px;margin-left:auto;flex:0 0 auto}
+  .signin-actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto;flex:0 0 auto}
   .addbtn{width:100%;font:inherit;font-size:.83rem;padding:7px;border:1px dashed var(--btn-border);border-radius:8px;background:none;color:var(--muted);cursor:pointer;margin:4px 0 2px}
   .addbtn:hover{color:var(--accent);border-color:var(--accent)}
   .add-account-form{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px;border:1px dashed var(--accent);border-radius:8px;margin:4px 0 2px}
@@ -406,7 +420,7 @@
   .prov .pm .ext{color:var(--muted);cursor:pointer;font-size:.85em;margin-left:4px}
   .prov .pm .ext:hover{color:var(--accent)}
   .prov .pm span{color:var(--muted);font-size:.77rem;overflow-wrap:anywhere;word-break:break-word}
-  .chip{font-size:.7rem;font-weight:600;border-radius:99px;padding:1px 8px;margin:2px 0 2px 4px;background:var(--warn-bg);color:var(--warn);flex-shrink:0}
+  .chip{font-size:.7rem;font-weight:600;border-radius:99px;padding:1px 8px;margin:2px 0 2px 4px;background:var(--off-bg);color:var(--off);flex-shrink:0}
   /* Command-line tools. An installed tool is one full-width card: the buttons on the name's
      line, the status line under the name. A tool that is not installed uses the same card
      inside the folded row. */
@@ -418,23 +432,29 @@
   .prov.tool-card .pm .ext{margin-left:-4px}
   .prov.tool-card .pm .src-pill{font-size:.68rem;color:var(--muted);white-space:nowrap}
   .prov.tool-card .pm .chip{margin:0;white-space:nowrap}
-  .prov.tool-card .tool-actions{grid-column:3;grid-row:1;display:flex;align-items:center;gap:5px}
+  .prov.tool-card .tool-actions{grid-column:3;grid-row:1;display:flex;flex-wrap:wrap;align-items:center;gap:5px}
   .prov.tool-card .tool-actions .btn{min-height:32px;padding:4px 9px}
   .prov.tool-card .tool-status{grid-column:2 / span 2;grid-row:2;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.77rem;line-height:1.45}
   .prov.tool-card .tool-status-text{flex:1 1 auto;min-width:0}
   .prov.tool-card .tool-status .tick{display:inline;color:var(--ok);font-weight:700;margin-right:5px}
   .prov.tool-card .tool-status .good{color:var(--ok);font-weight:600}
-  .prov.tool-card .tool-status .warn{color:var(--warn)}
+  /* .prov.tool-card .tool-status .step{color:var(--accent)} */
   .prov.tool-card .tool-status .btn{flex:0 0 auto}
+  .prov.tool-card .tool-path-note{grid-column:2 / span 2;grid-row:3;color:var(--muted);font-size:.77rem;line-height:1.45}
+  .prov.tool-card .pm .chip.warn{background:var(--tone-bg);color:var(--tone)}
   .tool-shelf .prov.tool-card{margin:0}
   .tool-shelf .panelnote{margin-top:4px}
   /* Tools, Local models. The server row carries its two buttons, which wrap under the address
      in a narrow window; each list of choices sits in one box; the address box takes the
-     row's spare width. */
+     row's spare width. The server and model rows (.lm-check) are the answer of a check the
+     page just made (only the page asks the server), so their mark is drawn as the result of
+     something just done and is not counted: the tone sits on the mark, never on the row, so
+     no counted rule paints it. A grey row also carries .off, for its quiet words. */
   .hc.lm-server .hm b{display:block;font-weight:600;overflow-wrap:anywhere}
   .hc.lm-server .lm-actions{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
   .hc.lm-server .lm-actions .btn{min-height:32px;padding:4px 9px}
   .hc.lm-model .lm-tag{color:var(--muted);font-size:.72rem;margin-left:4px;overflow-wrap:anywhere}
+  .hc.lm-check .hi.ok,.hc.lm-check .hi.warn,.hc.lm-check .hi.bad{background:var(--tone-bg);color:var(--tone)}
   .card-form.lm-form{margin:6px 0 2px}
   .card-form.lm-form input{flex:1 1 220px;min-width:0}
   .lm-form-note{color:var(--warn);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}
@@ -446,15 +466,19 @@
   .lm-foot .btn{flex:0 0 auto;min-height:32px;padding:4px 9px}
   .lm-foot span{flex:1 1 200px;min-width:0;color:var(--muted);font-size:.76rem;line-height:1.45}
   .lm-box .lm-host{margin:8px 0 0}
-  .lm-box .lm-host input{flex:1 1 200px;min-width:0}
+  /* .lm-box .lm-host input{flex:1 1 200px;min-width:0} */
   .lm-box .lm-host.off{opacity:.6}
-  .lm-box .lm-host-label{flex:0 0 auto;font-weight:600;font-size:.82rem}
+  /* .lm-box .lm-host-label{flex:0 0 auto;font-weight:600;font-size:.82rem} */
   .lm-box .lm-host-note{color:var(--muted);font-size:.76rem;line-height:1.45;margin:4px 0 0;overflow-wrap:anywhere}
   .lm-fallback-why{color:var(--muted);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}
   .lm-box .lm-target{display:flex;align-items:flex-start;gap:8px}
   .lm-box .lm-target + .lm-target{margin-top:8px}
   .lm-box .lm-target .opt{flex:1 1 auto;min-width:0}
   .lm-box .lm-target .btn{flex:0 0 auto;min-height:28px;padding:3px 8px}
+  /* A state mark (statusMark) on a row or under the fallback choices: a mark beside words,
+     never stretched into a block by the rule for the row's own words. */
+  .lm-box .opt-text .state{display:inline-flex;margin-top:3px}
+  .lm-fallback-why .state{margin-right:6px}
   /* The folded row: the "+ Add another tool" fold, with an arrow at its left that turns
      when it opens, and a taste of what is inside at its right. */
   .addbtn.fold-row{display:flex;align-items:center;gap:8px;text-align:left;padding:8px 12px;margin:8px 0 2px}
@@ -464,18 +488,16 @@
   .addbtn.fold-row .fold-hint{flex:1 1 auto;min-width:0;text-align:right;color:var(--muted);font-size:.76rem}
   .hc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:6px 0;display:flex;align-items:center;gap:9px;font-size:.85rem;flex-wrap:wrap;min-width:0;max-width:100%}
   .hi{flex:0 0 auto;width:20px;height:20px;border-radius:99px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;margin-top:1px}
-  .hc.ok .hi{background:var(--ok-bg);color:var(--ok)}
-  .hc.warn .hi{background:var(--warn-bg);color:var(--warn)}
-  .hc.bad .hi{background:var(--bad-bg);color:var(--bad)}
-  .hc.info .hi{background:var(--info-bg);color:var(--info)}
+  .hc.ok .hi,.hc.warn .hi,.hc.bad .hi,.hc.info .hi{background:var(--tone-bg);color:var(--tone)}
   /* A server switched off from here: still listed, visibly not running. */
-  .hc.off .hi{background:var(--line);color:var(--muted)}
+  .hc.off .hi{background:var(--tone-bg);color:var(--tone)}
   .hc.off .hm{color:var(--muted)}
   button.hi{font:inherit;font-size:11px;font-weight:700;border:0;padding:0;background:none;cursor:pointer}
   button.hi:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .hc .hm{flex:1 1 180px;min-width:0;overflow-wrap:anywhere;word-break:break-word}
   .hc .hm span{display:block;color:var(--muted);font-size:.76rem;overflow-wrap:anywhere;word-break:break-word}
-  .healthfoot{display:flex;align-items:center;gap:10px;margin-top:10px}
+  .healthfoot{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:10px}
+  .healthfoot:has(> .field){align-items:flex-end}
   .healthfoot .last{color:var(--muted);font-size:.78rem}
   .phc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;margin:6px 0 14px}
   .healthdivider{border:none;border-top:1px solid var(--line);margin:22px 2px}
@@ -494,10 +516,7 @@
   html[data-theme="dark"] .pi{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
   .phc-title{flex:1;min-width:0;font-size:.9rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .phc-pill{flex:0 0 auto;font-size:.72rem;font-weight:600;border-radius:99px;padding:2px 9px}
-  .phc-pill.ok{background:var(--ok-bg);color:var(--ok)}
-  .phc-pill.warn{background:var(--warn-bg);color:var(--warn)}
-  .phc-pill.bad{background:var(--bad-bg);color:var(--bad)}
-  .phc-pill.info{background:var(--info-bg);color:var(--info)}
+  .phc-pill.ok,.phc-pill.warn,.phc-pill.bad,.phc-pill.info{background:var(--tone-bg);color:var(--tone)}
   .phc-components{display:flex;flex-direction:column;gap:4px}
   .phc-row{display:flex;align-items:center;gap:7px;font-size:.78rem}
   .phc-row b{margin-left:auto;font-weight:400;color:var(--muted);white-space:nowrap}
@@ -512,21 +531,15 @@
   .phc-foot span:first-child{white-space:nowrap}
   .phc-foot span:last-child{text-align:right}
   .phc .dot,.phc-summary .dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;display:inline-block;margin-right:5px}
-  .phc .dot.ok,.phc-summary .dot.ok{background:var(--ok)}
-  .phc .dot.warn,.phc-summary .dot.warn{background:var(--warn)}
-  .phc .dot.bad,.phc-summary .dot.bad{background:var(--bad)}
-  .phc .dot.info,.phc-summary .dot.info{background:var(--info)}
+  .phc .dot,.phc-summary .dot{background:var(--tone-fill,var(--off-fill))}
   .phc-issue{font-size:.78rem;line-height:1.45;border-radius:6px;padding:7px 9px}
-  .phc-issue.ok{background:var(--ok-bg);color:var(--ok)}
-  .phc-issue.warn{background:var(--warn-bg);color:var(--warn)}
-  .phc-issue.bad{background:var(--bad-bg);color:var(--bad)}
-  .phc-issue.info{background:var(--info-bg);color:var(--info)}
+  .phc-issue.ok,.phc-issue.warn,.phc-issue.bad,.phc-issue.info{background:var(--tone-bg);color:var(--tone)}
   .phc-issue a{display:inline-block;margin-top:5px;color:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
-  .phc-foot{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:.72rem;border-top:1px solid var(--line);padding-top:7px;margin-top:auto}
+  .phc-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;color:var(--muted);font-size:.72rem;border-top:1px solid var(--line);padding-top:7px;margin-top:auto}
   .toast{position:fixed;left:12px;right:12px;bottom:12px;background:#1f2937;color:#fff;border-radius:8px;padding:10px 14px;font-size:.84rem;opacity:0;transition:opacity .25s;pointer-events:none}
   .toast.show{opacity:.96}
   .empty{color:var(--muted);font-size:.85rem;padding:14px 4px}
-  .accounts-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:-2px 0 10px;padding:0 2px}
+  .accounts-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin:-2px 0 10px;padding:0 2px}
   .account-card.compact .account-area{display:none}
   .account-card.compact .account-path{display:none}
   .account-person + .account-path{display:none}
@@ -547,12 +560,14 @@
   .head-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:3px;font-size:.74rem;line-height:1.4;min-width:0}
   .head-line .account-person{margin-top:0;min-width:0}
   .head-line.quiet{color:var(--muted)}
+  /* The one status mark every page uses (statusMark): a round dot in the state's colour and
+     the words. Green OK keeps the ink colour so a page full of good rows stays calm; the
+     other three colour their words as well. An account's own colour is a square
+     (.account-dot, .color-dot), so it cannot be read as one of these. */
   .state{display:inline-flex;align-items:center;gap:6px;font-size:.76rem;font-weight:600;color:var(--ink);white-space:nowrap}
-  .state i{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:0 0 auto}
-  .state.warn{color:var(--warn)}
-  .state.warn i{background:var(--warn)}
-  .state.unknown{color:var(--muted)}
-  .state.unknown i{background:var(--muted)}
+  .state i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto}
+  .state.warn,.state.bad,.state.off,.state.unknown{color:var(--tone)}
+  .state + .state{margin-left:8px}
   .details-btn{font:inherit;font-size:.78rem;font-weight:500;min-height:32px;border:0;background:none;color:var(--muted);padding:0 0 0 3px;cursor:pointer;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
   .details-btn:hover{color:var(--accent)}
   .details-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
@@ -595,16 +610,14 @@
   .sl-foot{margin:14px 2px 2px;font-size:.72rem}
   .account-meter{display:none;width:100%;box-sizing:border-box;margin:0;margin-top:auto;padding:8px 12px;background:var(--subtle);border-top:1px solid var(--line)}
   .account-meter-row + .account-meter-row{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}
-  .account-meter-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.76rem;margin-bottom:4px}
-  .account-meter-left{font-weight:600;color:var(--accent);display:inline-flex;align-items:baseline;gap:4px}
-  .account-meter-left.good{color:var(--bar-good)}
-  .account-meter-left.warn{color:var(--warn)}
-  .account-meter-left.hot{color:var(--bad)}
+  .account-meter-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;font-size:.76rem;margin-bottom:4px}
+  .account-meter-left{font-weight:600;color:var(--ink);display:inline-flex;align-items:baseline;gap:4px}
+  .account-meter-left.good,.account-meter-left.warn,.account-meter-left.hot{color:var(--tone)}
   .account-meter-name{font-weight:600;color:var(--ink)}
   .account-meter-used{color:var(--muted);font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .account-meter .quota-bar{width:100%;height:6px;margin-top:0;background:var(--bar-track);border-radius:3px}
   .account-meter .quota-bar i{border-radius:3px}
-  .bar.good i{background:var(--bar-good)}
+  .bar.good i{background:var(--tone-fill)}
   .cust-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
   .cust-pills{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
   .cust-pill{font:inherit;font-size:.78rem;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:4px 11px;cursor:pointer;transition:all .12s}
@@ -618,8 +631,8 @@
   .cust-pop-wrap{position:relative;display:inline-flex}
   .cust-pop{position:absolute;right:0;top:calc(100% + 5px);background:var(--card);border:1px solid var(--line);border-radius:9px;box-shadow:0 10px 28px rgba(15,25,40,.24);z-index:40;min-width:235px;padding:8px;display:none;flex-direction:column;gap:4px}
   .cust-pop.open{display:flex}
-  .cust-pop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 6px;border-bottom:1px solid var(--line);font-size:.74rem;font-weight:600;color:var(--muted)}
-  .cust-pop-actions{display:flex;gap:6px}
+  .cust-pop-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 6px;border-bottom:1px solid var(--line);font-size:.74rem;font-weight:600;color:var(--muted)}
+  .cust-pop-actions{display:flex;flex-wrap:wrap;gap:6px}
   /* Adding an MCP server: "Add to my tools" with "Choose tools" beside it, the ticks it
      opens, and the box of one line per tool that follows. */
   .mcp-add{display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin-left:auto;max-width:100%}
@@ -632,13 +645,10 @@
   .mcp-choose-item small{display:block;font-size:.74rem;color:var(--muted)}
   .cust-pop-item small{display:block;font-size:.74rem;font-weight:400;color:var(--muted)}
   .mcp-added{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:6px 0 10px;font-size:.82rem}
-  .mcp-added-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
+  .mcp-added-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
   .mcp-added-line{display:flex;align-items:flex-start;gap:8px;margin:6px 0;line-height:1.4;overflow-wrap:anywhere}
-  .mcp-added-line.ok .hi{background:var(--ok-bg);color:var(--ok)}
-  .mcp-added-line.warn .hi{background:var(--warn-bg);color:var(--warn)}
-  .mcp-added-line.bad .hi{background:var(--bad-bg);color:var(--bad)}
-  .mcp-added-line.info .hi{background:var(--info-bg);color:var(--info)}
-  .healthfoot.mcp-add-form{flex-wrap:wrap;gap:6px;align-items:flex-start}
+  .mcp-added-line.ok .hi,.mcp-added-line.warn .hi,.mcp-added-line.bad .hi,.mcp-added-line.info .hi{background:var(--tone-bg);color:var(--tone)}
+  .healthfoot.mcp-add-form{flex-wrap:wrap;gap:6px;align-items:flex-end}
   .hm .linkbtn.mcp-details{display:inline-block;font-size:.74rem;padding:0;margin-top:2px}
   /* Shared rules, Set up: what will change, before anything does. */
   .rules-setup{background:var(--card);border:1px solid var(--accent);border-radius:8px;padding:10px 12px;margin:6px 0 10px;font-size:.82rem;line-height:1.45}
@@ -663,38 +673,36 @@
   .mkt-card:hover{border-color:var(--accent);box-shadow:0 3px 10px rgba(0,103,192,.12)}
   .mkt-card.featured{border-color:var(--accent)}
   .mkt-card-head{display:flex;align-items:flex-start;gap:10px}
-  .mkt-icon{width:34px;height:34px;border-radius:8px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.88rem;flex:0 0 auto;border:1px solid var(--line)}
-  .mkt-icon.mcp{background:var(--ok-bg);color:var(--ok);border-color:var(--line)}
-  .mkt-icon.skill{background:var(--info-bg);color:var(--info);border-color:var(--line)}
+  .mkt-icon{width:34px;height:34px;border-radius:8px;background:var(--subtle);color:var(--ink);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.88rem;flex:0 0 auto;border:1px solid var(--line)}
+  /* A type or a maker is a label, not a state, so these marks are drawn plain: colour on the
+     page means one of the four states and nothing else. */
+  .mkt-icon.mcp,.mkt-icon.skill{background:var(--subtle);color:var(--ink);border-color:var(--line)}
   .mkt-title-wrap{flex:1;min-width:0}
   .mkt-title{font-weight:600;font-size:.92rem;color:var(--ink);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
   .mkt-sub{font-size:.73rem;color:var(--muted);margin-top:1px}
   .mkt-desc{font-size:.8rem;color:var(--muted);line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}
   .mkt-badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:auto;padding-top:2px}
   .src-pill{font-size:.68rem;font-weight:600;border-radius:99px;padding:1px 7px;background:var(--subtle);color:var(--muted);border:1px solid var(--line)}
-  .src-pill.google{background:var(--info-bg);color:var(--info);border-color:var(--line)}
-  .src-pill.anthropic{background:var(--warn-bg);color:var(--warn);border-color:var(--line)}
-  .src-pill.openai{background:var(--ok-bg);color:var(--ok);border-color:var(--line)}
-  .src-pill.mcp-registry{background:var(--subtle);color:var(--ink);border-color:var(--line)}
-  .mkt-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:8px;margin-top:2px}
+  .src-pill.google,.src-pill.anthropic,.src-pill.openai,.src-pill.mcp-registry{background:var(--subtle);color:var(--ink);border-color:var(--line)}
+  .mkt-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:8px;margin-top:2px}
   .cust-modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:60;display:flex;align-items:center;justify-content:center;padding:18px}
   .cust-modal{background:var(--card);border-radius:12px;border:1px solid var(--line);box-shadow:0 18px 44px rgba(15,23,42,.34);max-width:640px;width:100%;max-height:84vh;display:flex;flex-direction:column;overflow:hidden}
-  .cust-modal-head{display:flex;align-items:flex-start;gap:12px;padding:16px 18px 12px;border-bottom:1px solid var(--line)}
+  .cust-modal-head{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;padding:16px 18px 12px;border-bottom:1px solid var(--line)}
   .cust-modal-body{padding:14px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;font-size:.84rem;line-height:1.55}
-  .cust-modal-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-top:1px solid var(--line);background:var(--subtle)}
-  .cust-sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 2px 6px;cursor:pointer;user-select:none}
+  .cust-modal-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-top:1px solid var(--line);background:var(--subtle)}
+  .cust-sec-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:12px 2px 6px;cursor:pointer;user-select:none}
   .cust-sec-head .grouphead{margin:0;display:inline-flex;align-items:center;gap:6px}
   .gw-bar{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
   .gw-bar-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .gw-status-pill{display:inline-flex;align-items:center;gap:6px;font-size:.76rem;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--ok-bg);color:var(--ok);border:1px solid var(--line)}
-  .gw-status-pill.off{background:var(--subtle);color:var(--muted);border-color:var(--line)}
+  .gw-status-pill.off{background:var(--tone-bg);color:var(--tone);border-color:var(--line)}
   .gw-status-pill i{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
   .gw-url{font-family:Consolas,monospace;font-size:.82rem;background:var(--subtle);border:1px solid var(--line);padding:4px 9px;border-radius:6px;color:var(--ink);display:inline-flex;align-items:center;gap:8px}
   .gw-route-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;margin-bottom:12px}
   .gw-route-chip{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:9px 12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px}
   .gw-route-left{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 150px}
   .gw-route-text{min-width:0}
-  .gw-route-dot{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
+  .gw-route-dot{width:10px;height:10px;border-radius:2px;flex:0 0 auto}
   .gw-route-title{font-size:.82rem;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
   .gw-route-sub{font-size:.73rem;color:var(--muted)}
   .gw-route-meta{font-size:.73rem;font-weight:600;color:var(--accent);background:var(--accent-soft);border:1px solid var(--line);padding:2px 8px;border-radius:99px;white-space:nowrap;margin-left:auto}
@@ -710,11 +718,14 @@
   .gw-key-label-input{font:inherit;font-size:.8rem;font-weight:600;padding:3px 7px;border:1px solid var(--accent);border-radius:5px;outline:none;min-width:160px;background:var(--card);color:var(--ink)}
   .gw-scope-select{font:inherit;font-size:.76rem;padding:3px 7px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
   .gw-scope-select:hover{border-color:var(--accent)}
-  .gw-snippet{background:#111827;color:#f9fafb;border-radius:8px;padding:10px 12px;font-family:Consolas,monospace;font-size:.76rem;line-height:1.5;overflow-x:auto;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .gw-snippet{background:#111827;color:#f9fafb;border-radius:8px;padding:10px 12px;font-family:Consolas,monospace;font-size:.76rem;line-height:1.5;overflow-wrap:anywhere;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
   .gw-secret-banner{background:var(--ok-bg);border:1px solid var(--ok);border-radius:9px;padding:10px 12px;margin-bottom:10px;display:flex;flex-direction:column;gap:6px}
   .gw-feed-outcome{font-size:.72rem;font-weight:600;padding:2px 7px;border-radius:99px;background:var(--ok-bg);color:var(--ok)}
-  .gw-feed-outcome.failover{background:var(--warn-bg);color:var(--warn)}
-  .gw-feed-outcome.err{background:var(--bad-bg);color:var(--bad)}
+  /* A request lent another account than the one first asked for still worked, so it is OK,
+     not amber: amber means the person has something to do. */
+  .gw-feed-outcome.failover{background:var(--ok-bg);color:var(--ok)}
+  .gw-feed-outcome.err{background:var(--tone-bg);color:var(--tone)}
+  .gw-feed-outcome.ok,.gw-feed-outcome.warn,.gw-feed-outcome.bad,.gw-feed-outcome.off{background:var(--tone-bg);color:var(--tone)}
   /* Recent activity: a place label stays on one line, and an account's dot keeps clear of
      the name after it. A result label is one rounded block: a short one stays on one line,
      and a long one (some are whole sentences, such as why a request was refused) wraps
@@ -729,14 +740,47 @@
   .gw-drawer-box{display:flex;flex-direction:column;gap:8px}
   .gw-drawer-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
   .gw-scope-badge{display:inline-block;font-size:.66rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:1px 6px;border-radius:4px;background:var(--subtle);color:var(--muted);border:1px solid var(--line);margin-right:4px}
-  .gw-scope-badge.wsl{background:var(--info-bg);color:var(--info);border-color:var(--line)}
-  .gw-scope-badge.lan{background:var(--warn-bg);color:var(--warn);border-color:var(--line)}
+  .gw-scope-badge.wsl,.gw-scope-badge.lan{background:var(--subtle);color:var(--ink);border-color:var(--line)}
   .health-groups-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin:6px 0}
   .health-group-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
-  .health-group-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+  .health-group-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-bottom:4px;border-bottom:1px solid var(--line)}
   .health-group-title{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
   .health-group-card .hc{margin:0}
   .about-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;align-items:start}
+  /* A labelled box: a short label above every text box and list, and only a short example
+     inside it (fieldBox). A long hint inside the box was cut off at the window's size. */
+  .field{display:flex;flex-direction:column;gap:2px;min-width:0;max-width:100%;font-size:.72rem;line-height:1.3;color:var(--muted)}
+  .card-form > .field,.healthfoot > .field{flex:1 1 180px}
+  .field > .field-label{font-weight:600}
+  .field > input,.field > select{width:100%;min-width:0;max-width:100%;min-height:32px}
+  .card-form > .field.narrow,.healthfoot > .field.narrow{flex:0 1 auto}
+  /* A table is drawn as stacked rows below about 700 px of room, which includes the
+     window's own 544 px: the name and its state on the first line, each detail under the
+     short label from its column head, then the buttons, wrapping inside the card. fitTable
+     and fitRow give the cells their parts. The rule is written for every table, so a new
+     one follows it without a rule of its own (test/ui-fit.test.js). */
+  @media (max-width:760px){
+    table,tbody{display:block;width:100%}
+    thead{display:none}
+    tr{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+    tr:last-child{border-bottom:none}
+    td,.gw-table td{display:block;flex:1 1 100%;min-width:0;padding:2px 0;border-bottom:none;overflow-wrap:anywhere;text-align:left;white-space:normal}
+    td[data-label]::before{content:attr(data-label);display:block;font-size:.68rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+    td.cell-lead{order:-2;flex:0 1 auto;font-weight:600}
+    td.cell-state{order:-1;flex:0 1 auto;margin-left:auto;text-align:right}
+    td.cell-actions,.gw-key-actions{order:1;display:flex;flex-wrap:wrap;gap:6px;padding-top:6px}
+    td.cell-actions .btn,.gw-key-actions .btn{display:inline-block;margin:0}
+    .gw-drawer-row td{padding:10px 12px;border-radius:6px}
+  }
+  /* A message that carries something to act on (a sign-in command, text that could not be
+     copied) sits under the tab strip and stays until Dismiss (actionNote). The amber edge is
+     the Needs you colour. Quick confirmations still use the toast, which fades by itself. */
+  .notices{flex:0 0 auto;display:flex;flex-direction:column;gap:6px;padding:8px 12px 0}
+  .notices:empty{display:none}
+  .notice{display:flex;align-items:flex-start;flex-wrap:wrap;gap:6px 10px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:8px 10px;font-size:.8rem;line-height:1.45}
+  .notice-text{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+  .notice-text code{display:block;font-family:Consolas,ui-monospace,monospace;font-size:.76rem;background:var(--subtle);border:1px solid var(--line);border-radius:5px;padding:4px 7px;margin-top:4px;overflow-wrap:anywhere;user-select:all}
+  .notice-actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
   @media (min-width:760px){
     /* Lanes and the settings cards read top to bottom, so they never go two-up. */
     .account-grid.one-column{grid-template-columns:minmax(0,1fr)}
@@ -773,8 +817,8 @@
     <div style="background:var(--card);border-radius:10px;max-width:340px;margin:90px auto;padding:16px;display:flex;flex-direction:column;gap:9px">
       <b style="font-size:.95rem">Where do updates come from?</b>
       <span style="font-size:.8rem;color:var(--muted)">The GitHub repository that publishes Switchboard releases, as owner/name.</span>
-      <input id="repoInput" placeholder="owner/name" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px">
-      <div style="display:flex;gap:8px;justify-content:flex-end">
+      <label class="field"><span class="field-label">Repository</span><input id="repoInput" placeholder="owner/name" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px"></label>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">
         <button class="btn" id="repoCancel">Cancel</button>
         <button class="btn primary" id="repoSave">Save</button>
       </div>
@@ -788,6 +832,8 @@
     <button class="tab" data-tab="health">Health<span class="tab-dot" id="healthDot" hidden></span></button>
     <button class="tab" data-tab="settings">Settings</button>
   </div>
+  <div class="status-line" id="statusLine" role="status" hidden></div>
+  <div class="notices" id="notices" aria-live="polite"></div>
   <p class="purpose" id="purpose">Your AI subscriptions. See how much each has left and choose which one new terminals use.</p>
   <div class="panel on" id="tab-accounts"><div class="empty">Loading&hellip;</div></div>
   <div class="panel" id="tab-providers"><div class="empty">Detecting installed tools&hellip;</div></div>
@@ -814,15 +860,16 @@
     <div style="background:var(--card);border-radius:10px;max-width:440px;margin:80px auto;padding:16px;display:flex;flex-direction:column;gap:9px">
       <b style="font-size:.95rem">Add a background program</b>
       <span style="font-size:.8rem;color:var(--muted)">For a bot or script that runs without a window. Switchboard marks it running while any process&rsquo;s command line contains the match text, so use something unique to it, such as the path of the script it runs.</span>
-      <input id="bridgeName" placeholder="Name, for example Slack bot" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px">
+      <label class="field"><span class="field-label">Name</span><input id="bridgeName" placeholder="For example Slack bot" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px"></label>
       <div style="position:relative;display:flex;flex-direction:column">
-        <div style="display:flex;gap:4px">
-          <input id="bridgeMatch" placeholder="Command-line text, for example slack-bot.js" autocomplete="off" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:1">
+        <span class="field-label" style="font-size:.72rem;font-weight:600;color:var(--muted);margin-bottom:2px">Text in its command line</span>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">
+          <input id="bridgeMatch" placeholder="For example slack-bot.js" aria-label="Text in its command line" autocomplete="off" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;flex:1;min-width:0">
           <button class="btn" id="bridgeMatchToggle" type="button" title="Browse running processes" style="padding:4px 8px;font-size:0.75rem">&#x25BC;</button>
         </div>
         <div id="bridgeProcessList" style="display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--card);border:1px solid var(--line);border-radius:6px;max-height:190px;overflow-y:auto;z-index:20;box-shadow:0 4px 12px rgba(0,0,0,0.12)"></div>
       </div>
-      <div style="display:flex;gap:8px;justify-content:flex-end">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">
         <button class="btn" id="bridgeCancel">Cancel</button>
         <button class="btn primary" id="bridgeSave">Add</button>
       </div>
@@ -832,8 +879,8 @@
     <div style="background:var(--card);border-radius:10px;max-width:380px;margin:90px auto;padding:16px;display:flex;flex-direction:column;gap:9px">
       <b style="font-size:.95rem">Rename background program</b>
       <span style="font-size:.8rem;color:var(--muted)">Change the name shown for this background program.</span>
-      <input id="bridgeRenameName" placeholder="Name, for example Slack bot" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px">
-      <div style="display:flex;gap:8px;justify-content:flex-end">
+      <label class="field"><span class="field-label">Name</span><input id="bridgeRenameName" placeholder="For example Slack bot" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px"></label>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">
         <button class="btn" id="bridgeRenameCancel">Cancel</button>
         <button class="btn primary" id="bridgeRenameSave">Save</button>
       </div>
@@ -1052,6 +1099,33 @@ async function refreshHealthDot() {
   if (!dot || typeof sb === 'undefined' || !sb.attention) return;
   let r = null;
   try { r = await sb.attention(); } catch { return; }
+  // // The same answer carries the status sentence, so the dot and the sentence never differ.
+  // drawStatusLine(r);
+  // const view = healthDotView(r);
+  // dot.hidden = !view.show;
+  // const tab = dot.closest('.tab');
+  // if (tab) {
+  //   if (view.label) tab.setAttribute('aria-label', view.label);
+  //   else tab.removeAttribute('aria-label');
+  //   tab.title = view.label;
+  // }
+  drawStatus(r);
+}
+
+/**
+ * Draws the status sentence and the Health tab's dot from one answer, together, so the two
+ * never differ: every redraw of either (the window shown, a refresh, Health drawn) comes
+ * through here.
+ */
+function drawStatus(r) {
+  drawStatusLine(r);
+  drawHealthDot(r);
+}
+
+/** The Health tab's dot and its label for one answer. */
+function drawHealthDot(r) {
+  const dot = $('#healthDot');
+  if (!dot) return;
   const view = healthDotView(r);
   dot.hidden = !view.show;
   const tab = dot.closest('.tab');
@@ -1080,11 +1154,115 @@ async function healthDotAtStart(bridge, refresh) {
   return shown;
 }
 
-/** What the Health tab says for one answer from core/attention.js. Pure for tests. */
+/**
+ * What the Health tab says for one answer from core/attention.js. Pure for tests. Only the
+ * things on Health count: lending being off needs the person too, but it is fixed on Other
+ * places, and the status sentence names it.
+ */
 function healthDotView(r) {
-  const count = r && r.needed ? Number(r.count) || 0 : 0;
+  const items = r && Array.isArray(r.items) ? r.items : null;
+  // const count = r && r.needed ? Number(r.count) || 0 : 0;
+  // const count = !r || !r.needed ? 0 : items ? items.filter((i) => !i.place || i.place === 'health').length : Number(r.count) || 0;
+  // Core counts the health checks among the things (healthCount); an older answer is counted here.
+  const count = !r || !r.needed ? 0 : Number.isFinite(r.healthCount) ? r.healthCount : items ? items.filter((i) => !i.place || i.place === 'health').length : Number(r.count) || 0;
   if (!count) return { show: false, label: '' };
   return { show: true, label: count === 1 ? 'Health: 1 check needs you' : `Health: ${count} checks need you` };
+}
+
+/**
+ * How the status sentence under the tab strip is drawn for one answer from core
+ * (core/attention.js, statusView). Pure for tests: amber while something needs the person,
+ * with "Show" taking them to the first thing; green when nothing does; grey before the
+ * checks have run once. An answer with no sentence (an older main process) hides the line.
+ */
+function statusLineView(r) {
+  if (!r || typeof r.text !== 'string' || !r.text.trim()) return { show: false, text: '', tone: 'off', target: null };
+  // const tone = r.needed ? 'warn' : r.known === false ? 'off' : 'ok';
+  // The colour is core's (statusView's tone, core/state-tones.js); the page only draws it.
+  const tone = statusTone(r.tone);
+  const target = r.needed && r.show && r.show.place ? { place: String(r.show.place), id: String(r.show.id ?? '') } : null;
+  return { show: true, text: r.text, tone, target };
+}
+
+/** Draws the status sentence under the tab strip from one answer. */
+function drawStatusLine(r) {
+  const box = $('#statusLine');
+  if (!box) return;
+  const view = statusLineView(r);
+  // An answer drawn the same as the one on screen is left alone, so a screen reader does
+  // not read the sentence again on every refresh (the line is a status region).
+  const key = JSON.stringify(view);
+  if (box.dataset.drawn === key) return;
+  box.dataset.drawn = key;
+  box.hidden = !view.show;
+  if (!view.show) {
+    box.replaceChildren();
+    return;
+  }
+  box.className = 'status-line ' + statusTone(view.tone);
+  const text = el('span', 'status-text', esc(view.text));
+  if (view.target) {
+    const show = el('button', 'linkbtn', 'Show');
+    show.type = 'button';
+    show.addEventListener('click', () => showAttention(view.target));
+    text.append(' ', show);
+  }
+  box.replaceChildren(el('i'), text);
+}
+
+/**
+ * The sentence again from the checks already run, for a redraw (sb:refresh) that must not
+ * start them: lending turned on or off, the "When an account runs out" setting changed.
+ */
+async function refreshStatusLine() {
+  if (typeof sb === 'undefined' || !sb.status) return;
+  let r = null;
+  try { r = await sb.status(); } catch { return; }
+  // drawStatusLine(r);
+  drawStatus(r);
+}
+
+/**
+ * Where a name the main process sends asks to go. The Usage Monitor's Show sends the tab and
+ * the check to bring into view ("health?check=<id>", core/attention.js), the rest only a tab.
+ */
+function navigationTarget(hash) {
+  const raw = String(hash ?? '');
+  const cut = raw.indexOf('?check=');
+  if (cut < 0) return { place: raw, id: '' };
+  let id = raw.slice(cut + '?check='.length);
+  try { id = decodeURIComponent(id); } catch {}
+  return { place: raw.slice(0, cut), id };
+}
+
+/** Opens what the main process asked for, bringing a check into view when it names one. */
+function navigateTo(hash) {
+  const target = navigationTarget(hash);
+  if (target.id) showAttention(target);
+  else openTab(target.place);
+}
+
+/** The health check "Show" asked for, brought into view once Health has drawn. */
+let pendingCheck = null;
+
+/** "Show" on the status sentence: the tab of the first thing that needs the person. */
+function showAttention(target) {
+  if (!target || !target.place) return;
+  pendingCheck = target.place === 'health' && target.id ? target.id : null;
+  openTab(target.place);
+}
+
+/** Brings the check "Show" asked for into view and marks it; returns its row, or null. */
+function revealPendingCheck(panel) {
+  const id = pendingCheck;
+  pendingCheck = null;
+  if (!id || !panel) return null;
+  const row = [...panel.querySelectorAll('.hc')].find((r) => r.dataset.check === id) || null;
+  if (row) {
+    row.classList.add('hc-shown');
+    if (typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'center' });
+  }
+  return row;
 }
 
 function sectionSubtabs(items, activeId) {
@@ -1417,7 +1595,7 @@ function cardShell({ titleId, title, badge = null, person = null, wrapPerson = f
   titleRow.appendChild(name);
   const dot = accountDot(title, shade, onColor);
   if (dot) titleRow.appendChild(dot);
-  if (badge) titleRow.appendChild(el('span', 'badge default-badge' + (badge === 'LIMIT REACHED' ? ' out-badge' : ''), esc(badge)));
+  if (badge) titleRow.appendChild(accountBadgeMark(badge));
   const tog = el('button', 'account-head-toggle', isCompact ? '&#9656;' : '&#9662;');
   tog.type = 'button';
   tog.setAttribute('aria-label', `Toggle ${title} card`);
@@ -1522,7 +1700,7 @@ function detailsCardShell(card, { titleId, title, badge, person, folder, actions
   titleRow.appendChild(name);
   const dot = accountDot(title, color, onColor);
   if (dot) titleRow.appendChild(dot);
-  if (badge) titleRow.appendChild(el('span', 'badge default-badge' + (badge === 'LIMIT REACHED' ? ' out-badge' : ''), esc(badge)));
+  if (badge) titleRow.appendChild(accountBadgeMark(badge));
   if (titleExtra) titleRow.appendChild(titleExtra);
   row.appendChild(titleRow);
   const actionRow = el('div', 'account-actions');
@@ -1699,6 +1877,145 @@ function cardArea(card, title, cls = '') {
   return { area, head };
 }
 
+/**
+ * The four states, used the same way on every page and in the Usage Monitor: green OK, amber
+ * Needs you, red Not working, grey Off. Core and older page code name tones in a few other
+ * ways (good, hot, err, failed, info, unknown); each one lands on one of the four, and a
+ * name nobody knows is grey rather than a colour it was never meant to have.
+ */
+const STATUS_TONES = { ok: 'ok', good: 'ok', warn: 'warn', bad: 'bad', err: 'bad', hot: 'bad', failed: 'bad', off: 'off', info: 'off', unknown: 'off' };
+function statusTone(tone) {
+  return Object.prototype.hasOwnProperty.call(STATUS_TONES, tone) ? STATUS_TONES[tone] : 'off';
+}
+
+/**
+ * The one status mark every page uses: always a colour with words, never a colour alone.
+ * The plain look is a round dot and the words; `badge` is the rounded pill beside a name,
+ * as the Usage Monitor draws it. An account's own colour is a square (colorDot,
+ * accountDot), so it cannot be read as one of these.
+ */
+function statusMark(tone, text, { badge = false } = {}) {
+  const t = statusTone(tone);
+  if (badge) return el('span', `badge default-badge ${t}`, esc(text));
+  const mark = el('span', `state ${t}`);
+  mark.appendChild(el('i'));
+  mark.appendChild(document.createTextNode(text));
+  return mark;
+}
+
+/**
+ * The pill beside an account's name. NEW TERMINALS is a label, drawn in the accent; a limit
+ * is a state, amber while nearly reached and red once reached, as in the Usage Monitor.
+ */
+// const ACCOUNT_BADGE_TONES = { 'LIMIT REACHED': 'bad', 'NEARLY AT LIMIT': 'warn' };
+// function accountBadgeMark(text) {
+//   const tone = ACCOUNT_BADGE_TONES[text];
+//   return tone ? statusMark(tone, text, { badge: true }) : el('span', 'badge default-badge', esc(text));
+// }
+// The words and the colour both come from core (core/state-tones.js accountBadge, the same
+// badge the Usage Monitor draws). A badge with no tone, or plain words (FOUND), is a label.
+function accountBadgeMark(badge) {
+  const text = typeof badge === 'string' ? badge : String(badge?.text ?? '');
+  const tone = typeof badge === 'object' && badge ? badge.tone : null;
+  return tone ? statusMark(tone, text, { badge: true }) : el('span', 'badge default-badge', esc(text));
+}
+
+/**
+ * A table that fits the window. `columns` names each column's head and, for the cells that
+ * are not plain details, its part: `lead` (the name), `state` and `actions`. Wide, it is an
+ * ordinary table; below about 700 px of room the stylesheet stacks each row, and fitRow has
+ * given every detail cell the short label from its head to show above it.
+ */
+function fitTable(cls, columns) {
+  const table = el('table', cls);
+  const head = el('thead');
+  const headRow = el('tr');
+  for (const c of columns) headRow.appendChild(el('th', '', esc(c.head ?? '')));
+  head.appendChild(headRow);
+  table.appendChild(head);
+  const body = el('tbody');
+  table.appendChild(body);
+  return { table, body };
+}
+
+/** One row of a fitTable: each cell takes its column's part, or its head as its label. */
+function fitRow(columns, cells, cls = '') {
+  const row = el('tr', cls);
+  cells.forEach((cell, i) => {
+    const c = columns[i] ?? {};
+    if (c.part) cell.classList.add(`cell-${c.part}`);
+    else if (c.head) cell.setAttribute('data-label', c.head);
+    row.appendChild(cell);
+  });
+  return row;
+}
+
+/**
+ * A text box or list with a short label above it. The label is what the box is for; the
+ * box itself holds only a short example, because a long hint inside it was cut off at the
+ * window's real size.
+ */
+function fieldBox(label, control, { cls = '', flex = '' } = {}) {
+  const field = el('label', 'field' + (cls ? ` ${cls}` : ''));
+  if (flex) field.style.flex = flex;
+  field.appendChild(el('span', 'field-label', esc(label)));
+  field.appendChild(control);
+  return field;
+}
+
+/**
+ * A message that carries something to act on: a command to type, text that could not be
+ * put on the clipboard, a next step only the person can take. It shows under the tab strip,
+ * not over the bottom of the page, and stays until Dismiss, where a toast would vanish after
+ * a few seconds. A command sits on its own line, selectable, with Copy beside it. `button`
+ * ({ label, run }) is a step Switchboard can take for the person, such as signing in the
+ * account just added; pressing it takes the step and closes the message. The same message
+ * again replaces the first rather than stacking a copy under it.
+ */
+function actionNote(text, { command = '', button = null } = {}) {
+  const box = $('#notices');
+  if (!box) return null;
+  const key = `${text}\n${command}`;
+  for (const old of [...box.children]) if (old.dataset.key === key) old.remove();
+  const note = el('div', 'notice');
+  note.dataset.key = key;
+  note.setAttribute('role', 'status');
+  const words = el('div', 'notice-text', esc(text));
+  if (command) words.appendChild(el('code', '', esc(command)));
+  note.appendChild(words);
+  const actions = el('div', 'notice-actions');
+  if (button && button.label && typeof button.run === 'function') {
+    actions.appendChild(cardButton(button.label, () => { note.remove(); button.run(); }, { primary: true }));
+  }
+  if (command) actions.appendChild(cardButton('Copy', () => copyNoteText(command)));
+  actions.appendChild(cardButton('Dismiss', () => note.remove()));
+  note.appendChild(actions);
+  box.appendChild(note);
+  return note;
+}
+
+/**
+ * Shows a failure the main process marked as a next step (core/command-text.js, an answer
+ * with `ok: false` and the window's words in `error`, and any command apart in `command`) in
+ * a message that stays until Dismiss. Returns whether it was one; anything else is left to
+ * the caller.
+ */
+function failureNote(r) {
+  if (!r || r.ok !== false || typeof r.error !== 'string' || !r.error) return false;
+  actionNote(r.error, { command: typeof r.command === 'string' ? r.command : '' });
+  return true;
+}
+
+/** Copy from a message under the tabs. On failure the line stays there to copy by hand. */
+async function copyNoteText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Copied.');
+  } catch {
+    toast('Could not copy it. Select the line in the message and copy it by hand.');
+  }
+}
+
 /** A block that is only explanatory text: nothing to measure, nothing to press. */
 function cardNote(card, title, html) {
   const { area } = cardArea(card, title, 'note-area');
@@ -1720,10 +2037,15 @@ function cardUsage(card) {
 }
 
 /** The sign-in half of a card. The buttons are the caller's own nodes, so it keeps them. */
-function cardSignIn(card, { signedIn, detail, level = 'ok', note = null, button = null, buttons = null }) {
+function cardSignIn(card, { signedIn, detail, level = 'ok', note = null, button = null, buttons = null, signInTone = null }) {
   const unknown = signedIn == null;
   const needsSignIn = signedIn === false || level === 'warn';
-  const tone = needsSignIn ? ' warn' : unknown ? ' unknown' : '';
+  // const tone = needsSignIn ? ' warn' : unknown ? ' unknown' : '';
+  // A card that brings core's tone for its sign-in (a tool whose accounts Switchboard does not
+  // switch, core/state-tones.js otherToolSignIn) is drawn in that tone: grey when it is not
+  // signed in, because nothing counts it as needing the person.
+  const given = signInTone == null ? null : statusTone(signInTone);
+  const tone = given !== null ? (given === 'ok' ? '' : ` ${given}`) : needsSignIn ? ' warn' : unknown ? ' unknown' : '';
   const { area } = cardArea(card, 'Sign-in', 'signin-area' + tone);
   const status = el('div', 'signin-status' + tone);
   // The dot and the sentence travel together. A sentence long enough to wrap (a refused
@@ -1843,15 +2165,41 @@ function accountsInListOrder(accounts, p) {
  * read as out of order. The tray menu says the same thing with its own words.
  */
 function accountBadge(p, a) {
-  if (a.id === p?.activeAccountId) return 'NEW TERMINALS';
-  if (Array.isArray(p?.outIds) && p.outIds.includes(a.id)) return 'LIMIT REACHED';
-  return Array.isArray(p?.nearlyOutIds) && p.nearlyOutIds.includes(a.id) ? 'NEARLY AT LIMIT' : null;
+  // if (a.id === p?.activeAccountId) return 'NEW TERMINALS';
+  // if (Array.isArray(p?.outIds) && p.outIds.includes(a.id)) return 'LIMIT REACHED';
+  // return Array.isArray(p?.nearlyOutIds) && p.nearlyOutIds.includes(a.id) ? 'NEARLY AT LIMIT' : null;
+  // Decided in core with the account data (accountBadge in core/state-tones.js): the words
+  // and the colour, the same the Usage Monitor's card is given.
+  return p && p.badges && p.badges[a.id] ? p.badges[a.id] : null;
+}
+
+/** Sign in from the message after an account was added: the card's own scoped sign-in. */
+async function signInAdded(accountId) {
+  try {
+    // await sb.signin(accountId);
+    // The same sign-in "+ Add account" starts, so a second account of a tool is asked what
+    // should happen when one runs out once it lands.
+    await sb.signin(accountId, { added: true });
+  } catch (e) {
+    toast('Could not open sign-in: ' + (e.message || e));
+  }
+  renderAccounts();
 }
 
 async function addToolAccount(p) {
   try {
     const r = await sb.addAccount(p.id);
-    if (r.ok) toast(`Added "${r.account.label}". Sign it in from a terminal: ${r.loginHint}`);
+    // if (r.ok) toast(`Added "${r.account.label}". Sign it in from a terminal: ${r.loginHint}`);
+    // The sign-in command stays under the tabs until dismissed: a toast was gone before it
+    // could be typed.
+    // if (r.ok) actionNote(`Added "${r.account.label}". Sign it in from a terminal:`, { command: r.loginHint });
+    // The tool's own sign-in line (loginHint) signs in the folder new terminals use, not the
+    // account just added, and for some tools it is not even a command. So the message offers
+    // the sign-in the card uses, scoped to this account's folder, instead of a line to copy.
+    // if (r.ok) actionNote(`Added "${r.account.label}". If its folder is not signed in yet, sign it in now or later from its card.`, { button: { label: 'Sign in', run: () => signInAdded(r.account.id) } });
+    // A folder that is already signed in needs nothing more, so it is only told.
+    if (r.ok && r.signedIn === true) toast(`Added "${r.account.label}". Its folder is already signed in.`);
+    else if (r.ok) actionNote(r.signedIn === false ? `Added "${r.account.label}". Its folder is not signed in yet: sign it in now, or later from its card.` : `Added "${r.account.label}". If its folder is not signed in yet, sign it in now or later from its card.`, { button: { label: 'Sign in', run: () => signInAdded(r.account.id) } });
   } catch (e) {
     toast('Could not add that account: ' + (e.message || e));
   }
@@ -1915,7 +2263,8 @@ function addAccountForm(p, button, { name = '', focus = true } = {}) {
   form.appendChild(input);
   form.appendChild(createButton);
   form.appendChild(cardButton('Cancel', close, { ghost: true }));
-  form.appendChild(cardButton('Use a folder that already has a login', () => { close(); addToolAccount(p); }, { link: true }));
+  // form.appendChild(cardButton('Use a folder that already has a login', () => { close(); addToolAccount(p); }, { link: true }));
+  form.appendChild(cardButton('I already have a signed-in folder for this account', () => { close(); addToolAccount(p); }, { link: true }));
   form.appendChild(el('p', 'add-account-note', esc(ADD_ACCOUNT_NOTE)));
   button.replaceWith(form);
   if (focus) input.focus();
@@ -2088,11 +2437,8 @@ function watchSignInWait(w) {
  * when it was checked.
  */
 function cardStateMark(view) {
-  const mark = el('span', 'state ' + view.tone);
-  mark.appendChild(el('i'));
   const checked = view.checkedAt ? ` · checked ${new Date(view.checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
-  mark.appendChild(document.createTextNode(view.stateText + checked));
-  return mark;
+  return statusMark(view.tone, view.stateText + checked);
 }
 
 /**
@@ -2170,7 +2516,17 @@ function accountCard(p, account, view) {
     if (!confirm(`Sign "${a.label}" out of ${p.name}? The account stays on Switchboard's list and its folder is never deleted.${consequence}`)) return;
     try {
       const result = await sb.signout(a.id);
-      toast(result.detail);
+      // toast(result.detail);
+      // A result core marked as holding a command (core/command-text.js) shows it on its own
+      // line with Copy, in a message that stays; anything else is a passing toast.
+      // if (result && result.command) actionNote(result.windowDetail || result.detail, { command: result.command });
+      // else toast(result.detail);
+      // A sign-out that could not finish stays as a message with Open terminal on this same
+      // account (core/signout.js): a command copied into any other terminal would sign out
+      // the account that terminal uses.
+      if (result && result.openTerminal) {
+        actionNote(result.windowDetail || result.detail, { button: { label: 'Open terminal', run: () => sb.openTerminal(result.openTerminal.bin, a.id) } });
+      } else toast(result.detail);
     } catch (e) {
       toast('Sign-out failed: ' + (e.message || e));
     }
@@ -2564,7 +2920,7 @@ function antigravitySection(ag) {
         },
         async () => {
           const check = await sb.antigravity();
-          toast(`Google AI plan checked: ${check?.plan || 'Pro'}. Complete any Google login prompt in Antigravity.`);
+          actionNote(`Google AI plan checked: ${check?.plan || 'Pro'}. Complete any Google login prompt in Antigravity.`);
           syncBtn.disabled = false;
         }
       );
@@ -2574,9 +2930,13 @@ function antigravitySection(ag) {
     }
   }, { title: 'Launch Google Antigravity desktop app to refresh Google AI Ultra subscription status' });
 
+  // cardSignIn(card, {
+  //   signedIn: ag.signedIn,
+  //   detail: ag.signedIn ? 'Signed in' : 'Not signed in',
   cardSignIn(card, {
     signedIn: ag.signedIn,
-    detail: ag.signedIn ? 'Signed in' : 'Not signed in',
+    detail: ag.signIn?.text ?? (ag.signedIn ? 'Signed in' : 'Not signed in'),
+    signInTone: ag.signIn?.tone ?? (ag.signedIn ? 'ok' : 'off'),
     note: [ag.appInstalled ? 'app installed' : 'app not installed', ag.cliInstalled ? 'agy CLI installed' : 'agy CLI not installed'].join(' · '),
     buttons: [button, syncBtn].filter(Boolean),
   });
@@ -2597,10 +2957,10 @@ function antigravityInstallButton() {
     toast(`Opened a terminal running: ${r.cmd}`);
     button.textContent = 'Waiting for install…';
     pollUntil(async () => (await sb.antigravity()).cliInstalled, () => {
-      toast('Antigravity CLI installed. Sign in once from its terminal.');
+      actionNote('Antigravity CLI installed. Sign in once from its terminal.');
       renderAccounts();
     }, () => {
-      toast('Still not seeing agy. Check the terminal output.');
+      actionNote('Still not seeing agy. Check the terminal output.');
       renderAccounts();
     });
   }, { primary: true });
@@ -2647,9 +3007,13 @@ function presenceSection(tools) {
         }
       })
       : null;
+    // cardSignIn(card, {
+    //   signedIn: t.signedIn,
+    //   detail: t.signedIn ? 'Signed in' : 'Not signed in',
     cardSignIn(card, {
       signedIn: t.signedIn,
-      detail: t.signedIn ? 'Signed in' : 'Not signed in',
+      detail: t.signIn?.text ?? (t.signedIn ? 'Signed in' : 'Not signed in'),
+      signInTone: t.signIn?.tone ?? (t.signedIn ? 'ok' : 'off'),
       note: t.cliInstalled ? 'CLI installed' : 'CLI not installed',
       button,
     });
@@ -3397,7 +3761,14 @@ function toolStatusView(tool, update, accountCount) {
   if (tool && tool.severalAccounts === true && n > 0) extra.push(n === 1 ? '1 account' : `${n} accounts`);
   if (update === undefined) return { state: 'checking', tone: 'muted', lead: 'Installed', parts: ['checking for updates…', ...extra] };
   if (update && update.updateAvailable === true) {
-    return { state: 'update', tone: 'warn', lead: update.latest ? `Installed, update available: ${update.latest}` : 'Installed, update available', parts: extra };
+    // return { state: 'update', tone: 'warn', lead: update.latest ? `Installed, update available: ${update.latest}` : 'Installed, update available', parts: extra };
+    // An update is a step on offer (its Update button), drawn in the accent like every
+    // step, not amber: amber means something needs you, and the status sentence does not
+    // count a tool's update (vendors ship them every few days).
+    // return { state: 'update', tone: 'step', lead: update.latest ? `Installed, update available: ${update.latest}` : 'Installed, update available', parts: extra };
+    // Its tone is core's (toolUpdateTone): grey, because blue is for buttons and the lit tab,
+    // and the Update button beside it already carries the blue.
+    return { state: 'update', tone: update.tone ?? 'off', lead: update.latest ? `Installed, update available: ${update.latest}` : 'Installed, update available', parts: extra };
   }
   if (update && update.updateAvailable === false) return { state: 'current', tone: 'ok', lead: 'Installed, up to date', parts: extra };
   return { state: 'unknown', tone: 'muted', lead: 'Installed', parts: ['update status unknown', ...extra] };
@@ -3421,7 +3792,7 @@ async function openAddAccount(tool) {
     target = addAccountTarget(tool.id);
   }
   if (!target) {
-    toast(`${tool.name} is not on the Accounts tab yet. Reopen Tools once it has finished installing.`);
+    actionNote(`${tool.name} is not on the Accounts tab yet. Reopen Tools once it has finished installing.`);
     return;
   }
   if (target.fold && target.fold.getAttribute('aria-expanded') !== 'true') target.fold.click();
@@ -3480,7 +3851,10 @@ function installedToolCard(t, chip) {
   card.lastChild.style.background = TOOL_COLORS[t.id] || '#5b6675';
   const pm = el('div', 'pm', `<b>${esc(t.name)}</b>`);
   if (t.severalAccounts === true) pm.appendChild(el('span', 'src-pill', 'Several accounts'));
-  if (t.bin && !t.onPath) pm.appendChild(el('span', 'chip', 'not on PATH'));
+  // if (t.bin && !t.onPath) pm.appendChild(el('span', 'chip', 'not on PATH'));
+  // Amber, because Open terminal and Sign in cannot start the tool; its health check counts
+  // it, and the line under the card (core's pathNote, offPathNote) says what to do.
+  if (t.pathNote) pm.appendChild(el('span', 'chip warn', 'not on PATH'));
   card.appendChild(pm);
 
   const actions = el('div', 'tool-actions');
@@ -3542,12 +3916,17 @@ function installedToolCard(t, chip) {
   const text = el('span', 'tool-status-text');
   status.appendChild(text);
   card.appendChild(status);
+  if (t.pathNote) card.appendChild(el('div', 'tool-path-note', esc(t.pathNote)));
   const count = chip && chip.accounts ? chip.accounts.length : 0;
   const setStatus = (update) => {
     const view = toolStatusView(t, update, count);
+    // const lead = view.tone === 'ok'
+    //   ? `<span class="tick">&#10003;</span><span class="good">${esc(view.lead)}</span>`
+    //   : view.tone === 'step' ? `<b class="step">${esc(view.lead)}</b>` : esc(view.lead);
+    // An update on offer is bold in the plain text colour; its Update button is the step.
     const lead = view.tone === 'ok'
       ? `<span class="tick">&#10003;</span><span class="good">${esc(view.lead)}</span>`
-      : view.tone === 'warn' ? `<b class="warn">${esc(view.lead)}</b>` : esc(view.lead);
+      : view.state === 'update' ? `<b>${esc(view.lead)}</b>` : esc(view.lead);
     text.innerHTML = [lead, ...view.parts.map(esc)].join(' &middot; ');
     status.querySelector('.btn')?.remove();
     if (view.state === 'update') {
@@ -4012,10 +4391,7 @@ function switchingRow(row, { reorderable = false, onAction = () => {} } = {}) {
   top.appendChild(el('span', 'sl-tool', esc(row.tool)));
   main.appendChild(top);
   const line = el('div', 'sl-line2');
-  const state = el('span', 'state ' + row.state.tone);
-  state.appendChild(el('i'));
-  state.appendChild(document.createTextNode(row.state.text));
-  line.appendChild(state);
+  line.appendChild(statusMark(row.state.tone, row.state.text));
   const fix = row.state.action;
   if (fix) line.appendChild(cardButton(fix.label, () => onAction(fix, card)));
   if (row.lending) {
@@ -4138,7 +4514,7 @@ function switchingAddForm(add, button) {
   const box = el('div', 'sl-add acct');
   const form = el('div', 'card-form');
   const account = el('select');
-  account.setAttribute('aria-label', 'Account');
+  // account.setAttribute('aria-label', 'Account');
   const pick = el('option', null, 'Select account...');
   pick.value = '';
   account.appendChild(pick);
@@ -4147,15 +4523,17 @@ function switchingAddForm(add, button) {
     o.value = a.id;
     account.appendChild(o);
   }
-  form.appendChild(account);
+  // form.appendChild(account);
+  form.appendChild(fieldBox('Account', account));
   const billing = el('select');
-  billing.setAttribute('aria-label', 'Billed as');
+  // billing.setAttribute('aria-label', 'Billed as');
   for (const b of add.billing) {
     const o = el('option', null, esc(b.label));
     o.value = b.id;
     billing.appendChild(o);
   }
-  form.appendChild(billing);
+  // form.appendChild(billing);
+  form.appendChild(fieldBox('Billed as', billing));
   form.appendChild(cardButton('Add', async () => {
     if (!account.value) {
       toast('Choose an account first.');
@@ -4496,6 +4874,18 @@ let openGatewayQuickConnectKeyId = null;
 let lastT3SetupLines = null;
 let t3SetupBusy = false;
 
+/**
+ * The marks beside a T3 Code environment's name on Other places: its state, and an amber
+ * count when T3 Code there still needs a sign-in of its own. Core words both
+ * (environmentStateView); an answer from an older main process without them falls back to
+ * the state's words alone.
+ */
+function t3EnvStateMarks(e) {
+  const view = e?.view;
+  if (!view) return [{ tone: { ok: 'ok', stale: 'warn', failed: 'bad' }[e?.state] ?? 'off', text: t3EnvStateText(e?.state) }];
+  return [{ tone: view.tone, text: view.text }, ...(view.signInsLeft ? [view.signInsLeft] : [])];
+}
+
 // The words a T3 Code environment's state is shown with on the Other places tab.
 function t3EnvStateText(state) {
   if (state === 'ok') return 'Ready';
@@ -4731,7 +5121,10 @@ function lendingStepRow(step) {
     field.appendChild(pick);
     body.appendChild(field);
   }
-  if (step.warn) body.appendChild(el('div', 'lend-warn', esc(step.warn)));
+  // if (step.warn) body.appendChild(el('div', 'lend-warn', esc(step.warn)));
+  // A caution inside a step is drawn in core's tone for it (grey: core/lending-steps.js),
+  // never in the link blue.
+  if (step.warn) body.appendChild(el('div', `lend-warn ${statusTone(step.warnTone)}`, esc(step.warn)));
   row.appendChild(body);
   if (step.switch) {
     const act = el('div', 'lend-act on-title');
@@ -4913,9 +5306,14 @@ function goToNextLendingStep() {
 async function copyConnectLine(keyId) {
   try {
     const res = await sb.gatewayCopyConnectLine(keyId);
-    toast(res?.ok ? `Copied the line for "${res.keyLabel}". The key is in it, so paste it only into that computer.` : 'Could not copy it: ' + (res?.error || 'unknown error'));
+    // toast(res?.ok ? `Copied the line for "${res.keyLabel}". The key is in it, so paste it only into that computer.` : 'Could not copy it: ' + (res?.error || 'unknown error'));
+    // A key that could not be copied stays as a message until dismissed; the key itself is
+    // never drawn on the page, so the message says what to do instead.
+    if (res?.ok) toast(`Copied the line for "${res.keyLabel}". The key is in it, so paste it only into that computer.`);
+    else actionNote('Could not copy it: ' + (res?.error || 'unknown error'));
   } catch (e) {
-    toast('Could not copy it: ' + (e.message || e));
+    // toast('Could not copy it: ' + (e.message || e));
+    actionNote('Could not copy it: ' + (e.message || e));
   }
 }
 
@@ -4996,7 +5394,8 @@ function keyConnectDrawer(k, st) {
       await navigator.clipboard.writeText(p);
       toast('Copied ~/.local/bin/switchboard-lease to the clipboard.');
     } catch {
-      toast(p);
+      // toast(p);
+      actionNote('Could not put it on the clipboard. Copy it from here:', { command: p });
     }
   }));
   actionsRow.appendChild(cardButton('Copy address', () => copyAddress(st.endpointUrl)));
@@ -5019,7 +5418,8 @@ async function copyAddress(url) {
     await navigator.clipboard.writeText(url);
     toast('Copied the address to the clipboard.');
   } catch {
-    toast(url);
+    // toast(url);
+    actionNote('Could not put the address on the clipboard. Copy it from here:', { command: url });
   }
 }
 
@@ -5194,19 +5594,22 @@ async function renderGateway() {
 
   const { area: keysArea } = cardArea(keysCard, 'Keys (' + (st.keys?.length || 0) + ')');
   if (st.keys && st.keys.length > 0) {
-    const table = el('table', 'gw-table gw-keys-table');
-    table.innerHTML = `<thead><tr>
-      <th>Who it is for</th>
-      <th>Who may connect</th>
-      <th>Last lent</th>
-      <th></th>
-    </tr></thead>`;
+    // const table = el('table', 'gw-table gw-keys-table');
+    // table.innerHTML = `<thead><tr>
+    //   <th>Who it is for</th>
+    //   <th>Who may connect</th>
+    //   <th>Last lent</th>
+    //   <th></th>
+    // </tr></thead>`;
     // Four columns, not six: at the window's real width six pushed How to connect and
     // Cancel key past the card's edge, where nobody could reach them. The masked key sits
-    // under its name and today's count under Last lent.
-    const tbody = el('tbody');
+    // under its name and today's count under Last lent. At the window's own size the rows
+    // stack (fitTable): the name, then Who may connect and Last lent under their labels,
+    // then the two buttons.
+    const keyColumns = [{ head: 'Who it is for', part: 'lead' }, { head: 'Who may connect' }, { head: 'Last lent' }, { head: '', part: 'actions' }];
+    const { table, body: tbody } = fitTable('gw-table gw-keys-table', keyColumns);
     for (const k of st.keys) {
-      const tr = el('tr');
+      // const tr = el('tr');
       const routeText = k.lastAccountLabel
         ? `${esc(k.lastAccountLabel)} (${esc(formatGatewayTimeAgo(k.lastUsedAt))})`
         : 'Not used yet';
@@ -5261,7 +5664,7 @@ async function renderGateway() {
       });
       labelTd.appendChild(labelSpan);
       labelTd.appendChild(el('div', 'gw-key-hint', `<span class="gw-code">${esc(k.hint)}</span>`));
-      tr.appendChild(labelTd);
+      // tr.appendChild(labelTd);
 
       // 2. Key Hint cell
       // const hintTd = el('td');
@@ -5286,14 +5689,14 @@ async function renderGateway() {
         renderGateway();
       });
       scopeTd.appendChild(rowScopeSelect);
-      tr.appendChild(scopeTd);
+      // tr.appendChild(scopeTd);
 
       // 4. Last lent and Today cells
       const routeTd = el('td');
       routeTd.style.color = 'var(--muted)';
       const today = Number(k.requestsToday) || 0;
       routeTd.innerHTML = `${routeText}<br>${today} request${today === 1 ? '' : 's'} today`;
-      tr.appendChild(routeTd);
+      // tr.appendChild(routeTd);
 
       // const todayTd = el('td');
       // todayTd.textContent = `${Number(k.requestsToday) || 0} requests`;
@@ -5320,8 +5723,9 @@ async function renderGateway() {
         toast(`Cancelled the key "${k.label}".`);
         renderGateway();
       }));
-      tr.appendChild(actionTd);
-      tbody.appendChild(tr);
+      // tr.appendChild(actionTd);
+      // tbody.appendChild(tr);
+      tbody.appendChild(fitRow(keyColumns, [labelTd, scopeTd, routeTd, actionTd]));
 
       if (isDrawerOpen) {
         const drawerTr = el('tr', 'gw-drawer-row');
@@ -5380,7 +5784,7 @@ async function renderGateway() {
         tbody.appendChild(drawerTr);
       }
     }
-    table.appendChild(tbody);
+    // table.appendChild(tbody);
     keysArea.appendChild(table);
   } else {
     keysArea.appendChild(el('div', 'muted', 'No keys yet. Make one below for WSL, T3 Code or another computer.'));
@@ -5390,16 +5794,21 @@ async function renderGateway() {
   newKeyArea.appendChild(el('div', 'qnote area-line', 'Who may connect says which places are allowed to ask for an account with this key.'));
   const form = el('div', 'card-form');
   const labelInput = el('input');
-  labelInput.placeholder = 'Who is it for? For example WSL Ubuntu, or Build server';
-  labelInput.setAttribute('aria-label', 'Who is it for?');
-  labelInput.style.cssText = 'flex:1;min-width:190px;font:inherit;font-size:.82rem;padding:5px 9px;border:1px solid var(--line);border-radius:6px';
-  form.appendChild(labelInput);
+  // labelInput.placeholder = 'Who is it for? For example WSL Ubuntu, or Build server';
+  // labelInput.setAttribute('aria-label', 'Who is it for?');
+  // labelInput.style.cssText = 'flex:1;min-width:190px;font:inherit;font-size:.82rem;padding:5px 9px;border:1px solid var(--line);border-radius:6px';
+  // form.appendChild(labelInput);
+  // The question is the box's label; only a short example sits inside, so nothing is cut.
+  labelInput.placeholder = 'For example WSL Ubuntu';
+  labelInput.style.cssText = 'font:inherit;font-size:.82rem;padding:5px 9px;border:1px solid var(--line);border-radius:6px';
+  form.appendChild(fieldBox('Who is it for?', labelInput, { flex: '1 1 190px' }));
 
   const keyScopeSelect = el('select');
-  keyScopeSelect.setAttribute('aria-label', 'Who may connect');
+  // keyScopeSelect.setAttribute('aria-label', 'Who may connect');
   for (const sc of ['localhost', 'localhost-wsl', 'lan']) keyScopeSelect.appendChild(new Option(gatewayScopeLabel(sc, st.scopeWords), sc));
   keyScopeSelect.value = st.scope || 'localhost-wsl';
-  form.appendChild(keyScopeSelect);
+  // form.appendChild(keyScopeSelect);
+  form.appendChild(fieldBox('Who may connect', keyScopeSelect, { flex: '1 1 170px' }));
 
   form.appendChild(cardButton('+ Make access key', async () => {
     const label = labelInput.value.trim();
@@ -5461,19 +5870,25 @@ async function renderGateway() {
   const { area: t3Area } = cardArea(t3Card, 'T3 Code environments (' + envs.length + ')');
   t3Area.appendChild(el('div', 'qnote area-line', 'One place T3 Code runs: this computer, WSL or another computer.'));
   if (envs.length) {
-    const table = el('table', 'gw-table');
-    table.innerHTML = '<thead><tr><th>Environment</th><th>State</th><th>Detail</th><th></th></tr></thead>';
-    const tbody = el('tbody');
+    // const table = el('table', 'gw-table');
+    // table.innerHTML = '<thead><tr><th>Environment</th><th>State</th><th>Detail</th><th></th></tr></thead>';
+    // const tbody = el('tbody');
+    const envColumns = [{ head: 'Environment', part: 'lead' }, { head: 'State', part: 'state' }, { head: 'Detail' }, { head: '', part: 'actions' }];
+    const { table, body: tbody } = fitTable('gw-table', envColumns);
     for (const e of envs) {
-      const tr = el('tr');
-      tr.appendChild(el('td', '', esc(e.id)));
-      tr.appendChild(el('td', '', esc(t3EnvStateText(e.state))));
+      // const tr = el('tr');
+      // tr.appendChild(el('td', '', esc(e.id)));
+      // tr.appendChild(el('td', '', esc(t3EnvStateText(e.state))));
+      const nameTd = el('td', '', esc(e.id));
+      const stateTd = el('td');
+      for (const mark of t3EnvStateMarks(e)) stateTd.appendChild(statusMark(mark.tone, mark.text));
       const advice = (e.signInsTodo ?? []).map((x) => `<br>${esc(x.what)}: ${esc(x.how)}`).join('');
       const detailTd = el('td', '', esc(e.detail) + advice);
       detailTd.style.color = 'var(--muted)';
-      tr.appendChild(detailTd);
+      // tr.appendChild(detailTd);
       const actionTd = el('td');
-      actionTd.style.cssText = 'text-align:right;white-space:nowrap';
+      // actionTd.style.cssText = 'text-align:right;white-space:nowrap';
+      actionTd.style.textAlign = 'right';
       const again = cardButton('Set up again', () => runT3Setup([e.id], again));
       again.style.marginRight = '6px';
       actionTd.appendChild(again);
@@ -5483,10 +5898,11 @@ async function renderGateway() {
         toast(res?.ok ? `Removed ${e.id}.` : 'Could not remove it: ' + (res?.error || 'unknown error'));
         renderGateway();
       }));
-      tr.appendChild(actionTd);
-      tbody.appendChild(tr);
+      // tr.appendChild(actionTd);
+      // tbody.appendChild(tr);
+      tbody.appendChild(fitRow(envColumns, [nameTd, stateTd, detailTd, actionTd]));
     }
-    table.appendChild(tbody);
+    // table.appendChild(tbody);
     t3Area.appendChild(table);
   } else if (t3State?.ok) {
     // Only a list that was read can say none; a failed reading says so under Set up instead.
@@ -5499,11 +5915,15 @@ async function renderGateway() {
   if (t3State?.local) t3Pick.appendChild(new Option('This computer', 'local'));
   for (const d of t3State?.distros ?? []) t3Pick.appendChild(new Option(`WSL: ${d}`, `wsl:${d}`));
   if (t3State?.distros?.length) t3Pick.value = `wsl:${t3State.distros[0]}`;
-  t3Form.appendChild(t3Pick);
+  // t3Form.appendChild(t3Pick);
+  t3Form.appendChild(fieldBox('Where', t3Pick, { flex: '1 1 170px' }));
   const t3Host = el('input');
-  t3Host.placeholder = 'ssh host or alias (e.g. worker01 or me@10.0.0.5)';
-  t3Host.style.cssText = 'flex:1;min-width:190px;font:inherit;font-size:.82rem;padding:5px 9px;border:1px solid var(--line);border-radius:6px';
-  t3Form.appendChild(t3Host);
+  // t3Host.placeholder = 'ssh host or alias (e.g. worker01 or me@10.0.0.5)';
+  // t3Host.style.cssText = 'flex:1;min-width:190px;font:inherit;font-size:.82rem;padding:5px 9px;border:1px solid var(--line);border-radius:6px';
+  // t3Form.appendChild(t3Host);
+  t3Host.placeholder = 'For example worker01';
+  t3Host.style.cssText = 'font:inherit;font-size:.82rem;padding:5px 9px;border:1px solid var(--line);border-radius:6px';
+  t3Form.appendChild(fieldBox('Another computer (ssh host or alias)', t3Host, { flex: '1 1 190px' }));
   const t3Go = cardButton(t3SetupBusy ? 'Setting up...' : 'Set up', () => {
     const host = t3Host.value.trim();
     const target = host ? `ssh:${host}` : t3Pick.value;
@@ -5533,39 +5953,54 @@ async function renderGateway() {
   });
   const { area: feedArea } = cardArea(feedCard, 'Requests (' + (st.events?.length || 0) + ')');
   if (st.events && st.events.length > 0) {
-    const feedTable = el('table', 'gw-table');
-    feedTable.innerHTML = `<thead><tr>
-      <th>When</th>
-      <th>From</th>
-      <th>Asked for</th>
-      <th>Account lent</th>
-      <th>Result</th>
-    </tr></thead>`;
-    const feedBody = el('tbody');
+    // const feedTable = el('table', 'gw-table');
+    // feedTable.innerHTML = `<thead><tr>
+    //   <th>When</th>
+    //   <th>From</th>
+    //   <th>Asked for</th>
+    //   <th>Account lent</th>
+    //   <th>Result</th>
+    // </tr></thead>`;
+    // const feedBody = el('tbody');
+    // Stacked at the window's own size: who asked and the result on the first line, then
+    // when, what was asked for and the account lent, each under its label.
+    const feedColumns = [{ head: 'When' }, { head: 'From', part: 'lead' }, { head: 'Asked for' }, { head: 'Account lent' }, { head: 'Result', part: 'state' }];
+    const { table: feedTable, body: feedBody } = fitTable('gw-table', feedColumns);
     for (const ev of st.events.slice(0, 50)) {
-      const tr = el('tr');
+      // const tr = el('tr');
       const view = gatewayEventView(ev);
-      const isFailover = Boolean(ev.failoverFromLaneId || ev.failoverFromLabel);
-      const isErr = ev.status >= 400;
-      const badgeCls = 'gw-feed-outcome' + (isFailover ? ' failover' : isErr ? ' err' : '');
+      // const isFailover = Boolean(ev.failoverFromLaneId || ev.failoverFromLabel);
+      // const isErr = ev.status >= 400;
+      // const badgeCls = 'gw-feed-outcome' + (isFailover ? ' failover' : isErr ? ' err' : '');
+      // The result's colour comes from core with the record (resultTone): a request moved to
+      // another account and then failed is a failure.
+      const badgeCls = 'gw-feed-outcome ' + statusTone(ev.resultTone);
       const scopeCls = view.place === 'WSL' ? ' wsl' : view.place === 'My network' ? ' lan' : '';
       const lentText = view.lent ? (view.tool ? `${view.tool} \u00b7 ${view.lent}` : view.lent) : '';
       const routedHtml = lentText
         ? `${colorDot(ev.accountColor)}<b>${esc(lentText)}</b>`
         : (view.tool ? esc(view.tool) : '-');
-      tr.innerHTML = `
-        <td style="color:var(--muted)">${esc(formatGatewayTimeAgo(ev.time))}</td>
-        <td>
-          <div><b>${esc(view.from)}</b></div>
-          <div style="margin-top:2px"><span class="gw-scope-badge${scopeCls}">${esc(view.place)}</span><span class="gw-code">${esc(ev.remoteAddress || '')}</span></div>
-        </td>
-        <td title="${esc(`${ev.method || ''} ${String(ev.path || '').split('?')[0]}`.trim())}">${esc(view.asked)}</td>
-        <td>${routedHtml}</td>
-        <td><span class="${badgeCls}">${esc(view.result)}</span></td>
-      `;
-      feedBody.appendChild(tr);
+      // tr.innerHTML = `
+      //   <td style="color:var(--muted)">${esc(formatGatewayTimeAgo(ev.time))}</td>
+      //   <td>
+      //     <div><b>${esc(view.from)}</b></div>
+      //     <div style="margin-top:2px"><span class="gw-scope-badge${scopeCls}">${esc(view.place)}</span><span class="gw-code">${esc(ev.remoteAddress || '')}</span></div>
+      //   </td>
+      //   <td title="${esc(`${ev.method || ''} ${String(ev.path || '').split('?')[0]}`.trim())}">${esc(view.asked)}</td>
+      //   <td>${routedHtml}</td>
+      //   <td><span class="${badgeCls}">${esc(view.result)}</span></td>
+      // `;
+      // feedBody.appendChild(tr);
+      const whenTd = el('td', '', esc(formatGatewayTimeAgo(ev.time)));
+      whenTd.style.color = 'var(--muted)';
+      const fromTd = el('td', '', `<div><b>${esc(view.from)}</b></div><div style="margin-top:2px"><span class="gw-scope-badge${scopeCls}">${esc(view.place)}</span><span class="gw-code">${esc(ev.remoteAddress || '')}</span></div>`);
+      const askedTd = el('td', '', esc(view.asked));
+      askedTd.title = `${ev.method || ''} ${String(ev.path || '').split('?')[0]}`.trim();
+      const lentTd = el('td', '', routedHtml);
+      const resultTd = el('td', '', `<span class="${badgeCls}">${esc(view.result)}</span>`);
+      feedBody.appendChild(fitRow(feedColumns, [whenTd, fromTd, askedTd, lentTd, resultTd]));
     }
-    feedTable.appendChild(feedBody);
+    // feedTable.appendChild(feedBody);
     feedArea.appendChild(feedTable);
   } else {
     feedArea.appendChild(el('div', 'muted', 'Nothing yet. Turn lending on and connect an access key to see requests here.'));
@@ -5952,29 +6387,53 @@ function localModelsProblemText(problem) {
   return 'Something answered, but not the way an Ollama server does.';
 }
 
+/**
+ * The tone core gives one Local models state (core/ollama.js localModelsState `tones`, from
+ * core/state-tones.js): the page decides which state applies, never its colour. An answer
+ * without tones draws grey rather than a guessed colour.
+ */
+function localModelsTone(state, name) {
+  const tones = state && state.tones;
+  return tones && Object.prototype.hasOwnProperty.call(tones, name) ? statusTone(tones[name]) : 'off';
+}
+
 /** The server row: what is saved and what the last check found, with its age. */
 function localModelsServerView(state, check, now) {
-  if (!state.endpoint) return { tone: 'info', icon: 'i', title: 'No Ollama server set up yet.', text: 'Type the address of your Ollama server. Switchboard checks that both models are on it before it saves the address.' };
-  if (!check || check.checking) return { tone: 'info', icon: '…', title: state.endpoint, text: 'Checking the server…', checking: true };
-  if (check.ok) return { tone: 'ok', icon: '✓', title: state.endpoint, text: `Reachable. Checked ${localModelsAge(check.checkedAt, now)}.` };
-  return { tone: 'warn', icon: '!', title: state.endpoint, text: `${localModelsProblemText(check.problem)} Checked ${localModelsAge(check.checkedAt, now)}.` };
+  // if (!state.endpoint) return { tone: 'info', icon: 'i', title: 'No Ollama server set up yet.', text: 'Type the address of your Ollama server. Switchboard checks that both models are on it before it saves the address.' };
+  // if (!check || check.checking) return { tone: 'info', icon: '…', title: state.endpoint, text: 'Checking the server…', checking: true };
+  // if (check.ok) return { tone: 'ok', icon: '✓', title: state.endpoint, text: `Reachable. Checked ${localModelsAge(check.checkedAt, now)}.` };
+  // return { tone: 'warn', icon: '!', title: state.endpoint, text: `${localModelsProblemText(check.problem)} Checked ${localModelsAge(check.checkedAt, now)}.` };
+  const tone = (name) => localModelsTone(state, name);
+  if (!state.endpoint) return { tone: tone('ollama-server-not-checked'), icon: 'i', title: 'No Ollama server set up yet.', text: 'Type the address of your Ollama server. Switchboard checks that both models are on it before it saves the address.' };
+  if (!check || check.checking) return { tone: tone('ollama-server-not-checked'), icon: '…', title: state.endpoint, text: 'Checking the server…', checking: true };
+  if (check.ok) return { tone: tone('ollama-server-reachable'), icon: '✓', title: state.endpoint, text: `Reachable. Checked ${localModelsAge(check.checkedAt, now)}.` };
+  return { tone: tone('ollama-server-not-working'), icon: '!', title: state.endpoint, text: `${localModelsProblemText(check.problem)} Checked ${localModelsAge(check.checkedAt, now)}.` };
 }
 
 /** One model's row, from the state core decided for it (core/ollama.js modelState). */
 function localModelsModelView(model, state, check, now) {
-  if (!state.endpoint) return { tone: 'off', icon: '?', label: 'Not checked', text: 'Set up the server first.' };
-  if (!check || check.checking) return { tone: 'info', icon: '…', label: 'Checking…', text: '' };
-  if (!check.ok) return { tone: 'off', icon: '?', label: 'Not known', text: `The server could not be checked ${localModelsAge(check.checkedAt, now)}.` };
+  // if (!state.endpoint) return { tone: 'off', icon: '?', label: 'Not checked', text: 'Set up the server first.' };
+  // if (!check || check.checking) return { tone: 'info', icon: '…', label: 'Checking…', text: '' };
+  // if (!check.ok) return { tone: 'off', icon: '?', label: 'Not known', text: `The server could not be checked ${localModelsAge(check.checkedAt, now)}.` };
+  const tone = (name) => localModelsTone(state, name);
+  if (!state.endpoint) return { tone: tone('ollama-model-unknown'), icon: '?', label: 'Not checked', text: 'Set up the server first.' };
+  if (!check || check.checking) return { tone: tone('ollama-model-unknown'), icon: '…', label: 'Checking…', text: '' };
+  if (!check.ok) return { tone: tone('ollama-model-unknown'), icon: '?', label: 'Not known', text: `The server could not be checked ${localModelsAge(check.checkedAt, now)}.` };
   // A reading older than a minute says its age: a loaded model is unloaded by the server
   // after a few idle minutes, so "Loaded and ready" alone would claim more than is known.
   const seen = check.checkedAt && now - check.checkedAt >= 60000 ? `Checked ${localModelsAge(check.checkedAt, now)}.` : '';
   const said = (text) => [text, seen].filter(Boolean).join(' ');
   const s = check.states && check.states[model.id];
-  if (s === 'warm') return { tone: 'ok', icon: '✓', label: 'Loaded and ready', text: said('') };
-  if (s === 'available') return { tone: 'info', icon: 'i', label: 'On the server, not loaded', text: said('It loads when it is first used, so its first answer takes longer.') };
-  if (s === 'missing') return { tone: 'warn', icon: '!', label: 'Not on the server', text: said(`The server needs a model named exactly ${model.model}.`) };
-  if (s === 'unknown') return { tone: 'info', icon: 'i', label: 'On the server', text: said('Whether it is loaded is not known: the server did not say.') };
-  return { tone: 'off', icon: '?', label: 'Not known', text: said('The check said nothing about this model.') };
+  // if (s === 'warm') return { tone: 'ok', icon: '✓', label: 'Loaded and ready', text: said('') };
+  // if (s === 'available') return { tone: 'info', icon: 'i', label: 'On the server, not loaded', text: said('It loads when it is first used, so its first answer takes longer.') };
+  // if (s === 'missing') return { tone: 'warn', icon: '!', label: 'Not on the server', text: said(`The server needs a model named exactly ${model.model}.`) };
+  // if (s === 'unknown') return { tone: 'info', icon: 'i', label: 'On the server', text: said('Whether it is loaded is not known: the server did not say.') };
+  // return { tone: 'off', icon: '?', label: 'Not known', text: said('The check said nothing about this model.') };
+  if (s === 'warm') return { tone: tone('ollama-model-loaded'), icon: '✓', label: 'Loaded and ready', text: said('') };
+  if (s === 'available') return { tone: tone('ollama-model-on-server'), icon: 'i', label: 'On the server, not loaded', text: said('It loads when it is first used, so its first answer takes longer.') };
+  if (s === 'missing') return { tone: tone('ollama-model-missing'), icon: '!', label: 'Not on the server', text: said(`The server needs a model named exactly ${model.model}.`) };
+  if (s === 'unknown') return { tone: tone('ollama-model-on-server'), icon: 'i', label: 'On the server', text: said('Whether it is loaded is not known: the server did not say.') };
+  return { tone: tone('ollama-model-unknown'), icon: '?', label: 'Not known', text: said('The check said nothing about this model.') };
 }
 
 /** Whether Add the models to T3 Code can run, and the line that says why not, with the check's age. */
@@ -6070,8 +6529,10 @@ function localModelsServerSection(state, check, now, actions) {
   const wrap = el('div');
   wrap.appendChild(el('div', 'grouphead', 'Ollama server'));
   const view = localModelsServerView(state, check, now);
-  const row = el('div', 'hc lm-server ' + view.tone);
-  row.appendChild(el('div', 'hi', esc(view.icon)));
+  // const row = el('div', 'hc lm-server ' + view.tone);
+  // row.appendChild(el('div', 'hi', esc(view.icon)));
+  const row = el('div', 'hc lm-server lm-check' + (view.tone === 'off' ? ' off' : ''));
+  row.appendChild(el('div', 'hi ' + view.tone, esc(view.icon)));
   row.appendChild(el('div', 'hm', `<b>${esc(view.title)}</b><span>${esc(view.text)}</span>`));
   if (state.endpoint && !localModelsEditing) {
     const buttons = el('div', 'lm-actions');
@@ -6091,9 +6552,11 @@ function localModelsModelsSection(state, check, now) {
   wrap.appendChild(el('p', 'panelnote lead', esc(LOCAL_MODELS_LOADED_NOTE)));
   for (const m of state.models) {
     const v = localModelsModelView(m, state, check, now);
-    const row = el('div', 'hc lm-model ' + v.tone);
+    // const row = el('div', 'hc lm-model ' + v.tone);
+    const row = el('div', 'hc lm-model lm-check' + (v.tone === 'off' ? ' off' : ''));
     row.dataset.model = m.id;
-    row.appendChild(el('div', 'hi', esc(v.icon)));
+    // row.appendChild(el('div', 'hi', esc(v.icon)));
+    row.appendChild(el('div', 'hi ' + v.tone, esc(v.icon)));
     row.appendChild(el('div', 'hm', `${esc(m.name)} <small class="lm-tag">${esc(m.model)}</small><span>${esc(v.label)}${v.text ? '. ' + esc(v.text) : ''}</span>`));
     wrap.appendChild(row);
   }
@@ -6151,6 +6614,10 @@ function localModelsT3Section(state, check, now, actions) {
     opt.appendChild(tick);
     const text = el('span', 'opt-text');
     text.appendChild(el('b', null, esc(t.label)));
+    // A try that did not finish needs the person until a later add finishes or Clear or
+    // Remove drops it, so it is marked in core's amber, which the status answer counts
+    // (core/ollama.js localModelsNeeds); the words after it say when and why.
+    if (t.handover && !t.handover.ok) text.appendChild(statusMark(localModelsTone(state, 'ollama-handover-failed'), 'Last add did not finish'));
     text.appendChild(el('span', null, esc(localModelsTargetText(t, now))));
     opt.appendChild(text);
     line.appendChild(opt);
@@ -6165,15 +6632,18 @@ function localModelsT3Section(state, check, now, actions) {
   // A computer that already runs T3 Code gets the models without being set up for lending,
   // as `switchboard t3 setup ssh:<host> --ollama-only` does.
   const host = el('div', 'card-form lm-host' + (usable ? '' : ' off'));
-  host.appendChild(el('span', 'lm-host-label', 'Another computer (ssh)'));
+  // host.appendChild(el('span', 'lm-host-label', 'Another computer (ssh)'));
   const hostInput = el('input');
   hostInput.type = 'text';
-  hostInput.placeholder = 'ssh host or alias (e.g. worker01 or me@10.0.0.5)';
+  // hostInput.placeholder = 'ssh host or alias (e.g. worker01 or me@10.0.0.5)';
+  // The label above the box says what it takes, as on Other places; the box holds a short example.
+  hostInput.placeholder = 'For example worker01';
   hostInput.setAttribute('aria-label', 'Another computer, by its ssh host or alias');
   hostInput.value = localModelsHost || '';
   hostInput.disabled = !usable;
   hostInput.addEventListener('input', () => { localModelsHost = hostInput.value; sync(); });
-  host.appendChild(hostInput);
+  // host.appendChild(hostInput);
+  host.appendChild(fieldBox('Another computer (ssh host or alias)', hostInput, { flex: '1 1 200px' }));
   box.appendChild(host);
   box.appendChild(el('p', 'lm-host-note', 'A computer typed here gets only the models; account lending there is left alone. T3 Code has to be on it already, and ssh has to sign in with a key.'));
   button.addEventListener('click', () => { if (!button.disabled) actions.add(chosen(), button); });
@@ -6245,7 +6715,16 @@ function localModelsFallbackSection(state, actions) {
     group.appendChild(opt);
   }
   wrap.appendChild(group);
-  if (why) wrap.appendChild(el('p', 'lm-fallback-why', esc(why)));
+  // if (why) wrap.appendChild(el('p', 'lm-fallback-why', esc(why)));
+  // A chosen model that cannot run leaves jobs stopping that the person meant to move, so it is
+  // marked in core's amber, which the status answer counts (core/ollama.js localModelsNeeds).
+  // With none chosen the line is only a note on what a choice needs, and stays grey.
+  if (why) {
+    const line = el('p', 'lm-fallback-why');
+    if (state.fallback) line.appendChild(statusMark(localModelsTone(state, 'ollama-fallback-cannot-run'), 'Cannot run here now'));
+    line.appendChild(el('span', null, esc(why)));
+    wrap.appendChild(line);
+  }
   return wrap;
 }
 
@@ -6336,7 +6815,10 @@ async function localModelsSave(input, button) {
     // A new address can leave a chosen fallback unable to run here (core decides; the fallback
     // section says why), as `switchboard t3 ollama <url>` says it.
     const blocked = localModelsShown && localModelsShown.fallback && localModelsShown.fallbackAvailable && !localModelsShown.fallbackAvailable.can;
-    toast(blocked ? 'Saved. Both models are on the server. The chosen fallback cannot run on this computer until it has the models for this address.' : 'Saved. Both models are on the server.');
+    // toast(blocked ? 'Saved. Both models are on the server. The chosen fallback cannot run on this computer until it has the models for this address.' : 'Saved. Both models are on the server.');
+    // A fallback that can no longer run is a next step for the person, so it stays until Dismiss.
+    if (blocked) actionNote('Saved. Both models are on the server. The chosen fallback cannot run on this computer until it has the models for this address.');
+    else toast('Saved. Both models are on the server.');
     return;
   }
   localModelsRedraw();
@@ -6359,7 +6841,11 @@ async function localModelsAdd(state, ids, button) {
   localModelsResult = res || { ok: false, error: null };
   localModelsPicked = null;
   localModelsHost = '';
-  toast(res && res.ok ? 'Both models added to T3 Code.' : 'Not every environment got the models. The page says why.');
+  // toast(res && res.ok ? 'Both models added to T3 Code.' : 'Not every environment got the models. The page says why.');
+  // What did not finish stays on the page, in Last add and on each row that failed, so the
+  // toast only points there.
+  if (res && res.ok) toast('Both models added to T3 Code.');
+  else toast('Not every environment got the models. The page says why.');
   await renderLocalModels(false);
 }
 
@@ -6382,7 +6868,9 @@ async function localModelsDrop(target, how) {
     if (r.dropped && how === 'remove') toast(`Removed ${target.label} from this list. Only Switchboard's own record of adding the models there was dropped; T3 Code, account lending and that computer were not changed.`);
     if (r.dropped && how === 'clear') toast(`Cleared the failed try on ${target.label}. Only Switchboard's own record of that try was dropped; T3 Code, account lending and that computer were not changed.`);
   } else {
-    toast((how === 'clear' ? 'Not cleared: ' : 'Not removed: ') + ((r && r.error) || 'no answer'));
+    // toast((how === 'clear' ? 'Not cleared: ' : 'Not removed: ') + ((r && r.error) || 'no answer'));
+    if (how === 'clear') toast('Not cleared: ' + ((r && r.error) || 'no answer'));
+    else toast('Not removed: ' + ((r && r.error) || 'no answer'));
   }
   await renderLocalModels(false);
 }
@@ -6396,6 +6884,9 @@ async function localModelsChooseFallback(choice) {
   }
   const name = r && r.fallback ? ((localModelsShown && localModelsShown.models.find((m) => m.id === r.fallback)) || { name: r.fallback }).name : null;
   if (r && r.ok) toast(name ? `Saved. A job no account can take now goes to ${name}.` : 'Saved. A job no account can take now stops.');
+  // A refusal core marked (this computer cannot run that model; windowFailure answers it with
+  // its `command` field) is a next step, so it stays until Dismiss (failureNote).
+  else if (r && Object.prototype.hasOwnProperty.call(r, 'command')) failureNote(r);
   else toast('Not saved: ' + ((r && r.error) || 'no answer'));
   await renderLocalModels(false);
   // The redraw replaces the choices, so the one in use gets the focus back: someone moving
@@ -6623,7 +7114,7 @@ function openBridgeModal() {
       item.style.borderBottom = '1px solid var(--line)';
       item.dataset.index = String(idx);
       item.innerHTML = `
-        <div style="font-weight:600;font-size:0.82rem;color:var(--ink);display:flex;justify-content:space-between">
+        <div style="font-weight:600;font-size:0.82rem;color:var(--ink);display:flex;flex-wrap:wrap;justify-content:space-between">
           <span>${esc(c.label)}</span>
           <span style="font-weight:400;font-size:0.75rem;color:var(--muted)">${esc(c.name)}</span>
         </div>
@@ -6788,7 +7279,7 @@ function watchApp(a, btn, expectInstalled) {
     }
     if (ticks >= 50) { // ~5 minutes
       clearInterval(timer);
-      toast(`Still not seeing ${a.name} ${expectInstalled ? 'appear' : 'go away'}. Check the terminal output.`);
+      actionNote(`Still not seeing ${a.name} ${expectInstalled ? 'appear' : 'go away'}. Check the terminal output.`);
       renderApps();
     }
   }, 6000);
@@ -6917,7 +7408,7 @@ function watchTool(t, btn, expectInstalled) {
     }
     if (ticks >= 75) { // ~5 minutes
       clearInterval(timer);
-      toast(`Still not seeing ${t.name} ${expectInstalled ? 'appear' : 'go away'}. Check the terminal output; if it succeeded and added a new PATH entry, restart Switchboard to pick it up.`);
+      actionNote(`Still not seeing ${t.name} ${expectInstalled ? 'appear' : 'go away'}. Check the terminal output; if it succeeded and added a new PATH entry, restart Switchboard to pick it up.`);
       renderProviders();
     }
   }, 4000);
@@ -7384,7 +7875,7 @@ async function renderAlerts() {
   whRow.appendChild(el('label', null, '<b>Send to Slack</b> (a Slack or Discord incoming webhook address, optional)'));
   const webhookInput = el('input');
   webhookInput.type = 'text';
-  webhookInput.placeholder = 'https://hooks.slack.com/services/...';
+  webhookInput.placeholder = 'https://hooks.slack.com/...';
   webhookInput.style.font = 'inherit';
   webhookInput.style.padding = '5px 8px';
   webhookInput.style.border = '1px solid var(--line)';
@@ -7476,6 +7967,8 @@ function sharedFolderAction(redraw) {
     if (button) button.disabled = true;
     try {
       const r = await work();
+      // A failure the main process marked as a next step stays on screen (failureNote).
+      if (failureNote(r)) return;
       const message = done ? done(r) : null;
       if (message) toast(message);
     } catch (e) {
@@ -7579,6 +8072,7 @@ function sharedFolderSection(st) {
   sources.forEach((src, i) => {
     const row = el('div');
     row.style.display = 'flex';
+    row.style.flexWrap = 'wrap';
     row.style.alignItems = 'center';
     row.style.gap = '6px';
     row.style.fontSize = '12.5px';
@@ -7609,6 +8103,7 @@ function sharedFolderSection(st) {
         list.forEach((v, n) => {
           const line = el('div');
           line.style.display = 'flex';
+          line.style.flexWrap = 'wrap';
           line.style.alignItems = 'center';
           line.style.gap = '6px';
           line.style.fontSize = '12px';
@@ -7835,6 +8330,7 @@ async function appendBackgroundPrograms(panel, seq) {
  */
 function healthCheckRow(c) {
   const row = el('div', 'hc ' + c.level);
+  row.dataset.check = String(c.id ?? '');
   row.appendChild(el('div', 'hi', MARK[c.level] || 'i'));
   row.appendChild(el('div', 'hm', `${esc(c.title)}<span>${esc(c.windowDetail ?? c.detail)}</span>`));
   if (c.fix) {
@@ -7881,7 +8377,8 @@ async function renderHealth({ fresh = false } = {}) {
   panel.appendChild(tabSubtabs('health', 'health'));
 
   const groups = [
-    { key: 'billing', title: 'Billing & Routing Overrides', items: [] },
+    // { key: 'billing', title: 'Billing & Routing Overrides', items: [] },
+    { key: 'billing', title: 'Billing', line: 'Checks that nothing on this computer is forcing your tools to bill a different account.', items: [] },
     { key: 'lanes', title: 'Approval (setup token)', line: 'Your yes, given in the browser about once a year, that lets Switchboard lend one Claude Code account. Needed for lending; switchboard run uses it too. Terminals on this computer do not need it.', items: [] },
     { key: 'accounts', title: 'Account Sign-Ins', items: [] },
     { key: 'env', title: 'Environment & Local Runtimes', items: [] },
@@ -7920,6 +8417,7 @@ async function renderHealth({ fresh = false } = {}) {
 
   realPanel.replaceChildren(...panel.childNodes);
   watchRunning('health', seq);
+  revealPendingCheck(realPanel);
   // The checks just ran, so the dot follows them (core reuses this answer).
   refreshHealthDot();
 }
@@ -8115,7 +8613,7 @@ function mcpChip(server, client, onDone) {
     : 'Add ' + server.name + ' to ' + client.name;
   btn.addEventListener('click', async () => {
     if (on && !client.canRemove) {
-      toast(client.name + ' has no remove command. Take it out from inside ' + client.name + '.');
+      actionNote(client.name + ' has no remove command. Take it out from inside ' + client.name + '.');
       return;
     }
     if (on && !confirm(mcpRemoveQuestion(server, client))) return;
@@ -8151,7 +8649,7 @@ function mcpProviderControl(server, clients, onDone) {
     badge.title = look.verb + ' in ' + c.name + '. ' + (c.canRemove ? 'Click to remove.' : 'Remove it from inside ' + c.name + '.');
     badge.addEventListener('click', async () => {
       if (!c.canRemove) {
-        toast(c.name + ' has no remove command. Take it out from inside ' + c.name + '.');
+        actionNote(c.name + ' has no remove command. Take it out from inside ' + c.name + '.');
         return;
       }
       if (!confirm(mcpRemoveQuestion(server, c))) return;
@@ -8247,7 +8745,7 @@ function mcpProviderControl(server, clients, onDone) {
       ev.stopPropagation();
       if (itemBtn.disabled) return;
       if (on && !c.canRemove) {
-        toast(c.name + ' has no remove command. Take it out from inside ' + c.name + '.');
+        actionNote(c.name + ' has no remove command. Take it out from inside ' + c.name + '.');
         return;
       }
       if (on && !confirm(mcpRemoveQuestion(server, c))) return;
@@ -8487,15 +8985,26 @@ function mcpActionsLabel(count) {
   return count + (count === 1 ? ' action' : ' actions');
 }
 
+/**
+ * The colour of one MCP server's row, as core decided it (core/mcp.js, mcpRowState), the
+ * same answer the status sentence counts: amber only for a server still on where it was
+ * switched off or waiting for a sign-in. A row that came without core's answer is grey.
+ */
+function mcpRowLevel(server) {
+  const level = server && server.row ? server.row.level : null;
+  return ['ok', 'warn', 'off', 'info'].includes(level) ? level : 'info';
+}
+
 function mcpRow(server, clients, onDone, opts) {
   opts = opts || {};
   const off = Boolean(server.disabled);
   const anyOn = clients.some((c) => !['off', 'unknown'].includes((server.state && server.state[c.id]) || 'off'));
-  const pending = clients.some((c) => server.state && server.state[c.id] === 'needs-auth');
+  // const pending = clients.some((c) => server.state && server.state[c.id] === 'needs-auth');
   const still = off ? mcpStillOn(server, clients) : [];
   // Switched off but running somewhere is a warning, not "off": greying it out would tell
   // someone it is quiet when a client is still loading it.
-  const level = still.length ? 'warn' : off ? 'off' : (server.caveat || pending) ? 'warn' : anyOn ? 'ok' : 'info';
+  // const level = still.length ? 'warn' : off ? 'off' : (server.caveat || pending) ? 'warn' : anyOn ? 'ok' : 'info';
+  const level = mcpRowLevel(server);
   const row = el('div', 'hc ' + level);
   // The mark is a switch on the active list, where there is something to switch. On the
   // browse list, and on a row no client has yet, it is what it has always been: a mark.
@@ -8549,7 +9058,7 @@ function mcpRow(server, clients, onDone, opts) {
         const answer = await sb.mcpServerTools(server.name);
         const tools = Array.isArray(answer) ? answer : (answer && Array.isArray(answer.tools) ? answer.tools : []);
         const drawer = el('div', 'mcp-tools-drawer');
-        drawer.style.cssText = 'margin-top:6px;padding:6px 8px;background:var(--subtle);border:1px solid var(--line);border-radius:6px;font-size:.75rem;max-height:160px;overflow:auto';
+        drawer.style.cssText = 'margin-top:6px;padding:6px 8px;background:var(--subtle);border:1px solid var(--line);border-radius:6px;font-size:.75rem;max-height:160px;overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere';
         drawer.innerHTML = tools.map((t) => '<div><b>' + esc(t.name) + '</b>' + (t.description ? ' &middot; ' + esc(t.description.slice(0, 95)) : '') + '</div>').join('');
         hm.appendChild(drawer);
       } catch (e) {
@@ -8750,7 +9259,9 @@ function customizationMarketplaceRow(item, onInstall, onDetails) {
   const titleText = esc(item.title || item.label || item.name);
   const titleLine = el('div', 'mkt-title', titleText);
   if (item.featured) {
-    titleLine.appendChild(el('span', 'badge', 'Featured'));
+    // titleLine.appendChild(el('span', 'badge', 'Featured'));
+    // A label, not a state, so it is drawn plain like the source pill: a coloured badge is green OK.
+    titleLine.appendChild(el('span', 'src-pill', 'Featured'));
   }
   titleWrap.appendChild(titleLine);
 
@@ -9099,7 +9610,7 @@ function rulesSetupBox(plan) {
       if (r && r.ok) {
         rulesSetupOpen = false;
         toast('Rule file added and synced to every tool.');
-      }
+      } else failureNote(r);
     } catch (e) {
       toast(mcpError(e));
     } finally {
@@ -9168,7 +9679,7 @@ function mcpMissingShelf(missing) {
 function addonsInput(placeholder, flex) {
   const input = el('input');
   input.placeholder = placeholder;
-  input.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;min-width:120px;max-width:100%;flex:' + flex;
+  input.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px;min-width:120px;max-width:100%' + (flex ? ';flex:' + flex : '');
   return input;
 }
 
@@ -9357,8 +9868,10 @@ async function renderMcp() {
     const skillFoot = el('div', 'healthfoot');
     skillFoot.style.flexWrap = 'wrap';
     skillFoot.style.gap = '6px';
-    const sName = addonsInput('Short name, such as code-audit', '1 1 200px');
-    const sDesc = addonsInput('What it does, in one line', '2 1 240px');
+    // const sName = addonsInput('Short name, such as code-audit', '1 1 200px');
+    // const sDesc = addonsInput('What it does, in one line', '2 1 240px');
+    const sName = addonsInput('For example code-audit', '');
+    const sDesc = addonsInput('One line', '');
     const sAdd = el('button', 'btn', '+ Create skill in every tool');
     sAdd.addEventListener('click', async () => {
       try {
@@ -9374,8 +9887,10 @@ async function renderMcp() {
         toast(mcpError(e));
       }
     });
-    skillFoot.appendChild(sName);
-    skillFoot.appendChild(sDesc);
+    // skillFoot.appendChild(sName);
+    // skillFoot.appendChild(sDesc);
+    skillFoot.appendChild(fieldBox('Short name', sName, { flex: '1 1 200px' }));
+    skillFoot.appendChild(fieldBox('What it does', sDesc, { flex: '2 1 240px' }));
     skillFoot.appendChild(sAdd);
     panel.appendChild(skillFoot);
   }
@@ -9531,10 +10046,14 @@ async function renderMcp() {
       const foot = el('div', 'healthfoot mcp-add-form');
       // Bases wide enough that no hint is cut off in the narrow window: name and address
       // share the first line, arguments and the buttons the second.
-      const nameIn = addonsInput('Name, such as my-tracker', '1 1 180px');
-      const urlIn = addonsInput('https://.../mcp, or a command', '2 1 280px');
-      const argsIn = addonsInput('Arguments for a command (optional)', '1 1 240px');
-      foot.append(nameIn, urlIn, argsIn);
+      // const nameIn = addonsInput('Name, such as my-tracker', '1 1 180px');
+      // const urlIn = addonsInput('https://.../mcp, or a command', '2 1 280px');
+      // const argsIn = addonsInput('Arguments for a command (optional)', '1 1 240px');
+      // foot.append(nameIn, urlIn, argsIn);
+      const nameIn = addonsInput('For example my-tracker', '');
+      const urlIn = addonsInput('https://.../mcp or a command', '');
+      const argsIn = addonsInput('For a command', '');
+      foot.append(fieldBox('Name', nameIn, { flex: '1 1 180px' }), fieldBox('Address or command', urlIn, { flex: '2 1 280px' }), fieldBox('Extra arguments (optional)', argsIn, { flex: '1 1 240px' }));
       foot.appendChild(mcpAddControl(null, usable, mcpOwnServerStart(() => [nameIn.value, urlIn.value, argsIn.value])));
       panel.appendChild(foot);
     }
@@ -9584,7 +10103,9 @@ async function renderAddonsBrowse(panel, mcpClients, custClients) {
   panel.appendChild(el('p', 'panelnote', 'Ready-made skills, plugins and MCP servers you can add.'));
   const bar = el('div', 'mcpfilters browse-type');
   const q = el('input');
-  q.placeholder = 'Search skills, plugins and MCP servers...';
+  // q.placeholder = 'Search skills, plugins and MCP servers...';
+  q.placeholder = 'Search by name or word...';
+  q.setAttribute('aria-label', 'Search skills, plugins and MCP servers');
   q.value = browseQuery;
   const label = el('label', null, 'Type');
   label.htmlFor = 'browseType';
@@ -9834,8 +10355,10 @@ async function renderCustomizationsAutomations(panel) {
   const foot = el('div', 'healthfoot');
   foot.style.flexWrap = 'wrap';
   foot.style.gap = '6px';
-  const nameIn = addonsInput('Name, such as Daily check', '1 1 180px');
-  const promptIn = addonsInput('The prompt to run', '2 1 220px');
+  // const nameIn = addonsInput('Name, such as Daily check', '1 1 180px');
+  // const promptIn = addonsInput('The prompt to run', '2 1 220px');
+  const nameIn = addonsInput('For example Daily check', '');
+  const promptIn = addonsInput('What to ask', '');
   const intSelect = el('select');
   intSelect.style.cssText = 'font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:6px';
   for (const p of (data.presets && data.presets.length ? data.presets : [
@@ -9862,9 +10385,12 @@ async function renderCustomizationsAutomations(panel) {
       toast(mcpError(e));
     }
   });
-  foot.appendChild(nameIn);
-  foot.appendChild(promptIn);
-  foot.appendChild(intSelect);
+  // foot.appendChild(nameIn);
+  // foot.appendChild(promptIn);
+  // foot.appendChild(intSelect);
+  foot.appendChild(fieldBox('Name', nameIn, { flex: '1 1 180px' }));
+  foot.appendChild(fieldBox('Prompt to run', promptIn, { flex: '2 1 220px' }));
+  foot.appendChild(fieldBox('How often', intSelect, { cls: 'narrow' }));
   foot.appendChild(addBtn);
   panel.appendChild(foot);
 }
@@ -9884,6 +10410,19 @@ const UPDATE_ERRORS = {
  * when gh is what was missing; a signed-in gh that failed too is not helped by being told to
  * sign in.
  */
+/**
+ * What a check that did not finish says, and the command in it when there is one, so the
+ * message can stay until it is dismissed with the command on its own line (actionNote). A
+ * toast is used only for words with nothing to type.
+ */
+function updateErrorNote(r) {
+  const text = updateErrorText(r);
+  const command = r.error === 'no-auth' || (r.error === 'rate-limited' && (r.ghError === 'no-gh' || r.ghError === 'no-auth')) ? 'gh auth login' : '';
+  // A private source with no GitHub CLI has no command to give, but it is still a next step
+  // only the person can take (install it and sign in), so it stays until Dismiss too.
+  return { text, command, stays: Boolean(command) || r.error === 'no-gh' };
+}
+
 function updateErrorText(r) {
   if (r.error !== 'rate-limited') return UPDATE_ERRORS[r.error] || r.error;
   const time = r.resetAt ? new Date(r.resetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : null;
@@ -9944,7 +10483,14 @@ async function manualUpdateCheck() {
   if (r.available) { showUpdateButton(r); return; }
   v.textContent = original;
   if (r.error === 'no-repo') { openRepoModal(); return; }
-  if (r.error) { toast(updateErrorText(r)); return; }
+  // if (r.error) { toast(updateErrorText(r)); return; }
+  if (r.error) {
+    const note = updateErrorNote(r);
+    // if (note.command) actionNote(note.text, { command: note.command });
+    if (note.stays) actionNote(note.text, { command: note.command });
+    else toast(note.text);
+    return;
+  }
   toast('Switchboard is up to date.');
 }
 
@@ -9999,6 +10545,9 @@ sb.onRefresh(() => {
   renderAccounts();
   refreshLanesIfChanged();
 });
+// The status sentence follows every refresh too (lending turned on or off, the "When an
+// account runs out" setting changed, a run of the checks), from what core already knows.
+sb.onRefresh(() => refreshStatusLine());
 // A "..." menu on the Switching list closes on any click or Escape anywhere in the window
 // (closeMenus), so either one may end the hold the menu put on drawing the page. Captured,
 // because a menu's own buttons stop the click on its way up.
@@ -10007,15 +10556,22 @@ document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') switchin
 // "When an account runs out" or "Start with Windows" changed somewhere (the tray menu, the
 // Accounts row, the command line). Accounts redraws on the refresh that comes with it.
 if (sb.onEverydayChanged) sb.onEverydayChanged(() => refreshEverydayCard());
-sb.onNavigate((hash) => openTab(hash));
+// sb.onNavigate((hash) => openTab(hash));
+sb.onNavigate((hash) => navigateTo(hash));
 // The main process says when the window is shown. The first show fires no visibility event,
 // so this is what fills the dot in when the window is opened from the tray.
 if (sb.onWindowShown) sb.onWindowShown(() => refreshHealthDot());
+// Whenever the tray and the Usage Monitor are redrawn from a new answer, the main process
+// hands the window that answer too, so the sentence and the Health dot never lag behind them.
+if (sb.onStatus) sb.onStatus((r) => drawStatus(r));
 // Local models reads again when the window is shown with it on screen (localModelsWindowShown).
 if (sb.onWindowShown) sb.onWindowShown(() => localModelsWindowShown());
 // And a page left on screen keeps its ages true (localModelsMinuteTick): a redraw, no request.
 setInterval(localModelsMinuteTick, 60000);
 renderAccounts();
+// The status sentence from what is already known, at once and without running the checks;
+// the Health dot's check below brings it up to date.
+refreshStatusLine();
 // After the first page has drawn, so the checks behind the dot never hold it up. Only if the
 // window is really shown: the page reports itself visible even while the window waits hidden
 // in the tray, so it asks the main process (healthDotAtStart).

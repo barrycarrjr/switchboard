@@ -124,6 +124,7 @@ export function makeNode(tag) {
       };
     },
     setAttribute: (k, v) => { node.attrs[k] = String(v); },
+    removeAttribute: (k) => { delete node.attrs[k]; },
     getAttribute: (k) => (Object.prototype.hasOwnProperty.call(node.attrs, k) ? node.attrs[k] : null),
     addEventListener: (ev, fn) => { (node.handlers[ev] ||= []).push(fn); },
     appendChild: (child) => {
@@ -223,6 +224,8 @@ export function loadPage(names, exportNames, { globals = {}, lets = {}, roots = 
   const document = {
     body,
     createElement: makeNode,
+    // A text node, as statusMark makes one for its words: a node whose words are its text.
+    createTextNode: (text) => { const n = makeNode('#text'); n.textContent = String(text); return n; },
     querySelector: (sel) => body.querySelector(sel),
     querySelectorAll: (sel) => body.querySelectorAll(sel),
   };

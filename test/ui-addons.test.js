@@ -254,7 +254,7 @@ test('Scheduled says it does not work yet, and Run now is shown but cannot be pr
     }),
     automationsRun: async () => { ran += 1; },
   };
-  const parts = ['MARK', ...EMPTY, 'addonsInput', 'automationRunNote', 'automationIntervalLabel', 'RUN_NOW_OFF', 'renderCustomizationsAutomations'];
+  const parts = ['MARK', ...EMPTY, 'addonsInput', 'fieldBox', 'automationRunNote', 'automationIntervalLabel', 'RUN_NOW_OFF', 'renderCustomizationsAutomations'];
   const { renderCustomizationsAutomations } = load(parts, ['renderCustomizationsAutomations'], { sb, toast: () => {}, renderMcp: () => {}, mcpError: String, confirm: () => false });
   const panel = makeNode('div');
   await renderCustomizationsAutomations(panel);
@@ -288,7 +288,7 @@ test('the Add-ons row and page builders keep filled blue off anything repeated d
 const MCP_ROW = ['MARK', 'MCP_CHIP', 'mcpStillOn', 'mcpWhyNotAddable', 'mcpAddPayload', 'mcpRemoveQuestion', 'mcpDisableQuestion',
   'mcpClientNames', 'mcpError', 'mcpToggle', 'mcpChip', 'mcpProviderControl', 'mcpAddLineLevel', 'mcpAddResultBox',
   'mcpToolTicks', 'mcpAddToMyTools', 'mcpAddToOneTool', 'mcpOwnServerStart', 'mcpAddControl', 'mcpWhere', 'mcpDetailsItem',
-  'mcpOpenDetails', 'mcpActionsLabel', 'mcpRow'];
+  'mcpOpenDetails', 'mcpActionsLabel', 'mcpRowLevel', 'mcpRow'];
 const TWO = [{ id: 'claude', name: 'Claude Code', canRemove: true, available: true }, { id: 'codex', name: 'Codex', canRemove: true, available: true }];
 
 function mcpEnv(extra = {}) {
@@ -394,7 +394,7 @@ test('a server no catalogue lists still opens Details, with its command', async 
 // ---- renderMcp itself ----
 
 const ADDONS_PAGE = [...MCP_ROW, 'renderSeqs', 'beginRender', 'isCurrentRender', 'custInstalledQuery', 'toolAccountsSuffix',
-  'customizationClientChip', 'customizationProviderControl', 'addonsEmptyText', 'addonsEmptyRow', 'addonsInput', 'rulesSourceSummary',
+  'customizationClientChip', 'customizationProviderControl', 'addonsEmptyText', 'addonsEmptyRow', 'addonsInput', 'fieldBox', 'rulesSourceSummary',
   'skillsSyncSummary', 'rulesSetupView', 'openRulesSetup', 'rulesSetupRow', 'rulesSetupBox', 'mcpUnreadableRows', 'mcpMissingShelf', 'renderMcp'];
 
 function addonsPage({ view, cust = {}, sb = {}, lets = {}, globals = {}, without = [] }) {
@@ -767,7 +767,10 @@ test('Browse on All shows the search box, the Type list, skills and plugins with
   await page.draw();
   const words = textOf(page.panel);
   const q = page.panel.querySelector('input');
-  assert.equal(q.placeholder, 'Search skills, plugins and MCP servers...');
+  // Only a short example sits inside the box, so it is never cut; the whole sentence is its
+  // name for a screen reader.
+  assert.equal(q.placeholder, 'Search by name or word...');
+  assert.equal(q.getAttribute('aria-label'), 'Search skills, plugins and MCP servers');
   assert.equal(q.value, 'audit', 'the search a person typed is still there after a redraw');
   const type = page.panel.querySelector('#browseType');
   assert.deepEqual(type.options.map((o) => [o.value, o.text]), [['all', 'All'], ['skill', 'Skills'], ['plugin', 'Plugins'], ['mcp', 'MCP servers']]);
@@ -1106,10 +1109,12 @@ test('Add your own has its three boxes and the add buttons under its heading', a
   await page.renderMcp();
   const form = page.tab.querySelector('.mcp-add-form');
   assert.ok(form, 'the form is drawn');
+  // Each box has a short label above it and only a short example inside (fieldBox).
   assert.deepEqual(form.querySelectorAll('input').filter((n) => n.placeholder).map((n) => n.placeholder),
-    ['Name, such as my-tracker', 'https://.../mcp, or a command', 'Arguments for a command (optional)']);
+    ['For example my-tracker', 'https://.../mcp or a command', 'For a command']);
+  assert.deepEqual(form.querySelectorAll('.field-label').map((n) => n.innerHTML), ['Name', 'Address or command', 'Extra arguments (optional)']);
   assert.ok(buttonNamed(form, 'Add to my tools'), 'with the button that adds it');
-  assert.match(form.querySelector('input').style.cssText, /flex:1 1 180px/, 'each box keeps the width that shows its whole hint');
+  assert.equal(form.querySelector('.field').style.flex, '1 1 180px', 'each box keeps its width on the row');
 });
 
 test('the filter box keeps what was typed and filters as a person types', async () => {
@@ -1360,7 +1365,7 @@ const SLICE_STYLE_RUNS = [
     '.prov.tool-card .pm .ext{margin-left:-4px}',
     '.prov.tool-card .pm .src-pill{font-size:.68rem;color:var(--muted);white-space:nowrap}',
     '.prov.tool-card .pm .chip{margin:0;white-space:nowrap}',
-    '.prov.tool-card .tool-actions{grid-column:3;grid-row:1;display:flex;align-items:center;gap:5px}',
+    '.prov.tool-card .tool-actions{grid-column:3;grid-row:1;display:flex;flex-wrap:wrap;align-items:center;gap:5px}',
     '.prov.tool-card .tool-actions .btn{min-height:32px;padding:4px 9px}',
     '.prov.tool-card .tool-status{grid-column:2 / span 2;grid-row:2;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.77rem;line-height:1.45}',
     '.prov.tool-card .tool-status-text{flex:1 1 auto;min-width:0}',
@@ -1368,8 +1373,13 @@ const SLICE_STYLE_RUNS = [
     // which would put this tick mark on a line of its own above the status words.
     '.prov.tool-card .tool-status .tick{display:inline;color:var(--ok);font-weight:700;margin-right:5px}',
     '.prov.tool-card .tool-status .good{color:var(--ok);font-weight:600}',
-    '.prov.tool-card .tool-status .warn{color:var(--warn)}',
+    // An update on offer is a step, in the accent; amber is kept for what needs the person.
+    // '.prov.tool-card .tool-status .step{color:var(--accent)}',
+    // Now bold in the plain colour beside its Update button: blue is for buttons, never a state.
     '.prov.tool-card .tool-status .btn{flex:0 0 auto}',
+    // "not on PATH": the line saying what to do, and the chip in core's amber.
+    '.prov.tool-card .tool-path-note{grid-column:2 / span 2;grid-row:3;color:var(--muted);font-size:.77rem;line-height:1.45}',
+    '.prov.tool-card .pm .chip.warn{background:var(--tone-bg);color:var(--tone)}',
     '.tool-shelf .prov.tool-card{margin:0}',
     '.tool-shelf .panelnote{margin-top:4px}',
   ],
@@ -1401,13 +1411,10 @@ const SLICE_STYLE_RUNS = [
     '.mcp-choose-item small{display:block;font-size:.74rem;color:var(--muted)}',
     '.cust-pop-item small{display:block;font-size:.74rem;font-weight:400;color:var(--muted)}',
     '.mcp-added{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:6px 0 10px;font-size:.82rem}',
-    '.mcp-added-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}',
+    '.mcp-added-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}',
     '.mcp-added-line{display:flex;align-items:flex-start;gap:8px;margin:6px 0;line-height:1.4;overflow-wrap:anywhere}',
-    '.mcp-added-line.ok .hi{background:var(--ok-bg);color:var(--ok)}',
-    '.mcp-added-line.warn .hi{background:var(--warn-bg);color:var(--warn)}',
-    '.mcp-added-line.bad .hi{background:var(--bad-bg);color:var(--bad)}',
-    '.mcp-added-line.info .hi{background:var(--info-bg);color:var(--info)}',
-    '.healthfoot.mcp-add-form{flex-wrap:wrap;gap:6px;align-items:flex-start}',
+    '.mcp-added-line.ok .hi,.mcp-added-line.warn .hi,.mcp-added-line.bad .hi,.mcp-added-line.info .hi{background:var(--tone-bg);color:var(--tone)}',
+    '.healthfoot.mcp-add-form{flex-wrap:wrap;gap:6px;align-items:flex-end}',
     '.hm .linkbtn.mcp-details{display:inline-block;font-size:.74rem;padding:0;margin-top:2px}',
   ],
   [

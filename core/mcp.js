@@ -533,7 +533,16 @@ export function parseClaudeAuthorizedUrls(text) {
  */
 export function parseJsonServerEntries(text, rootKey) {
   try {
-    const map = JSON.parse(text)?.[rootKey];
+    return serverEntriesOf(JSON.parse(text), rootKey);
+  } catch {
+    return [];
+  }
+}
+
+/** The same, from a config already parsed (one pass parses each file once, readsOnce). */
+function serverEntriesOf(doc, rootKey) {
+  try {
+    const map = doc?.[rootKey];
     if (!map || typeof map !== 'object' || Array.isArray(map)) return [];
     return Object.entries(map)
       .filter(([, entry]) => !(entry && typeof entry === 'object' && entry.disabled === true))
@@ -1488,11 +1497,12 @@ export function pruneBackups(file, keep = BACKUPS_KEPT, fsImpl = fs) {
  * For a client that keeps several lists, a server in any of them counts: the sync makes
  * them agree, and until it has, the server is still one a session of that client can use.
  */
-export function registeredServers(clientId, files = clientConfigFiles(clientId)) {
+export function registeredServers(clientId, files = clientConfigFiles(clientId), reads = readsOnce({ keep: false })) {
   const c = client(clientId);
   if (c.format === 'toml') {
     try {
-      return parseCodexServerEntries(fs.readFileSync(files[0], 'utf8'));
+      // return parseCodexServerEntries(fs.readFileSync(files[0], 'utf8'));
+      return parseCodexServerEntries(reads.text(files[0]));
     } catch {
       return []; // no config yet, or unreadable: nothing is registered as far as we can tell
     }
@@ -1500,12 +1510,44 @@ export function registeredServers(clientId, files = clientConfigFiles(clientId))
   const byName = new Map();
   for (const file of files) {
     try {
-      for (const entry of parseJsonServerEntries(fs.readFileSync(file, 'utf8'), c.rootKey)) {
+      // for (const entry of parseJsonServerEntries(fs.readFileSync(file, 'utf8'), c.rootKey)) {
+      for (const entry of serverEntriesOf(reads.doc(file), c.rootKey)) {
         if (!byName.has(entry.name)) byName.set(entry.name, entry);
       }
     } catch { /* no config there yet */ }
   }
   return [...byName.values()];
+}
+
+/**
+ * How the MCP lists are read: each file's text, and the same text parsed (null when it is
+ * empty or will not parse; a file that cannot be read throws, as fs does). With `keep`, one
+ * pass over the lists (mcpWindowState) reads and parses each file once, however many
+ * questions it asks of it: a Claude Code config holds the whole history of its sessions
+ * and runs to megabytes, and was read three times a pass. Without it every call reads the
+ * file afresh, as the callers that ask one question expect.
+ */
+export function readsOnce({ keep = true } = {}) {
+  const texts = new Map();
+  const docs = new Map();
+  const text = (file) => {
+    if (!keep) return fs.readFileSync(file, 'utf8');
+    if (!texts.has(file)) {
+      try { texts.set(file, { text: fs.readFileSync(file, 'utf8') }); } catch (error) { texts.set(file, { error }); }
+    }
+    const got = texts.get(file);
+    if (got.error) throw got.error;
+    return got.text;
+  };
+  const doc = (file, already = undefined) => {
+    if (keep && docs.has(file)) return docs.get(file);
+    const raw = already ?? text(file);
+    let parsed = null;
+    try { parsed = raw.trim() ? JSON.parse(raw) : null; } catch { parsed = null; }
+    if (keep) docs.set(file, parsed);
+    return parsed;
+  };
+  return { text, doc };
 }
 
 /** Just the names, for the callers that only need to know whether a server is there. */
@@ -1527,7 +1569,7 @@ export function registeredNames(clientId, files) {
  * callers that only show what is there. A yes or no about one server reads this instead,
  * so a file nobody could read is never taken for one that does not list it.
  */
-export function readServerNames(clientId, files = clientConfigFiles(clientId)) {
+export function readServerNames(clientId, files = clientConfigFiles(clientId), reads = readsOnce({ keep: false })) {
   const c = client(clientId);
   const names = new Set();
   let unreadableCount = 0;
@@ -1535,7 +1577,8 @@ export function readServerNames(clientId, files = clientConfigFiles(clientId)) {
   for (const file of c.format === 'toml' ? files.slice(0, 1) : files) {
     let text;
     try {
-      text = fs.readFileSync(file, 'utf8');
+      // text = fs.readFileSync(file, 'utf8');
+      text = reads.text(file);
     } catch (e) {
       if (e?.code !== 'ENOENT') unreadableCount += 1;
       continue;
@@ -1545,15 +1588,17 @@ export function readServerNames(clientId, files = clientConfigFiles(clientId)) {
       read += 1;
       continue;
     }
-    let doc = null;
-    try { doc = text.trim() ? JSON.parse(text) : null; } catch { doc = null; }
+    // let doc = null;
+    // try { doc = text.trim() ? JSON.parse(text) : null; } catch { doc = null; }
+    const doc = reads.doc(file, text);
     const map = doc && typeof doc === 'object' && !Array.isArray(doc) ? doc[c.rootKey] : null;
     if (!doc || typeof doc !== 'object' || Array.isArray(doc)
       || (map !== undefined && (!map || typeof map !== 'object' || Array.isArray(map)))) {
       unreadableCount += 1;
       continue;
     }
-    for (const s of parseJsonServerEntries(text, c.rootKey)) names.add(s.name);
+    // for (const s of parseJsonServerEntries(text, c.rootKey)) names.add(s.name);
+    for (const s of serverEntriesOf(doc, c.rootKey)) names.add(s.name);
     read += 1;
   }
   const unreadable = unreadableCount > 0;
@@ -1810,18 +1855,60 @@ export function withCannotReasons(rows, clientIds = Object.keys(CLIENTS)) {
  * when they are shared across accounts first; a failure there must not stop the page from
  * opening. `sync` and `read` exist for the tests.
  */
-export function mcpWindowState({ registry = loadServers(), clients = [], sync = syncClientAccountMirrors, read = {} } = {}) {
+export function mcpWindowState({ registry = loadServers(), clients = [], sync = syncClientAccountMirrors, read: given = {}, configFiles = clientConfigFiles } = {}) {
   try { sync(registry); } catch { /* the page still shows what each file has */ }
   // Only the tools that are here are asked about: reading a config for a tool that is
   // not installed would report nothing anyway.
   const usable = (Array.isArray(clients) ? clients : []).filter((c) => c.available).map((c) => c.id);
+  // One pass reads and parses each config file once (readsOnce), and lists each tool's
+  // files once, for the rows, the switched-on states and the lines for lists that cannot
+  // be read alike. A caller's own readers (the tests') are used as given.
+  const read = { ...onePassReaders(configFiles), ...given };
   const rows = registrationMatrix(activeServers(registry, usable, read.servers ?? registeredServers), usable, read);
   const unreadable = unreadableConfigLines(usable, read.list ?? readServerNames);
   return {
-    servers: withUnknownTools(withCannotReasons(rows, usable), unreadable.map((u) => u.clientId)),
+    // servers: withUnknownTools(withCannotReasons(rows, usable), unreadable.map((u) => u.clientId)),
+    // Each row carries its colour (mcpRowState), the one the status sentence counts.
+    servers: withRowStates(withUnknownTools(withCannotReasons(rows, usable), unreadable.map((u) => u.clientId)), usable),
     local: registry.servers,
     clients,
     unreadable,
+  };
+}
+
+/**
+ * A fingerprint of every file one pass over the MCP lists reads for these tools: each tool's
+ * lists and its sign-in file, and Switchboard's own list of servers, by size and time of
+ * change, read without blocking. The status run keeps its last MCP answer with this and
+ * reads the lists again only when it changed (src/main.js statusExtras), so a run with
+ * nothing changed parses none of them on the main process.
+ */
+export async function mcpFilesStamp(clientIds, { serversFile = mcpFile() } = {}) {
+  const files = [serversFile];
+  for (const id of Array.isArray(clientIds) ? clientIds : []) {
+    try { files.push(...clientConfigFiles(id)); } catch { /* an unknown tool has no files */ }
+    try { if (CLIENTS[id]?.authFile) files.push(CLIENTS[id].authFile()); } catch { /* no sign-in file */ }
+  }
+  const parts = await Promise.all(files.map((file) => fs.promises.stat(file).then((st) => `${file}|${st.size}|${st.mtimeMs}`, () => `${file}|-`)));
+  return parts.join('\n');
+}
+
+/** The readers mcpWindowState uses for one pass: each tool's files listed once, each file read once. */
+function onePassReaders(configFiles = clientConfigFiles) {
+  const reads = readsOnce();
+  const once = (fn) => {
+    const kept = new Map();
+    return (id) => {
+      if (!kept.has(id)) kept.set(id, fn(id));
+      return kept.get(id);
+    };
+  };
+  const filesOf = once((id) => configFiles(id));
+  const servers = once((id) => registeredServers(id, filesOf(id), reads));
+  return {
+    servers,
+    names: (id) => servers(id).map((s) => s.name),
+    list: once((id) => readServerNames(id, filesOf(id), reads)),
   };
 }
 
@@ -1842,9 +1929,15 @@ export function mcpBrowseState({ registry = loadServers(), clients = [], query =
     total: all.length,
     matched: matched.length,
     categories: categoriesOf(all),
-    servers: withUnknownTools(withCannotReasons(registrationMatrix(matched, usable, read), usable), unreadable.map((u) => u.clientId)),
+    // servers: withUnknownTools(withCannotReasons(registrationMatrix(matched, usable, read), usable), unreadable.map((u) => u.clientId)),
+    servers: withRowStates(withUnknownTools(withCannotReasons(registrationMatrix(matched, usable, read), usable), unreadable.map((u) => u.clientId)), usable),
     unreadable,
   };
+}
+
+/** Each row with its colour and the tools behind an amber one (mcpRowState). */
+function withRowStates(rows, usable) {
+  return rows.map((server) => ({ ...server, row: mcpRowState(server, usable) }));
 }
 
 /** Raw `mcp list` output, for the panel to show what a client currently believes. */
@@ -2109,4 +2202,53 @@ export function disabledServers(registry = loadServers()) {
       disabledClients: Object.keys(held.clients ?? {}),
     };
   });
+}
+
+/**
+ * Whether one MCP server's row on Add-ons, MCP servers is a thing that needs the person, and
+ * how the row is coloured, decided here so the page and the status sentence agree: amber when
+ * it is switched off in Switchboard but a tool still has it on, or when a tool has it on but
+ * holds no sign-in for it yet; grey when it is switched off; green when a tool has it on;
+ * grey otherwise. A catalogue caveat (a server only some apps can sign in to) is a note in the
+ * row's words, not a state, so it does not colour the row. `clientIds` are the tools the page
+ * lists. Returns the level and, for an amber row, the ids of the tools concerned.
+ */
+export function mcpRowState(server, clientIds = []) {
+  const state = server?.state && typeof server.state === 'object' ? server.state : {};
+  const ids = Array.isArray(clientIds) ? clientIds : [];
+  const off = Boolean(server?.disabled);
+  const still = off ? ids.filter((id) => state[id] === 'on-despite-disabled') : [];
+  const pending = ids.filter((id) => state[id] === 'needs-auth');
+  const anyOn = ids.some((id) => !['off', 'unknown'].includes(state[id] || 'off'));
+  if (still.length) return { level: 'warn', still, pending: [] };
+  if (off) return { level: 'off', still: [], pending: [] };
+  if (pending.length) return { level: 'warn', still: [], pending };
+  return { level: anyOn ? 'ok' : 'info', still: [], pending: [] };
+}
+
+/**
+ * The MCP servers that need the person, for the status sentence (core/attention.js), from the
+ * state Add-ons, MCP servers is drawn from (mcpWindowState): each amber row (mcpRowState) and
+ * each tool whose MCP list could not be read, which the page shows as an amber line above the
+ * rows. Show goes to MCP servers.
+ */
+export function mcpNeeds(state) {
+  const clients = (Array.isArray(state?.clients) ? state.clients : []);
+  const ids = clients.map((c) => c.id);
+  const nameOf = (id) => clients.find((c) => c.id === id)?.name ?? CLIENTS[id]?.name ?? String(id);
+  const names = (list) => list.map(nameOf).join(' and ');
+  const place = 'mcp:mcp';
+  const needs = [];
+  for (const u of Array.isArray(state?.unreadable) ? state.unreadable : []) {
+    needs.push({ id: `mcp-unreadable-${u.clientId}`, level: 'warn', title: `Switchboard could not read the MCP servers of ${u.clientName ?? nameOf(u.clientId)}`, place });
+  }
+  for (const server of Array.isArray(state?.servers) ? state.servers : []) {
+    const row = mcpRowState(server, ids);
+    if (row.level !== 'warn') continue;
+    const name = server.label || server.name;
+    needs.push(row.still.length
+      ? { id: `mcp-still-on-${server.name}`, level: 'warn', title: `MCP server ${name} is switched off, but still on in ${names(row.still)}`, place }
+      : { id: `mcp-sign-in-${server.name}`, level: 'warn', title: `MCP server ${name} is waiting for a sign-in in ${names(row.pending)}`, place });
+  }
+  return needs;
 }

@@ -1,5 +1,7 @@
 // Generates the app icons from code so the repo ships no binary assets:
-// assets/tray.png (32px), assets/icon-256.png, build/icon.ico (PNG-compressed entry).
+// assets/tray.png (32px), assets/tray-attention.png (the same with a small amber dot, shown
+// while something needs the person; core/attention.js, trayIconFile), assets/icon-256.png,
+// build/icon.ico (PNG-compressed entry).
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -54,7 +56,11 @@ export function encodePng(size, rgba) {
 // 5x7 "S" glyph.
 const S = ['.XXXX', 'X....', 'X....', '.XXX.', '....X', '....X', 'XXXX.'];
 
-export function drawIcon(size) {
+// The amber of the window's "Needs you" state (--warn-fill in the dark theme), bright
+// enough to read on a light or a dark taskbar.
+const AMBER = [0xf5, 0x9e, 0x0b];
+
+export function drawIcon(size, { attention = false } = {}) {
   const px = Buffer.alloc(size * size * 4);
   const radius = Math.round(size * 0.22);
   const inCorner = (x, y) => {
@@ -85,7 +91,32 @@ export function drawIcon(size) {
       }
     }
   }
+  if (attention) drawAttentionDot(px, size);
   return px;
+}
+
+/**
+ * A small amber dot in the lower right corner, with a clear ring cut around it so it stays
+ * apart from the blue square on any taskbar colour. Edges are softened over one pixel.
+ */
+function drawAttentionDot(px, size) {
+  const r = size * 0.2;
+  const ring = Math.max(1, size / 16);
+  const cx = size - r - 0.5;
+  const cy = size - r - 0.5;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const d = Math.hypot(x - cx, y - cy);
+      if (d > r + ring + 0.5) continue;
+      const i = (y * size + x) * 4;
+      const fill = Math.max(0, Math.min(1, r + 0.5 - d));
+      if (fill > 0) {
+        px[i] = AMBER[0]; px[i + 1] = AMBER[1]; px[i + 2] = AMBER[2]; px[i + 3] = Math.round(255 * fill);
+      } else {
+        px[i + 3] = Math.round(px[i + 3] * Math.max(0, Math.min(1, d - (r + ring) + 0.5)));
+      }
+    }
+  }
 }
 
 export function encodeIco(pngBuffer, size) {
@@ -110,11 +141,12 @@ export function generate(rootDir = root) {
   const png32 = encodePng(32, drawIcon(32));
   fs.writeFileSync(path.join(rootDir, 'assets', 'icon-256.png'), png256);
   fs.writeFileSync(path.join(rootDir, 'assets', 'tray.png'), png32);
+  fs.writeFileSync(path.join(rootDir, 'assets', 'tray-attention.png'), encodePng(32, drawIcon(32, { attention: true })));
   fs.writeFileSync(path.join(rootDir, 'build', 'icon.ico'), encodeIco(png256, 256));
   return true;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   generate();
-  console.log('icons written: assets/tray.png, assets/icon-256.png, build/icon.ico');
+  console.log('icons written: assets/tray.png, assets/tray-attention.png, assets/icon-256.png, build/icon.ico');
 }

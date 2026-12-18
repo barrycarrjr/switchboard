@@ -5,6 +5,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { ensureDir, samePath, writeJsonAtomic } from './paths.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { t3SettingsFile } from './t3colors.js';
+import { stateTone } from './state-tones.js';
+import { commandError } from './command-text.js';
 
 // These lanes require an explicit choice. They never enter the account failover pool.
 export const ollamaLanes = ['14b', '7b'].map(size => ({
@@ -75,9 +77,28 @@ export function localPiState(value, { home = os.homedir() } = {}) {
   } catch (e) {
     return { ready: false, reason: 'not-set', message: e.message };
   }
+  let text = null;
+  try {
+    text = fs.readFileSync(piModelsFile(home), 'utf8');
+  } catch {}
+  return piStateOf(origin, text);
+}
+
+/** Where this computer's Pi keeps its model list. */
+function piModelsFile(home) {
+  return path.join(piFolder(home), 'agent', 'models.json');
+}
+
+/**
+ * localPiState's judgement of the model list's text, `null` when none could be read, so the
+ * reading that blocks (the command line, the window's page) and the one that does not (a
+ * status run, localPiStateWithoutBlocking) can never judge the same file differently.
+ */
+function piStateOf(origin, text) {
   let models = null;
   try {
-    models = JSON.parse(fs.readFileSync(path.join(piFolder(home), 'agent', 'models.json'), 'utf8'));
+    if (text === null) throw new Error('no model list');
+    models = JSON.parse(text);
   } catch {
     return { ready: false, reason: 'missing', message: 'This computer does not have the models yet. ' + LOCAL_PI_FIX };
   }
@@ -85,6 +106,25 @@ export function localPiState(value, { home = os.homedir() } = {}) {
     return { ready: false, reason: 'older', message: 'This computer has the models for another server address. ' + LOCAL_PI_FIX };
   }
   return { ready: true, reason: null, message: null };
+}
+
+/**
+ * localPiState read without holding the main process: the status answer reads it on every
+ * run of the checks, which must never wait on a file (core/attention.js). `readFile` exists
+ * for tests.
+ */
+async function localPiStateWithoutBlocking(value, { home = os.homedir(), readFile = fs.promises.readFile } = {}) {
+  let origin;
+  try {
+    origin = endpoint(value);
+  } catch (e) {
+    return { ready: false, reason: 'not-set', message: e.message };
+  }
+  let text = null;
+  try {
+    text = await readFile(piModelsFile(home), 'utf8');
+  } catch {}
+  return piStateOf(origin, text);
 }
 
 /**
@@ -235,8 +275,14 @@ export function savedFallback(settings) {
  * be chosen. `reason` is not-set, missing or older; `message` is the command line's words.
  */
 export function fallbackAvailability(settings, { home = os.homedir() } = {}) {
-  if (!settings?.ollamaEndpoint) return { can: false, reason: 'not-set', message: 'Configure Ollama first with t3 ollama <url>.' };
-  const pi = localPiState(settings.ollamaEndpoint, { home });
+  if (!settings?.ollamaEndpoint) return NO_SERVER_FOR_FALLBACK;
+  return availabilityOf(localPiState(settings.ollamaEndpoint, { home }));
+}
+
+const NO_SERVER_FOR_FALLBACK = Object.freeze({ can: false, reason: 'not-set', message: 'Configure Ollama first with t3 ollama <url>.' });
+
+/** fallbackAvailability's answer from this computer's Pi, as localPiState read it. */
+function availabilityOf(pi) {
   return pi.ready ? { can: true, reason: null, message: null } : { can: false, reason: pi.reason, message: pi.message };
 }
 
@@ -248,8 +294,25 @@ export function fallbackAvailability(settings, { home = os.homedir() } = {}) {
  * also when the fallback is off (then they say whether a model could be chosen).
  */
 export function savedFallbackNow(settings, { home = os.homedir() } = {}) {
+  return fallbackNowOf(settings, fallbackAvailability(settings, { home }));
+}
+
+/**
+ * savedFallbackNow for the status answer, read without holding the main process, with the
+ * saved address it was judged for (`endpoint`), so an answer kept from an earlier run is
+ * never read as one about another address (localModelsNeeds). With no fallback chosen there
+ * is nothing to judge, so nothing is read. `readFile` exists for tests.
+ */
+export async function savedFallbackNowWithoutBlocking(settings, { home = os.homedir(), readFile = fs.promises.readFile } = {}) {
+  const endpointNow = settings?.ollamaEndpoint || null;
+  if (!savedFallback(settings)) return { ...fallbackNowOf(settings, { can: null, reason: null, message: null }), endpoint: endpointNow };
+  const can = endpointNow ? availabilityOf(await localPiStateWithoutBlocking(endpointNow, { home, readFile })) : NO_SERVER_FOR_FALLBACK;
+  return { ...fallbackNowOf(settings, can), endpoint: endpointNow };
+}
+
+/** The saved fallback with whether it can run, as savedFallbackNow answers it. */
+function fallbackNowOf(settings, can) {
   const id = savedFallback(settings);
-  const can = fallbackAvailability(settings, { home });
   return { fallback: id, lane: id ? ollamaLanes.find(l => l.id === id) : null, ...can };
 }
 
@@ -261,6 +324,9 @@ export function fallbackCannotRunLine(now) {
   if (!now?.fallback || now.can) return null;
   return 'Fallback: ' + now.fallback + ' is chosen, but cannot run on this computer now: ' + now.message;
 }
+
+// The window's words for a model refused as the fallback because this computer cannot run it.
+const FALLBACK_REFUSED_WINDOW = 'Not saved: this computer cannot run that model now. Local models says why and how to fix it, under When no account can take a job.';
 
 /**
  * Choose that model, or switch it off ('off'), for the window and `t3 ollama fallback` alike.
@@ -276,7 +342,9 @@ export function setOllamaFallback(choice, { load = loadSettings, save = saveSett
   const settings = load();
   if (id !== null) {
     const can = fallbackAvailability(settings, { home });
-    if (!can.can) throw new Error(can.message);
+    // The command line's words hold its own command; the window has its own steps for the
+    // same fix on the page, so it is given words without one (core/command-text.js).
+    if (!can.can) throw commandError(can.message, { windowText: FALLBACK_REFUSED_WINDOW });
   }
   save({ ...settings, ollamaFallback: id });
   return { fallback: id };
@@ -416,7 +484,80 @@ export function localModelsState({ settings, distros = [], local = false, home =
     fallbackAvailable: { can: now.can, reason: now.reason },
     models: ollamaLanes.map(({ id, name, model }) => ({ id, name, model })),
     targets,
+    tones: LOCAL_MODELS_TONES,
   };
+}
+
+/**
+ * The tone of each state the Local models page draws, by its name in core/state-tones.js, so
+ * the page draws core's colour (the page decides only which state applies, with the age it
+ * knows) and test/ui-amber-counted.test.js can hold every amber one to localModelsNeeds, or
+ * to the uncounted answer of a check just done.
+ */
+const LOCAL_MODELS_TONES = Object.freeze(Object.fromEntries([
+  'ollama-server-reachable', 'ollama-server-not-working', 'ollama-server-not-checked', 'ollama-model-loaded',
+  'ollama-model-on-server', 'ollama-model-missing', 'ollama-model-unknown', 'ollama-handover-failed', 'ollama-fallback-cannot-run',
+].map(state => [state, stateTone(state)])));
+
+// The status answer no longer keeps the page's check of the server. A status run never asks
+// the server, so it cannot know whether the server answers or a model is missing; a check
+// kept from the window was filed under whatever address was saved when it landed (so two
+// checks that overlapped could be kept for the wrong address), and the command line could
+// never clear it. The answer of a check is shown on Local models as the result of something
+// just done, and is not counted.
+// /**
+//  * What the status answer keeps of a check of the server (checkOllama's answer): the saved
+//  * address it is about, whether the server answered as Ollama does, and the models it lacks.
+//  * Only a check of the saved address counts: one of a typed address that was not saved says
+//  * nothing about the saved server, so the earlier answer (`kept`) stands. `settings` are read
+//  * after the check, so an address the check just saved is the one it is about.
+//  */
+// export function keptOllamaCheck(kept, answer, settings) {
+//   if (!answer || (answer.typed && !answer.saved)) return kept ?? null;
+//   return {
+//     endpoint: settings?.ollamaEndpoint || null,
+//     ok: answer.ok === true,
+//     missing: answer.ok === true ? (answer.lanes ?? []).filter(l => !l.available).map(l => l.id) : [],
+//     at: answer.checkedAt ?? null,
+//   };
+// }
+
+/**
+ * What Local models draws in amber from saved state, as things that need the person, for the
+ * status answer (core/attention.js): the settings, and whether this computer can run the
+ * chosen fallback (savedFallbackNowWithoutBlocking, read by the last status run). It asks the
+ * server nothing and reads no file, so a status run never waits on it. Each one is amber on
+ * the page (LOCAL_MODELS_TONES): a try at adding the models to a T3 Code environment did not
+ * finish (the row it is listed on, until a later add finishes or Clear or Remove drops the
+ * record); the chosen fallback cannot run on this computer now. A reading about another saved
+ * address or another fallback is not used, so a change is never counted from a stale reading.
+ * What a check of the server found (not reachable, a model missing) is not here: only the
+ * page asks the server, so its answer is the result of something just done, shown where it
+ * was done and not counted.
+ */
+export function localModelsNeeds({ settings = {}, fallbackNow = null } = {}) {
+  const saved = settings?.ollamaEndpoint || null;
+  const needs = [];
+  const item = (id, title) => needs.push({ id, level: 'warn', title, place: 'local-models' });
+  // if (saved && check && check.endpoint === saved) {
+  //   if (!check.ok) item('ollama-server', 'The Ollama server did not pass its last check');
+  //   for (const id of check.missing ?? []) {
+  //     const lane = ollamaLanes.find(l => l.id === id);
+  //     if (lane) item(`ollama-model-${id}`, `${lane.name} is not on the Ollama server`);
+  //   }
+  // }
+  const handovers = settings?.ollamaHandovers && typeof settings.ollamaHandovers === 'object' && !Array.isArray(settings.ollamaHandovers)
+    ? settings.ollamaHandovers : {};
+  for (const [id, h] of Object.entries(handovers).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    // Listed on the page by its id (localModelsState), so a record it cannot list is not counted.
+    const target = targetFromId(id);
+    if (target && h && typeof h === 'object' && h.ok !== true) item(`ollama-handover-${id}`, `Adding the models to T3 Code did not finish (${targetLabel(target)})`);
+  }
+  const chosen = savedFallback(settings);
+  if (chosen && fallbackNow && fallbackNow.fallback === chosen && (fallbackNow.endpoint ?? null) === saved && fallbackNow.can === false) {
+    item('ollama-fallback', `${fallbackNow.lane?.name ?? chosen} is chosen for a job no account can take, but cannot run on this computer now`);
+  }
+  return needs;
 }
 
 /**

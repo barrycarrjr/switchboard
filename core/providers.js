@@ -7,6 +7,7 @@ import { freshPathDirs } from './env.js';
 import { agyUpdateClaim, markAgyCheckDone } from './agy-updates.js';
 import { cliLaunch } from './cli-launch.js';
 import { PROVIDERS } from './accounts.js';
+import { toolUpdateTone } from './state-tones.js';
 
 const run = promisify(execFile);
 
@@ -178,7 +179,20 @@ export async function detectTool(tool) {
   // itself instead, so the check is marked done first (see core/agy-updates.js).
   if (tool.id === 'antigravity') markAgyCheckDone();
   if (found.onPath) out.version = await binVersion(out.path, tool.versionArgs || ['--version']);
+  out.pathNote = offPathNote(out);
   return out;
+}
+
+/**
+ * What a tool that was found in a known install folder but not on PATH needs, in words: Open
+ * terminal and Sign in start a tool by name, so both fail until its folder is on PATH. Null
+ * for a tool that is on PATH, has no command, or is not installed. Its card on Command-line
+ * tools and its health check (core/doctor.js) say the same words.
+ */
+export function offPathNote(t) {
+  if (!t || t.installed !== true || !t.bin || t.onPath === true) return null;
+  const folder = t.path ? path.dirname(t.path) : null;
+  return `Open terminal and Sign in cannot start ${t.name}, because it is not on PATH. ${folder ? `Add ${folder} to PATH` : 'Add its folder to PATH'}, or install it again.`;
 }
 
 /**
@@ -189,7 +203,9 @@ export async function detectTool(tool) {
 export async function detectInstalled() {
   return Promise.all(TOOLS.map(async (tool) => {
     const found = await locate(tool);
-    return { id: tool.id, name: tool.name, bin: tool.bin ?? null, installed: found.path != null };
+    // return { id: tool.id, name: tool.name, bin: tool.bin ?? null, installed: found.path != null };
+    // Where it was found too, so the health checks can say when it is not on PATH.
+    return { id: tool.id, name: tool.name, bin: tool.bin ?? null, installed: found.path != null, onPath: found.onPath, path: found.path ?? null };
   }));
 }
 
@@ -282,7 +298,10 @@ export async function checkAllUpdates(detected, state = {}) {
   const out = {};
   await Promise.all(detected.filter((d) => d.installed).map(async (d) => {
     const tool = TOOLS.find((t) => t.id === d.id);
-    out[d.id] = await checkUpdate(tool, d.version, state);
+    // out[d.id] = await checkUpdate(tool, d.version, state);
+    // Each answer carries the tone its line is drawn in (core/state-tones.js).
+    const update = await checkUpdate(tool, d.version, state);
+    out[d.id] = { ...update, tone: toolUpdateTone(update) };
   }));
   return out;
 }

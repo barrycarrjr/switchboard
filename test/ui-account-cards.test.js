@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { accountBadge } from '../core/state-tones.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,9 +30,10 @@ const lift = lifter(HTML);
 const EMAIL = ['you', 'example.com'].join('@');
 const signedIn = (extra = {}) => ({ signedIn: true, level: 'ok', detail: 'Signed in', ...extra });
 const signedOut = () => ({ signedIn: false, level: 'warn', detail: 'Not signed in' });
-const CLAUDE = { id: 'claude', name: 'Claude Code', installed: true, hasQuota: false, quotaNote: 'No reading here.', usageTitle: 'Usage not reported', canSignOut: true, followsLanes: false, activeAccountId: 'claude-work' };
+// main.js gives each tool its accounts' badges from core (core/state-tones.js accountBadge).
+const CLAUDE = { id: 'claude', name: 'Claude Code', installed: true, hasQuota: false, quotaNote: 'No reading here.', usageTitle: 'Usage not reported', canSignOut: true, followsLanes: false, activeAccountId: 'claude-work', badges: { 'claude-work': accountBadge({ current: true }) } };
 
-const HELPERS = ['el', 'esc', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
+const HELPERS = ['el', 'esc', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
   'cardButton', 'cardArea', 'cardUsage', 'cardSignIn', 'setUsageSummary', 'showUsageState', 'accountBadge', 'attachMenu', 'closeMenus',
   'cardStateMark', 'cardLines', 'placeMenu', 'accountCard', 'ADD_ACCOUNT_NOTE', 'signInWaitCard', 'answerSignInWait', 'signInWatches',
   'watchSignInWait', 'themeChoiceStep', 'runOutChoiceGroup', 'antigravityInstallButton', 'antigravityShelfRow', 'MARK', 'healthCheckRow',
@@ -66,6 +68,9 @@ function load({ sb: sbOver = {}, page: pageOver = {} } = {}) {
   const listeners = [];
   const page = {
     toast: (m) => toasts.push(m),
+    // A message with something to act on stays under the tabs (actionNote); the tests read
+    // it beside the toasts, with its command after the words.
+    actionNote: (m, o) => toasts.push(o?.command ? `${m} ${o.command}` : m),
     renderAccounts: record('renderAccounts'),
     renderHealth: record('renderHealth'),
     openColorPicker: record('openColorPicker'),
@@ -183,13 +188,13 @@ test('a card opened last time opens again, a card that needs the person is open,
 
 test('a Details card with no lines of its own shows the person, if any, as its line', () => {
   const { cardShell } = load();
-  const { card } = cardShell({ titleId: 'b', title: 'Antigravity', person: 'Signed in with Google', badge: 'LIMIT REACHED', details: true });
+  const { card } = cardShell({ titleId: 'b', title: 'Antigravity', person: 'Signed in with Google', badge: accountBadge({ out: true }), details: true });
   assert.equal(outline(card.children[0]), lines(`
     header.account-head.stacked on:click
       div.head-row
         div.account-title
           h3.account-name id=b "Antigravity"
-          span.badge.default-badge.out-badge "LIMIT REACHED"
+          span.badge.default-badge.bad "LIMIT REACHED"
         div.account-actions
           button.details-btn type=button aria-label=Details for Antigravity aria-expanded=false on:click "Details<svg viewBox=\\"0 0 24 24\\" aria-hidden=\\"true\\"><path d=\\"M6 9l6 6 6-6\\"/></svg>"
       div.head-line "<div class=\\"account-person\\">Signed in with Google</div>"
@@ -210,7 +215,8 @@ test('the state is a dot and core\'s words, and an unknown one says when it was 
   const at = new Date(2026, 11, 17, 15, 45).getTime();
   const unknown = accountCardView({ tool: CLAUDE, account: { id: 'claude-x', provider: 'claude', label: 'X' }, login: null, checkedAt: at });
   const mark = cardStateMark(unknown);
-  assert.equal(mark.className, 'state unknown');
+  // Core's unknown tone is the grey Off state, the shared status mark's word for it.
+  assert.equal(mark.className, 'state off');
   assert.equal(mark.children[1].textContent, `Sign-in not known · checked ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
 });
 
@@ -627,8 +633,9 @@ test('a Health row shows the window\'s words with the fix on the same line, and 
   const page = load();
   const check = { id: 'cred-claude-work', level: 'warn', title: 'Claude Code Work is not signed in', detail: 'Not signed in. Sign in with: claude auth login --claudeai', windowDetail: 'Not signed in.', fix: { action: 'signin', args: { id: 'claude-work' }, label: 'Sign in' } };
   const row = page.healthCheckRow(check);
+  // The row carries its check's id, so Show on the status sentence can bring it into view.
   assert.equal(outline(row), lines(`
-    div.hc.warn
+    div.hc.warn data-check=cred-claude-work
       div.hi "!"
       div.hm "Claude Code Work is not signed in<span>Not signed in.</span>"
       button.btn on:click "Sign in"
@@ -729,12 +736,14 @@ test('the stylesheet rules the account card work added are pinned whole', () => 
     '  .head-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:3px;font-size:.74rem;line-height:1.4;min-width:0}',
     '  .head-line .account-person{margin-top:0;min-width:0}',
     '  .head-line.quiet{color:var(--muted)}',
+    "  /* The one status mark every page uses (statusMark): a round dot in the state's colour and",
+    '     the words. Green OK keeps the ink colour so a page full of good rows stays calm; the',
+    "     other three colour their words as well. An account's own colour is a square",
+    '     (.account-dot, .color-dot), so it cannot be read as one of these. */',
     '  .state{display:inline-flex;align-items:center;gap:6px;font-size:.76rem;font-weight:600;color:var(--ink);white-space:nowrap}',
-    '  .state i{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:0 0 auto}',
-    '  .state.warn{color:var(--warn)}',
-    '  .state.warn i{background:var(--warn)}',
-    '  .state.unknown{color:var(--muted)}',
-    '  .state.unknown i{background:var(--muted)}',
+    '  .state i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto}',
+    '  .state.warn,.state.bad,.state.off,.state.unknown{color:var(--tone)}',
+    '  .state + .state{margin-left:8px}',
     '  .details-btn{font:inherit;font-size:.78rem;font-weight:500;min-height:32px;border:0;background:none;color:var(--muted);padding:0 0 0 3px;cursor:pointer;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}',
     '  .details-btn:hover{color:var(--accent)}',
     '  .details-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}',

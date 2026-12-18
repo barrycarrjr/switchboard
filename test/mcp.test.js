@@ -7,6 +7,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tempDir } from '../test-support/tempdir.js';
 import {
+  mcpFilesStamp,
+  readsOnce,
   FEATURED,
   CLIENTS,
   isValidServerName,
@@ -52,6 +54,8 @@ import {
   addFailureReason,
   addServerToTools,
   mcpWindowState,
+  mcpRowState,
+  mcpNeeds,
   mcpBrowseState,
   unreadableConfigLines,
   withUnknownTools,
@@ -2222,6 +2226,11 @@ test('the MCP servers page is sent each server with the reasons its tools cannot
   assert.deepEqual(state.unreadable, []);
   const failing = mcpWindowState({ registry: { servers: [] }, clients: HERE, sync: () => { throw new Error('a list is locked'); }, read: noReads });
   assert.deepEqual(failing.servers, [], 'a share that fails does not stop the page');
+  // Each row carries its colour from core (mcpRowState), the one the status sentence counts;
+  // a catalogue caveat does not make it amber.
+  assert.deepEqual(row.row, mcpRowState(row, HERE.filter((c) => c.available).map((c) => c.id)));
+  assert.notEqual(row.row.level, 'warn', 'a server with only a caveat is not amber');
+  assert.deepEqual(mcpNeeds(state), []);
 });
 
 test('a tool whose list could not be read shows as not known on each row of both MCP pages, and the command line\'s rows are as before', () => {
@@ -2330,7 +2339,11 @@ test('Add to my tools tries only the tools here, and a chosen id that is not one
 test('each MCP bridge handler is one line that hands its work to core', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
-  assert.match(main, /ipcMain\.handle\('sb:mcpState', async \(\) => mcpWindowState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\) \}\)\);/);
+  // The state is core's; the handler also notes which servers need the person, so the status
+  // sentence follows what the page shows (core/attention.js).
+  // assert.match(main, /ipcMain\.handle\('sb:mcpState', async \(\) => \{\n\s+const state = mcpWindowState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\) \}\);\n\s+attention\.notice\('mcp', JSON\.stringify\(mcpNeeds\(state\)\)\);\n\s+return state;\n\}\);/);
+  // It also keeps the answer for the status run, with the fingerprint of the files taken first.
+  assert.match(main, /ipcMain\.handle\('sb:mcpState', async \(\) => \{\n\s+const clients = await cachedMcpClients\(\);\n\s+const key = await mcpKey\(clients\);\n\s+const state = mcpWindowState\(\{ registry: loadServers\(\), clients \}\);\n\s+const needs = mcpNeeds\(state\);\n\s+sharedNeeds\.set\('mcp', key, needs\);\n\s+attention\.notice\('mcp', JSON\.stringify\(needs\)\);\n\s+return state;\n\}\);/);
   assert.match(main, /ipcMain\.handle\('sb:mcpBrowse', async \(_e, \{ query = '', category = '' \} = \{\}\) => mcpBrowseState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\), query, category \}\)\);/);
   assert.match(main, /ipcMain\.handle\('sb:mcpAddToTools', async \(_e, name, clientIds = null\) => addServerToTools\(resolveServer\(name\), await cachedMcpClients\(\), clientIds\)\);/, 'the window adds with Switchboard\'s own environment, as the command line does');
   assert.match(main, /ipcMain\.handle\('sb:mcpRegister', \(_e, clientId, name\) => registerAndConfirm\(clientId, resolveServer\(name\)\)\);/);
@@ -2374,3 +2387,54 @@ test('a tool already signed in, and a server with nothing to sign in to, are sai
   assert.equal(started.line, 'Claude Code: added.', 'a program the tool starts itself has no sign-in to mention');
 });
 
+
+test('one pass over the MCP lists reads and parses each config file once; a single question reads it afresh', () => {
+  const dir = tempDir('sb-mcp-test-');
+  const a = path.join(dir, 'a.json');
+  const b = path.join(dir, 'b.json');
+  fs.writeFileSync(a, JSON.stringify({ mcpServers: { one: { url: 'https://one.example.com/mcp' } }, history: 'x'.repeat(1000) }));
+  fs.writeFileSync(b, JSON.stringify({ mcpServers: { two: { command: 'npx' } } }));
+  const counted = (fn) => {
+    const reads = new Map();
+    const real = fs.readFileSync;
+    fs.readFileSync = (file, ...rest) => { reads.set(file, (reads.get(file) ?? 0) + 1); return real(file, ...rest); };
+    try { fn(); } finally { fs.readFileSync = real; }
+    return reads;
+  };
+  const pass = readsOnce();
+  let servers;
+  let names;
+  const once = counted(() => {
+    servers = registeredServers('claude', [a, b], pass);
+    registeredServers('claude', [a, b], pass);
+    names = readServerNames('claude', [a, b], pass);
+  });
+  assert.deepEqual(servers.map((x) => x.name), ['one', 'two']);
+  assert.deepEqual(names, { names: ['one', 'two'], unreadable: false, unreadableCount: 0, partial: false });
+  assert.deepEqual([once.get(a), once.get(b)], [1, 1], 'three questions, one read of each file');
+  const fresh = counted(() => {
+    registeredServers('claude', [a, b]);
+    readServerNames('claude', [a, b]);
+  });
+  assert.deepEqual([fresh.get(a), fresh.get(b)], [2, 2], 'without a pass, each question reads the file now');
+  // The window's whole pass (mcpWindowState) asks all three questions of each file and reads it once.
+  let drawn = null;
+  const whole = counted(() => { drawn = mcpWindowState({ registry: { servers: [], disabled: [] }, clients: [{ id: 'claude', name: 'Claude Code', available: true }], sync: () => {}, configFiles: () => [a, b], read: { auth: () => null, tools: () => 0 } }); });
+  assert.deepEqual(drawn.servers.filter((x) => x.state.claude !== 'off').map((x) => x.name).sort(), ['one', 'two']);
+  assert.deepEqual(drawn.unreadable, []);
+  assert.deepEqual([whole.get(a), whole.get(b)], [1, 1], 'one read of each file for the whole pass');
+  // A file that will not parse is still told apart from one that is not there.
+  fs.writeFileSync(b, '{ not json');
+  assert.deepEqual(readServerNames('claude', [a, b, path.join(dir, 'missing.json')], readsOnce()), { names: ['one'], unreadable: true, unreadableCount: 1, partial: true });
+});
+
+test('the fingerprint of the MCP files changes when one of them does, and only then', async () => {
+  const dir = tempDir('sb-mcp-test-');
+  const servers = path.join(dir, 'mcp.json');
+  fs.writeFileSync(servers, '{"servers":[]}');
+  const first = await mcpFilesStamp([], { serversFile: servers });
+  assert.equal(await mcpFilesStamp([], { serversFile: servers }), first);
+  fs.writeFileSync(servers, '{"servers":[{"name":"x","url":"https://x.example.com/mcp"}]}');
+  assert.notEqual(await mcpFilesStamp([], { serversFile: servers }), first);
+  assert.match(await mcpFilesStamp([], { serversFile: path.join(dir, 'gone.json') }), /\|-$/, 'a file that is not there is part of it too');
+});

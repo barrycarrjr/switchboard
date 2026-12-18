@@ -108,8 +108,8 @@ It does not check:
 | Installing and opening tools | Tools (tab), with Command-line tools, Desktop apps and Local models | Install, update and open the AI coding tools on this computer. | `switchboard providers` |
 | Models on your own server | Local models (a sub-page of Tools): the Ollama server row, with Check, Change address and Check and save (an address is saved only once both models are on that server; a check that fails says why, such as nothing answered, a redirect, or https typed for a plain http server, and when it ran); one row per model: Loaded and ready, On the server, not loaded, On the server (whether it is loaded is not known), Not on the server, or Not known with the age of the last check; a reading older than a minute says when it was taken | Qwen coding models that run on your own Ollama server instead of a paid account, for T3 Code to use. Skip this unless you run one. | `switchboard t3 ollama` |
 | A model the server has in memory | Loaded and ready | Loaded and ready means the server has the model in memory, so it answers at once. One that is not loaded still works; its first answer takes longer while it loads. | warm (`switchboard t3 ollama`; a model on the server and not loaded is `available`) |
-| Giving the models to T3 Code | Use in T3 Code: a tick for each T3 Code environment (those set up on Other places, those Switchboard gave the models to, this computer and each WSL distro found), Another computer (ssh) for a computer that already runs T3 Code, and Add the models to T3 Code; each says "Both models added 2 hours ago.", that Switchboard has no record of adding them there so whether they are there is not known, that they were added for an older server address, or why the last try did not finish (This computer is read directly, from Pi's model list and T3 Code's own settings: both models are here only when both have them; otherwise Pi here is set up for the saved server address but T3 Code here does not list Ollama VM yet, they are not here yet, or they are for an older server address, and a last try that did not finish is said there too); a row whose last try did not finish is never ticked for you and has Clear; a computer known only by Switchboard's record has Remove; each drops only Switchboard's record of adding the models | Each T3 Code environment you tick gets both models. In a new T3 Code chat, choose Ollama VM, then the model. | `switchboard t3 setup <targets> --ollama-only`; Remove and Clear have no command (`switchboard t3 forget <target>` forgets a T3 Code environment set up for lending, which they never do) |
-| Where a job goes when no account can take it | When no account can take a job: Off, Qwen2.5-Coder 14B, Qwen2.5-Coder 7B (Off until someone chooses a model; a model only once this computer has the models, otherwise "Not available yet" with the reason and how to fix it; a chosen model that can no longer run says "<model> is chosen, but cannot run on this computer now:" with the reason) | When none of your accounts can start a job from switchboard run, Pi runs it here, on this computer, with the model you choose from your Ollama server. Off unless you choose one. Only a job that is nothing but a prompt of several words in quotes moves; every other job stops as before. | `switchboard t3 ollama fallback`; for one run, `switchboard run --fallback-lane` |
+| Giving the models to T3 Code | Use in T3 Code: a tick for each T3 Code environment (those set up on Other places, those Switchboard gave the models to, this computer and each WSL distro found), a box labelled Another computer (ssh host or alias) for a computer that already runs T3 Code, and Add the models to T3 Code; each says "Both models added 2 hours ago.", that Switchboard has no record of adding them there so whether they are there is not known, that they were added for an older server address, or why the last try did not finish (This computer is read directly, from Pi's model list and T3 Code's own settings: both models are here only when both have them; otherwise Pi here is set up for the saved server address but T3 Code here does not list Ollama VM yet, they are not here yet, or they are for an older server address, and a last try that did not finish is said there too); a row whose last try did not finish is marked Last add did not finish (amber), is never ticked for you and has Clear; a computer known only by Switchboard's record has Remove; each drops only Switchboard's record of adding the models | Each T3 Code environment you tick gets both models. In a new T3 Code chat, choose Ollama VM, then the model. | `switchboard t3 setup <targets> --ollama-only`; Remove and Clear have no command (`switchboard t3 forget <target>` forgets a T3 Code environment set up for lending, which they never do) |
+| Where a job goes when no account can take it | When no account can take a job: Off, Qwen2.5-Coder 14B, Qwen2.5-Coder 7B (Off until someone chooses a model; a model only once this computer has the models, otherwise "Not available yet" with the reason and how to fix it; a chosen model that can no longer run is marked Cannot run here now (amber) and says "<model> is chosen, but cannot run on this computer now:" with the reason) | When none of your accounts can start a job from switchboard run, Pi runs it here, on this computer, with the model you choose from your Ollama server. Off unless you choose one. Only a job that is nothing but a prompt of several words in quotes moves; every other job stops as before. | `switchboard t3 ollama fallback`; for one run, `switchboard run --fallback-lane` |
 | A terminal on one account | Open terminal (on each account card, on each installed tool's card on Command-line tools, and Open a terminal in the tray menu) | Opens that tool on that account in a new terminal. Only that window uses it. | |
 | A bot or script | Background programs (on Health, Checks) | A bot or script with no window. Switchboard shows whether it is running. | |
 | Rules, skills and MCP servers | Add-ons | Rules, skills and MCP servers. Set them up once here and switch them on for the tools you choose. | `switchboard customizations` |
@@ -138,10 +138,99 @@ It does not check:
 | The two usage windows | new terminals; five-hour limit; week (on a meter: Five-hour, Week (all models), Gemini (five-hour), Claude & GPT (week)) | Not shown: this row records a change of words rather than a thing to explain. Each of the three names is used where it applies, and the word session is used for neither. | 5h, wk (the tray's short hover text keeps these too, because Windows gives it about 127 characters) |
 | How much is used | usage limit, LIMIT REACHED, NEARLY AT LIMIT | Not shown: each card's meters say it with their own numbers and reset times. The line would be: How much of the plan's limit is used, and when it resets. | quota |
 | Billing by use | Pay per use (API key), Spending limit, Set spending limit (a switching list row says "Pay per use (API key) · Spending limit $5", or "No spending limit, so this row is skipped" with Set spending limit; the add form offers "Pay per use (API key, needs a spending limit)") | Not shown: each row says its own billing and spending limit. The line would be: Billed for what you use, not by a monthly plan. Switchboard skips the row until a spending limit above zero is set. | metered, budget |
-| The panel one tray click opens | Usage Monitor | The small panel that one click on the tray icon opens. It shows usage and changes nothing. | |
+| The panel one tray click opens | Usage Monitor (footer: "Updated 11:47 AM. To switch accounts, open Switchboard."; a meter's reset reads "Resets Sun 5:45 PM"; at the right end of an account card on the switching list "next" or "then" after the account new terminals use, which alone is marked NEW TERMINALS whether or not it is on the list, only while Switch automatically is on and the tool is on the switching list; nothing for a tool with one account, and nothing while new terminals use a folder that is none of the accounts) | The small panel that one click on the tray icon opens. It shows usage and changes nothing. | |
 | Taking something off a list | Remove (and Cancel key for an access key) | Not shown: Remove sits in each card's and each switching list row's "..." menu, and each confirm box says what goes (below). The line would be: Takes it off Switchboard's list. Where something else goes with it, a confirm box says what. | unregister, forget |
 | Signing in once more | Sign in again (Sign in when it is not signed in); the card that waits for the sign-in says "Waiting for you to sign in to Work in the terminal that just opened.", and after five minutes "Not signed in to Work yet." when the account reads as signed out, "Switchboard has not seen a sign-in to Work yet." when its sign-in cannot be read, or "Switchboard has not seen a new sign-in to Work yet." after Sign in again on an account that was signed in (that one wins, whatever its sign-in reads now) | Not shown: it is a button on a card that needs it and in the "..." menu otherwise. The line would be: Opens the tool's own sign-in for this account. | |
 | More on a card | Show details, Hide details (for every card at once), Details (on each card) | Not shown: the Details button opens the card in place, which says it. The line would be: Opens a card to show its sign-in and extra usage. | |
+
+## States, boxes and messages
+
+The same four states are used on every page and in the Usage Monitor, always as a colour
+with words, never a colour alone:
+
+- Green, OK: "Signed in", "Ready", "Installed, up to date", "Operational".
+- Amber, needs you: "Not signed in", "Needs a new sign-in", "NEARLY AT LIMIT", "Out of date", "1 sign-in left".
+- Red, not working: "LIMIT REACHED", "Not working", a refused request.
+- Grey, off or not known: "Sign-in not known", a server switched off, a service with no
+  live check, "Not signed in" on the Antigravity card and the cards under "Other tool
+  accounts" (Switchboard does not switch those accounts), a tool's "Installed, update
+  available" (bold, beside its Update button), and the caution inside the lending step that
+  no account is approved yet.
+
+Blue is never a state: it marks buttons, links, the lit tab, the NEW TERMINALS label with
+the edge of the card new terminals use, a box around a step under way (Getting started, a
+sign-in being waited for, setting up shared rules), and the edge of a message under the tab
+strip that carries something to act on. No status text is blue. "not on PATH" beside a tool
+is amber: Open terminal and Sign in cannot start it, and the line under the card says which
+folder to add to PATH. An account's own colour
+is a small square wherever it is shown, so it is never read as one of the round state dots.
+A T3 Code environment that is set up but still needs a sign-in of its own there reads
+"Ready" with an amber "1 sign-in left" (or "2 sign-ins left").
+
+Which of the four a state gets is decided once, in `core/state-tones.js`, and every page and
+the Usage Monitor take it from there: a signed-out account reads "Not signed in" in amber on
+its card, its switching list row and in the Usage Monitor, and "Limit reached" is red on the
+Switching list as LIMIT REACHED is on the card. A lent request that was moved to another
+account and then failed is red, never green.
+
+A box on a row with other boxes has a short label above it and only a short example inside:
+Who is it for? and Who may connect (Make access key), Where and Another computer (ssh host
+or alias) (Set up an environment), Account and Billed as (adding a row to the switching
+list), Name, Address or command and Extra arguments (optional) (an MCP server of your own),
+Short name and What it does (a new skill), Name, Prompt to run and How often (a scheduled
+prompt), Name and Text in its command line (a background program), Repository (where
+updates come from).
+
+One status sentence sits under the tab strip, at the top of the Usage Monitor and first in
+the tray hover text, decided in one place so the three never disagree: "Nothing needs you.
+Switching: automatic. Lending: on." (Switching is automatic, tell me or off, after "When an
+account runs out"), or "2 things need you: Claude Code Work is not signed in. Lending is
+off. Show", where Show opens the tab of the first thing (a health check is brought into
+view on Health; lending on Other places). The window names three things and counts the
+rest ("And 2 more."); the tray hover names as many as fit. Before the health checks have run
+once it starts "Not checked yet." Lending being off needs you only when something depends on
+it: lending was turned on but is not running, or an access key or a T3 Code environment is
+set up. A health check is named by what needs you ("Claude Code Work needs a new sign-in"),
+never by words that say what is fine. Besides lending, the sentence counts exactly these
+amber and red marks: the Usage Monitor's warnings ("Update available", "No accounts set up
+yet", a tool pointed at a folder that is not one of your accounts); one of Switchboard's own
+accounts that is not signed in or needs a new sign-in; a tool that is installed but not on
+PATH; a switching list row that is not signed in, has no spending limit or names an account
+no longer on Switchboard's list; a T3 Code environment that is out of date or not working
+(Health judges it exactly as Other places does) and a sign-in T3 Code still needs there; an
+MCP server waiting for a sign-in or still on in a tool where it was switched off, a tool
+whose MCP list cannot be read; shared rules or skills out of step; and on Local models "Last
+add did not finish" on a T3 Code environment and "Cannot run here now" under a chosen
+fallback (a server not checked yet, a model not loaded or not known, and the fallback's note
+while none is chosen are grey). Each account is
+counted once: a pay per use row with no spending limit whose account is also not signed in
+is counted for its sign-in alone, as the row shows. Four kinds of amber and red are not
+counted. Three because nothing can be done about them here but wait: usage nearing or at a
+limit (NEARLY AT LIMIT, LIMIT REACHED, "Limit reached" on a row, a meter) or a usage reading
+that failed; a vendor's own service status on Health; and Recent activity, the record of
+requests already answered. The fourth is the result of something you just did, shown where
+you did it: on Local models the answer of a check of the server ("Nothing answered at that
+address", "Not on the server"; only that page asks the server, so the sentence cannot know),
+the note under the address box after Check and save, and the red lines of Last add; the
+lines of Add to my tools; and the card that waits for a sign-in you just started. What lasts
+is counted where it lasts ("Last add did not finish" on the row). While
+something needs you the tray icon has a small amber dot. The sentence, the Health dot, the
+tray icon and hover and the Usage Monitor are always redrawn together from one answer, and
+the checks behind it run again soon after a sign-in lands, an account is added or removed,
+lending is turned on or off, a key is made or cancelled, a T3 Code environment, the
+switching list, a spending limit or an approval changes (in the window or from a terminal),
+the Local models server address, its chosen fallback or a try at adding the models changes,
+lending finishes starting, a rules or skills sync writes or fails something, the shared AI
+folder changes, or Add-ons shows MCP servers, rules or skills differently from the last run;
+a request lending serves starts nothing.
+
+A message that carries something to act on stays under the tab strip with Dismiss (and
+Copy, when it holds a command): Sign in after an account is added (the sign-in for that
+account's own folder, offered only when that folder is not already signed in), a key or an
+address that could not be put on the clipboard, an update check that needs `gh auth login`
+or the GitHub CLI, a sign-out that could not finish (with Open terminal on that same
+account and the sign-out to type there, never a command to copy), a rule file outside the shared AI folder, and a next step only you can
+take. A quick confirmation still shows briefly at the bottom of the window.
 
 ## What each Remove takes away
 

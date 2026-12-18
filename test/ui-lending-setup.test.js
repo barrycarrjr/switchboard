@@ -28,7 +28,7 @@ function page({ place = 'wsl', confirmAnswer = true, answers = {}, roots = [], l
   const opened = [];
   const asked = [];
   const p = loadPage(
-    ['DETAILS_ARROW', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'madeKeyFrom', 'copyConnectLine', 'putKeyIntoWsl', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox', 'lendingFoldCard', 'lendingStatusRow', 'goToNextLendingStep'],
+    ['DETAILS_ARROW', 'LENDING_SETUP_WORDS', 'STATUS_TONES', 'statusTone', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'madeKeyFrom', 'copyConnectLine', 'putKeyIntoWsl', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox', 'lendingFoldCard', 'lendingStatusRow', 'goToNextLendingStep'],
     ['lendingSetupBox', 'chooseLendingPlace', 'lendingFoldCard', 'lendingStatusRow'],
     {
       lets: { lendingPlace: place, lastLendingSetup: last, lastMadeAccessKey: null, openGatewayQuickConnectKeyId: null },
@@ -279,7 +279,7 @@ test('with no Claude Code account, step 1 opens Accounts', async () => {
 });
 
 test('the five second redraw never waits for the place choice, and puts the keyboard back on the chosen place without scrolling', () => {
-  const pageWith = (place) => loadPage(['DETAILS_ARROW', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox', 'gatewayRedrawWaits', 'focusedLendingPlace', 'refocusLendingPlace'], ['gatewayRedrawWaits', 'lendingSetupBox', 'focusedLendingPlace', 'refocusLendingPlace'], {
+  const pageWith = (place) => loadPage(['DETAILS_ARROW', 'LENDING_SETUP_WORDS', 'STATUS_TONES', 'statusTone', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox', 'gatewayRedrawWaits', 'focusedLendingPlace', 'refocusLendingPlace'], ['gatewayRedrawWaits', 'lendingSetupBox', 'focusedLendingPlace', 'refocusLendingPlace'], {
     lets: { lendingPlace: place, lastLendingSetup: null, lastMadeAccessKey: null, openGatewayQuickConnectKeyId: null },
     globals: { sb: {}, toast: () => {}, renderGateway: () => {}, openTab: () => {}, confirm: () => true },
   });
@@ -326,7 +326,7 @@ test('the five second redraw never waits for the place choice, and puts the keyb
 });
 
 test('step 3\'s Who may connect never holds the redraw, and gets the keyboard back without scrolling when the tab had to be drawn whole', () => {
-  const p = loadPage(['DETAILS_ARROW', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox', 'gatewayRedrawWaits', 'focusedLendingWho', 'refocusLendingWho'], ['gatewayRedrawWaits', 'lendingSetupBox', 'focusedLendingWho', 'refocusLendingWho'], {
+  const p = loadPage(['DETAILS_ARROW', 'LENDING_SETUP_WORDS', 'STATUS_TONES', 'statusTone', 'lendingNoteHtml', 'stepMark', 'cardButton', 'themeChoiceStep', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox', 'gatewayRedrawWaits', 'focusedLendingWho', 'refocusLendingWho'], ['gatewayRedrawWaits', 'lendingSetupBox', 'focusedLendingWho', 'refocusLendingWho'], {
     lets: { lendingPlace: 'wsl', lastLendingSetup: null, lastMadeAccessKey: null, openGatewayQuickConnectKeyId: null },
     globals: { sb: {}, toast: () => {}, renderGateway: () => {}, openTab: () => {}, confirm: () => true },
   });

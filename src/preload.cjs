@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('sb', {
   install: (toolId, mode) => ipcRenderer.invoke('sb:install', toolId, mode),
   doctor: (opts) => ipcRenderer.invoke('sb:doctor', opts),
   attention: () => ipcRenderer.invoke('sb:attention'),
+  status: () => ipcRenderer.invoke('sb:status'),
   isWindowShown: () => ipcRenderer.invoke('sb:isWindowShown'),
   providerHealth: (force = false) => ipcRenderer.invoke('sb:providerHealth', force),
   updates: () => ipcRenderer.invoke('sb:updates'),
@@ -137,4 +138,7 @@ contextBridge.exposeInMainWorld('sb', {
   onNavigate: (cb) => ipcRenderer.on('sb:navigate', (_e, hash) => cb(hash)),
   onWindowShown: (cb) => ipcRenderer.on('sb:windowShown', () => cb()),
   onEverydayChanged: (cb) => ipcRenderer.on('sb:everydayChanged', () => cb()),
+  // The status answer the tray and the Usage Monitor were just drawn from, for the window's
+  // sentence and Health dot (src/main.js refreshTray).
+  onStatus: (cb) => ipcRenderer.on('sb:statusChanged', (_e, status) => cb(status)),
 });

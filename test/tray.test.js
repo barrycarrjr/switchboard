@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAntigravityUsage } from '../core/quota.js';
 import { withoutComments } from '../test-support/code-only.js';
-import { colorDotBitmap, trayModel, trayTooltip, trayFlyoutModel, accountNote, accountUsage, noteSaysOut, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
+import { statusView } from '../core/attention.js';
+import { colorDotBitmap, orderWords, trayModel, trayWarnings, trayWarningNeeds, trayTooltip, trayFlyoutModel, accountNote, accountUsage, noteSaysOut, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
 
 /**
  * The tray menu is the part of Switchboard most people see most days, and until the rows
@@ -669,16 +670,26 @@ test('an account row and its terminal entry carry the account color, and a plain
   assert.equal(kinds(rows, 'account')[0].label, 'Main Account', 'the color never changes the words on the row');
 });
 
-test('the tray swatch is a round dot of exactly that color on a clear background', () => {
+test('the tray swatch is exactly that color on a clear background', () => {
   const dot = colorDotBitmap('#2563eb');
   assert.equal(dot.width, 16);
   assert.equal(dot.height, 16);
   assert.equal(dot.buffer.length, 16 * 16 * 4);
   const pixel = (x, y) => [...dot.buffer.subarray((y * 16 + x) * 4, (y * 16 + x) * 4 + 4)];
   assert.deepEqual(pixel(8, 8), [0xeb, 0x63, 0x25, 255], 'the middle is the color itself, stored blue first');
-  assert.deepEqual(pixel(0, 0), [0, 0, 0, 0], 'the corners stay see-through, so it reads as a dot');
+  assert.deepEqual(pixel(0, 0), [0, 0, 0, 0], 'the edge stays see-through, so the swatch sits apart from the words');
   assert.equal(colorDotBitmap('blue'), null, 'a value that is not hex draws nothing');
   assert.equal(colorDotBitmap(null), null);
+});
+
+test('the tray menu draws an account\'s color as a small square, as the window and the Usage Monitor do, never as a round state dot', () => {
+  const dot = colorDotBitmap('#2563eb');
+  const alpha = (x, y) => dot.buffer[(y * 16 + x) * 4 + 3];
+  // Near the corner of the square a round dot of the same size would be see-through.
+  assert.equal(alpha(3, 3), 255);
+  assert.equal(alpha(12, 12), 255);
+  assert.equal(alpha(3, 12), 255);
+  assert.equal(alpha(1, 8), 0, 'with a clear edge around it');
 });
 
 test('an account with no color still takes a dot-sized space once a neighbour has one', () => {
@@ -747,7 +758,7 @@ test('trayFlyoutModel badges 100%-used accounts as LIMIT REACHED instead of NEAR
   const exhausted = claude.accounts.find((a) => a.id === 'claude-default');
   assert.equal(exhausted.badge, 'LIMIT REACHED');
   assert.match(exhausted.note, /^out/);
-  assert.equal(exhausted.badgeTone, 'err');
+  assert.equal(exhausted.badgeTone, 'bad', 'red, the tone the window\'s card gives LIMIT REACHED');
   assert.equal(exhausted.noteChip, null, 'the note says what the badge says, so no chip repeats it');
 });
 
@@ -762,13 +773,14 @@ test('the Usage Monitor draws the badge words and colour the panel model gives i
     signedIn: { 'claude-default': true, 'claude-account-2': true, 'codex-default': true },
   });
   for (const a of flyout.providers.flatMap((p) => p.accounts)) {
-    if (a.badge) assert.ok(['current', 'err', 'warn'].includes(a.badgeTone), `${a.badge} has a colour`);
+    if (a.badge) assert.ok(['current', 'bad', 'warn'].includes(a.badgeTone), `${a.badge} has a colour`);
     else assert.equal(a.badgeTone, null);
   }
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const panel = fs.readFileSync(path.join(root, 'src', 'ui', 'usage-monitor.html'), 'utf8');
   assert.match(panel, /b\.textContent = a\.badge;/);
   assert.match(panel, /n\.textContent = a\.noteChip;/);
+  assert.match(panel, /n\.className = 'badge note ' \+ toneClass\(a\.noteTone\);/, 'the chip takes core\'s tone too');
   assert.doesNotMatch(panel, /a\.badge === '|a\.note !== '|a\.note\.startsWith\(/,
     'the panel does not repeat the wording rules core/tray.js decides');
 });
@@ -827,12 +839,13 @@ test('main window and Usage Monitor share Light / Dark / System theme and green/
   assert.match(usageMonitorHtml, /function applyFlyoutTheme\(info\)/);
   assert.match(usageMonitorHtml, /function bindAccountHover\(el, text\)/);
   assert.match(usageMonitorHtml, /function attachRowResizer\(group, getGroups\)/);
-  assert.match(usageMonitorHtml, /--bar-good: #107c41;/);
-  assert.match(usageMonitorHtml, /--bar-warn: #d99a00;/);
-  assert.match(usageMonitorHtml, /--bar-hot: #d13438;/);
-  assert.match(usageMonitorHtml, /\.meter-left\.good \{ color: var\(--bar-good\); \}/);
-  assert.match(usageMonitorHtml, /\.meter-left\.warn \{ color: var\(--bar-warn\); \}/);
-  assert.match(usageMonitorHtml, /\.meter-left\.hot \{ color: var\(--bar-hot\); \}/);
+  // The bars and the words beside them take the shared state colours (test/ui-status.test.js
+  // keeps the window's and the Usage Monitor's copies equal): green, amber and red fills.
+  assert.match(usageMonitorHtml, /--ok-fill: #107c41;/);
+  assert.match(usageMonitorHtml, /--warn-fill: #d99a00;/);
+  assert.match(usageMonitorHtml, /--bad-fill: #d13438;/);
+  assert.match(usageMonitorHtml, /\.meter-left\.good,\s*\.meter-left\.warn,\s*\.meter-left\.hot \{ color: var\(--tone\); \}/);
+  assert.match(usageMonitorHtml, /\.bar\.warn > i,\s*\.bar\.hot > i \{ background: var\(--tone-fill\); \}/);
   assert.match(usageMonitorHtml, /\.meter-name \{\s*color: var\(--ink\);/);
   assert.match(usageMonitorHtml, /grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 320px\), 1fr\)\)/);
   const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
@@ -847,3 +860,132 @@ test('main window and Usage Monitor share Light / Dark / System theme and green/
 
 
 
+
+// The status sentence comes first in the hover text, as under the window's tab strip and at
+// the top of the Usage Monitor, and the whole still fits in what Windows shows.
+test('the hover starts with the status sentence and fits the accounts into what is left', () => {
+  const status = statusView({ checks: [], watchMode: 'auto', lending: { on: true, needsYou: false } });
+  assert.equal(tip({ status }), 'Nothing needs you. Switching: automatic. Lending: on.\nClaude Code:\n\u2003Secondary\nCodex:\n\u2003Default');
+  const busy = statusView({ checks: [{ id: 'cred-claude-default', level: 'warn', title: 'Claude Code Main Account is not signed in' }], lending: { on: false, needsYou: true } });
+  const many = Array.from({ length: 8 }, (_, i) => ({ id: `acct-${i}`, provider: 'claude', label: `Account number ${i}` }));
+  const text = trayTooltip({ providers: PROVIDERS, accounts: many, activeIds: { claude: 'acct-0' }, signedIn: Object.fromEntries(many.map((a) => [a.id, true])), status: busy });
+  assert.ok(text.length <= TOOLTIP_LIMIT, `${text.length}: ${text}`);
+  assert.ok(text.startsWith(`${busy.tray}\n`), text);
+  assert.match(text, /Claude Code:\n\u2003Account number 0/, 'the account new terminals use still shows');
+});
+
+test('the Usage Monitor is handed the same status sentence', () => {
+  const status = statusView({ checks: [], watchMode: 'off', lending: { on: false, needsYou: false } });
+  assert.equal(trayFlyoutModel({ providers: PROVIDERS, accounts: ACCOUNTS, now: NOW, status }).status, status);
+  assert.equal(trayFlyoutModel({ providers: PROVIDERS, accounts: ACCOUNTS, now: NOW }).status, null);
+});
+
+test('an account card in the Usage Monitor says where it stands in words, only while that order is used', () => {
+  const quotas = {
+    'claude-default': { windows: [{ key: 'session', usedPercent: 21, resetsAt: NOW + 2 * HOUR }, { key: 'week', usedPercent: 6, resetsAt: NOW + 6 * DAY }] },
+    'claude-account-2': { windows: [{ key: 'session', usedPercent: 14, resetsAt: NOW + HOUR }, { key: 'week', usedPercent: 30, resetsAt: NOW + 3 * HOUR }] },
+  };
+  const signedIn = { 'claude-default': true, 'claude-account-2': true, 'codex-default': true };
+  const words = (watchMode, lanes, activeIds = { claude: 'claude-account-2', codex: 'codex-default' }) => {
+    const flyout = trayFlyoutModel({ providers: PROVIDERS, accounts: ACCOUNTS, activeIds, lanes, quotas, signedIn, watchMode, now: NOW });
+    return Object.fromEntries(flyout.providers.map((p) => [p.id, p.accounts.map((a) => a.order)]));
+  };
+  assert.deepEqual(words('auto', LANES), { claude: [null, 'next'], codex: [null] }, 'NEW TERMINALS already says it for the first; one Codex account shows nothing');
+  assert.deepEqual(words('notify', LANES), { claude: [null, null], codex: [null] }, 'not on Switch automatically');
+  assert.deepEqual(words('auto', []), { claude: [null, null], codex: [null] }, 'not on the switching list');
+  // assert.deepEqual(words('auto', LANES, {}), { claude: ['next', 'then'], codex: [null] }, 'with no account in use, none is called the one new terminals use');
+  // New terminals on a folder that is none of the accounts: the watch moves nothing then, so
+  // no card claims a place in an order nobody follows.
+  assert.deepEqual(words('auto', LANES, {}), { claude: [null, null], codex: [null] }, 'with no account in use, no card says next or then');
+  const decided = (o) => Object.fromEntries(orderWords(o));
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }], listedIds: ['a', 'b', 'c', 'd'], currentId: 'a', followsLanes: true }), { a: null, b: 'next', c: 'then', d: 'then' });
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }], listedIds: ['a'], currentId: 'a', followsLanes: true }), { a: null });
+});
+
+test('a tool with one account, or with new terminals on none of its accounts, shows no "next" or "then"', () => {
+  const decided = (o) => Object.fromEntries(orderWords(o));
+  // One account on the list, and new terminals on a folder that is not it: nothing, ever.
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }], listedIds: ['a'], currentId: null, followsLanes: true }), { a: null });
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }], listedIds: ['a'], currentId: 'elsewhere', followsLanes: true }), { a: null });
+  // Two listed, new terminals on neither: the watch plans no switch then (core/watch.js), so nothing.
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }, { id: 'b' }], listedIds: ['a', 'b'], currentId: null, followsLanes: true }), { a: null, b: null });
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }, { id: 'b' }], listedIds: ['a', 'b'], currentId: 'elsewhere', followsLanes: true }), { a: null, b: null });
+  // Through the Usage Monitor's own model, one Claude Code account on the list and new terminals elsewhere.
+  const lone = [{ id: 'solo', provider: 'claude', label: 'Solo' }];
+  const flyout = trayFlyoutModel({ providers: [PROVIDERS[0]], accounts: lone, activeIds: {}, lanes: [{ id: 'l1', harness: 'claude', provider: 'anthropic', accountId: 'solo', billing: 'subscription' }], signedIn: { solo: true }, watchMode: 'auto', now: NOW });
+  assert.equal(flyout.providers[0].accounts[0].order, null);
+});
+
+test('"next" and "then" go only to accounts on the switching list, never to one Switchboard does not move to', () => {
+  const accounts = [
+    { id: 'work', provider: 'claude', label: 'Work' },
+    { id: 'personal', provider: 'claude', label: 'Personal' },
+    { id: 'spare', provider: 'claude', label: 'Spare' },
+  ];
+  const signedIn = { work: true, personal: true, spare: true };
+  const words = (lanes, activeIds = { claude: 'work' }) => {
+    const flyout = trayFlyoutModel({ providers: [PROVIDERS[0]], accounts, activeIds, lanes, signedIn, watchMode: 'auto', now: NOW });
+    return Object.fromEntries(flyout.providers[0].accounts.map((a) => [a.id, a.order]));
+  };
+  const lane = (id, accountId) => ({ id, harness: 'claude', provider: 'anthropic', accountId, billing: 'subscription' });
+  assert.deepEqual(words([lane('l1', 'work')]), { work: null, personal: null, spare: null }, 'only Work is on the list, so there is no order to tell');
+  assert.deepEqual(words([lane('l1', 'work'), lane('l2', 'personal')]), { work: null, personal: 'next', spare: null }, 'Spare is off the list and is never moved to');
+  assert.deepEqual(words([lane('l1', 'work'), lane('l2', 'personal'), lane('l3', 'spare')]), { work: null, personal: 'next', spare: 'then' });
+});
+
+test('only the account new terminals really use is marked as theirs, whether or not it is on the switching list', () => {
+  const accounts = [
+    { id: 'work', provider: 'claude', label: 'Work' },
+    { id: 'personal', provider: 'claude', label: 'Personal' },
+    { id: 'spare', provider: 'claude', label: 'Spare' },
+  ];
+  const lane = (id, accountId) => ({ id, harness: 'claude', provider: 'anthropic', accountId, billing: 'subscription' });
+  const cards = (lanes, signedIn = { work: true, personal: true, spare: true }) => {
+    const flyout = trayFlyoutModel({ providers: [PROVIDERS[0]], accounts, activeIds: { claude: 'work' }, lanes, signedIn, watchMode: 'auto', now: NOW });
+    const group = flyout.providers[0];
+    return { group, marks: Object.fromEntries(group.accounts.map((a) => [a.id, [a.badge, a.order]])) };
+  };
+  const newTerminals = (marks) => Object.entries(marks).filter(([, [badge, order]]) => badge === 'NEW TERMINALS' || order === 'new terminals').map(([id]) => id);
+  // Work is in use and on the list.
+  const on = cards([lane('l1', 'work'), lane('l2', 'personal'), lane('l3', 'spare')]);
+  assert.deepEqual(newTerminals(on.marks), ['work']);
+  assert.deepEqual(on.marks.personal[1], 'next');
+  // Work is in use but not on the list: it alone is still the one new terminals use, and
+  // the listed accounts read "next" and "then".
+  const off = cards([lane('l2', 'personal'), lane('l3', 'spare')]);
+  assert.deepEqual(newTerminals(off.marks), ['work']);
+  assert.deepEqual([off.marks.personal[1], off.marks.spare[1], off.marks.work[1]], ['next', 'then', null]);
+  assert.match(off.group.summary, /^New terminals use: Work/);
+  const signedOut = cards([lane('l2', 'personal'), lane('l3', 'spare')], { work: true, personal: false, spare: false });
+  assert.deepEqual(newTerminals(signedOut.marks), ['work']);
+  // With none of the accounts in use, none is named as the one new terminals use.
+  const none = trayFlyoutModel({ providers: [PROVIDERS[0]], accounts, activeIds: {}, lanes: [lane('l2', 'personal'), lane('l3', 'spare')], signedIn: { work: true, personal: true, spare: true }, watchMode: 'auto', now: NOW });
+  assert.deepEqual(newTerminals(Object.fromEntries(none.providers[0].accounts.map((a) => [a.id, [a.badge, a.order]]))), []);
+  assert.doesNotMatch(none.providers[0].summary, /New terminals use/);
+});
+
+test('a signed-out account reads "Not signed in" in amber in the Usage Monitor, as its card does', () => {
+  const flyout = trayFlyoutModel({
+    providers: [PROVIDERS[0]], accounts: ACCOUNTS.slice(0, 2), activeIds: { claude: 'claude-account-2' },
+    signedIn: { 'claude-default': false, 'claude-account-2': true }, now: NOW,
+    quotas: { 'claude-account-2': { windows: [{ key: 'session', usedPercent: 10, resetsAt: NOW + HOUR }, { key: 'week', usedPercent: 20, resetsAt: NOW + DAY }] } },
+  });
+  const out = flyout.providers[0].accounts.find((a) => a.id === 'claude-default');
+  assert.equal(out.noteChip, 'Not signed in');
+  assert.equal(out.noteTone, 'warn');
+  assert.equal(out.note, 'signed out', 'the tray menu keeps its own short word');
+  const fine = flyout.providers[0].accounts.find((a) => a.id === 'claude-account-2');
+  assert.equal(fine.noteChip, null);
+  assert.equal(fine.noteTone, null);
+});
+
+test('the warnings the Usage Monitor draws in amber are things that need the person, with where Show goes', () => {
+  const facts = { accounts: [], overrideBlocking: true, strandedProviders: ['Codex'], update: 'v9.9.9' };
+  assert.deepEqual(trayWarningNeeds(facts).map((n) => [n.id, n.place]), [['no-accounts', 'accounts'], ['override-blocking', 'health'], ['stranded-Codex', 'accounts'], ['update', 'about']]);
+  assert.deepEqual(trayWarningNeeds(facts, { checksKnown: true }).map((n) => n.id), ['no-accounts', 'stranded-Codex', 'update'], 'a blocking sign-in setting is a health check of its own once the checks have run');
+  // assert.deepEqual(trayWarnings(facts).map((w) => w.label), trayWarningNeeds(facts).map((n, i) => trayWarnings(facts)[i].label), 'the same warnings, in the same order');
+  // Each amber warning the Usage Monitor draws has its counted item, in the same order.
+  assert.equal(trayWarnings(facts).length, trayWarningNeeds(facts).length, 'one counted item per warning');
+  assert.deepEqual(trayWarnings(facts).map((w) => w.action), trayWarningNeeds(facts).map((n) => `open:${n.place}`), 'the same warnings, in the same order, each Show going where its warning goes');
+  assert.ok(trayWarningNeeds(facts).every((n) => n.level === 'warn' && n.title));
+});

@@ -74,12 +74,14 @@ For deep-dives into architecture, guides, and full command references, see the *
   was (`claude-default`), and an account on a computer set up before is never renamed. Its
   card keeps Rename in view until it is named.
 - An account can have a color, so it is easy to tell at a glance which one you are using,
-  and so it can match the color T3 Code shows it in. Click the dot after an account's name
+  and so it can match the color T3 Code shows it in. Click the small square after an account's name
   on the Accounts page (or Color in an account card's or a switching list row's "..." menu)
   to pick one, type a hex value, or clear it. The card gets a
-  thin bar of that color along its top, and the same color appears as a dot beside the
-  account in the Desktop apps menus and the tray menu. None of it moves a
-  name: the bar is drawn inside the card's edge, the dot sits after the name, and in a list
+  thin bar of that color along its top, and the same color appears as a small square beside
+  the account in the Desktop apps menus, the switching list, the Usage Monitor and the tray
+  menu. An account's color is always a square, so it is never read as one of the round state
+  dots. None of it moves a
+  name: the bar is drawn inside the card's edge, the square sits after the name, and in a list
   where only some accounts have a color the others keep an empty space the same size.
   Where T3 Code has a color for an account folder Switchboard also knows, the tool's
   heading offers "Copy colors from T3 Code", and the chooser offers T3's color for that one
@@ -174,7 +176,8 @@ For deep-dives into architecture, guides, and full command references, see the *
   applies only where the account has one. The Fable cap is shown on the card, but it is
   not one of the limits that moves the default or picks a lane, and it raises no alert
   unless you set a threshold for it (see `switchboard notify`).
-- Hovering over the tray icon shows every signed-in account for each installed tool
+- Hovering over the tray icon shows the status sentence first (below), then every
+  signed-in account for each installed tool
   and, where the tool reports them, that account's five-hour and weekly usage. Each
   tool is a heading, with its accounts indented beneath it, the account in use first.
   Windows cuts a tray hover at 127 characters, so a compact layout is used when that is
@@ -374,6 +377,109 @@ Six tabs, each with one line under the strip that says what it is for:
   minutes. When it cannot be read at all, the window, the tray menu ("Start
   with Windows (could not read it)") and the command line say so rather than showing it as
   off.
+- Every page is drawn for the window's own size, 544 px inside a 560 px window: nothing
+  scrolls sideways, no button leaves the window and no sentence is cut. A row of buttons
+  wraps onto a second line rather than running past the edge of its card. A table (the
+  access keys, the T3 Code environments and Recent activity on Other places) turns into
+  stacked rows below about 700 px of room: the name and its state on the first line, each
+  detail under the short label from its column head, then the buttons. Every text box on a
+  row with other boxes has a short label above it ("Who is it for?", "Address or command",
+  "Prompt to run") and only a short example inside it.
+- One set of four states, the same in the window and the Usage Monitor, always a colour
+  with words: green for OK, amber for something that needs you, red for something that is
+  not working, grey for off or not known. Blue is never a state: it marks buttons, the lit
+  tab, the account new terminals use and a step under way. Which colour a state gets is
+  decided once in core (`core/state-tones.js`), so "NEARLY AT LIMIT" beside an account's
+  name is amber in both places and "LIMIT REACHED" is red (and so is "Limit reached" on the
+  Switching list), a signed-out account reads "Not signed in" in amber on its card, its row
+  and in the Usage Monitor, a lent request that was moved to another account and then
+  failed is red, and a T3 Code environment that is set up but still needs a sign-in of its own there
+  reads "Ready" with an amber "1 sign-in left". A maker's or a type's label (a Browse card's
+  source, the place on a Recent activity row) is drawn plain, because a colour on the page
+  means a state.
+- One status sentence under the tab strip, at the top of the Usage Monitor and first in the
+  tray hover text says whether anything needs you: "Nothing needs you. Switching: automatic.
+  Lending: on." or "2 things need you: Claude Code Work is not signed in. Lending is off.
+  Show". It is decided in one place (`core/attention.js`) from what Switchboard already
+  knows: the health checks (a warning or a failure counts, a note does not), "When an
+  account runs out" (Switching: automatic, tell me or off), whether lending is running, and
+  these things the window and the Usage Monitor draw in amber or red: the Usage Monitor's
+  warnings such as "Update available"; one of Switchboard's own accounts that is not signed
+  in or needs a new sign-in (its card, its health check); a tool on Command-line tools that
+  is installed but not on PATH, so Open terminal and Sign in cannot start it (its health
+  check, with the folder to add to PATH); a switching list row that is not signed in, has no
+  spending limit or whose account is gone; a T3 Code environment that is out of date or not
+  working, judged by Health exactly as Other places judges it (a Codex account added since,
+  Antigravity, lending's port or address moved, an older start script), and a sign-in T3
+  Code still needs there; an MCP server waiting for a sign-in or still on in a tool where it
+  was switched off, a tool whose MCP list cannot be read; shared rules or skills out of
+  step; and on Tools, Local models, a try at adding the models to a T3 Code environment that
+  did not finish ("Last add did not finish" on its row, until a later add finishes or Clear
+  or Remove drops it), and a chosen fallback that cannot run on this computer now ("Cannot
+  run here now"). Local models is counted from saved state only: the server is asked only by
+  that page (when it is opened, on Check and when the window is shown again), never by the
+  status answer. Each account is counted once: a pay per use row with no spending limit whose account
+  is also not signed in shows, and is counted for, its sign-in alone.
+  Each health check is named by what needs you ("Claude Code Work needs a new sign-in" for a
+  login about to run out), never by words that say what is fine. Four kinds of amber and
+  red are not counted. Three because nothing can be done about them here but wait: usage
+  nearing or at a limit, or a usage reading that failed, shown on each account; a vendor's
+  own service status on Health; and Recent activity, the record of requests already
+  answered. The fourth is the result of something you just did, shown where you did it: on
+  Local models the answer of a check of the Ollama server (a server that did not answer, a
+  model not on it; only that page asks the server, so the status answer cannot know), the
+  note under the address box after Check and save, and the red lines of Last add; the lines
+  of Add to my tools on Add-ons; and the card that waits for a sign-in you just started.
+  What lasts is counted where it lasts: a try at adding the models that did not finish stays
+  marked on its row, and an account's sign-in is its health check. Everything else is grey and not counted: the sign-in of a tool whose accounts Switchboard
+  does not switch (the Antigravity card and the cards under "Other tool accounts" say "Not
+  signed in" in grey; a switching list row for one is amber and counted), a tool's own
+  update (bold, beside its Update button), the lending step's caution that no account is
+  approved yet (Health's own approval check is the amber one while lending is on), and on
+  Local models a server not checked yet, a model not loaded or not known, and the note on
+  what a fallback needs while none is chosen. Blue is
+  for buttons, links, the lit tab and the NEW TERMINALS label, never for a state.
+  (Switchboard's own update is counted.) Lending being off needs
+  you only when something depends on it: it was turned on but is not running, or an access
+  key or a T3 Code environment is set up. Show opens the tab of the first thing that needs
+  you, the worst first, and on Health brings that check into view, from the window and from
+  the Usage Monitor alike.
+  The window names up to three things and counts the rest; the tray hover keeps the sentence
+  to 90 characters so the accounts still fit in Windows' 127. Before the checks have run once
+  it says "Not checked yet." rather than that nothing needs you. The checks run again soon
+  after something they read changes: a sign-in lands, an account is added, removed or
+  renamed, lending is turned on or off, a key is made or cancelled, a T3 Code environment,
+  the switching list, a spending limit or an approval changes in the settings file (from the
+  window or from `switchboard` in a terminal), the Local models server address, its chosen
+  fallback or a try at adding the models changes (from the window, from `switchboard t3
+  ollama` or `switchboard t3 setup --ollama-only`), lending finishes starting, a rules or skills
+  sync writes or fails something, the shared AI folder changes, or Add-ons shows MCP
+  servers, rules or skills differently from the last run. What lending writes on every request it serves (a key's last use and
+  its count for the day) and the hourly approval check's time stamp start nothing. A burst
+  of these costs one run, and a run never starts beside another. Otherwise the tray, and the
+  window when it is shown, take an answer at most a minute old on demand and at most five
+  minutes old on the five-minute pass. The sentence, the Health dot, the tray icon and hover
+  and the Usage Monitor are redrawn together from one answer, whichever of them is redrawn
+  first, and the tray icon has a small amber dot while something needs you (`npm run icons`
+  draws both pictures). The checks read the registry's environment in two processes that do
+  not hold up the tray, the windows or lending while they run, shared by the whole run and
+  given ten seconds to answer. A run reads no MCP config and redoes no rules or skills dry
+  run of its own: it takes the answer the last sync or Add-ons worked out (every sync, the
+  watched one, the ten-minute one and Sync now, leaves its result for it), and the MCP part
+  is read again only when one of the files it reads has changed (their size and time of
+  change, read without blocking), each file once. A run that finds a changed answer starts
+  no second run.
+- A message that carries something to act on stays under the tab strip until Dismiss,
+  instead of fading from the bottom of the window after a few seconds: Sign in after an
+  account is added from a folder (the sign-in for that account's own folder, as its card
+  has), a key or an address that could not be put on the clipboard (on its own line, with
+  Copy), an update check from the title bar that needs `gh auth login` or the GitHub CLI, a
+  sign-out that could not finish (with Open terminal on that same account and the sign-out
+  to type there; no command to copy, because pasted into another terminal it would sign out
+  the account that terminal uses), a rule file outside the shared AI folder, and a next step only you
+  can take ("Check the terminal output", "Take it out from inside Codex"). Core marks the
+  words that hold a command where it makes them, so the window never has to guess. Quick
+  confirmations still show briefly at the bottom.
 - Accounts opens with the Getting started panel: one paragraph on what Switchboard does,
   then four steps that tick themselves from what Switchboard can read. "1. Your sign-ins"
   ticks when every account found is signed in ("Found and signed in: Claude Code (email,
@@ -394,7 +500,21 @@ Six tabs, each with one line under the strip that says what it is for:
 - Once the panel is shrunk or hidden, the top of Accounts has the same "When an account runs
   out" choice as one row. The Usage Monitor shows the setting as a
   link, "When an account runs out: Do nothing. Change", that opens Settings, General; the
-  Usage Monitor itself still changes nothing.
+  Usage Monitor itself still changes nothing, and its footer says so: "Updated 11:47 AM. To
+  switch accounts, open Switchboard." A meter's reset time reads "Resets Sun 5:45 PM": the
+  time alone today, the weekday and time up to seven days out (the date and time in the last
+  of those days, when the weekday would read as today's), and the date alone further out.
+  The Switching list words its times the same way, from the same function. When the panel is taller than its
+  cards need, the cards grow, but their text grows only as far as every reset time still
+  fits beside its meter's name, and no label is cut or broken over two lines. While "Switch
+  automatically" is on and a tool is on the switching list, the right end of each of its
+  account cards that has a row on the list says where the account stands ("next", "then");
+  an account off the list, which Switchboard never moves to, shows nothing there, and
+  nothing is shown for a tool with one account. Only the account new terminals really use
+  says NEW TERMINALS, whether or not it is on the list, and the listed accounts after it read
+  "next" and "then"; when new terminals use a folder that is none of the accounts, no
+  account is called theirs and none says "next" or "then", because Switchboard moves nothing
+  until new terminals use one of them.
 - The line under each tool's heading on Accounts says who new terminals use and why there is
   or is not something to switch to: "New terminals use: Work. Personal is not signed in, so
   there is nothing to switch to.", "... There is no other account to switch to.",
@@ -414,7 +534,7 @@ Six tabs, each with one line under the strip that says what it is for:
   to reorder (the heading says "3 rows · drag to reorder" once there are two or more). Each
   row shows its number in the order rows are really used (on "Switch automatically" the
   account whose week resets soonest goes first, so a number can differ from the row's place),
-  the account's color dot, its name, the tool and its maker, and how it is billed
+  the account's color square, its name, the tool and its maker, and how it is billed
   ("Subscription", or "Pay per use (API key)" with its spending limit). Under that is one
   state, with the button that fixes it where there is one: "New terminals use this",
   "Ready", "Nearly at limit, resets Thu 8:00 PM", "Limit reached, back Thu 8:00 PM", "Usage
@@ -422,6 +542,7 @@ Six tabs, each with one line under the strip that says what it is for:
   just "Usage unknown" when the last reading failed without saying when), "Usage not
   reported" for a tool Switchboard reads no usage for (Gemini CLI, Qwen Code, and Antigravity
   without its command-line tool), the words its account card uses, "Sign-in not known · checked 3:47 AM", "Not signed in" with Sign in,
+  "Needs a new sign-in" with Sign in again for a login that has ended or ends within a week (as its card says),
   "No spending limit, so this row is skipped" with "Set spending limit", or "Cannot be
   picked: the account is no longer on Switchboard's list" with Remove (such a row says
   nothing about lending). A Claude Code row also says "Approved for lending", "Not approved for lending" with Approve ("Approve again"
@@ -1102,9 +1223,10 @@ an add that stopped before its last step, or a T3 Code set up again since, leave
 row says exactly that and is ticked for Add. The fallback below runs Pi alone, so it reads
 Pi's model list alone, the same reading as the row. When the last add here did not finish,
 the row says so with the reason. A row whose last try did not finish, of any kind, is
+marked "Last add did not finish" in amber, which the status sentence counts, and is
 never ticked for you and never makes Add the models to T3 Code the filled button: tick it to
-try again, or press Clear, which drops only Switchboard's record of that try. Another
-computer (ssh) takes a computer that already runs T3 Code by its ssh host (`worker01` or
+try again, or press Clear, which drops only Switchboard's record of that try. The box
+labelled Another computer (ssh host or alias) takes a computer that already runs T3 Code by its ssh host (`worker01` or
 `ssh:worker01`), and gives it only the models, leaving account lending alone. A computer
 listed only because of Switchboard's record (typed there, or given the models from the
 command line) has Remove, which drops only that record. Remove and Clear read the settings
@@ -1124,7 +1246,9 @@ words moves (`switchboard run -- "explain this project"`); every other run, such
 with a tool's own command or flags, stops as before. With it on, the Switching list's
 "switchboard run:" line says so too. A chosen model that can no longer run here (the address
 changed, or this computer's Pi is gone) is said as that everywhere: the page ("is chosen,
-but cannot run on this computer now"), the Switching list, `switchboard t3 ollama fallback`
+but cannot run on this computer now", marked "Cannot run here now" in amber and counted by
+the status sentence; saving a new address that leaves it so says it in a message under the
+tabs that stays until Dismiss), the Switching list, `switchboard t3 ollama fallback`
 and `dry-run`, and `switchboard run` then stops with the same reason instead of starting
 Pi.
 

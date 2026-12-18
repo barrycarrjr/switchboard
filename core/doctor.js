@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readUserEnv, readMachineEnv } from './env.js';
+import { readEnvironmentHives, readUserEnv, readMachineEnv } from './env.js';
+import { detectInstalled, offPathNote } from './providers.js';
 import { accountScopedEnv, CLAUDE_CREDENTIAL_ENV_VARS, CREDENTIAL_ENV_VARS, PROVIDERS } from './accounts.js';
 import { toEpochMs, readClaudeAccountIdentity } from './quota.js';
 import { approvalFix, laneTokenIdentityMatches, laneTokenState } from './lane-tokens.js';
@@ -337,8 +338,35 @@ export function shouldCheckOllama(isInstalled) {
 }
 
 /**
+ * The health checks as the tray and the window run them, in the main process, without
+ * holding it: the registry is read first in two processes that do not block
+ * (readEnvironmentHives), so the many variables the checks look at, and the PATH lookups of
+ * the installed tools, are answered from that reading instead of one waiting `reg` each.
+ * `loginStateOf` gives one account's sign-in (the main process keeps a cache of them);
+ * `extra` carries anything else runChecks takes (the T3 Code inputs). `detect` and
+ * `readHives` exist for tests.
+ */
+export async function runChecksWithoutBlocking({ accounts = [], loginStateOf = accountLoginState, settings = null, extra = {}, detect = detectInstalled, readHives = readEnvironmentHives } = {}) {
+  const env = await readHives();
+  const loginStates = {};
+  const [, tools] = await Promise.all([
+    Promise.all(accounts.map(async (account) => { loginStates[account.id] = await loginStateOf(account); })),
+    detect(),
+  ]);
+  const installedIds = new Set((tools ?? []).filter((t) => t.installed).map((t) => t.id));
+  // return runChecks({ accounts, loginStates, settings, env: { user: env.user, machine: env.machine, process: readProcessEnv }, isInstalled: (id) => installedIds.has(id), ...extra });
+  return runChecks({ accounts, loginStates, settings, env: { user: env.user, machine: env.machine, process: readProcessEnv }, isInstalled: (id) => installedIds.has(id), offPath: (tools ?? []).filter((t) => offPathNote(t)), ...extra });
+}
+
+/**
  * Health checks. Levels: ok, info, warn, bad. Checks report; fixes stay with the human
  * (removing an env var or a proxy entry is an explicit choice, not a side effect).
+ *
+ * Every check that can be a warning or a failure also carries `needs`: what needs the
+ * person, in a few words of its own, which the status sentence reads out (core/attention.js).
+ * A title describes the check and can name the part that is fine ("is signed in"); `needs`
+ * always names the problem. `test/doctor-needs.test.js` makes every amber or red check here
+ * and fails on one without it.
  */
 export async function runChecks({
   accounts = [],
@@ -349,6 +377,8 @@ export async function runChecks({
   isInstalled = null,
   t3LeaseSha = null,
   t3LocalFolders = null,
+  t3Environments = null,
+  offPath = [],
   now = Date.now(),
 } = {}) {
   const checks = [];
@@ -359,13 +389,15 @@ export async function runChecks({
     .map((n) => ({ name: n, scopes: scopesWith(n, env) }))
     .filter((h) => h.scopes.length > 0);
   if (overrides.length === 0) {
-    checks.push({ id: 'billing-override', level: 'ok', title: 'No API key overriding subscription billing', detail: 'ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN not set at machine or user scope' });
+    // checks.push({ id: 'billing-override', level: 'ok', title: 'No API key overriding subscription billing', detail: 'ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN not set at machine or user scope' });
+    checks.push({ id: 'billing-override', level: 'ok', title: 'No API key is set that would bill Claude Code per use', detail: 'ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN not set at machine or user scope' });
   } else {
     for (const h of overrides) {
       checks.push({
         id: `billing-override-${h.name}`,
         level: 'bad',
         title: `${h.name} would override subscription billing`,
+        needs: `${h.name} would bill Claude Code per use`,
         detail: `Set at ${h.scopes.join(' and ')} scope. New Claude runs would bill the API, not the subscription.` + (h.scopes.includes('machine') ? ' Machine scope must be removed from an admin terminal.' : ''),
         fix: h.scopes.includes('user') ? { action: 'remove-user-env', args: { name: h.name }, label: 'Remove (user scope)', confirm: `Remove ${h.name} from your user environment? New processes will stop using it; running processes are unchanged.` } : undefined,
       });
@@ -384,6 +416,7 @@ export async function runChecks({
       id: `routing-override-${hit.name}`,
       level: 'warn',
       title: `${hit.name} overrides per-account Claude routing`,
+      needs: `${hit.name} overrides which account Claude Code uses`,
       detail: `Set at ${hit.scopes.join(' and ')} scope. New Claude Code terminals may ignore the account Switchboard set for new terminals.` + (hit.scopes.includes('machine') ? ' Machine scope must be removed from an admin terminal.' : ''),
       fix: hit.scopes.includes('user') ? { action: 'remove-user-env', args: { name: hit.name }, label: 'Remove (user scope)', confirm: `Remove ${hit.name} from your user environment? New Claude Code terminals will use the account Switchboard set; anything already open keeps its account.` } : undefined,
     });
@@ -427,6 +460,7 @@ export async function runChecks({
       id: 'token-pin',
       level: 'warn',
       title: 'A persistent Claude token pins every run to one account',
+      needs: 'A Claude token pins every run to one account',
       detail: `CLAUDE_CODE_OAUTH_TOKEN is set at ${pinScopes.join(' and ')} scope. It outranks each account's own sign-in, so switching accounts will not change what command-line runs bill until it is removed.` + (pinScopes.includes('machine') ? ' Machine scope must be removed from an admin terminal.' : ''),
       fix: pinScopes.includes('user') ? { action: 'remove-user-env', args: { name: 'CLAUDE_CODE_OAUTH_TOKEN' }, label: 'Remove (user scope)', confirm: 'Remove CLAUDE_CODE_OAUTH_TOKEN from your user environment? New processes will use each account folder\'s own login instead, which is what makes switching real. Running processes keep working; anything that needs a fixed token should carry its own.' } : undefined,
     });
@@ -439,19 +473,28 @@ export async function runChecks({
     const login = Object.prototype.hasOwnProperty.call(loginStates, a.id)
       ? loginStates[a.id]
       : accountLoginState(a, now);
-    const state = login.signedIn === true ? 'is signed in' : login.signedIn === false ? 'is not signed in' : ': sign-in is unknown';
+    // const state = login.signedIn === true ? 'is signed in' : login.signedIn === false ? 'is not signed in' : ': sign-in is unknown';
+    // A login that has ended or ends soon is still signed in, but what needs the person is a
+    // new sign-in, so its title says that, in the words its account card uses; "is signed
+    // in" read out as the reason something needs you would say the opposite.
+    const renew = login.signedIn === true && login.level === 'warn';
+    const state = renew ? 'needs a new sign-in' : login.signedIn === true ? 'is signed in' : login.signedIn === false ? 'is not signed in' : ': sign-in is unknown';
     const hint = login.signedIn === false ? ` Sign in with: ${def.loginHint}` : '';
     // The window puts the button that fixes a sign-in on the same line, so its words carry no
     // command; the command stays in what `switchboard doctor` prints (`detail`). A sign-in
     // that has ended or ends soon still reads as signed in, and asks to be signed in again.
-    const needsSignIn = login.signedIn === false || (login.signedIn === true && login.level === 'warn');
+    const needsSignIn = login.signedIn === false || renew;
     checks.push({
       id: `cred-${a.id}`,
       level: login.level,
       title: `${def.name} ${a.label} ${state}`.replace(' :', ':'),
+      needs: needsSignIn ? `${def.name} ${a.label} ${renew ? 'needs a new sign-in' : 'is not signed in'}` : `${def.name} ${a.label}: ${login.detail}`.replace(/\.$/, ''),
       detail: `${login.detail}.${hint}`.replace('..', '.'),
       windowDetail: `${login.detail}.`.replace('..', '.'),
       fix: needsSignIn ? { action: 'signin', args: { id: a.id }, label: login.signedIn === false ? 'Sign in' : 'Sign in again' } : undefined,
+      // Whose sign-in needs the person, so the status answer counts that account once
+      // (core/attention.js onceByAccount): its switching list row shows this sign-in too.
+      signInOf: needsSignIn ? a.id : undefined,
     });
   }
 
@@ -467,6 +510,7 @@ export async function runChecks({
             id: `codex-baseurl-${a.id}`,
             level: 'warn',
             title: `Codex "${a.label}" routes through a custom endpoint`,
+            needs: `Codex "${a.label}" routes through a custom endpoint`,
             detail: `config.toml sets base_url = ${url}. Runs fail if it is not listening; remove the entry to go direct.`,
             fix: { action: 'codex-remove-baseurl', args: { home: a.home }, label: 'Remove entry', confirm: `Comment out the custom base_url line in ${a.label}'s config.toml? A timestamped backup of the file is written first.` },
           });
@@ -504,6 +548,7 @@ export async function runChecks({
       id: `lane-token-${laneId}`,
       level: 'warn',
       title: `The approval (setup token) for ${label} was cancelled or has expired`,
+      needs: `${label} needs approving again for lending`,
       detail: `Terminals on this computer still use the account's own sign-in, but it can no longer be lent, so WSL, T3 Code or another computer cannot use it, and switchboard run gets no setup token from it. Approve it again (switchboard lane-token ${laneId}).`,
       windowDetail: "Terminals on this computer still use the account's own sign-in, but it can no longer be lent, so WSL, T3 Code or another computer cannot use it, and switchboard run gets no setup token from it.",
       fix: mintFix(laneId, label),
@@ -521,6 +566,7 @@ export async function runChecks({
       id: `lane-token-unreadable-${laneId}`,
       level: 'warn',
       title: `The approval (setup token) for ${label} cannot be read on this computer`,
+      needs: `${label}'s approval cannot be read on this computer`,
       detail: `It was saved under a different user name, computer name or home folder, so this account cannot be lent and switchboard run gets no setup token from it; terminals on this computer still use its own sign-in. Approve it again (switchboard lane-token ${laneId}).`,
       windowDetail: 'It was saved under a different user name, computer name or home folder, so this account cannot be lent and switchboard run gets no setup token from it; terminals on this computer still use its own sign-in.',
       fix: mintFix(laneId, label),
@@ -543,6 +589,7 @@ export async function runChecks({
       // The row stays, so the approval is still offered (switchboard run uses it too).
       level: settings?.gateway?.enabled === true ? 'warn' : 'info',
       title: `Lending for ${label} needs approval`,
+      needs: `Lending for ${label} needs approval`,
       detail: `Other places can borrow a Claude Code account, and switchboard run can use it, only once it is approved; terminals on this computer are not affected. Approve it (switchboard lane-token ${lane.id}, or for every row that lacks one: switchboard lane-token --missing).`,
       windowDetail: 'Other places can borrow a Claude Code account, and switchboard run can use it, only once it is approved; terminals on this computer are not affected.',
       fix: mintFix(lane.id, label, false),
@@ -565,6 +612,7 @@ export async function runChecks({
       id: `lane-token-identity-${laneId}`,
       level: 'warn',
       title: `The approval (setup token) for ${account.label} no longer matches the folder sign-in`,
+      needs: `${account.label}'s approval no longer matches its sign-in`,
       detail: `The account's folder is signed in as a different account than the one that was approved (or its sign-in cannot be read, or the approval does not say who gave it), so it is not lent and switchboard run does not use the setup token, rather than billing the wrong account; terminals on this computer still use the folder sign-in. Sign the folder back in, or approve it again (switchboard lane-token ${laneId}).`,
       windowDetail: "The account's folder is signed in as a different account than the one that was approved (or its sign-in cannot be read, or the approval does not say who gave it), so it is not lent and switchboard run does not use the setup token, rather than billing the wrong account; terminals on this computer still use the folder sign-in. Sign the folder back in, or approve it again.",
       fix: mintFix(laneId, account.label),
@@ -577,8 +625,13 @@ export async function runChecks({
   //     the command that puts it right; nothing here reaches out to the machine itself.
   //     `t3LocalFolders` is what the caller found in this machine's own wrapper folders: a real
   //     Claude in one is started by T3 in the wrapper's place, and only the folder shows it.
+  //     `t3Environments`, when given, is the very list Other places draws (currentT3Status in
+  //     core/t3env-run.js, judged with the Codex accounts, Antigravity and lending's port and
+  //     address too), so an environment that page shows as out of date is counted here.
   const lendableIds = lendableClaudeAccounts({ accounts }, settings ?? {}).lendable.map((a) => a.id);
-  for (const env of t3EnvironmentStatus(settings ?? {}, { leaseSha: t3LeaseSha, localFolders: t3LocalFolders, lendableIds, now })) {
+  // for (const env of t3EnvironmentStatus(settings ?? {}, { leaseSha: t3LeaseSha, localFolders: t3LocalFolders, lendableIds, now })) {
+  const environments = Array.isArray(t3Environments) ? t3Environments : t3EnvironmentStatus(settings ?? {}, { leaseSha: t3LeaseSha, localFolders: t3LocalFolders, lendableIds, now });
+  for (const env of environments) {
     if (env.state === 'ok') {
       // The start-up refresh moves a real Claude out of this machine's wrapper folders with
       // nobody watching, and T3 then cannot start those entries until it is restarted. Setting
@@ -601,8 +654,27 @@ export async function runChecks({
       title: env.state === 'failed'
         ? `T3 Code environment ${env.id} cannot borrow accounts from Switchboard`
         : `T3 Code environment ${env.id} is out of date`,
+      needs: env.state === 'failed'
+        ? `T3 Code environment ${env.id} cannot borrow accounts`
+        : `T3 Code environment ${env.id} is out of date`,
       detail: `${env.detail}. Run: switchboard t3 setup ${env.id} (or the Set up again button on Other places).`,
       windowDetail: `${env.detail}. Use Set up again on Other places.`,
+    });
+  }
+
+  // 6c. A tool found in a known install folder but not on PATH. Open terminal and Sign in
+  //     start it by name and fail, so the person has a step to take; its card on
+  //     Command-line tools marks it "not on PATH" in amber and says the same words.
+  for (const t of Array.isArray(offPath) ? offPath : []) {
+    const note = offPathNote(t);
+    if (!note) continue;
+    checks.push({
+      id: `off-path-${t.id}`,
+      level: 'warn',
+      title: `${t.name} is installed but not on PATH`,
+      needs: `${t.name} is not on PATH`,
+      detail: note,
+      windowDetail: note,
     });
   }
 

@@ -119,7 +119,7 @@ test('a sign-in that could not be read is called unknown with when it was checke
   const card = accountCardView({ tool: CODEX, account: acct('codex-personal', 'codex', 'Personal'), login: null, checkedAt: 1234 });
   assert.equal(card.state, 'unknown');
   assert.equal(card.stateText, 'Sign-in not known');
-  assert.equal(card.tone, 'unknown');
+  assert.equal(card.tone, 'off', 'grey, from the one table of state colours');
   assert.equal(card.stateAt, 'line');
   assert.equal(card.checkedAt, 1234);
   assert.equal(card.quiet, 'Switchboard could not check this sign-in.');
@@ -441,7 +441,9 @@ test('Antigravity has a card on Accounts only when its app or program is install
   assert.equal(antigravityOnAccounts({ cliInstalled: true }), true);
   assert.equal(antigravityOnAccounts({ signedIn: true }), true);
   // assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false });
-  assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false, usage: antigravityUsage({}) });
+  // assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false, usage: antigravityUsage({}) });
+  // With its sign-in's words and tone from core: grey, since Switchboard does not switch it.
+  assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false, usage: antigravityUsage({}), signIn: { text: 'Not signed in', tone: 'off' } });
   // Whether its usage is reported is the answer its switching list row takes.
   assert.deepEqual(antigravityForWindow({ appInstalled: true, cliInstalled: false, signedIn: true }).usage, { reported: false, title: 'Usage not reported', note: ANTIGRAVITY_NO_CLI_NOTE });
   assert.equal(antigravityForWindow({ cliInstalled: true, signedIn: true }).usage.reported, true);

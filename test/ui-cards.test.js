@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { accountBadge as coreBadge } from '../core/state-tones.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,7 +60,7 @@ const accountsOpen = { shelf: null, forms: new Map() };
 
 function load(names, exports) {
   const { document } = makeDom();
-  const src = [lift('el'), lift('esc'), lift('safeColor'), lift('colorDot'), lift('accountDot'), lift('cardStartsFolded'), lift('setCardFolded'), lift('detailsCardShell'), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
+  const src = [lift('el'), lift('esc'), lift('safeColor'), lift('colorDot'), lift('accountDot'), lift('cardStartsFolded'), lift('setCardFolded'), lift('detailsCardShell'), lift('STATUS_TONES'), lift('statusTone'), lift('statusMark'), lift('accountBadgeMark'), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
   return new Function('document', 'accountsOpen', src)(document, accountsOpen);
 }
 
@@ -254,13 +255,20 @@ test('the section summary says how the account in use is picked when the watch p
 // Found in review: the page listed an account that resets sooner below one that resets
 // later, beside "picked by soonest weekly reset", and said nothing about why.
 test('an account passed over for being near its limit is badged, and the one in use stays NEW TERMINALS', () => {
+  // The badges are decided in core with the account data (core/state-tones.js accountBadge,
+  // given per account as p.badges by main.js); the page only hands each card its own.
   const { accountBadge } = load(['accountBadge'], ['accountBadge']);
-  const p = { activeAccountId: 'main', nearlyOutIds: ['third'], outIds: ['fourth'] };
-  assert.equal(accountBadge(p, { id: 'main' }), 'NEW TERMINALS');
-  assert.equal(accountBadge(p, { id: 'third' }), 'NEARLY AT LIMIT');
-  assert.equal(accountBadge(p, { id: 'fourth' }), 'LIMIT REACHED');
+  const badges = {
+    main: coreBadge({ current: true }),
+    third: coreBadge({ nearlyOut: true }),
+    fourth: coreBadge({ out: true }),
+  };
+  const p = { activeAccountId: 'main', badges };
+  assert.deepEqual(accountBadge(p, { id: 'main' }), { text: 'NEW TERMINALS', tone: null });
+  assert.deepEqual(accountBadge(p, { id: 'third' }), { text: 'NEARLY AT LIMIT', tone: 'warn' });
+  assert.deepEqual(accountBadge(p, { id: 'fourth' }), { text: 'LIMIT REACHED', tone: 'bad' });
   assert.equal(accountBadge(p, { id: 'second' }), null);
-  assert.equal(accountBadge({ activeAccountId: 'main' }, { id: 'third' }), null, 'nothing is marked where the watch is not picking');
+  assert.equal(accountBadge({ activeAccountId: 'main' }, { id: 'third' }), null, 'nothing is marked where core gave no badge');
   assert.match(HTML, /badge: accountBadge\(p, a\),/, 'and the card uses it');
 });
 
@@ -423,7 +431,8 @@ test('adding an account asks for a name, makes the account, and opens its sign-i
   assert.equal(note.className, 'add-account-note');
   assert.equal(note.innerHTML, 'Switchboard makes a new folder for this account and opens a terminal where you sign in with your browser. Your other accounts are not touched.');
   const existing = form.children.at(-2);
-  assert.match(existing.innerHTML, /already has a login/);
+  // The link is worded as the person would say it (quick win: was "Use a folder that already has a login").
+  assert.equal(existing.innerHTML, 'I already have a signed-in folder for this account');
   accountsOpen.forms.set('claude', { tool: { id: 'claude', name: 'Claude Code' }, name: 'Work' });
   existing.click();
   assert.equal(slot.replaced, button, 'picking a folder instead puts the add button back');

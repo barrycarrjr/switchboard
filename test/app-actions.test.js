@@ -653,7 +653,7 @@ test('the start judges the window from core, before the tray exists, and records
   has(START, judged, 'the start');
   assert.ok(START.indexOf(judged) > START.indexOf('saveRegistry(reg);'), 'after the sign-ins found on this computer are registered, so the marks are saved on top of them');
   assert.ok(START.indexOf(judged) < START.indexOf('tray = new Tray('), 'before the tray, which is built from the reading the repair made');
-  has(START, '  settingsWatcher = createSettingsWatcher({ file: settingsFile(), onChange: () => { applyGatewaySettings(); watchMode.noticeFileChange(); } });', 'a change of the settings file reaches every screen');
+  has(START, '  settingsWatcher = createSettingsWatcher({ file: settingsFile(), onChange: () => { applyGatewaySettings(); watchMode.noticeFileChange(); attention.noticeSettings(loadSettings()); } });', 'a change of the settings file reaches every screen, and runs the checks again when it changes what they read');
 });
 
 test('the first close of the window goes through the still running notice, with the real settings and notification', () => {

@@ -1,7 +1,8 @@
 import { PROVIDERS } from './accounts.js';
 import { RUN_OUT_CHOICES } from './everyday.js';
 import { accountUseOrder, defaultFollowsLanes, ranksByReset, tooFullForDefault } from './lanes.js';
-import { pct, readable, spentEvidence } from './lanes-util.js';
+import { pct, readable, resetWhen, spentEvidence } from './lanes-util.js';
+import { accountBadge, stateTone } from './state-tones.js';
 import { reportsUsage } from './usage-reading.js';
 
 /**
@@ -240,21 +241,53 @@ export const WATCH_MODES = RUN_OUT_CHOICES.map(({ id, label }) => [id, label]);
  * menu and the hover text both build from this one list, because a hover that disagrees
  * with the menu underneath it is worse than a hover that says less.
  */
-export function trayWarnings({ accounts = [], overrideBlocking = false, strandedProviders = [], update = null } = {}) {
-  const warnings = [];
+export function trayWarnings(facts = {}) {
+  // const warnings = [];
+  // if (accounts.length === 0) {
+  //   warnings.push({ kind: 'warning', label: 'No accounts set up yet, open Switchboard', action: 'open:accounts' });
+  // }
+  // if (overrideBlocking) {
+  //   warnings.push({ kind: 'warning', label: 'A sign-in setting is blocking switching: open the health checks', action: 'open:health' });
+  // }
+  // for (const name of strandedProviders) {
+  //   warnings.push({ kind: 'warning', label: `${name} is pointed at a folder that is not one of your accounts`, action: 'open:accounts' });
+  // }
+  // if (update) {
+  //   warnings.push({ kind: 'warning', label: `Update available: ${update}`, action: 'open:about' });
+  // }
+  // return warnings;
+  return warningEntries(facts).map(({ label, action }) => ({ kind: 'warning', label, action }));
+}
+
+/**
+ * The same warnings as things that need the person, for the status sentence
+ * (core/attention.js). The Usage Monitor draws each one in amber right under the sentence,
+ * so the sentence counts them rather than saying nothing needs the person above them.
+ * `checksKnown` leaves out the one the health checks already name (a sign-in setting that
+ * blocks switching is a check of its own), so it is not counted twice.
+ */
+export function trayWarningNeeds(facts = {}, { checksKnown = false } = {}) {
+  return warningEntries(facts)
+    .filter((w) => !(checksKnown && w.coveredByChecks))
+    .map((w) => ({ id: w.id, level: 'warn', title: w.title, place: w.action.slice('open:'.length) }));
+}
+
+/** Each warning once: the words the tray and the Usage Monitor show, and the sentence's. */
+function warningEntries({ accounts = [], overrideBlocking = false, strandedProviders = [], update = null } = {}) {
+  const entries = [];
   if (accounts.length === 0) {
-    warnings.push({ kind: 'warning', label: 'No accounts set up yet, open Switchboard', action: 'open:accounts' });
+    entries.push({ id: 'no-accounts', label: 'No accounts set up yet, open Switchboard', title: 'No accounts are set up yet', action: 'open:accounts' });
   }
   if (overrideBlocking) {
-    warnings.push({ kind: 'warning', label: 'A sign-in setting is blocking switching: open the health checks', action: 'open:health' });
+    entries.push({ id: 'override-blocking', label: 'A sign-in setting is blocking switching: open the health checks', title: 'A sign-in setting is blocking switching', action: 'open:health', coveredByChecks: true });
   }
   for (const name of strandedProviders) {
-    warnings.push({ kind: 'warning', label: `${name} is pointed at a folder that is not one of your accounts`, action: 'open:accounts' });
+    entries.push({ id: `stranded-${name}`, label: `${name} is pointed at a folder that is not one of your accounts`, title: `${name} is pointed at a folder that is not one of your accounts`, action: 'open:accounts' });
   }
   if (update) {
-    warnings.push({ kind: 'warning', label: `Update available: ${update}`, action: 'open:about' });
+    entries.push({ id: 'update', label: `Update available: ${update}`, title: `Update available: ${update}`, action: 'open:about' });
   }
-  return warnings;
+  return entries;
 }
 
 /**
@@ -411,6 +444,15 @@ const TOOLTIP_INDENT = '\u2003';
  * Antigravity) remains visible.
  */
 export function trayTooltip(options = {}, limit = TOOLTIP_LIMIT) {
+  // The status sentence (core/attention.js, statusView) comes first, as it does under the
+  // window's tab strip and at the top of the Usage Monitor. The accounts are fitted into
+  // what is left, by the same rules as before, so the whole stays within the limit.
+  const statusLine = typeof options.status?.tray === 'string' ? options.status.tray.trim() : '';
+  if (statusLine && statusLine.length < limit) {
+    const room = limit - statusLine.length - 1;
+    const rest = trayTooltip({ ...options, status: null }, room);
+    return rest.length <= room ? `${statusLine}\n${rest}` : statusLine;
+  }
   const {
     providers = [], accounts = [], activeIds = {}, notes = {}, quotas = {}, signedIn = {},
     antigravityQuota = null, alsoSignedIn = [], now = Date.now(), locale = undefined,
@@ -550,11 +592,13 @@ export function trayTooltip(options = {}, limit = TOOLTIP_LIMIT) {
 }
 
 /**
- * The small round swatch drawn beside an account in the tray menu, as raw BGRA pixels.
+ * The small square swatch drawn beside an account in the tray menu, as raw BGRA pixels.
+ * It is square, as the account's mark is everywhere in the window and the Usage Monitor, so
+ * an account's own color is never read as a round state dot.
  *
  * A native menu cannot color its text, but it can show an icon. The pixels are drawn here
  * rather than shipped as image files because the color is whatever the person picked, and
- * the edge is softened over one pixel so the dot does not look jagged at 100% scaling.
+ * the edge is softened over one pixel so the square does not look jagged at 100% scaling.
  *
  * An item with an icon has its label pushed right to make room, and an item without one
  * does not, so in a list where only some accounts have a color the plain ones sat a dot's
@@ -571,11 +615,15 @@ export function colorDotBitmap(hex, size = 16, { keepSpace = false } = {}) {
   const b = n & 255;
   const buffer = Buffer.alloc(size * size * 4);
   const centre = (size - 1) / 2;
-  const radius = size * 0.32;
+  // const radius = size * 0.32;
+  // Half the side of the square, the size the round dot used to be across.
+  const half = size * 0.32;
+  const edge = (d) => Math.max(0, Math.min(1, half + 0.5 - d));
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const distance = Math.hypot(x - centre, y - centre);
-      const coverage = Math.max(0, Math.min(1, radius + 0.5 - distance));
+      // const distance = Math.hypot(x - centre, y - centre);
+      // const coverage = Math.max(0, Math.min(1, radius + 0.5 - distance));
+      const coverage = edge(Math.abs(x - centre)) * edge(Math.abs(y - centre));
       if (!coverage) continue;
       const at = (y * size + x) * 4;
       // Electron expects premultiplied alpha, so each channel is scaled by the coverage.
@@ -614,6 +662,7 @@ export function trayFlyoutModel({
   now = Date.now(),
   locale = undefined,
   antigravityQuota = null,
+  status = null,
 } = {}) {
   const warnings = trayWarnings({ accounts, overrideBlocking, strandedProviders, update });
   const modeEntry = WATCH_MODES.find(([id]) => id === watchMode) ?? WATCH_MODES[0];
@@ -636,6 +685,9 @@ export function trayFlyoutModel({
       usedPercent,
       resetsAt,
       resetLabel: resetsAt ? whenBack(resetsAt, now, { locale }) : null,
+      // The words the Usage Monitor shows after "Resets", from the function the Switching
+      // list uses too (resetWhen), so the two never word one reset differently.
+      resetText: resetsAt ? resetWhen(resetsAt, now, { locale }) : null,
     };
   };
 
@@ -660,7 +712,10 @@ export function trayFlyoutModel({
       : followsLanes
         ? (byReset ? 'soonest weekly reset first' : 'set by the switching list')
         : 'chosen by hand';
-    const activeAcct = mine.find((a) => a.id === activeIds[provider.id]) ?? mine[0] ?? null;
+    // const activeAcct = mine.find((a) => a.id === activeIds[provider.id]) ?? mine[0] ?? null;
+    // Only the account new terminals really use is named as theirs. With none of these
+    // accounts in use (the folder new terminals use is not one of them), none is named.
+    const activeAcct = mine.find((a) => a.id === activeIds[provider.id]) ?? null;
     const pluralAcct = `${mine.length} account${mine.length === 1 ? '' : 's'}`;
     const summary = activeAcct
       ? `New terminals use: ${activeAcct.label}${followsLanes ? (byReset ? ', picked by soonest weekly reset' : ', set by the switching list') : ''} \u00b7 ${pluralAcct}`
@@ -682,6 +737,7 @@ export function trayFlyoutModel({
             usedPercent,
             resetsAt,
             resetLabel: resetsAt ? whenBack(resetsAt, now, { locale }) : null,
+            resetText: resetsAt ? resetWhen(resetsAt, now, { locale }) : null,
           };
         });
       if (!measured.length) return [];
@@ -700,6 +756,9 @@ export function trayFlyoutModel({
       return measured.slice(0, 2);
     };
 
+    const onList = new Set((Array.isArray(lanes) ? lanes : []).filter((l) => l?.harness === provider.id).map((l) => l.accountId));
+    // const listed = mine.filter((a) => onList.has(a.id));
+    const words = orderWords({ accounts: mine, listedIds: [...onList], currentId: activeIds[provider.id] ?? null, followsLanes });
     const items = mine.map((account, index) => {
       const isCurrent = activeIds[provider.id] === account.id;
       const snapshot = quotas[account.id] ?? null;
@@ -711,11 +770,16 @@ export function trayFlyoutModel({
       const session = isSignedOut ? null : extractWindow(snapshot, 'session');
       const week = isSignedOut ? null : extractWindow(snapshot, 'week');
       const windows = isSignedOut ? [] : extractWindows(snapshot);
-      let badge = null;
-      let badgeTone = null;
-      if (isCurrent) { badge = 'NEW TERMINALS'; badgeTone = 'current'; }
-      else if (isOut) { badge = 'LIMIT REACHED'; badgeTone = 'err'; }
-      else if (tooFull) { badge = 'NEARLY AT LIMIT'; badgeTone = 'warn'; }
+      // let badge = null;
+      // let badgeTone = null;
+      // if (isCurrent) { badge = 'NEW TERMINALS'; badgeTone = 'current'; }
+      // else if (isOut) { badge = 'LIMIT REACHED'; badgeTone = 'err'; }
+      // else if (tooFull) { badge = 'NEARLY AT LIMIT'; badgeTone = 'warn'; }
+      // The badge and its colour are the ones the window's cards use (core/state-tones.js).
+      // NEW TERMINALS is a label with no tone, and the Usage Monitor draws it in the accent.
+      const shownBadge = accountBadge({ current: isCurrent, out: isOut, nearlyOut: tooFull });
+      const badge = shownBadge?.text ?? null;
+      const badgeTone = shownBadge ? (shownBadge.tone ?? 'current') : null;
       // A note that the account is out or nearly at its limit is never shown beside the name,
       // even on the account new terminals use, whose badge says NEW TERMINALS instead: the
       // meters under the name already show it, as the Usage Monitor always has. Decided here
@@ -728,11 +792,21 @@ export function trayFlyoutModel({
         person: account.person ?? null,
         color: account.color ?? null,
         rank: index + 1,
+        // order: orderWord(mine.filter((a) => a.id !== activeIds[provider.id]).indexOf(account), { followsLanes, count: mine.length, current: isCurrent, hasCurrent: mine.some((a) => a.id === activeIds[provider.id]) }),
+        // Only the accounts on the switching list are in the order Switchboard moves between:
+        // the others are listed after them but never moved to, so they get no word.
+        // order: orderWord(listed.filter((a) => a.id !== activeIds[provider.id]).indexOf(account), { followsLanes, count: listed.length, current: isCurrent, hasCurrent: listed.some((a) => a.id === activeIds[provider.id]) }),
+        // One function decides every card's word for the tool (orderWords), so only the
+        // account new terminals really use is marked as theirs, on the switching list or not.
+        order: words.get(account.id) ?? null,
         active: isCurrent,
         badge,
         badgeTone,
         note: rawNote,
-        noteChip: rawNote && !saysWhatBadgeSays ? rawNote : null,
+        // noteChip: rawNote && !saysWhatBadgeSays ? rawNote : null,
+        // The chip beside the badges, in the window's words and colour for the same state: a
+        // signed-out account reads "Not signed in" in amber, as its card does.
+        ...noteChipOf(rawNote && !saysWhatBadgeSays ? rawNote : null),
         signedIn: signedIn[account.id] ?? null,
         session,
         week,
@@ -764,6 +838,7 @@ export function trayFlyoutModel({
         usedPercent,
         resetsAt: w.resetsAt ?? null,
         resetLabel: w.resetsAt ? whenBack(w.resetsAt, now, { locale }) : null,
+        resetText: w.resetsAt ? resetWhen(w.resetsAt, now, { locale }) : null,
       };
     };
     const windows = parsed
@@ -797,6 +872,67 @@ export function trayFlyoutModel({
     providers: providerGroups,
     antigravity,
     otherSignedIn,
+    // The status sentence (core/attention.js, statusView), handed through as it was given,
+    // so the Usage Monitor says what the window and the tray hover say.
+    status: status ?? null,
   };
+}
+
+/**
+ * The chip beside an account's badges in the Usage Monitor, and its tone: the note in the
+ * window's words for the same state. Signed out reads "Not signed in" and is amber, as the
+ * account's card and its switching list row are; "usage unknown" stays grey. Nothing for
+ * no note.
+ */
+export function noteChipOf(note) {
+  if (!note) return { noteChip: null, noteTone: null };
+  if (note === 'signed out') return { noteChip: 'Not signed in', noteTone: stateTone('signed-out') };
+  if (note === 'usage unknown') return { noteChip: note, noteTone: stateTone('usage-unknown') };
+  if (noteSaysOut(note)) return { noteChip: note, noteTone: stateTone('limit-reached') };
+  if (note === 'nearly at limit') return { noteChip: note, noteTone: stateTone('nearly-at-limit') };
+  // accountNote gives no other note today; one added later is grey until it is given a state.
+  return { noteChip: note, noteTone: stateTone('usage-unknown') };
+}
+
+// /**
+//  * The word at the right end of an account card in the Usage Monitor: where the account
+//  * stands in the order Switchboard would use them. Shown only while "Switch automatically"
+//  * is on and the tool is on the switching list (`followsLanes`), only for an account that has
+//  * a row on that list, and only when more than one of the tool's accounts does, because
+//  * otherwise there is no order to tell (the caller passes `place` and `count` among the
+//  * listed accounts, and -1 for one that is not listed). The account new
+//  * terminals use already says NEW TERMINALS on its card, so it gets no word, and the others
+//  * read "next", then "then", in order (`place` counts only them). With no account marked,
+//  * the first reads "new terminals".
+//  */
+// export function orderWord(place, { followsLanes = false, count = 0, current = false, hasCurrent = false } = {}) {
+//   if (!followsLanes || count < 2 || current || place < 0) return null;
+//   const words = hasCurrent ? ['next'] : ['new terminals', 'next'];
+//   return words[place] ?? 'then';
+// }
+/**
+ * The word at the right end of each account card in the Usage Monitor: where the account
+ * stands in the order Switchboard would move new terminals through. Decided here for all of
+ * a tool's accounts at once, so exactly one account is ever marked as the one new terminals
+ * use: the account they really use (`currentId`), which says NEW TERMINALS on its badge and
+ * so gets no word here, whether or not it is on the switching list. The accounts on the
+ * switching list after it read "next", then "then", in `accounts`' order (the order
+ * Switchboard would use them). Nothing is said unless "Switch automatically" is on and the
+ * tool is on the switching list (`followsLanes`), and an account that is not on the list
+ * gets no word, because Switchboard never moves to it. Nothing is said for a tool with one
+ * account, and nothing when the folder new terminals use is none of these accounts: the
+ * watch then moves nothing (core/watch.js plans no switch without an account in use), and
+ * the Usage Monitor already says new terminals use a folder that is not one of them.
+ *
+ * Returns a Map from account id to its word, or null for no word.
+ */
+export function orderWords({ accounts = [], listedIds = [], currentId = null, followsLanes = false } = {}) {
+  const words = new Map((Array.isArray(accounts) ? accounts : []).map((a) => [a.id, null]));
+  // if (!followsLanes) return words;
+  if (!followsLanes || words.size < 2 || !words.has(currentId)) return words;
+  const listed = new Set(listedIds);
+  const after = [...words.keys()].filter((id) => listed.has(id) && id !== currentId);
+  after.forEach((id, i) => words.set(id, i === 0 ? 'next' : 'then'));
+  return words;
 }
 

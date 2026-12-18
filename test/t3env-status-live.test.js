@@ -169,3 +169,20 @@ test('the how-to for each sign-in still to do is saved per account and shown by 
   assert.deepEqual(e.signInsTodo.map((x) => x.what), ['Codex (Work)', 'Antigravity']);
   assert.deepEqual(e.signInsMissing, ['Codex (Work)', 'Antigravity']);
 });
+
+test('Health judges each T3 Code environment exactly as Other places does, so one drawn out of date is counted', async () => {
+  const { currentT3Status, t3HealthInputs } = await import('../core/t3env-run.js');
+  const { runChecks } = await import('../core/doctor.js');
+  const home = tempDir('sb-t3env-');
+  const codexHome = tempDir('sb-t3env-');
+  // Set up before a Codex account was added: Other places shows it as out of date.
+  const env = { id: 'wsl:Ubuntu', kind: 'wsl', name: 'Ubuntu', lastOk: true, lastSetupAt: Date.now(), accounts: [], codexAccounts: [], antigravity: false };
+  const settings = { ...loadSettings(), t3Environments: { 'wsl:Ubuntu': env } };
+  const registry = { accounts: [{ id: 'codex-main', provider: 'codex', label: 'Main', home: codexHome }] };
+  const [line] = currentT3Status({ settings, registry, antigravity: false, home });
+  assert.equal(line.state, 'stale', line.detail);
+  const inputs = t3HealthInputs({ settings, registry, home });
+  assert.deepEqual(inputs.t3Environments.map((e) => [e.id, e.state, e.detail]), [[line.id, line.state, line.detail]], 'the very list Other places draws');
+  const checks = await runChecks({ accounts: registry.accounts, settings, env: { user: () => null, machine: () => null, process: () => null }, fetchImpl: async () => { throw new Error('offline'); }, ...inputs });
+  assert.deepEqual(checks.filter((c) => c.id === 't3-env-wsl:Ubuntu').map((c) => c.level), ['warn']);
+});

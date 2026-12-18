@@ -432,3 +432,28 @@ export function isRunningOut(snapshot) {
   if (!windows.length) return null;
   return windows.some(([key, used]) => used >= HEADROOM_AT[key]);
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When a limit resets, in the few words the Usage Monitor and the Switching list both use:
+ * the time alone today ("5:45 PM"), the weekday and time within the coming seven days ("Sun
+ * 5:45 PM"), and the date alone further out ("Jan 5"), where a weekday would not say which
+ * week and the time no longer matters. A weekly limit resets six to seven days after it was
+ * last reset, so the time is kept right up to seven days. In that last day the reset falls
+ * on today's weekday, so it is given as the date and time ("Dec 27, 5:45 PM"), never a
+ * weekday that reads as today. The formatting is an argument so a test can pin it; left
+ * alone it follows the machine.
+ */
+export function resetWhen(at, now = Date.now(), { locale, timeZone } = {}) {
+  const when = new Date(at);
+  const day = (d, opts) => d.toLocaleDateString(locale, { ...opts, timeZone });
+  if (day(when) === day(new Date(now))) return when.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit', timeZone });
+  if (at - now < 7 * DAY_MS) {
+    if (day(when, { weekday: 'short' }) === day(new Date(now), { weekday: 'short' })) {
+      return when.toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone });
+    }
+    return when.toLocaleString(locale, { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone });
+  }
+  return when.toLocaleDateString(locale, { month: 'short', day: 'numeric', timeZone });
+}

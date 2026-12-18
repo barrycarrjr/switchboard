@@ -33,6 +33,8 @@ test('a stray API key is a hard failure naming the scope, with a user-scope fix'
 test('no API keys reads as ok', async () => {
   const checks = await runChecks({ env: envNone, fetchImpl: noFetch });
   assert.equal(checks.find((x) => x.id === 'billing-override').level, 'ok');
+  // Said as what is not happening, in the window and in `switchboard doctor` alike.
+  assert.equal(checks.find((x) => x.id === 'billing-override').title, 'No API key is set that would bill Claude Code per use');
 });
 
 test('a persistent oauth token warns, and offers a user-scope removal fix', async () => {
@@ -110,7 +112,9 @@ test('a sign-in that has ended or ends soon gets Sign in again on its Health lin
   const accounts = Object.keys(states).map((id) => ({ id, provider: 'claude', label: id.slice(7), home: tmpHome() }));
   const checks = await runChecks({ accounts, loginStates: states, env: envNone, fetchImpl: noFetch });
   const soon = checks.find((x) => x.id === 'cred-claude-soon');
-  assert.equal(soon.title, 'Claude Code soon is signed in');
+  // assert.equal(soon.title, 'Claude Code soon is signed in');
+  assert.equal(soon.title, 'Claude Code soon needs a new sign-in', 'what needs the person, in the card\'s words');
+  assert.equal(soon.needs, 'Claude Code soon needs a new sign-in');
   assert.deepEqual(soon.fix, { action: 'signin', args: { id: 'claude-soon' }, label: 'Sign in again' });
   assert.equal(checks.find((x) => x.id === 'cred-claude-fine').fix, undefined);
   const what = checks.find((x) => x.id === 'cred-claude-what');

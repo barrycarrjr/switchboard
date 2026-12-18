@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HTML, loadPage, makeNode, textOf, buttonNamed, buttonsOf, all } from '../test-support/fake-page.js';
 import path from 'node:path';
-import { localModelsState, rememberOllamaHandover, checkOllama, dropOllamaHandover, mergePi } from '../core/ollama.js';
+import { localModelsState, rememberOllamaHandover, checkOllama, dropOllamaHandover, mergePi, setOllamaFallback } from '../core/ollama.js';
+import { isMarked, windowFailure } from '../core/command-text.js';
 import { writeJsonAtomic } from '../core/paths.js';
 import { tempDir } from '../test-support/tempdir.js';
 import fs from 'node:fs';
@@ -27,7 +28,8 @@ const PAGE = ['renderSeqs', 'beginRender', 'isCurrentRender', 'cardButton', 'LOC
   'localModelsAddView', 'localModelsNextStep', 'localModelsTargetText', 'localModelsResultLines', 'localModelsSaveNote',
   'localModelsForm', 'localModelsServerSection', 'localModelsModelsSection', 'localModelsT3Section', 'localModelsFallbackSection',
   'drawLocalModels', 'localModelsRedraw', 'localModelsAsk', 'localModelsSave', 'localModelsAdd', 'localModelsChooseFallback',
-  'renderLocalModels', 'localModelsChosen', 'localModelsFallbackWhy', 'localModelsWindowShown', 'localModelsDrop', 'localModelsMinuteTick', 'keepFocus'];
+  'renderLocalModels', 'localModelsChosen', 'localModelsFallbackWhy', 'localModelsWindowShown', 'localModelsDrop', 'localModelsMinuteTick', 'keepFocus',
+  'STATUS_TONES', 'statusTone', 'statusMark', 'fieldBox', 'localModelsTone', 'failureNote'];
 const LETS = {
   localModelsCheck: null, localModelsShown: null, localModelsEditing: false, localModelsTyped: '', localModelsFormNote: null,
   localModelsSaving: false, localModelsPicked: null, localModelsBusy: false, localModelsResult: null, localModelsProbeSeq: 0,
@@ -71,7 +73,7 @@ function needingModels(extra = {}) {
  */
 function page({ settings = {}, distros = [], local = false, check = null, handOver = null, fallback = null, pi = null, home: given = null, sb = {} } = {}) {
   const home = given || piHome(pi);
-  const calls = { state: 0, checks: [], fallback: [], handOver: [], toasts: [], tabs: [], drop: [] };
+  const calls = { state: 0, checks: [], fallback: [], handOver: [], toasts: [], tabs: [], drop: [], notes: [] };
   const panel = makeNode('div');
   panel.id = 'tab-local-models';
   panel.className = 'panel on';
@@ -96,6 +98,7 @@ function page({ settings = {}, distros = [], local = false, check = null, handOv
     },
     tabSubtabs: () => makeNode('nav'),
     toast: (m) => calls.toasts.push(m),
+    actionNote: (text, opts) => calls.notes.push([text, opts ?? {}]),
     openTab: (name) => calls.tabs.push(name),
   };
   const p = loadPage(PAGE, ['renderLocalModels', 'drawLocalModels', 'localModelsAge', 'localModelsTargetText', 'localModelsResultLines', 'localModelsWindowShown', 'localModelsProblemText', 'localModelsFallbackWhy', 'localModelsMinuteTick'], { globals, lets: LETS, roots: [panel] });
@@ -150,7 +153,10 @@ test('a model missing from the server says what the server needs, and adding wai
   await renderLocalModels();
   assert.ok(textOf(rowOf(panel, 'qwen-14b')).includes('Loaded and ready'));
   const seven = rowOf(panel, 'qwen-7b');
-  assert.ok(seven.className.includes('warn'));
+  // assert.ok(seven.className.includes('warn'));
+  // The answer of a check just made: amber on the row's mark, never on the row (not counted).
+  assert.equal(seven.querySelector('.hi').className, 'hi warn');
+  assert.doesNotMatch(seven.className, /\bwarn\b/);
   assert.ok(textOf(seven).includes(`Not on the server. The server needs a model named exactly ${M7}.`));
   assert.equal(buttonNamed(panel, 'Add the models to T3 Code').disabled, true);
   assert.ok(textOf(panel).includes('Both models have to be on the server first.'));
@@ -163,7 +169,9 @@ test('a server that cannot be reached is said with why and when, and each model 
   const down = { ok: false, typed: false, origin: ORIGIN, lanes: [], states: {}, complete: false, saved: false, checkedAt: at, problem: { kind: 'unreachable', message: 'fetch failed', status: null } };
   const { renderLocalModels, panel } = page({ settings: needingModels(), check: down });
   await renderLocalModels();
-  assert.ok(panel.querySelector('.lm-server').className.includes('warn'));
+  // assert.ok(panel.querySelector('.lm-server').className.includes('warn'));
+  assert.equal(panel.querySelector('.lm-server .hi').className, 'hi warn');
+  assert.equal(panel.querySelector('.lm-server').className, 'hc lm-server lm-check');
   assert.ok(textOf(panel).includes('Nothing answered at that address. Check that the server is on and that the address is right. Checked 3 min ago.'));
   for (const id of ['qwen-14b', 'qwen-7b']) {
     assert.ok(textOf(rowOf(panel, id)).includes('Not known. The server could not be checked 3 min ago.'), id);
@@ -197,6 +205,28 @@ test('a refused fallback says why and keeps what core holds', async () => {
   for (const fn of seven.handlers.change) { seven.checked = true; await fn(); }
   assert.deepEqual(calls.toasts, ['Not saved: Configure Ollama first with t3 ollama <url>.']);
   assert.equal(radios(panel).find((r) => r.checked).value, 'off');
+});
+
+test('a fallback this computer cannot run, refused in the window\'s own words, goes to a message that stays, not a toast', async () => {
+  // The page drawn while this computer could run the model; by the press its Pi is gone, so
+  // core refuses, and the main process answers with the window's words (windowFailure).
+  const gone = piHome(null);
+  const refuse = (choice) => {
+    try {
+      return { ok: true, ...setOllamaFallback(choice, { load: () => ({ ollamaEndpoint: ORIGIN }), save: () => {}, home: gone }) };
+    } catch (e) {
+      if (isMarked(e)) return windowFailure(e);
+      return { ok: false, error: String(e.message || e) };
+    }
+  };
+  const { renderLocalModels, panel, calls } = page({ settings: { ollamaEndpoint: ORIGIN }, check: await coreCheck(), pi: ORIGIN, fallback: refuse });
+  await renderLocalModels();
+  const seven = radios(panel).find((r) => r.value === 'qwen-7b');
+  assert.equal(seven.disabled, false, 'drawn while this computer could run it');
+  for (const fn of seven.handlers.change) { seven.checked = true; await fn(); }
+  assert.deepEqual(calls.notes, [['Not saved: this computer cannot run that model now. Local models says why and how to fix it, under When no account can take a job.', { command: '' }]], 'one message under the tabs, in the window\'s words');
+  assert.deepEqual(calls.toasts, [], 'and no toast that fades');
+  assert.equal(radios(panel).find((r) => r.checked).value, 'off', 'nothing was saved');
 });
 
 test('Check asks the server again, says it is checking, and draws the newer answer', async () => {
@@ -427,7 +457,11 @@ test('a computer typed by its ssh host gets the models with nothing else set up,
   const button = buttonNamed(panel, 'Add the models to T3 Code');
   assert.equal(button.disabled, true);
   const host = hostInput(panel);
-  assert.equal(host.placeholder, 'ssh host or alias (e.g. worker01 or me@10.0.0.5)');
+  // assert.equal(host.placeholder, 'ssh host or alias (e.g. worker01 or me@10.0.0.5)');
+  // What the box takes is its label above it, as on Other places; inside it, a short example.
+  assert.equal(host.placeholder, 'For example worker01');
+  assert.equal(host.parent.className, 'field');
+  assert.equal(host.parent.children[0].innerHTML, 'Another computer (ssh host or alias)');
   host.value = ' gpu-box ';
   for (const fn of host.handlers.input) fn();
   assert.equal(button.disabled, false, 'a typed host is enough');
@@ -537,6 +571,7 @@ const STYLE_RUN = [
   '.hc.lm-server .lm-actions{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}',
   '.hc.lm-server .lm-actions .btn{min-height:32px;padding:4px 9px}',
   '.hc.lm-model .lm-tag{color:var(--muted);font-size:.72rem;margin-left:4px;overflow-wrap:anywhere}',
+  '.hc.lm-check .hi.ok,.hc.lm-check .hi.warn,.hc.lm-check .hi.bad{background:var(--tone-bg);color:var(--tone)}',
   '.card-form.lm-form{margin:6px 0 2px}',
   '.card-form.lm-form input{flex:1 1 220px;min-width:0}',
   '.lm-form-note{color:var(--warn);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}',
@@ -548,15 +583,15 @@ const STYLE_RUN = [
   '.lm-foot .btn{flex:0 0 auto;min-height:32px;padding:4px 9px}',
   '.lm-foot span{flex:1 1 200px;min-width:0;color:var(--muted);font-size:.76rem;line-height:1.45}',
   '.lm-box .lm-host{margin:8px 0 0}',
-  '.lm-box .lm-host input{flex:1 1 200px;min-width:0}',
   '.lm-box .lm-host.off{opacity:.6}',
-  '.lm-box .lm-host-label{flex:0 0 auto;font-weight:600;font-size:.82rem}',
   '.lm-box .lm-host-note{color:var(--muted);font-size:.76rem;line-height:1.45;margin:4px 0 0;overflow-wrap:anywhere}',
   '.lm-fallback-why{color:var(--muted);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}',
   '.lm-box .lm-target{display:flex;align-items:flex-start;gap:8px}',
   '.lm-box .lm-target + .lm-target{margin-top:8px}',
   '.lm-box .lm-target .opt{flex:1 1 auto;min-width:0}',
   '.lm-box .lm-target .btn{flex:0 0 auto;min-height:28px;padding:3px 8px}',
+  '.lm-box .opt-text .state{display:inline-flex;margin-top:3px}',
+  '.lm-fallback-why .state{margin-right:6px}',
 ];
 
 test('every stylesheet rule the Local models page added is in the page exactly as written', () => {
@@ -673,7 +708,10 @@ test('saving a new address that leaves the chosen fallback unable to run says so
   input.value = 'http://new-host:11434';
   for (const fn of input.handlers.input) fn();
   await buttonNamed(p.panel, 'Check and save').click();
-  assert.deepEqual(p.calls.toasts, ['Saved. Both models are on the server. The chosen fallback cannot run on this computer until it has the models for this address.']);
+  // assert.deepEqual(p.calls.toasts, ['Saved. Both models are on the server. The chosen fallback cannot run on this computer until it has the models for this address.']);
+  // Something left to do, so it stays under the tabs until Dismiss rather than fading.
+  assert.deepEqual(p.calls.notes, [['Saved. Both models are on the server. The chosen fallback cannot run on this computer until it has the models for this address.', {}]]);
+  assert.deepEqual(p.calls.toasts, []);
   assert.ok(textOf(p.panel).includes('Qwen2.5-Coder 7B is chosen, but cannot run on this computer now: this computer has the models for another server address.'));
 });
 

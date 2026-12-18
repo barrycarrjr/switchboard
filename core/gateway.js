@@ -15,6 +15,7 @@ import { readClaudeAccountIdentity, toEpochMs } from './quota.js';
 import { lastSharedQuota, sharedProviderQuota } from './quota-cache.js';
 import { matchT3Colors, readT3Instances } from './t3colors.js';
 import { toolName } from './providers.js';
+import { requestState, stateTone } from './state-tones.js';
 import {
   DEFAULT_GATEWAY_PORT,
   DEFAULT_GATEWAY_SCOPE,
@@ -114,7 +115,11 @@ export function gatewayRequestKind(urlPath) {
  */
 export function gatewayRecordFacts(ev) {
   const vendor = ev?.vendor;
-  return { ...gatewayRequestKind(ev?.path), toolName: vendor && vendor !== 'status' ? toolName(vendor) : null };
+  // return { ...gatewayRequestKind(ev?.path), toolName: vendor && vendor !== 'status' ? toolName(vendor) : null };
+  // The result's colour is decided here too (core/state-tones.js), so a request that was
+  // moved to another account and then failed is drawn as a failure, never as working.
+  const state = requestState(ev);
+  return { ...gatewayRequestKind(ev?.path), toolName: vendor && vendor !== 'status' ? toolName(vendor) : null, resultState: state, resultTone: stateTone(state) };
 }
 
 /**

@@ -669,6 +669,12 @@ test('each folded card says what its own reading holds', () => {
   assert.deepEqual([one.keys, one.activity], ['1 key, not used yet.', 'The last 50 requests.']);
 });
 
+test('an environment where T3 Code still needs a sign-in says so on the fold line and in step 5, as its row does', () => {
+  const t3Environments = [{ id: 'wsl:Ubuntu', state: 'ok', signInsMissing: ['Codex'] }, { id: 'local', state: 'ok', signInsMissing: ['Codex', 'Antigravity'] }, { id: 'ssh:build', state: 'ok' }];
+  assert.equal(setup({ t3Environments }).cards.t3, 'Ready in wsl:Ubuntu (1 sign-in left), local (2 sign-ins left) and ssh:build.');
+  assert.equal(stepOf(setup({ t3Environments }).views.t3, 'connect').note, 'T3 Code is set up in wsl:Ubuntu (1 sign-in left), local (2 sign-ins left) and ssh:build.');
+});
+
 test('Recent activity counts as refused only what Switchboard refused, not what the AI service answered with an error', () => {
   // A request handed on to the AI service with a pay per use row lent, answered 429, beside a
   // request Switchboard turned away for a wrong key, and one it refused for want of a row.
