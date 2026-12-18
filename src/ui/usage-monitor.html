@@ -434,7 +434,8 @@
     background: var(--sub);
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
   }
-  /* An account with no colour keeps the square's room and draws nothing in it. */
+  /* An account with no colour, in a list where another has one, keeps the square's room and
+     draws nothing in it. */
   .dot.no-color {
     visibility: hidden;
   }
@@ -1208,6 +1209,10 @@ async function paint() {
     const list = document.createElement('div');
     list.className = 'acct-list';
     let maxMeters = 1;
+    // An account with no colour keeps the square's room only when another account in this
+    // tool's list has a colour, so the names line up with each other then, and otherwise
+    // start flush with the meters under them.
+    const keepDotSpace = (p.accounts ?? []).some((a) => a.color);
     for (const a of (p.accounts ?? [])) {
       const row = document.createElement('div');
       row.className = 'acct-row' + (a.active ? ' active' : '');
@@ -1234,19 +1239,27 @@ async function paint() {
         bindAccountHover(lbl, a.person);
       }
       // The account's colour is one square before its name, as on the window's cards. An
-      // account with no colour keeps the square's empty space, so every name in the tool's
-      // list starts at the same place.
+      // account with no colour keeps the square's empty space when another account in the
+      // tool's list has a colour (keepDotSpace), so every name in that list starts at the
+      // same place.
       // if (a.color) {
       //   const dot = document.createElement('span');
       //   dot.className = 'dot';
       //   dot.style.background = a.color;
       //   left.appendChild(dot);
       // }
-      const dot = document.createElement('span');
-      dot.className = a.color ? 'dot' : 'dot no-color';
-      if (a.color) dot.style.background = a.color;
-      else dot.setAttribute('aria-hidden', 'true');
-      left.appendChild(dot);
+      // const dot = document.createElement('span');
+      // dot.className = a.color ? 'dot' : 'dot no-color';
+      // if (a.color) dot.style.background = a.color;
+      // else dot.setAttribute('aria-hidden', 'true');
+      // left.appendChild(dot);
+      if (a.color || keepDotSpace) {
+        const dot = document.createElement('span');
+        dot.className = a.color ? 'dot' : 'dot no-color';
+        if (a.color) dot.style.background = a.color;
+        else dot.setAttribute('aria-hidden', 'true');
+        left.appendChild(dot);
+      }
       left.appendChild(lbl);
 
       // The words and their colour both come from core/tray.js, so a change of wording there

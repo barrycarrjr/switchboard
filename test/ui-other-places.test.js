@@ -105,7 +105,7 @@ test('after a key is put into WSL, the box says what to type there and keeps Put
   const box = p.newAccessKeyBox({ id: 'k1', label: 'WSL on this computer', scope: 'localhost-wsl', wslDistros: ['Ubuntu'] }, state([wslKey]));
   const text = textOf(box);
   assert.ok(text.includes('New access key: WSL on this computer'));
-  assert.ok(text.includes('The key was put into WSL for you. In WSL, start Claude Code with <code>~/.local/bin/switchboard-lease</code> where you would type claude.'));
+  assert.ok(text.includes('The key was put into WSL for you. In WSL, start Claude Code with <code class="cmd">~/.local/bin/switchboard-lease</code> where you would type claude.'));
   assert.deepEqual(buttonsOf(box).map((b) => b.innerHTML), ['Put this key into WSL again', 'Dismiss']);
   await buttonNamed(box, 'Put this key into WSL again').click();
   assert.deepEqual(p.calls, [['gatewayInstallClient', 'k1']]);
@@ -205,7 +205,7 @@ test('a key for this computer only is said to be refused in WSL, and nothing tel
 
 const PAGE_NAMES = [
   'renderSeqs', 'beginRender', 'isCurrentRender', 'safeColor', 'colorDot', 'cardButton', 'cardArea', 'stepMark', 'themeChoiceStep',
-  'STATUS_TONES', 'statusTone', 'statusMark', 'fitTable', 'fitRow', 'fieldBox', 't3EnvStateMarks',
+  'STATUS_TONES', 'statusTone', 'statusMark', 'fitTable', 'fitRow', 'fieldBox', 'LIST_ROOM_PX', 'fitsChoices', 't3EnvStateMarks',
   'gatewayScopeLabel', 'formatGatewayTimeAgo', 'GATEWAY_REFUSALS', 'GATEWAY_ASKED', 'GATEWAY_REPORTS', 'ownWords', 'gatewayEventView', 'passThroughResult',
   't3EnvStateText', 't3SetupSummary', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox',
   'DETAILS_ARROW', 'lendingFoldCard', 'lendingStatusRow', 'goToNextLendingStep', 'copyConnectLine', 'putKeyIntoWsl', 'madeKeyFrom', 'newAccessKeyBox',

@@ -66,7 +66,8 @@ test('installing, updating or removing a tool through Switchboard drops the one 
 
 test('whatever a person asks to see again reads PATH fresh: Command-line tools, the Install CLI wait, Run checks again', () => {
   assert.match(MAIN, /\nipcMain\.handle\('sb:providers', \(\) => detectAll\(\{ fresh: true \}\)\);\n/);
-  assert.match(MAIN, /\nipcMain\.handle\('sb:antigravity', async \(_e, opts\) => antigravityForWindow\(await antigravityPresence\(\{ fresh: opts\?\.fresh === true \}\)\)\);\n/);
+  // assert.match(MAIN, /\nipcMain\.handle\('sb:antigravity', async \(_e, opts\) => antigravityForWindow\(await antigravityPresence\(\{ fresh: opts\?\.fresh === true \}\)\)\);\n/);
+  assert.match(MAIN, /\nipcMain\.handle\('sb:antigravity', async \(_e, opts\) => \{\n  const presence = await antigravityPresence\(\{ fresh: opts\?\.fresh === true \}\);\n/);
   const preload = fs.readFileSync(path.join(root, 'src', 'preload.cjs'), 'utf8');
   assert.match(preload, /\n  antigravity: \(opts\) => ipcRenderer\.invoke\('sb:antigravity', opts\),\n/);
   assert.match(HTML, /\n    pollUntil\(async \(\) => \(await sb\.antigravity\(\{ fresh: true \}\)\)\.cliInstalled, \(\) => \{\n/);

@@ -269,6 +269,35 @@ test('a tool in a folder only the persisted PATH names is found for the tools, b
   }
 });
 
+test('a new PATH listing takes the persisted PATH from a registry listing at most 15 seconds old, never an older one', windows, async () => {
+  const { READING_KEPT_MS } = env;
+  assert.equal(READING_KEPT_MS, 15_000);
+  const persisted = tempDir('sb-spawns-');
+  fs.writeFileSync(path.join(persisted, 'claude.cmd'), '');
+  LISTING.user = '';
+  LISTING.machine = '';
+  env.__testing.reset();
+  await asTheMainProcess();
+  providers.forgetInstalledTools();
+  // An installer adds a folder holding the tool to the user's PATH after that listing.
+  LISTING.user = `    Path    REG_EXPAND_SZ    ${persisted}`;
+  try {
+    started.length = 0;
+    const young = await later(READING_KEPT_MS - 1000, () => providers.detectInstalled());
+    assert.equal(young.find((t) => t.id === 'claude').installed, false, 'a listing under 15 seconds old is used as it is');
+    assert.equal(count(null, 'reg'), 0, 'and no new one is started');
+    providers.forgetInstalledTools();
+    const old = await later(READING_KEPT_MS + 1000, () => providers.detectInstalled());
+    assert.equal(old.find((t) => t.id === 'claude').installed, true, 'an older one is read again first, so the new folder is looked in');
+    assert.ok(count('not waited for', 'reg') >= 1, 'read again without blocking');
+    assert.equal(count('waited for'), 0);
+  } finally {
+    LISTING.user = '';
+    env.__testing.reset();
+    providers.forgetInstalledTools();
+  }
+});
+
 test('a person asking to look again sees a tool installed a moment ago: Command-line tools and the Install CLI wait', windows, async () => {
   const { antigravityPresence } = await import('../core/apps.js');
   await asTheMainProcess();

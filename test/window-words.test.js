@@ -158,7 +158,9 @@ test('the switching list names the command line word once, in small type at its 
   assert.ok(!pageWithoutComments(read('src/ui/index.html')).includes(line), 'the page draws core\'s words');
   // Small type, and the last thing the switching list page adds, so it sits at the foot.
   const page = lift('switchingListPage');
-  const foot = "  section.appendChild(el('p', 'panelnote sl-foot', esc(view.foot)));\n";
+  // const foot = "  section.appendChild(el('p', 'panelnote sl-foot', esc(view.foot)));\n";
+  // Its command in code type, as every command the window names (commandHtml).
+  const foot = "  section.appendChild(el('p', 'panelnote sl-foot', commandHtml(view.foot)));\n";
   assert.ok(page.includes(foot), 'drawn as the foot line');
   assert.doesNotMatch(page.slice(page.indexOf(foot) + foot.length), /section\.appendChild\(/, 'and nothing is added to the page after it');
   assert.ok(read('src/ui/index.html').includes('  .sl-foot{margin:var(--sp-5) var(--sp-1) var(--sp-1);font-size:var(--fs-sm)}\n'), 'in the small grey type every secondary line uses');
@@ -744,7 +746,11 @@ function foldedTexts(page) {
         // A page function that builds the text is run both ways round on its one argument
         // (toolsInstallNote, with and without the arrow it names).
         const call = expr.match(/^([A-Za-z_]\w*)\(([\s\S]*)\)$/);
-        const body = call && top(call[1])?.startsWith('function') ? `${call[1]}(__arg)` : expr;
+        // const body = call && top(call[1])?.startsWith('function') ? `${call[1]}(__arg)` : expr;
+        // A function given words of its own (a quoted sentence or a named text, as
+        // commandHtml is) runs on those words as written.
+        const ownWords = call && /^(['"`]|[A-Z_][A-Z0-9_]*$)/.test(call[2].trim());
+        const body = call && !ownWords && top(call[1])?.startsWith('function') ? `${call[1]}(__arg)` : expr;
         const run = new Function('esc', '__arg', `${names.map(top).join('\n')}\nreturn (${body});`);
         values.push(String(run((t) => t, arg)));
       }

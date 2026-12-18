@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { pageText, styleOf, scriptOf, markupOf, rulesOf } from '../test-support/stylesheet.js';
 import { loadPage, makeNode, all, buttonNamed, lift } from '../test-support/fake-page.js';
 import { TOOLS } from '../core/providers.js';
+import { LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { pageWithoutComments } from '../test-support/code-only.js';
 
 // The window opens 560 px wide, which leaves 544 px for the page, and that is the size every
@@ -405,6 +406,10 @@ const SAFE_TOAST_NAMES = [
   // The command a terminal was just opened running: it is already running there, so there
   // is nothing left to type, and the message only says what started.
   /^r\.cmd$/,
+  // A failure a sync's answer reports, in the words syncFailure makes of its error and the
+  // places it could not write; Send test alert's line (testAlertResult) and the tone of a
+  // toast, each worked out from the answer beside the words it is drawn with.
+  /^(failure|said\.text|said\.tone|tone|result)$/,
 ];
 // The page's helpers that word a fact (each returns words about a thing, never a command),
 // and plain methods on text and lists.
@@ -522,6 +527,118 @@ test('a toast\'s edge says what it reports: OK only for something done, Not work
     const line = WINDOW_CODE.slice(m.index, WINDOW_CODE.indexOf('\n', m.index));
     assert.match(line, /, 'bad'\);\s*$|\? 'ok' : 'bad'\);/, line.trim());
   }
+});
+
+test('a result that reports a failure is drawn with the not-working edge: Send test alert and adding a server to one tool', async () => {
+  const { testAlertResult } = loadPage(['testAlertResult'], ['testAlertResult']);
+  assert.deepEqual(testAlertResult({ webhook: { ok: true } }), { text: 'Test alert dispatched. Webhook: sent.', tone: 'ok' });
+  assert.deepEqual(testAlertResult({ webhook: { ok: true }, command: { ok: false, error: 'exit 2' } }), { text: 'Test alert dispatched. Webhook: sent. Command: exit 2.', tone: 'bad' });
+  assert.equal(testAlertResult({ webhook: { ok: false, error: 'HTTP 404' } }).tone, 'bad');
+  assert.equal(testAlertResult({}).tone, 'ok', 'nothing set up to fail');
+  const said = [];
+  let results = [];
+  const page = loadPage(['mcpAddToOneTool'], ['mcpAddToOneTool'], { globals: { sb: { mcpAddToTools: async () => ({ results }) }, toast: (m, tone) => said.push([m, tone]) } });
+  const client = { id: 'codex', name: 'Codex' };
+  for (const outcome of ['added', 'already', 'failed', 'cannot', 'unknown']) {
+    results = [{ outcome, line: `Codex: ${outcome}.` }];
+    await page.mcpAddToOneTool({ name: 'docs' }, client);
+  }
+  results = [];
+  await page.mcpAddToOneTool({ name: 'docs' }, client);
+  assert.deepEqual(said.map((x) => x[1]), ['ok', 'ok', 'bad', 'bad', '', ''], 'could not add or cannot use is a failure; not known and not on this computer stay plain');
+});
+
+// Lists drawn at the width of their own longest choice, so nothing can cut it: each with why.
+const SIZED_BY_THEIR_WORDS = {
+  type: 'Browse\'s Type list, at its own width in the filter row (.mcpfilters select has no flex)',
+  srcSelect: 'Browse\'s source list, at its own width beside its heading (.browse-head select)',
+  cat: 'Browse\'s category list, at its own width beside its heading (.browse-head select)',
+  intSelect: 'Scheduled tasks\' How often, in a narrow field sized by its list (.field.narrow)',
+  rowScopeSelect: 'a key row\'s Who may connect, at its own width beside its label in a stacked row',
+};
+
+test('every list in the window is at least as wide as its longest choice at 544 px: shared out by its choices, or at its own width', () => {
+  const code = scriptOf(pageWithoutComments(WINDOW));
+  const lists = [...code.matchAll(/const (\w+) = el\('select'/g)].map((m) => m[1]);
+  assert.ok(lists.length >= 10, `found the lists (${lists.length})`);
+  for (const name of lists) {
+    if (SIZED_BY_THEIR_WORDS[name]) continue;
+    assert.match(code, new RegExp(`fitsChoices\\(${name}[,)]`), `${name} takes its width from its longest choice (fitsChoices), or is listed above with why`);
+    assert.doesNotMatch(code, new RegExp(`fieldBox\\([^\\n]*, ${name}, \\{ flex`), `${name}'s field is not given a fixed width of its own`);
+  }
+  // The rule itself: the box's basis is the longest choice's length, with the list's room.
+  const { fitsChoices, LIST_ROOM_PX } = loadPage(['LIST_ROOM_PX', 'fitsChoices'], ['fitsChoices', 'LIST_ROOM_PX']);
+  const list = makeNode('select');
+  for (const word of Object.values(LENDING_SCOPE_WORDS)) { const o = makeNode('option'); o.text = word; list.appendChild(o); }
+  const box = makeNode('label');
+  assert.equal(fitsChoices(list, box), box);
+  const longest = Math.max(...Object.values(LENDING_SCOPE_WORDS).map((w) => w.length));
+  assert.equal(box.style.flex, `1 1 calc(${longest}ch + ${LIST_ROOM_PX}px)`, '"This computer, WSL and my network" sets the room, not a fixed 170 px');
+  assert.ok(LIST_ROOM_PX >= 40, 'padding on both sides, the arrow and the edge');
+  // The box shares out the line: it may grow, and it wraps to a line of its own.
+  const rules = rulesOf(styleOf(WINDOW));
+  assert.ok(rules.some((r) => r.selectors.includes('.card-form') && r.decls['flex-wrap'] === 'wrap'));
+  assert.ok(rules.some((r) => r.selectors.includes('.lend-field') && r.decls['flex-wrap'] === 'wrap'));
+});
+
+// ---- one look for one kind of control
+
+test('a link-like action is drawn one way: the blue link, never a grey dotted button', () => {
+  const { cardButton } = loadPage(['cardButton'], ['cardButton']);
+  const link = cardButton('Choose the folder in Add-ons, Rules', () => {}, { link: true });
+  assert.equal(link.className, 'linkbtn');
+  assert.equal(cardButton('Clear color', () => {}, { link: true, disabled: true }).className, 'linkbtn');
+  assert.equal(cardButton('Save', () => {}, { primary: true }).className, 'btn primary', 'buttons keep theirs');
+  const rules = rulesOf(styleOf(WINDOW));
+  assert.ok(!rules.some((r) => r.selectors.some((sel) => /\.btn\.link\b/.test(sel))), 'no second link look is left in the stylesheet');
+  assert.ok(rules.some((r) => r.selectors.includes('.linkbtn[disabled]')), 'a link that cannot be used yet is drawn faint');
+  // A link inside a sentence is blue and underlined, as .linkbtn.in-sentence is.
+  const inSentence = rules.find((r) => r.selectors.includes('.linkbtn.in-sentence'));
+  const noteLink = rules.find((r) => r.selectors.includes('.qnote a'));
+  assert.equal(noteLink.decls['text-decoration'], inSentence.decls['text-decoration']);
+  assert.equal(noteLink.decls['text-underline-offset'], inSentence.decls['text-underline-offset']);
+});
+
+test('a field\'s label is drawn one way: in a form, beside a filter list, in a lending step and in a stacked table row', () => {
+  const rules = rulesOf(styleOf(WINDOW));
+  const look = rules.find((r) => r.selectors.includes('.field-label'));
+  assert.deepEqual([look.decls['font-size'], look.decls['font-weight'], look.decls.color], ['var(--fs-sm)', '600', 'var(--muted)']);
+  assert.equal(look.decls['text-transform'], undefined, 'sentence case');
+  const stacked = rules.find((r) => r.selectors.includes('td[data-label]::before'));
+  for (const prop of ['font-size', 'font-weight', 'color']) assert.equal(stacked.decls[prop], look.decls[prop], `the stacked row's label: ${prop}`);
+  assert.equal(stacked.decls['text-transform'], undefined, 'not in capitals one row above a form that writes it in sentence case');
+  const code = scriptOf(pageWithoutComments(WINDOW));
+  assert.match(code, /el\('label', 'field-label', 'Type'\)/, 'Browse\'s Type');
+  assert.match(code, /el\('span', 'field-label', esc\(step\.choose\.label\)\)/, 'the lending step\'s Who may connect');
+  assert.doesNotMatch(code, /'Who may connect:'/);
+});
+
+test('a command named in a sentence is drawn one way, in code type, wherever the window names it', () => {
+  const { commandHtml } = loadPage(['commandHtml'], ['commandHtml']);
+  assert.equal(commandHtml('switchboard run:'), '<code class="cmd">switchboard run</code>:', 'the Switching list\'s label');
+  assert.equal(commandHtml('Needed for lending; switchboard run uses it too.'), 'Needed for lending; <code class="cmd">switchboard run</code> uses it too.');
+  assert.equal(commandHtml('press Add the models to T3 Code (switchboard t3 setup local --ollama-only).'), 'press Add the models to T3 Code (<code class="cmd">switchboard t3 setup local --ollama-only</code>).');
+  assert.equal(commandHtml('switchboard t3 ollama fallback chooses the model'), '<code class="cmd">switchboard t3 ollama fallback</code> chooses the model');
+  assert.equal(commandHtml('start <b> with ~/.local/bin/switchboard-lease'), 'start &lt;b&gt; with <code class="cmd">~/.local/bin/switchboard-lease</code>', 'escaped first');
+  const code = scriptOf(pageWithoutComments(WINDOW));
+  for (const [where, line] of [
+    ['the Switching list', "box.appendChild(el('b', null, commandHtml(use.label)));"],
+    ['Local models', "wrap.appendChild(el('p', 'panelnote lead', commandHtml(LOCAL_MODELS_FALLBACK_NOTE)));"],
+    ['Local models, why the fallback cannot run', "line.appendChild(el('span', null, commandHtml(why)));"],
+    ['Health', "if (g.line) body.appendChild(el('div', 'qnote', commandHtml(g.line)));"],
+    ['a lending step', 'return commandHtml(text);'],
+    ['How to connect on a key', "else box.appendChild(el('div', 'muted', commandHtml('The steps for putting this key"],
+    ['the Switching list\'s foot', "section.appendChild(el('p', 'panelnote sl-foot', commandHtml(view.foot)));"],
+    ['a health check', '<span>${commandHtml(c.windowDetail ?? c.detail)}</span>'],
+  ]) assert.ok(code.includes(line), where);
+  const rules = rulesOf(styleOf(WINDOW));
+  assert.match(rules.find((r) => r.selectors.includes('code.cmd')).decls['font-family'], /^Consolas/);
+  assert.ok(!rules.some((r) => r.selectors.some((sel) => /\.lend-made-line code|\.step-note code/.test(sel))), 'no second command look');
+});
+
+test('a link at the end of a tool\'s summary never stands alone on its own line: the summary\'s lines are balanced', () => {
+  const rule = rulesOf(styleOf(WINDOW)).find((r) => r.selectors.includes('.provider-summary') && r.selectors.length === 1);
+  assert.equal(rule.decls['text-wrap'], 'pretty');
 });
 
 // ---- one way to show and hide

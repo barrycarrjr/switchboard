@@ -3054,9 +3054,24 @@ ipcMain.handle('sb:antigravityQuota', async (_e, force = false) => {
 // With where Accounts shows it: a card only when it is installed or signed in.
 // ipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));
 // `fresh` from the Install CLI wait, which must see the CLI the moment the installer is done.
-ipcMain.handle('sb:antigravity', async (_e, opts) => antigravityForWindow(await antigravityPresence({ fresh: opts?.fresh === true })));
+// ipcMain.handle('sb:antigravity', async (_e, opts) => antigravityForWindow(await antigravityPresence({ fresh: opts?.fresh === true })));
+// The page asks for these two only while it waits for a change Switchboard does not make
+// itself (a sign-in landing in a vendor's keyring, a CLI an installer put on PATH, a plan
+// the desktop app read), and draws Accounts again the moment one shows. A drawing begun
+// before this read may have read the old state, and no write of Switchboard's ends its
+// sharing, so it is dropped here: the redraw that follows gets a drawing of its own.
+ipcMain.handle('sb:antigravity', async (_e, opts) => {
+  const presence = await antigravityPresence({ fresh: opts?.fresh === true });
+  stateDrawings.drop();
+  return antigravityForWindow(presence);
+});
 
-ipcMain.handle('sb:presence', () => detectPresence());
+// ipcMain.handle('sb:presence', () => detectPresence());
+ipcMain.handle('sb:presence', async () => {
+  const tools = await detectPresence();
+  stateDrawings.drop();
+  return tools;
+});
 
 ipcMain.handle('sb:terminals', async () => {
   const activeHomes = {};

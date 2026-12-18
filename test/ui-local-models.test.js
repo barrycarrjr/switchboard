@@ -476,7 +476,7 @@ test('a fallback model cannot be chosen until this computer has the models, and 
   const missing = page({ settings: { ollamaEndpoint: ORIGIN }, check: await coreCheck(), pi: null });
   await missing.renderLocalModels();
   assert.deepEqual(radios(missing.panel).map((r) => [r.value, r.disabled]), [['off', false], ['qwen-14b', true], ['qwen-7b', true]]);
-  assert.ok(textOf(missing.panel).includes('Not available yet: the fallback runs Pi on this computer, and this computer does not have the models. Tick This computer under Use in T3 Code and press Add the models to T3 Code (switchboard t3 setup local --ollama-only). That needs T3 Code on this computer.'));
+  assert.ok(textOf(missing.panel).includes('Not available yet: the fallback runs Pi on this computer, and this computer does not have the models. Tick This computer under Use in T3 Code and press Add the models to T3 Code (<code class="cmd">switchboard t3 setup local --ollama-only</code>). That needs T3 Code on this computer.'));
   const older = page({ settings: { ollamaEndpoint: ORIGIN, ollamaFallback: 'qwen-7b' }, check: await coreCheck(), pi: 'http://old-host:11434' });
   await older.renderLocalModels();
   assert.ok(textOf(older.panel).includes('Qwen2.5-Coder 7B is chosen, but cannot run on this computer now: this computer has the models for another server address.'));

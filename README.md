@@ -80,8 +80,11 @@ For deep-dives into architecture, guides, and full command references, see the *
   filled square before the account's name, on its card, in the Desktop apps menus, the
   switching list, the Usage Monitor and the tray menu; an account with no color shows no
   mark. An account's color is always a square, so it is never read as one of the round state
-  dots. On the account cards, the Switching list, the Desktop apps menus and the Usage
-  Monitor an account with no color keeps the square's empty space, so the names line up.
+  dots. On the account cards, the Desktop apps menus and the Usage Monitor an account with
+  no color keeps the square's empty space only when another account in the same list (the
+  same tool's cards, one menu, the same tool's group) has a color, so the names line up;
+  where none has one, each name starts flush with the line under it. The Switching list
+  always keeps the space, because its rows are one line each in fixed columns.
   Where T3 Code has a color for an account folder Switchboard also knows, the tool's
   heading offers "Copy colors from T3 Code", and the chooser offers T3's color for that one
   account. The two are matched by config folder only, never by name, and a T3 entry with
@@ -508,7 +511,14 @@ Six tabs, each with one line under the strip that says what it is for:
   can take ("Check the terminal output", "Take it out from inside Codex"). Core marks the
   words that hold a command where it makes them, so the window never has to guess. Quick
   confirmations still show briefly at the bottom, with a green edge for something done, a
-  red edge for something that failed, and a plain edge for anything else.
+  red edge for something that failed, and a plain edge for anything else. A result that
+  reports any failure (a rules file or skill copy a sync could not write, a sync after
+  Restore that failed, a test alert or a sign-out that did not work) gets the red edge.
+- One look for one kind of control: every link-like action is a blue link, every field
+  label is the same small bold grey words without a colon, and every command the window
+  names in a sentence (`switchboard run`, `~/.local/bin/switchboard-lease`, a command in
+  brackets) is set in code type. A list is never narrower than its longest choice: in a
+  row it takes a line of its own rather than cutting that choice under its arrow.
 - One way to show and hide something: a label with a small arrow after it ("Details" on a
   card, "Add another tool", "12 more tools you can add", "Choose tools", "How to connect",
   "How this works"). The label stays the same open or closed and only the arrow turns, and

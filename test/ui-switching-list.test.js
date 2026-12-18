@@ -23,7 +23,7 @@ const RAW = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
 const HTML = pageWithoutComments(RAW);
 const lift = lifter(HTML);
 
-const HELPERS = ['el', 'esc', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
+const HELPERS = ['el', 'esc', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'LIST_ROOM_PX', 'fitsChoices', 'commandHtml', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
   'switchingRuleLine', 'switchingSettingLink', 'switchingUses', 'switchingRow', 'switchingAction', 'switchingDrag', 'putOnListButton',
   'switchingAddForm', 'switchingListPage', 'switchingWatch', 'switchingBusy', 'editingIn', 'keepFocus', 'shouldPollUsage', 'USAGE_POLL_MS'];
 
@@ -136,7 +136,7 @@ test('the three lines are a bold label and core\'s words, and a line core gives 
     div.sl-uses
       b "New terminals:"
       span "Switchboard picks between Work and Personal."
-      b "switchboard run:"
+      b "<code class=\\"cmd\\">switchboard run</code>:"
       span "a job moves to the next ready row, also from Claude Code to Codex."
       b "Other places:"
       span "lending is off. Only accounts on this list can be lent."
@@ -357,13 +357,13 @@ test('the add form offers core\'s accounts and billing choices, with Add and Can
   assert.equal(outline(form), lines(`
     div.sl-add.acct
       div.card-form
-        label.field
+        label.field style.flex=1 1 calc(18ch + 44px)
           span.field-label "Account"
           select
             option "Select account..."
             option value=claude-work "Work (Claude Code)"
             option value=codex-main "Main (Codex)"
-        label.field
+        label.field style.flex=1 1 calc(45ch + 44px)
           span.field-label "Billed as"
           select
             option value=subscription "Subscription (your plan)"
@@ -414,7 +414,8 @@ test('the mockup\'s page, drawn whole from core\'s view', () => {
   assert.deepEqual(rows.map((r) => [r.draggable, byClass(r, 'sl-num')[0].textContent, byClass(r, 'sl-name')[0].textContent]), [[true, '1', 'Work'], [true, '2', 'Personal'], [true, '3', 'Main']]);
   assert.deepEqual(rows.map((r) => Object.keys(r.handlers).sort().join(',')), Array(3).fill('dragend,dragleave,dragover,dragstart,drop'), 'every row can be dragged');
   assert.equal(outline(section.children[5]), 'button.addbtn type=button on:click "+ Add an account to the list"');
-  assert.equal(outline(section.children[6]), 'p.panelnote.sl-foot "The command line calls each row a lane (switchboard lanes)."');
+  // assert.equal(outline(section.children[6]), 'p.panelnote.sl-foot "The command line calls each row a lane (switchboard lanes)."');
+  assert.equal(outline(section.children[6]), 'p.panelnote.sl-foot "The command line calls each row a lane (<code class=\\"cmd\\">switchboard lanes</code>)."');
 });
 
 test('an empty list draws its first words, no rows, Put my accounts on the list, and the add button opens the form', async () => {
@@ -792,7 +793,9 @@ test('main.js sends the summaries and the page from core, and the bridge has its
   assert.ok(snapshot.includes('    antigravityCard: antigravity ? antigravityForWindow(antigravity) : null,\n'));
   assert.doesNotMatch(main, /trayFacts\.antigravity\b(?!Quota)/, 'no kept copy of the presence is read or written');
   // assert.ok(main.includes("ipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));\n"), 'the card reads it fresh too');
-  assert.ok(main.includes("ipcMain.handle('sb:antigravity', async (_e, opts) => antigravityForWindow(await antigravityPresence({ fresh: opts?.fresh === true })));\n"), 'the card reads it fresh too');
+  // assert.ok(main.includes("ipcMain.handle('sb:antigravity', async (_e, opts) => antigravityForWindow(await antigravityPresence({ fresh: opts?.fresh === true })));\n"), 'the card reads it fresh too');
+  assert.ok(main.includes("ipcMain.handle('sb:antigravity', async (_e, opts) => {\n  const presence = await antigravityPresence({ fresh: opts?.fresh === true });\n"), 'the card reads it fresh too');
+  assert.ok(main.includes('  return antigravityForWindow(presence);\n});\n'));
   // And the card's own reading.
   assert.ok(main.includes("ipcMain.handle('sb:antigravityQuota', async (_e, force = false) => {\n  const reading = await getAntigravityQuota(force);\n  trayFacts.antigravityQuota = reading;\n  return withMeterTones(reading, loadSettings().thresholds);\n});\n"));
   // Whether a tool reports usage, and the words for one that does not, are one answer for the

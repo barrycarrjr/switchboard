@@ -985,6 +985,7 @@ test('with no rule file known, Rules offers Set up at once, with its box when op
 
 test('with rule files chosen, Rules says whether every tool is in step and offers Sync now, which says how it went', async () => {
   const toasts = [];
+  const tones = [];
   let answer = { targets: [{ action: 'same' }] };
   const page = addonsPage({
     view: 'rules',
@@ -993,7 +994,8 @@ test('with rule files chosen, Rules says whether every tool is in step and offer
       rulesState: async () => ({ sources: ['global.md'], targets: [{ action: 'same' }, { action: 'same' }] }),
       rulesSync: async () => { if (answer instanceof Error) throw answer; return answer; },
     },
-    globals: { toast: (m) => toasts.push(m) },
+    // globals: { toast: (m) => toasts.push(m) },
+    globals: { toast: (m, tone) => { toasts.push(m); tones.push(tone); } },
   });
   await page.renderMcp();
   await settle();
@@ -1012,6 +1014,38 @@ test('with rule files chosen, Rules says whether every tool is in step and offer
   answer = new Error('Error invoking remote method: the disk is full');
   await sync.click();
   assert.equal(toasts.length, 3, 'a failure is said too');
+  answer = { error: 'A rule file is missing: X:/rules/global.md', targets: [] };
+  await sync.click();
+  assert.equal(toasts[3], 'A rule file is missing: X:/rules/global.md');
+  assert.deepEqual(tones, ['ok', 'bad', 'bad', 'bad'], 'files not written is drawn as not working, never with the green edge of something done');
+});
+
+test('Skills, Sync now: copies it could not write, or an error, are said with the not-working edge', async () => {
+  const said = [];
+  let answer = { targets: [{ action: 'same' }] };
+  const page = addonsPage({
+    view: 'skills',
+    sb: {
+      sharedFolderState: async () => ({ rulesSources: [] }),
+      skillsSyncState: async () => ({ skills: [{ name: 'one' }], targets: [{ action: 'same' }] }),
+      skillsSync: async () => answer,
+    },
+    globals: { toast: (m, tone) => said.push([m, tone]) },
+  });
+  await page.renderMcp();
+  await settle();
+  const sync = buttonNamed(page.tab, 'Sync now');
+  assert.ok(sync, 'Sync now is offered');
+  await sync.click();
+  answer = { targets: [{ action: 'failed', path: 'X:/one/skills/one' }, { action: 'failed', path: 'X:/two/skills/one' }] };
+  await sync.click();
+  answer = { error: 'The shared AI folder cannot be read.', targets: [] };
+  await sync.click();
+  assert.deepEqual(said, [
+    ['Skills synced to every tool.', 'ok'],
+    ['Could not write 2 skill copies: X:/one/skills/one, X:/two/skills/one', 'bad'],
+    ['The shared AI folder cannot be read.', 'bad'],
+  ]);
 });
 
 test('each tool\'s rules file is listed with Open file when it exists, and the empty list offers Open Tools', async () => {

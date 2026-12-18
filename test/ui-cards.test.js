@@ -458,12 +458,17 @@ test('a colored account shows its color once, as a filled square before its name
   assert.doesNotMatch(HTML, /^  \.account-card\.has-color\{/m, 'and the card has no colored edge, so the color is shown once');
 });
 
-test('an uncolored account shows no mark but keeps the square\'s space, so names line up, and a colored one opens the chooser from its square', () => {
+// test('an uncolored account shows no mark but keeps the square\'s space, so names line up, and a colored one opens the chooser from its square', () => {
+test('an uncolored account shows no mark, and keeps the square\'s space only when another account in its list has a color; a colored one opens the chooser from its square', () => {
   const { cardShell } = load(['cardArea', 'cardShell'], ['cardShell']);
   let opened = null;
-  const spare = cardShell({ titleId: 'a', title: 'Spare', onColor: (anchor) => { opened = anchor; } });
+  const alone = cardShell({ titleId: 'a', title: 'Spare', onColor: () => {} });
+  assert.equal(alone.card.children[0].children[0].children[0].children[0].className, 'account-name',
+    'no account in the list has a color: the name starts first, flush with the lines under it');
+  // const spare = cardShell({ titleId: 'a', title: 'Spare', onColor: (anchor) => { opened = anchor; } });
+  const spare = cardShell({ titleId: 'a', title: 'Spare', onColor: (anchor) => { opened = anchor; }, keepDotSpace: true });
   const space = spare.card.children[0].children[0].children[0].children[0];
-  assert.equal(space.className, 'account-dot no-color', 'the square\'s room is kept, first in the row as a colored square is');
+  assert.equal(space.className, 'account-dot no-color', 'beside a colored account the square\'s room is kept, first in the row as a colored square is');
   assert.equal(space.tag, 'span', 'not a control: there is nothing to press');
   assert.equal(space.getAttribute('aria-hidden'), 'true');
   const rule = rulesOf(styleOf(HTML)).find((r) => r.selectors.includes('.account-dot.no-color'));

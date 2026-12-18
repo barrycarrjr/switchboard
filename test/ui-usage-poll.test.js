@@ -331,6 +331,8 @@ function accountsDrawing({ tools = ['claude', 'codex', 'gemini'] } = {}) {
   const NAMES = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', qwen: 'Qwen Code' };
   const providers = () => Object.fromEntries(tools.map((id) => [id, { id, name: NAMES[id] }]));
   let accounts = [{ ...signedIn, provider: 'claude', label: 'Main' }];
+  // Each card drawn, with whether it was told to keep the color square's space.
+  const drawnCards = [];
   const page = {
     sb: {
       state: async () => ({ version: '0.0.0', accounts, providers: providers(), cards: {}, signInWaits: [] }),
@@ -352,7 +354,8 @@ function accountsDrawing({ tools = ['claude', 'codex', 'gemini'] } = {}) {
     putOnListButton: () => null,
     copyT3ColorsLink: () => null,
     runOutLineFor: () => null,
-    accountCard: (p, a) => {
+    accountCard: (p, a, view, opts) => {
+      drawnCards.push([a.label, opts?.keepDotSpace === true]);
       const card = document.createElement('article');
       card.setAttribute('aria-labelledby', `account-${p.id}-${a.id}`);
       card.appendChild(document.createElement('button', 'Details'));
@@ -381,7 +384,7 @@ function accountsDrawing({ tools = ['claude', 'codex', 'gemini'] } = {}) {
     const fits = (n) => (m[1] === 'section' ? n.tag === 'section' : n.className.split(' ').includes('tool-row')) && n.getAttribute(m[2]) === m[3];
     return realPanel.querySelectorAll('*').find(fits) ?? null;
   };
-  const names = ['el', 'esc', 'cardButton', 'ADD_ACCOUNT_NOTE', 'addAccountForm', 'accountsOpen', 'CARD_CHEVRON', 'foldToggle', 'foldRow', 'shelfNote', 'shelfSection',
+  const names = ['el', 'esc', 'safeColor', 'cardButton', 'ADD_ACCOUNT_NOTE', 'addAccountForm', 'accountsOpen', 'CARD_CHEVRON', 'foldToggle', 'foldRow', 'shelfNote', 'shelfSection',
     'toolSection', 'splitToolsByPresence', 'reopenAddForms', 'editingIn', 'keepFocus', 'signInSignature', 'listOrderSignature',
     'refreshAccountsIfChanged', 'renderAccounts', 'addAccountTarget', 'openAddAccount'];
   const src = `let drawnSignIns = null;\nlet drawnOrder = null;\nlet t3Colors = {};\nlet gettingStartedShow = null;\n${names.map(lifter(HTML)).join('\n')}\nreturn { ${names.join(', ')} };`;
@@ -391,9 +394,22 @@ function accountsDrawing({ tools = ['claude', 'codex', 'gemini'] } = {}) {
     document,
     panel: realPanel,
     setAccounts: (list) => { accounts = list; },
+    drawnCards,
     addTool: (id) => { tools = [...tools, id]; },
   };
 }
+
+test('a tool\'s cards keep the color square\'s empty space only when one of that tool\'s accounts has a color', async () => {
+  const page = accountsDrawing();
+  page.setAccounts([
+    { ...signedIn, id: 'claude-main', provider: 'claude', label: 'Main' },
+    { ...signedIn, id: 'claude-spare', provider: 'claude', label: 'Spare', color: '#2563eb' },
+    { ...signedIn, id: 'codex-main', provider: 'codex', label: 'Codex main' },
+    { ...signedIn, id: 'codex-spare', provider: 'codex', label: 'Codex spare', color: 'not a color' },
+  ]);
+  await page.renderAccounts();
+  assert.deepEqual(page.drawnCards, [['Main', true], ['Spare', true], ['Codex main', false], ['Codex spare', false]]);
+});
 
 test('every drawing of Accounts, the minute check included, draws an opened "Add another tool" list and an open add form again, with the name typed in it and the keyboard back in its box', async () => {
   const page = accountsDrawing();

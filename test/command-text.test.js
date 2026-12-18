@@ -154,10 +154,27 @@ test('the page shows a marked failure in a message that stays, with the command 
   assert.equal(redrawn, 2);
 });
 
+test('Restore, and every shared-folder action, says a sync that failed after it with the not-working edge, never as done', async () => {
+  const said = [];
+  const page = loadPage(['failureNote', 'sharedFolderAction'], ['sharedFolderAction'], { globals: { actionNote: () => {}, toast: (t, tone) => said.push([t, tone]) } });
+  const run = page.sharedFolderAction(() => {});
+  const restored = () => 'Restored and synced to every tool.';
+  // sb:rulesRestore answers the sync's own result: an error with no `ok: false` when it failed.
+  await run(null, async () => ({ restored: true, error: 'A rule file is missing: X:/rules/global.md', targets: [] }), restored);
+  await run(null, async () => ({ restored: true, targets: [{ action: 'failed', file: 'X:/one/AGENTS.md' }, { action: 'written', file: 'X:/two/CLAUDE.md' }] }), restored);
+  await run(null, async () => ({ restored: true, targets: [{ action: 'written', file: 'X:/two/CLAUDE.md' }] }), restored);
+  assert.deepEqual(said, [
+    ['A rule file is missing: X:/rules/global.md', 'bad'],
+    ['Could not write 1 rules file: X:/one/AGENTS.md', 'bad'],
+    ['Restored and synced to every tool.', 'ok'],
+  ]);
+});
+
 test('the window sends every result and failure core marks through the message that stays', () => {
   const page = withoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
   // assert.match(page, /if \(result && result\.command\) actionNote\(result\.windowDetail \|\| result\.detail, \{ command: result\.command \}\);\n\s+else toast\(result\.detail\);/, 'sign-out');
-  assert.match(page, /if \(result && result\.openTerminal\) \{\n\s+actionNote\(result\.windowDetail \|\| result\.detail, \{ button: \{ label: 'Open terminal', run: \(\) => sb\.openTerminal\(result\.openTerminal\.bin, a\.id\) \} \}\);\n\s+\} else toast\(result\.detail\);/, 'sign-out');
+  // assert.match(page, /if \(result && result\.openTerminal\) \{\n\s+actionNote\(result\.windowDetail \|\| result\.detail, \{ button: \{ label: 'Open terminal', run: \(\) => sb\.openTerminal\(result\.openTerminal\.bin, a\.id\) \} \}\);\n\s+\} else toast\(result\.detail\);/, 'sign-out');
+  assert.match(page, /if \(result && result\.openTerminal\) \{\n\s+actionNote\(result\.windowDetail \|\| result\.detail, \{ button: \{ label: 'Open terminal', run: \(\) => sb\.openTerminal\(result\.openTerminal\.bin, a\.id\) \} \}\);\n\s+\} else toast\(result\.detail, result && result\.ok === false \? 'bad' : 'ok'\);/, 'sign-out');
   assert.match(page, /toast\('Rule file added and synced to every tool\.', 'ok'\);\n\s+\} else failureNote\(r\);/, 'Set up\'s Choose a rule file');
   const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   for (const channel of ['sb:rulesAddSource', 'sb:rulesSetSources', 'sb:rulesRestore']) {

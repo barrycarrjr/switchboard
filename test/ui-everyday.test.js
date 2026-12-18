@@ -448,7 +448,8 @@ test('a meter\'s labels are never cut and never broken inside, in the Usage Moni
   assert.equal(rule('.meter-right').decls.overflow, undefined);
 });
 
-test('the Usage Monitor draws an account\'s colour square first and keeps its space for an account with no colour, so the names line up', async () => {
+// test('the Usage Monitor draws an account\'s colour square first and keeps its space for an account with no colour, so the names line up', async () => {
+test('the Usage Monitor draws an account\'s colour square first and keeps its space for an account with no colour beside a coloured one, so the names line up', async () => {
   const model = { ...MONITOR_MODEL, providers: [{ ...MONITOR_MODEL.providers[0], accounts: [
     { label: 'Main', rank: 1, active: true, color: '#2563eb' },
     { label: 'Spare', rank: 2 },
@@ -463,6 +464,18 @@ test('the Usage Monitor draws an account\'s colour square first and keeps its sp
   assert.deepEqual(firstTwo(ids[1]), ['dot no-color', 'acct-label'], 'the same space, drawn empty');
   const rule = rulesOf(styleOf(pageText('monitor'))).find((r) => r.selectors.includes('.dot.no-color'));
   assert.equal(rule?.decls.visibility, 'hidden');
+});
+
+test('the Usage Monitor keeps no empty square in a tool where no account has a colour, so each name starts flush with its meters', async () => {
+  const model = { ...MONITOR_MODEL, providers: [{ ...MONITOR_MODEL.providers[0], accounts: [
+    { label: 'Main', rank: 1, active: true },
+    { label: 'Spare', rank: 2 },
+  ] }] };
+  const page = await paintMonitor(model);
+  const ids = [];
+  const walk = (n) => { if (/\bacct-id\b/.test(n.className)) ids.push(n); n.children.forEach(walk); };
+  walk(page.body);
+  assert.deepEqual(ids.map((n) => n.children[0].className), ['acct-label', 'acct-label']);
 });
 
 test('the Usage Monitor draws core\'s badge and chip in core\'s tones: Not signed in amber, LIMIT REACHED red', async () => {

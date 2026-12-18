@@ -33,7 +33,7 @@ const signedOut = () => ({ signedIn: false, level: 'warn', detail: 'Not signed i
 // main.js gives each tool its accounts' badges from core (core/state-tones.js accountBadge).
 const CLAUDE = { id: 'claude', name: 'Claude Code', installed: true, hasQuota: false, quotaNote: 'No reading here.', usageTitle: 'Usage not reported', canSignOut: true, followsLanes: false, activeAccountId: 'claude-work', badges: { 'claude-work': accountBadge({ current: true }) } };
 
-const HELPERS = ['el', 'esc', 'CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone', 'stripMeters', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
+const HELPERS = ['el', 'esc', 'commandHtml', 'CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone', 'stripMeters', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
   'cardButton', 'cardArea', 'cardUsage', 'cardSignIn', 'setUsageSummary', 'showUsageState', 'accountBadge', 'attachMenu', 'closeMenus',
   'cardStateMark', 'cardLines', 'placeMenu', 'accountCard', 'ADD_ACCOUNT_NOTE', 'signInWaitCard', 'answerSignInWait', 'signInWatches',
   'watchSignInWait', 'themeChoiceStep', 'runOutChoiceGroup', 'antigravityInstallButton', 'antigravityShelfRow', 'MARK', 'healthCheckRow',
@@ -277,7 +277,6 @@ test('a signed-out card draws core\'s view: the state beside the name, Sign in, 
     header.account-head.stacked on:click
       div.head-row
         div.account-title
-          span.account-dot.no-color aria-hidden=true
           h3.account-name id=account-claude-claude-personal "Personal"
           span.state.warn
             i
@@ -358,6 +357,32 @@ test('a refused confirm does nothing, and a failed call says why', async () => {
   await tick();
   assert.deepEqual(page.toasts, ['Could not open sign-in: gone', 'Switch failed: busy']);
   assert.deepEqual(page.names(), [], 'no redraw after a sign-in that did not open');
+});
+
+test('a sign-out that ran but left the credential readable is said with the not-working edge, one that worked with the done edge', async () => {
+  const said = [];
+  let answer = { ok: false, signedIn: true, detail: 'Claude Code ran its sign-out but the credential in this folder is still readable.' };
+  const page = load({ sb: { signout: async () => answer }, page: { toast: (m, tone) => said.push([m, tone]) } });
+  const { account, view } = card(signedIn(), { label: 'Personal', id: 'claude-personal' });
+  const head = page.accountCard(CLAUDE, account, view).children[0];
+  const signOut = () => byClass(head, 'menu')[0].children.find((b) => b.textContent === 'Sign out').fire('click', { stopPropagation() {} });
+  await signOut();
+  await tick();
+  answer = { ok: true, signedIn: false, detail: 'Personal is signed out.' };
+  await signOut();
+  await tick();
+  assert.deepEqual(said, [
+    ['Claude Code ran its sign-out but the credential in this folder is still readable.', 'bad'],
+    ['Personal is signed out.', 'ok'],
+  ]);
+});
+
+test('an uncolored card keeps the color square\'s empty space only when another account of its tool has a color', () => {
+  const page = load();
+  const { account, view } = card(signedIn(), { label: 'Personal', id: 'claude-personal' });
+  const firstOfTitle = (drawn) => drawn.children[0].children[0].children[0].children[0].className;
+  assert.equal(firstOfTitle(page.accountCard(CLAUDE, account, view)), 'account-name', 'none colored: the name starts flush with the lines under it');
+  assert.equal(firstOfTitle(page.accountCard(CLAUDE, account, view, { keepDotSpace: true })), 'account-dot no-color', 'one colored: the names line up');
 });
 
 test('a Remove that fails says why', async () => {
@@ -671,7 +696,8 @@ test('a Health fix that asks first does nothing when refused, and a failed fix s
 test('Accounts draws each card from core, the waiting cards above Add, and Antigravity where core says', () => {
   const has = (fn, line) => assert.ok(lift(fn).includes(line), `${fn}: ${line}`);
   has('renderAccounts', "    for (const c of realPanel.querySelectorAll('.account-card')) setCardFolded(c, c.querySelector('.details-btn'), isCompact, localStorage);\n  });");
-  has('renderAccounts', '      for (const a of mine) accountGrid.appendChild(accountCard(p, a, state.cards[a.id]));\n');
+  // has('renderAccounts', '      for (const a of mine) accountGrid.appendChild(accountCard(p, a, state.cards[a.id]));\n');
+  has('renderAccounts', '      for (const a of mine) accountGrid.appendChild(accountCard(p, a, state.cards[a.id], { keepDotSpace }));\n');
   has('renderAccounts', [
     '    for (const w of (state.signInWaits ?? []).filter((x) => x.provider === p.id)) {',
     '      section.appendChild(signInWaitCard(w, state.runOutChoices));',
@@ -709,8 +735,10 @@ test('Accounts draws each card from core, the waiting cards above Add, and Antig
   has('antigravitySection', '  } else {\n    button = antigravityInstallButton();\n  }');
   has('candidateCard', "    badge: 'FOUND',\n    folder: c.home,\n    details: true,\n");
   has('presenceSection', "      person: [t.account, t.who].filter(Boolean).join(' · '),\n      details: true,\n    });");
-  has('cardShell', '  if (details) return detailsCardShell(card, { titleId, title, badge, person, folder, actions, color: shade, onColor, compact, titleExtra, lines, storage });\n');
-  assert.ok(lift('cardShell').startsWith('function cardShell({ titleId, title, badge = null, person = null, wrapPerson = false, folder = null, actions = [], accent = false, handle = false, compact = null, color = null, onColor = null, details = false, titleExtra = null, lines = null }) {'));
+  // has('cardShell', '  if (details) return detailsCardShell(card, { titleId, title, badge, person, folder, actions, color: shade, onColor, compact, titleExtra, lines, storage });\n');
+  // assert.ok(lift('cardShell').startsWith('function cardShell({ titleId, title, badge = null, person = null, wrapPerson = false, folder = null, actions = [], accent = false, handle = false, compact = null, color = null, onColor = null, details = false, titleExtra = null, lines = null }) {'));
+  has('cardShell', '  if (details) return detailsCardShell(card, { titleId, title, badge, person, folder, actions, color: shade, onColor, keepDotSpace, compact, titleExtra, lines, storage });\n');
+  assert.ok(lift('cardShell').startsWith('function cardShell({ titleId, title, badge = null, person = null, wrapPerson = false, folder = null, actions = [], accent = false, handle = false, compact = null, color = null, onColor = null, keepDotSpace = false, details = false, titleExtra = null, lines = null }) {'));
 });
 
 test('Desktop apps has no Terminals strip, and its note says where Open terminal went, for a tool with an account card or without (its card on Command-line tools, or the tray menu)', () => {
