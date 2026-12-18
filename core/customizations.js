@@ -53,7 +53,7 @@ export const CUSTOMIZATION_KINDS = [
 ];
 
 export const MARKETPLACE_SOURCES = [
-  { id: 'all', label: 'All Trusted Sources' },
+  { id: 'all', label: 'All trusted sources' },
   { id: 'google', label: 'Google Antigravity' },
   { id: 'anthropic', label: 'Anthropic Claude' },
   { id: 'openai', label: 'OpenAI Codex' },

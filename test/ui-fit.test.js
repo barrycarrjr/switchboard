@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pageText, styleOf, scriptOf, markupOf, rulesOf } from '../test-support/stylesheet.js';
-import { loadPage, makeNode, all, buttonNamed } from '../test-support/fake-page.js';
+import { loadPage, makeNode, all, buttonNamed, lift } from '../test-support/fake-page.js';
 import { TOOLS } from '../core/providers.js';
+import { pageWithoutComments } from '../test-support/code-only.js';
 
 // The window opens 560 px wide, which leaves 544 px for the page, and that is the size every
 // page is drawn for: nothing scrolls sideways, no button leaves the window, no sentence is
@@ -10,6 +11,7 @@ import { TOOLS } from '../core/providers.js';
 // a new table, row of buttons or box that would break it.
 
 const WINDOW = pageText('window');
+const WINDOW_CODE = scriptOf(WINDOW);
 const MONITOR = pageText('monitor');
 const PAGES = { window: WINDOW, monitor: MONITOR };
 
@@ -44,13 +46,13 @@ const FITS = {
     '.cust-sec-head .grouphead': ONE_CONTROL, '.color-hex': ONE_CONTROL,
     '.titlebar': TEXT_SHRINKS, '.step': TEXT_SHRINKS, '.gs-line': TEXT_SHRINKS, '.account-title': TEXT_SHRINKS, '.phc-head': TEXT_SHRINKS,
     '.phc-row': TEXT_SHRINKS, '.mcp-added-line': TEXT_SHRINKS, '.signin-headline': TEXT_SHRINKS, '.quota-source': TEXT_SHRINKS,
-    '.tool-row': TEXT_SHRINKS, '.addbtn.fold-row': TEXT_SHRINKS, '.account-area.lend-step': TEXT_SHRINKS, '.lend-field': TEXT_SHRINKS,
+    '.tool-row': TEXT_SHRINKS, '.fold': ONE_CONTROL, '.fold.fold-row': TEXT_SHRINKS, '.account-area.lend-step': TEXT_SHRINKS, '.lend-field': TEXT_SHRINKS,
     '.acct.sl-row': TEXT_SHRINKS, '.gw-route-left': TEXT_SHRINKS, '.lend-pick': TEXT_SHRINKS, '.step-pick': TEXT_SHRINKS,
-    '.prov.tool-card .tool-status': TEXT_SHRINKS, '.sl-lending': TEXT_SHRINKS, '.mkt-card-head': TEXT_SHRINKS,
+    '.prov.tool-card .tool-status': TEXT_SHRINKS, '.mkt-card-head': TEXT_SHRINKS,
     '.status-line': TEXT_SHRINKS, '.lm-box .lm-target': TEXT_SHRINKS, '.lm-box .opt-text .state': ONE_CONTROL,
     '.cust-modal-backdrop': OVERLAY, '.cust-pop.open': OVERLAY,
     // A button is one control: its words and an optional icon on one line (white-space:nowrap).
-    '.btn': ONE_CONTROL, '.gw-key-actions .btn': ONE_CONTROL, 'td.cell-actions .btn': ONE_CONTROL, 'button.hi': ONE_CONTROL,
+    '.btn': ONE_CONTROL, '.gw-key-actions .btn': ONE_CONTROL, 'td.cell-actions .btn': ONE_CONTROL,
     '.phc-pill': ONE_CONTROL, '.note-fold > summary': ONE_CONTROL, '.gw-feed-outcome': TEXT_SHRINKS,
   },
   monitor: {
@@ -114,6 +116,8 @@ test('every table stacks into rows below about 700 px of room, which includes th
   assert.ok(has('tr', 'display', /^flex/) && has('tr', 'flex-wrap', /^wrap/), 'each row is a block whose parts wrap');
   assert.ok(has('td', 'flex', /^1 1 100%/) && has('td', 'overflow-wrap', /^anywhere/), 'each detail takes a line of its own and breaks a long word');
   assert.ok(has('td[data-label]::before', 'content', /^attr\(data-label\)/), 'each detail shows its short label beside it');
+  assert.ok(has('td[data-label]::before', 'display', /^inline-block/) && has('td[data-label]::before', 'width', /^112px/), 'the label is an inline block of its own width, so its value sits on its line');
+  assert.ok(has('td[data-label] .gw-scope-select', 'width', /^auto/), 'a list too, not stretched to the whole line under its label');
   assert.ok(has('td.cell-lead', 'order', /^-2/) && has('td.cell-state', 'order', /^-1/), 'the name and its state lead the row');
   assert.ok(has('td.cell-actions', 'flex-wrap', /^wrap/), 'the buttons come last and wrap inside the card');
   // The window is drawn for 544 px, so the stacked look must be what it shows at that size.
@@ -189,12 +193,12 @@ const NO_LABEL = {
   wheel: 'the colour picker\'s colour wheel',
   input: 'a name box on its own: the inline rename of an account or an access key, or the form + Add account opened',
   sw: 'an on/off switch with its words beside it',
+  btn: 'an MCP server\'s on/off switch at the left of its row, named for screen readers, its words beside it',
+  tog: 'a scheduled prompt\'s on/off switch at the left of its row, named for screen readers, its words beside it',
   radio: 'a choice with its words beside it',
   box: 'a tick with its words beside it',
   tick: 'a tick with its words beside it',
   hoverCheck: 'a tick with its words beside it',
-  webhookInput: 'has its bold label line above it on Alerts',
-  commandInput: 'has its bold label line above it on Alerts',
   searchIn: 'a search box: its example says what it searches',
   q: 'a search box: its example says what it searches, and it has a name for screen readers',
   type: 'the Type list on Browse, with its Type label beside it',
@@ -244,18 +248,23 @@ const notePage = ({ clipboard = { writeText: async () => {} } } = {}) => {
   return { ...page, notices, toasts };
 };
 
-test('the message box sits at the top of the scrolling page, right under the tab strip and the status sentence, not over its bottom', () => {
+test('the message box sits right under the tab strip and the status sentence, outside the box the page scrolls in, so it is in view wherever the person pressed', () => {
   const markup = markupOf(WINDOW);
   const tabsEnd = markup.indexOf('</div>', markup.indexOf('<div class="tabs">'));
   const notices = markup.indexOf('<div class="notices" id="notices"');
   assert.ok(notices > tabsEnd, 'after the tabs');
   assert.ok(notices < markup.indexOf('<p class="purpose"') && notices < markup.indexOf('<div class="panel'), 'before the purpose line and every page');
-  // Only the status sentence's line sits between them (core/attention.js, statusView), and
-  // the messages are the first thing in the box the pages scroll in, so a long one scrolls
-  // away with the page rather than taking room from it for good.
-  assert.equal(markup.slice(tabsEnd + '</div>'.length, notices).trim(), '<div class="status-line" id="statusLine" role="status" hidden></div>\n  <div class="page" id="page">', 'directly under the strip and its status sentence');
+  // Only the status sentence's line sits between them (core/attention.js, statusView).
+  assert.equal(markup.slice(tabsEnd + '</div>'.length, notices).trim(), '<div class="status-line" id="statusLine" role="status" hidden></div>', 'directly under the strip and its status sentence');
+  // A message added to the top of the scrolling box while the person is lower on a long
+  // page lands far above what is on screen, and Chromium keeps the view still, so nothing
+  // seems to happen. Outside that box it is always in view.
+  const pageOpen = markup.indexOf('<div class="page" id="page">');
+  assert.ok(pageOpen > notices, 'the box that scrolls starts after the messages, so they are not inside it');
   const rule = rulesOf(styleOf(WINDOW)).find((r) => r.selectors.includes('.notices'));
   assert.ok(rule && !/fixed|absolute/.test(rule.decls.position ?? ''), 'in the flow of the window, so it never covers the page');
+  assert.equal(rule.decls['flex'], '0 0 auto', 'it keeps its height and the page takes the rest');
+  assert.match(rule.decls['overflow-y'] ?? '', /auto/, 'a stack of messages scrolls in its own band and never pushes the page out of the window');
 });
 
 test('a message with a command stays under the tabs until Dismiss, with the command on its own line and Copy', async () => {
@@ -352,6 +361,8 @@ function toastArguments(script) {
   const re = /(^|[^\w.])toast\(/g;
   let m;
   while ((m = re.exec(script))) {
+    // The function's own definition is not a toast.
+    if (/function\s*$/.test(script.slice(Math.max(0, m.index - 12), m.index + m[1].length))) continue;
     let depth = 1;
     let i = m.index + m[0].length;
     const start = i;
@@ -488,4 +499,122 @@ test('the update check from the title bar keeps a sign-in command until dismisse
     await page.manualUpdateCheck();
     assert.deepEqual(toasts, ['Update check failed; try again later.']);
   })();
+});
+
+test('a toast\'s edge says what it reports: OK only for something done, Not working for a failure, plain for anything else', () => {
+  const t = makeNode('div');
+  t.id = 'toast';
+  const page = loadPage(['toast'], ['toast'], { roots: [t], globals: { toastTimer: null, setTimeout: () => 0, clearTimeout: () => {} } });
+  page.toast('Added "Work".', 'ok');
+  assert.deepEqual(t.className.split(' ').sort(), ['ok', 'show', 'toast']);
+  page.toast('Could not add that account: busy', 'bad');
+  assert.deepEqual(t.className.split(' ').sort(), ['bad', 'show', 'toast'], 'a failure is never drawn beside the OK colour');
+  page.toast('Tick at least one tool first.');
+  assert.deepEqual(t.className.split(' ').sort(), ['show', 'toast']);
+  const rules = rulesOf(styleOf(WINDOW));
+  const base = rules.find((r) => r.head.startsWith('.toast{') || r.head === '.toast');
+  assert.doesNotMatch(base.decls['border-left'], /--(ok|bad|warn)/, 'the plain edge is no state colour');
+  assert.ok(rules.some((r) => r.selectors.includes('.toast.ok') && r.selectors.includes('.toast.bad') && /--tone-fill/.test(r.decls['border-left-color'])));
+  // Every failure the page reports in a toast passes the Not working tone.
+  const calls = [...WINDOW_CODE.matchAll(/(?<![\w.])toast\((['`])(Could not|[A-Z][a-z]+ failed:)/g)];
+  assert.ok(calls.length > 20, 'the failures were found');
+  for (const m of calls) {
+    const line = WINDOW_CODE.slice(m.index, WINDOW_CODE.indexOf('\n', m.index));
+    assert.match(line, /, 'bad'\);\s*$|\? 'ok' : 'bad'\);/, line.trim());
+  }
+});
+
+// ---- one way to show and hide
+
+test('a short explanation stays a plain line in sight, and a long one folds under its title, closed, with its words inside', () => {
+  const { noteFold, NOTE_FOLD_AT } = loadPage([], ['noteFold', 'NOTE_FOLD_AT']);
+  const short = noteFold('x'.repeat(NOTE_FOLD_AT));
+  assert.equal(short.tag, 'p', 'a short one is a plain line');
+  assert.equal(short.className, 'panelnote');
+  const words = 'y'.repeat(NOTE_FOLD_AT + 1);
+  const long = noteFold(words, { title: 'On the command line' });
+  assert.equal(long.tag, 'details');
+  assert.equal(long.className, 'note-fold panelnote');
+  assert.equal(long.getAttribute('open'), null, 'closed until it is opened');
+  assert.equal(long.children[0].tag, 'summary');
+  assert.match(long.children[0].innerHTML, /^On the command line<svg /, 'its title, then the chevron every fold uses');
+  assert.equal(long.children[1].innerHTML, words, 'the words are inside, not lost');
+  assert.match(noteFold(words).children[0].innerHTML, /^How this works<svg /, 'the title it has by default');
+});
+
+test('every fold in the window is the one control: a label and a chevron that turns, and what it opens is set apart', () => {
+  const rules = rulesOf(styleOf(WINDOW));
+  const look = rules.find((r) => r.selectors.includes('.fold'));
+  for (const sel of ['.details-btn', '.account-head-toggle', '.note-fold > summary']) assert.ok(look.selectors.includes(sel), `${sel} is drawn by the same rule`);
+  const turn = rules.find((r) => r.selectors.includes('.fold[aria-expanded="true"] svg'));
+  for (const sel of ['.details-btn[aria-expanded="true"] svg', '.account-head-toggle[aria-expanded="true"] svg', '.note-fold[open] > summary svg']) assert.ok(turn.selectors.includes(sel), `${sel} turns the same way`);
+  assert.equal(turn.decls.transform, 'rotate(180deg)');
+  const apart = rules.find((r) => r.selectors.includes('.fold-body'));
+  assert.ok(apart.selectors.includes('.note-fold > .note-fold-text'), 'an opened note is set apart as an opened list is');
+  assert.match(apart.decls['border-left'], /solid var\(--line\)/);
+  assert.ok(apart.decls['padding-left'], 'with an indent');
+  // None of the older ways is left: a dashed row whose words swap, an arrow before the words,
+  // an arrow typed into a button's words, a blue link that says Show all.
+  const code = scriptOf(pageWithoutComments(WINDOW));
+  assert.doesNotMatch(code, /closedLabel|fold-arrow|How to connect \\u25|phc-more|'Show only installed tools'/);
+  assert.doesNotMatch(code, /'Hide (other tools|Send to Slack)/);
+});
+
+test('a fold keeps its label open or closed; only the chevron and aria-expanded change', () => {
+  const { foldRow } = loadPage([], ['foldRow']);
+  const seen = [];
+  const { toggle, list } = foldRow(false, { label: '3 more tools that take MCP servers', hint: 'Junie, Kiro', onToggle: (open) => seen.push(open) });
+  const label = () => toggle.children.find((c) => c.className === 'fold-label').innerHTML;
+  assert.equal(label(), '3 more tools that take MCP servers');
+  assert.equal(toggle.children.find((c) => c.className === 'fold-hint').innerHTML, 'Junie, Kiro');
+  toggle.click();
+  assert.equal(label(), '3 more tools that take MCP servers');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.ok(list.classList.contains('open') && list.classList.contains('fold-body'));
+  toggle.click();
+  assert.deepEqual(seen, [true, false], 'the caller hears each change, so a redraw keeps it');
+});
+
+test('a row with no state keeps its mark\'s room, so its words line up with the rows beside it, and a note is the grey dot', () => {
+  const rules = rulesOf(styleOf(WINDOW));
+  const hidden = rules.filter((r) => r.selectors.some((sel) => /\.hi\b/.test(sel)) && (r.decls.display === 'none' || r.decls.visibility === 'hidden'));
+  assert.deepEqual(hidden.map((r) => r.decls), [{ visibility: 'hidden' }], 'never display:none, which took the room away and moved the words');
+  assert.ok(!hidden[0].selectors.some((sel) => /\.info\b(?![^(]*\))/.test(sel.replace(/:not\([^)]*\)/g, ''))), 'a note or a state not known is not hidden: it is the grey dot');
+  const info = rules.find((r) => r.selectors.includes('.info'));
+  assert.equal(info.decls['--tone-fill'], 'var(--off-fill)');
+});
+
+test('on and off is the one switch everywhere: no round button drawn like a state mark', () => {
+  const code = scriptOf(pageWithoutComments(WINDOW));
+  assert.doesNotMatch(code, /el\('button', 'hi'/, 'a round .hi button read as a status');
+  assert.ok(!rulesOf(styleOf(WINDOW)).some((r) => r.selectors.some((sel) => sel.startsWith('button.hi'))));
+});
+
+test('quiet text has a style of its own, and the Usage Monitor keeps its footer buttons at the right of its note', () => {
+  const muted = rulesOf(styleOf(WINDOW)).find((r) => r.head === '.muted');
+  assert.deepEqual(muted?.decls, { color: 'var(--muted)', 'font-size': 'var(--fs-sm)' }, 'it printed full size in ink before');
+  const monitor = rulesOf(styleOf(pageText('monitor')));
+  const btns = monitor.find((r) => r.head === '.foot-btns');
+  assert.equal(btns.decls['margin-left'], 'auto', 'the buttons keep to the right, also when they wrap under the note');
+  const note = monitor.find((r) => r.head === '.readonly-note');
+  assert.equal(note.decls.flex, '1 1 auto');
+  assert.match(markupOf(pageText('monitor')), /<div class="readonly-note" id="footNote"><\/div>\s*<div class="foot-btns">/, 'the note, then the buttons, on one row');
+});
+
+test('a section that holds one card of the same name draws no heading over it, so the name is said once', () => {
+  const { toolSection } = loadPage(['toolSection'], ['toolSection']);
+  const plain = toolSection('about-notifications', 'Alerts', 'Send a Slack message or run a command when an account nears its limit.', { headed: false });
+  assert.equal(all(plain).filter((n) => n.tag === 'h2').length, 0);
+  assert.equal(plain.getAttribute('aria-label'), 'Alerts', 'still named for a screen reader');
+  assert.equal(plain.children[0].className, 'panelnote', 'its line stays, as a plain line');
+  const headed = toolSection('lanes', 'Switching list', '2 rows');
+  assert.equal(all(headed).filter((n) => n.tag === 'h2')[0].innerHTML, 'Switching list', 'other sections keep their heading');
+  for (const page of ['renderAlerts', 'sharedFolderSection']) assert.match(lift(page), /\{ headed: false \}\)/, `${page}: its card has the section's name`);
+});
+
+test('Hide is drawn one way wherever a box can be hidden', () => {
+  const code = scriptOf(pageWithoutComments(WINDOW));
+  const hides = [...code.matchAll(/el\('button', '([^']*)', 'Hide'\)/g)].map((m) => m[1]);
+  assert.ok(hides.length >= 2, 'Getting started and the MCP result box');
+  assert.deepEqual([...new Set(hides)], ['linkbtn']);
 });

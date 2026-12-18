@@ -518,17 +518,18 @@ test('Settings, General is the Everyday settings card, the tray icon and Appeara
   assert.equal(byTag(realPanel.replaced[1].children[1], 'input')[0].checked, false, 'without the bridge method, the hover choice reads as off');
 });
 
-test('the tray icon card says what each click does and saves the hover choice', async () => {
+test('the tray icon card says what each click does and saves the hover choice, on the window\'s one on/off switch', async () => {
   const page = load();
   const card = page.trayIconCard({ trayHoverFlyout: false });
   assert.deepEqual(page.calls[0], ['cardShell', { titleId: 'settings-tray', title: 'Tray icon', person: 'Click: Usage Monitor. Double-click: this window. Right-click: menu.', wrapPerson: true }]);
   assert.equal(outline(card), lines(`
     article.acct.account-card
       section.account-area.note-area
-        label.tick
-          input type=checkbox on:change
-          span "Open the Usage Monitor when the pointer rests on the tray icon"
-        div.qnote "The small panel that one click on the tray icon opens. It shows usage and changes nothing."
+        label.opt.lead
+          input.sw type=checkbox role=switch on:change
+          span.opt-text
+            b "Open the Usage Monitor when the pointer rests on the tray icon"
+            span "The small panel that one click on the tray icon opens. It shows usage and changes nothing."
   `));
   const tick = byTag(card, 'input')[0];
   tick.checked = true;
@@ -550,7 +551,7 @@ test('Accounts, About, Alerts and the tab switch carry the first-minutes lines',
   has('renderAccounts', "  gettingStartedShow = gs?.show ?? null;\n  if (realPanel.classList.contains('on')) $('#purpose').hidden = !purposeShown('accounts', gettingStartedShow);\n");
   has('renderAbout', "  const { area: startArea } = cardArea(verCard, 'Getting started', 'note-area');\n  startArea.appendChild(cardButton('Show Getting started again', showGettingStarted));\n");
   has('renderAlerts', "    person: 'Sent when an account reaches the warning levels set on General',\n");
-  has('renderAlerts', "  formBox.id = 'alerts-hooks';\n  foldToggle.setAttribute('aria-controls', 'alerts-hooks');\n  notifConfigArea.appendChild(foldToggle);\n");
+  has('renderAlerts', "  formBox.id = 'alerts-hooks';\n  alertsToggle.setAttribute('aria-controls', 'alerts-hooks');\n  notifConfigArea.appendChild(alertsToggle);\n");
   has('renderAlerts', "  cardNote(notifCard, 'How alerts work', 'An alert is sent when usage reaches or crosses the warning level for the five-hour limit or the weekly limit, which you set on General under Everyday settings. Each level alerts once until that limit resets. Slack receives the message text; a command receives the alert as JSON on standard input.');\n");
 });
 

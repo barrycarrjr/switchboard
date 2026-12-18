@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { pageWithoutComments, withoutComments } from '../test-support/code-only.js';
 import { button, byClass, lifter, lines, makeDocument, outline, walk } from '../test-support/fake-card-page.js';
 import { switchingListView } from '../core/switching-list.js';
+import { pageText, rulesOf, styleOf } from '../test-support/stylesheet.js';
 
 /**
  * Every line the Switching list work drew or wired in the window. The page helpers are
@@ -154,7 +155,7 @@ test('the three lines are a bold label and core\'s words, and a line core gives 
   assert.equal(odd.children[1].innerHTML, 'a &lt;i&gt;b&lt;/i&gt;');
 });
 
-test('a row is one line: grip, number, color, name, tool and billing, its state, lending with Approve, and the menu', async () => {
+test('a row is one line: grip, number, color, name, tool and billing, its state and lending, its buttons in one column at the right, and the menu', async () => {
   const page = load();
   const row = page.switchingRow(MOCKUP.rows[1], { reorderable: true, onAction: () => {} });
   assert.equal(outline(row), lines(`
@@ -170,9 +171,9 @@ test('a row is one line: grip, number, color, name, tool and billing, its state,
           span.state.ok
             i
             #text "Ready"
-          span.sl-lending
-            span.sl-lend "Not approved for lending"
-            button.btn.sl-btn type=button on:click "Approve"
+          span.sl-lend "Not approved for lending"
+      div.sl-actions
+        button.btn.sl-btn type=button on:click "Approve"
       span.menu-holder
         button.kebab title=More aria-haspopup=true aria-expanded=false aria-label=More for Personal on:click "&#8943;"
         div.menu
@@ -787,7 +788,7 @@ test('main.js sends the summaries and the page from core, and the bridge has its
   assert.doesNotMatch(main, /trayFacts\.antigravity\b(?!Quota)/, 'no kept copy of the presence is read or written');
   assert.ok(main.includes("ipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));\n"), 'the card reads it fresh too');
   // And the card's own reading.
-  assert.ok(main.includes("ipcMain.handle('sb:antigravityQuota', async (_e, force = false) => {\n  const reading = await getAntigravityQuota(force);\n  trayFacts.antigravityQuota = reading;\n  return reading;\n});\n"));
+  assert.ok(main.includes("ipcMain.handle('sb:antigravityQuota', async (_e, force = false) => {\n  const reading = await getAntigravityQuota(force);\n  trayFacts.antigravityQuota = reading;\n  return withMeterTones(reading, loadSettings().thresholds);\n});\n"));
   // Whether a tool reports usage, and the words for one that does not, are one answer for the
   // cards, the list and the tray (usageReporting), and the Antigravity reading the list gets
   // is the one the tray menu shows.
@@ -829,14 +830,25 @@ test('the stylesheet rules the Switching list work added are pinned whole', () =
     '  .sl-dot{display:inline-flex;align-items:center}',
     '  .sl-name{font-size:var(--fs-lg);font-weight:700;white-space:nowrap}',
     '  .sl-tool{color:var(--muted);font-size:var(--fs-sm);margin-left:var(--sp-1)}',
-    '  .sl-line2{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1) var(--sp-5);min-width:0;min-height:22px}',
+    // Every row one height: the second line is as tall as a small button, and a row's
+    // buttons stand in one column at the right at that small height (.btn.sl-btn).
+    '  .sl-line2{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1) var(--sp-5);min-width:0;min-height:var(--btn-h-sm)}',
+    '  .sl-actions{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:var(--sp-2);margin-left:auto}',
+    '  .sl-actions + .menu-holder{margin-left:0}',
     '  .sl-line2 .state{min-width:150px;white-space:normal}',
-    '  .sl-lending{display:inline-flex;align-items:center;gap:var(--sp-5);white-space:nowrap}',
     '  .sl-lend{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}',
     '  .sl-row .menu-holder{flex:0 0 auto;margin-left:auto}',
     '  .btn.sl-put{margin:0 0 var(--sp-3)}',
     '  .sl-add{margin:var(--sp-2) 0 var(--sp-1)}',
-    '  .sl-foot{margin:var(--sp-5) var(--sp-1) var(--sp-1);font-size:var(--fs-xs)}',
+    '  .sl-foot{margin:var(--sp-5) var(--sp-1) var(--sp-1);font-size:var(--fs-sm)}',
     '',
   ].join('\n'));
+});
+
+test('every Switching list button is the small height, so a row with a button is no taller than one without', () => {
+  const rules = rulesOf(styleOf(pageText('window')));
+  const small = rules.find((r) => r.selectors.includes('.btn.sl-btn'));
+  assert.equal(small?.decls['min-height'], 'var(--btn-h-sm)', 'the compact button rule names the row buttons');
+  const line = rules.find((r) => r.head === '.sl-line2');
+  assert.equal(line.decls['min-height'], 'var(--btn-h-sm)', 'and the line beside them is that tall with or without one');
 });

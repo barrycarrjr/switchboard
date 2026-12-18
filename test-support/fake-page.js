@@ -211,7 +211,9 @@ function textNode(text) {
 /** All the words under a node, buttons and hover text left out. */
 export const textOf = (node) => all(node).map((n) => n.innerHTML || '').filter(Boolean).join(' ');
 export const buttonsOf = (node) => all(node).filter((n) => n.tag === 'button');
-export const buttonNamed = (node, label) => buttonsOf(node).find((b) => b.innerHTML === label) ?? null;
+/** A button's name: its words, or for the one fold control (foldToggle) the label in it. */
+export const buttonName = (b) => (b.children?.[0]?.className === 'fold-label' ? b.children[0].innerHTML : b.innerHTML);
+export const buttonNamed = (node, label) => buttonsOf(node).find((b) => buttonName(b) === label) ?? null;
 
 /**
  * Load page functions with the given globals in scope. `lets` are page-level variables
@@ -219,7 +221,7 @@ export const buttonNamed = (node, label) => buttonsOf(node).find((b) => b.innerH
  * back. `document` is a fake with a body and whatever `root` nodes the test hands in.
  */
 /** Shared page helpers every loaded page gets, as it gets el and esc. */
-export const SHARED = ['CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone'];
+export const SHARED = ['CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone', 'stripMeters', 'foldToggle', 'foldRow'];
 
 export function loadPage(names, exportNames, { globals = {}, lets = {}, roots = [] } = {}) {
   const body = makeNode('body');

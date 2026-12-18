@@ -167,7 +167,7 @@
   /* .lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--accent)} */
   .lend-warn{margin-top:var(--sp-2);font-size:var(--fs-sm);line-height:1.42;color:var(--tone,var(--muted))}
   .lend-act{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);align-self:center}
-  .lend-act small{color:var(--muted);font-size:var(--fs-xs);line-height:1.2}
+  .lend-act small{color:var(--muted);font-size:var(--fs-sm);line-height:1.2}
   /* The switch is as tall as the title, so it sits on the title's line. */
   .lend-act.on-title{align-self:flex-start}
   /* Under the setup box: the status line, then three folded cards, each one row with a bold
@@ -238,7 +238,7 @@
   .panel.on{display:block}
   /* A section heading has clear room above it and sits close to its own content, so it never
      reads as the last line of the grey text before it. */
-  .grouphead{font-size:var(--fs-sm);font-weight:600;letter-spacing:.04em;color:var(--muted);text-transform:uppercase;margin:var(--sp-6) var(--sp-1) var(--sp-3)}
+  .grouphead{font-size:var(--fs-xs);font-weight:600;letter-spacing:.055em;color:var(--muted);text-transform:uppercase;margin:var(--sp-6) var(--sp-1) var(--sp-3)}
   .grouphead:first-child{margin-top:var(--sp-1)}
   /* A heading that opens a section after other content (a grey line, a box) keeps its room
      above, even when it is the first thing in its own section. */
@@ -249,7 +249,7 @@
      button inside a sentence or a step row is the one compact height (--btn-h-sm). The
      Usage Monitor draws its buttons with these same rules (test/ui-scale.test.js). */
   .btn{font:inherit;font-size:var(--fs-sm);font-weight:500;line-height:1.2;display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-3);min-height:var(--btn-h);box-sizing:border-box;vertical-align:middle;border:1px solid var(--btn-border);border-radius:6px;background:var(--btn-bg);color:var(--ink);padding:0 var(--sp-5);cursor:pointer;white-space:nowrap}
-  .btn.small,.step-right .btn,.step-ask .btn,.quota-source .btn,.lm-box .lm-target .btn,.color-foot .btn{min-height:var(--btn-h-sm);padding:0 var(--sp-4)}
+  .btn.small,.step-right .btn,.step-ask .btn,.quota-source .btn,.lm-box .lm-target .btn,.color-foot .btn,.btn.sl-btn{min-height:var(--btn-h-sm);padding:0 var(--sp-4)}
   .btn:hover{border-color:var(--accent);color:var(--accent)}
   .btn:focus-visible,.account-path:focus-visible,.usage-content:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .btn.primary{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
@@ -258,7 +258,7 @@
      for a live one, and it does not light up under the pointer. */
   .btn[disabled]{opacity:.45;border-style:dashed;cursor:default;filter:none}
   .btn[disabled]:hover{border-color:var(--btn-border);color:var(--ink)}
-  .btn.primary[disabled]:hover{color:var(--on-accent)}
+  .btn.primary[disabled]:hover{color:var(--on-accent);border-color:var(--accent-fill)}
   /* Quiet: Cancel, No, Up, Down. Red is kept for a button that removes something (danger). */
   .btn.ghost{border-color:transparent;background:none;color:var(--muted);padding:0 var(--sp-3)}
   .btn.ghost:hover{border-color:transparent;color:var(--ink)}
@@ -280,7 +280,7 @@
   .mcpcount{font-size:var(--fs-sm);color:var(--muted);padding:var(--sp-1) var(--sp-1) var(--sp-4)}
   .bar{height:6px;border-radius:4px;background:var(--bar-track);margin-top:var(--sp-1);overflow:hidden}
   .bar i{display:block;height:100%;border-radius:4px;background:var(--accent)}
-  .bar.warn i,.bar.hot i{background:var(--tone-fill)}
+  .bar.ok i,.bar.warn i,.bar.bad i,.bar.off i{background:var(--tone-fill)}
   .qnote{color:var(--muted);font-size:var(--fs-sm);margin-top:var(--sp-3)}
   .qnote a{color:var(--accent);cursor:pointer;text-decoration:underline}
   /* The login state leads the row; the action follows it and stays quiet when nothing is wrong. */
@@ -311,6 +311,8 @@
   /* .account-card.has-color.is-default{box-shadow:inset 3px 0 0 var(--accent),inset 0 3px 0 var(--acct-color)} */
   .account-dot{flex:0 0 auto;width:10px;height:10px;border-radius:2px;border:0;padding:0;background:var(--acct-color);box-shadow:0 0 0 1px rgba(0,0,0,.2)}
   button.account-dot{cursor:pointer}
+  /* An account with no color keeps the square's room and draws nothing in it. */
+  .account-dot.no-color{visibility:hidden}
   button.account-dot:hover,button.account-dot:focus-visible{outline:none;box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--accent)}
   /* .account-dot.unset{background:none;box-shadow:none;border:1.5px dashed var(--muted)} */
   .color-dot{display:inline-block;width:10px;height:10px;border-radius:2px;flex:0 0 auto;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
@@ -368,7 +370,7 @@
   .area-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--sp-4);margin-bottom:var(--sp-2)}
   .area-title{font-size:var(--fs-xs);line-height:1.2;letter-spacing:.055em;text-transform:uppercase;color:var(--muted);margin:0}
   .usage-summary{font-size:var(--fs-sm);font-weight:600;color:var(--muted);text-align:right}
-  .usage-summary.warn,.usage-summary.hot{color:var(--tone)}
+  .usage-summary.warn,.usage-summary.bad{color:var(--tone)}
   .usage-content[aria-busy="true"]{opacity:.8}
   .usage-state{border-radius:6px;background:var(--subtle);padding:var(--sp-3) var(--sp-4);color:var(--muted);font-size:var(--fs-sm);line-height:1.4}
   .usage-state strong{display:block;color:var(--ink);font-size:var(--fs-sm);margin-bottom:var(--sp-1)}
@@ -381,7 +383,7 @@
   .quota-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--sp-4);color:var(--muted);font-size:var(--fs-sm)}
   .quota-head strong{color:var(--ink);font-size:var(--fs-sm);white-space:nowrap}
   .quota-bar{height:7px;margin-top:var(--sp-1)}
-  .quota-detail,.quota-reset,.quota-value-note{color:var(--muted);font-size:var(--fs-xs);line-height:1.35;margin-top:var(--sp-1)}
+  .quota-detail,.quota-reset,.quota-value-note{color:var(--muted);font-size:var(--fs-sm);line-height:1.35;margin-top:var(--sp-1)}
   .quota-reset.past{color:var(--warn)}
   .quota-value{border-left:3px solid var(--line);padding-left:var(--sp-3);margin-top:var(--sp-1)}
   .quota-value strong{display:block;font-size:var(--fs-md);color:var(--ink)}
@@ -395,7 +397,7 @@
   .signin-status .status-dot{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--ok-fill));flex:0 0 auto;margin-top:.34em}
   .signin-status strong{color:var(--ink);font-size:var(--fs-sm);min-width:0}
   .signin-status.warn strong,.signin-status.unknown strong,.signin-status.off strong{color:var(--tone)}
-  .signin-verified{color:var(--muted);font-size:var(--fs-xs)}
+  .signin-verified{color:var(--muted);font-size:var(--fs-sm)}
   .signin-status .btn{flex:0 0 auto}
   .signin-actions{display:flex;flex-wrap:wrap;gap:var(--sp-3);margin-left:auto;flex:0 0 auto}
   .addbtn{width:100%;font:inherit;font-size:var(--fs-md);padding:var(--sp-3);border:1px dashed var(--btn-border);border-radius:8px;background:none;color:var(--muted);cursor:pointer;margin:var(--sp-2) 0 var(--sp-1)}
@@ -481,7 +483,7 @@
      no counted rule paints it. A grey row also carries .off, for its quiet words. */
   .hc.lm-server .hm b{display:block;font-weight:600;overflow-wrap:anywhere}
   .hc.lm-server .lm-actions{display:flex;gap:var(--sp-3);flex-wrap:wrap;margin-left:auto}
-  .hc.lm-model .lm-tag{color:var(--muted);font-size:var(--fs-xs);margin-left:var(--sp-2);overflow-wrap:anywhere}
+  .hc.lm-model .lm-tag{color:var(--muted);font-size:var(--fs-sm);margin-left:var(--sp-2);overflow-wrap:anywhere}
   .card-form.lm-form{margin:var(--sp-3) 0 var(--sp-1)}
   .card-form.lm-form input{flex:1 1 220px;min-width:0}
   .lm-form-note{color:var(--warn);font-size:var(--fs-sm);line-height:1.45;margin:var(--sp-2) var(--sp-1) 0;overflow-wrap:anywhere}
@@ -506,30 +508,30 @@
      never stretched into a block by the rule for the row's own words. */
   .lm-box .opt-text .state{display:inline-flex;margin-top:var(--sp-1)}
   .lm-fallback-why .state{margin-right:var(--sp-3)}
-  /* The folded row: the "+ Add another tool" fold, with an arrow at its left that turns
-     when it opens, and a taste of what is inside at its right. */
-  .addbtn.fold-row{display:flex;align-items:center;gap:var(--sp-4);text-align:left;padding:var(--sp-4) var(--sp-5);margin:var(--sp-4) 0 var(--sp-1)}
-  .addbtn.fold-row .fold-arrow{flex:0 0 auto;width:13px;height:13px;stroke:var(--muted);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}
-  .addbtn.fold-row[aria-expanded="true"] .fold-arrow{transform:rotate(90deg)}
-  .addbtn.fold-row .fold-title{flex:0 0 auto;color:var(--ink);font-weight:600}
-  .addbtn.fold-row .fold-hint{flex:1 1 auto;min-width:0;text-align:right;color:var(--muted);font-size:var(--fs-sm)}
+  .hc > .sw{align-self:flex-start;margin-top:var(--sp-1)}
   .hc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-4) var(--sp-5);margin:var(--sp-3) 0;display:flex;align-items:center;gap:var(--sp-4);font-size:var(--fs-md);flex-wrap:wrap;min-width:0;max-width:100%}
   /* A row's state is the one round dot statusMark draws, in the state colour of the row or of
      the mark itself. The letter inside (a tick, "!", "?") is not drawn: the row's own words
-     say what it is. A row with no state (no tone, or a plain note) shows no mark at all. A
-     button drawn as .hi is a switch (on or off), not a state, and keeps its round look. */
+     say what it is. A note or a state not known (info) is the grey dot, as "Sign-in not known"
+     is on the Switching list. A row with no state draws no dot but keeps its room, so its
+     words start where the words of the rows beside it start. */
   .hi{flex:0 0 auto;width:8px;height:8px;border-radius:50%;font-size:var(--fs-xs);color:transparent;overflow:hidden;align-self:flex-start;margin-top:.55em;background:var(--tone-fill,var(--off-fill))}
-  .hc:not(.ok):not(.warn):not(.bad):not(.off):not(.good) > div.hi:not(.ok):not(.warn):not(.bad):not(.off),.hc.info > div.hi:not(.ok):not(.warn):not(.bad),div.hi.info,.mcp-added-line.info > .hi{display:none}
+  .hc:not(.ok):not(.warn):not(.bad):not(.off):not(.good):not(.info) > div.hi:not(.ok):not(.warn):not(.bad):not(.off):not(.info){visibility:hidden}
   /* A server switched off from here: still listed, visibly not running. */
   .hc.off .hm{color:var(--muted)}
-  button.hi{width:20px;height:20px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;align-self:center;margin:0;font:inherit;font-size:var(--fs-sm);font-weight:700;border:1px solid var(--btn-border);padding:0;background:var(--btn-bg);color:var(--tone,var(--muted));cursor:pointer}
-  button.hi:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .hc .hm{flex:1 1 180px;min-width:0;overflow-wrap:anywhere;word-break:break-word}
+  /* An MCP row's buttons: a line of their own under the words, starting where the words
+     start: after the 8 px mark and the row's 8 px gap (16 px), or after the 32 px switch and
+     that gap (40 px, the margin and the padding together). */
+  .hc > .mcp-row-actions{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--sp-3) var(--sp-5);padding-left:var(--sp-6)}
+  .hc > .sw ~ .mcp-row-actions{margin-left:var(--sp-7)}
+  .mcp-row-actions .mcp-add{margin-left:0;align-items:flex-start}
+  .mcp-row-actions .mcp-add-buttons{justify-content:flex-start}
   .hc .hm span{display:block;color:var(--muted);font-size:var(--fs-sm);overflow-wrap:anywhere;word-break:break-word}
   .healthfoot{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-5);margin-top:var(--sp-5)}
   .healthfoot:has(> .field){align-items:flex-end}
   .healthfoot .last{color:var(--muted);font-size:var(--fs-sm)}
-  .phc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-4);margin:var(--sp-3) 0 var(--sp-5)}
+  .phc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:var(--sp-4);margin:var(--sp-3) 0 var(--sp-5)}
   .healthdivider{border:none;border-top:1px solid var(--line);margin:var(--sp-7) var(--sp-1)}
   .phc-summary{display:flex;flex-wrap:wrap;gap:var(--sp-3);margin:0 0 var(--sp-5)}
   .phc-filter{font:inherit;font-size:var(--fs-sm);color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:var(--sp-2) var(--sp-5);cursor:pointer;transition:all .12s}
@@ -559,7 +561,6 @@
   .phc-row{align-items:flex-start}
   .phc-row .phc-name{flex:1 1 auto;min-width:0}
   .phc-row .dot{margin:.42em var(--sp-1) 0 0}
-  .phc-more{margin:0 var(--sp-1) var(--sp-5)}
   .phc-foot span:first-child{white-space:nowrap}
   .phc-foot span:last-child{text-align:right}
   .phc .dot,.phc-summary .dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;display:inline-block;margin-right:var(--sp-2)}
@@ -568,8 +569,10 @@
   .phc-issue{font-size:var(--fs-sm);line-height:1.45}
   .phc-issue.warn,.phc-issue.bad,.phc-issue.info{color:var(--tone)}
   .phc-issue a{display:inline-block;margin-top:var(--sp-2);color:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
-  .phc-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--sp-4);color:var(--muted);font-size:var(--fs-xs);border-top:1px solid var(--line);padding-top:var(--sp-3);margin-top:auto}
-  .toast{position:fixed;left:12px;right:12px;bottom:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:3px solid var(--ok-fill);border-radius:8px;box-shadow:0 8px 22px rgba(0,0,0,.28);padding:var(--sp-4) var(--sp-5);font-size:var(--fs-md);opacity:0;transition:opacity .25s;pointer-events:none}
+  .phc-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--sp-4);color:var(--muted);font-size:var(--fs-sm);border-top:1px solid var(--line);padding-top:var(--sp-3);margin-top:auto}
+  .toast{position:fixed;left:12px;right:12px;bottom:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:3px solid var(--btn-border);border-radius:8px;box-shadow:0 8px 22px rgba(0,0,0,.28);padding:var(--sp-4) var(--sp-5);font-size:var(--fs-md);opacity:0;transition:opacity .25s;pointer-events:none}
+  /* Its edge says what it reports: done in the OK colour, failed in the Not working colour. */
+  .toast.ok,.toast.bad{border-left-color:var(--tone-fill)}
   .toast.show{opacity:1}
   /* "Nothing here yet": grey words, no icon and no box, at most one button after them
      (emptyState). The loading lines use the same look. */
@@ -578,24 +581,29 @@
   .empty-state > span{flex:1 1 200px;min-width:0}
   /* Text the page marks as quiet. It had no style of its own, so it printed full size in ink. */
   .muted{color:var(--muted);font-size:var(--fs-sm)}
-  /* A long explanation folded under a word and a chevron, drawn like Details (noteFold). */
-  .note-fold > summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:var(--sp-1);color:var(--muted);font-size:var(--fs-sm);font-weight:500}
+  /* One way to show and hide something, everywhere: a label and a chevron after it, in quiet
+     words (foldRow and foldToggle for a list, noteFold for a long explanation, Details on a
+     card). The label is the same open or closed and only the chevron turns, so one control
+     never reads as two buttons; a list or a note it opens is set apart by an indent and a
+     line at its left (.fold-body). Dashed rows, arrows before the words and blue links that
+     swapped their words used to do this six ways. */
+  .fold,.details-btn,.account-head-toggle,.note-fold > summary{font:inherit;font-size:var(--fs-sm);font-weight:600;color:var(--muted);background:none;border:0;padding:0;min-height:var(--btn-h);cursor:pointer;display:inline-flex;align-items:center;gap:var(--sp-2);white-space:nowrap;list-style:none}
+  .fold:hover,.details-btn:hover,.account-head-toggle:hover,.note-fold > summary:hover{color:var(--accent)}
+  .fold svg,.details-btn svg,.account-head-toggle svg,.note-fold > summary svg{flex:0 0 auto;width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}
+  .fold[aria-expanded="true"] svg,.details-btn[aria-expanded="true"] svg,.account-head-toggle[aria-expanded="true"] svg,.note-fold[open] > summary svg{transform:rotate(180deg)}
   .note-fold > summary::-webkit-details-marker{display:none}
-  .note-fold > summary:hover{color:var(--accent)}
-  .note-fold > summary svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-  .note-fold[open] > summary svg{transform:rotate(180deg)}
-  .note-fold-text{margin-top:var(--sp-2);color:var(--muted);font-size:var(--fs-sm);line-height:1.45}
-  .note-fold > .qnote{margin-top:var(--sp-2)}
+  /* A fold over a list is a row of its own, with a taste of what is inside at its right. */
+  .fold.fold-row{display:flex;width:100%;text-align:left;margin:var(--sp-4) 0 0}
+  .fold .fold-hint{flex:1 1 auto;min-width:0;margin-left:var(--sp-4);text-align:right;font-weight:400;white-space:normal;line-height:1.35}
+  .fold-body,.note-fold > .note-fold-text,.note-fold > .qnote{margin:var(--sp-2) 0 var(--sp-4) var(--sp-1);padding-left:var(--sp-5);border-left:2px solid var(--line)}
+  .note-fold-text{color:var(--muted);font-size:var(--fs-sm);line-height:1.45}
   .accounts-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--sp-4);margin:calc(-1 * var(--sp-1)) 0 var(--sp-5);padding:0 var(--sp-1)}
   .account-card.compact .account-area{display:none}
   .account-card.compact .account-path{display:none}
   .account-person + .account-path{display:none}
   .account-card.compact .account-head{min-height:unset;padding-top:var(--sp-3);padding-bottom:var(--sp-3)}
   .account-head{cursor:pointer}
-  .account-head-toggle{background:none;border:none;color:var(--muted);font-size:var(--fs-sm);cursor:pointer;padding:var(--sp-1) var(--sp-2);margin-left:auto;display:inline-flex;align-items:center;vertical-align:middle;line-height:1}
-  .account-head-toggle svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}
-  .account-head-toggle[aria-expanded="false"] svg{transform:rotate(-90deg)}
-  .account-head-toggle:hover{color:var(--accent)}
+  .account-head-toggle{margin-left:auto;vertical-align:middle;line-height:1}
   /* Accounts: the card head with Details. The name and its buttons share one row, and the
      lines under it say who the account is and what state its sign-in is in, so a folded
      card still shows whether it needs anything. */
@@ -617,10 +625,6 @@
   .state i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto}
   .state.warn,.state.bad,.state.off,.state.unknown{color:var(--tone)}
   .state + .state{margin-left:var(--sp-4)}
-  .details-btn{font:inherit;font-size:var(--fs-sm);font-weight:500;min-height:var(--btn-h);border:0;background:none;color:var(--muted);padding:0 0 0 var(--sp-1);cursor:pointer;display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}
-  .details-btn:hover{color:var(--accent)}
-  .details-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-  .details-btn[aria-expanded="true"] svg{transform:rotate(180deg)}
   .menu-holder{display:inline-flex}
   .menu.floating{position:fixed;left:auto}
   /* A sign-in being waited for, and what to do once it lands. */
@@ -648,24 +652,24 @@
   .sl-dot{display:inline-flex;align-items:center}
   .sl-name{font-size:var(--fs-lg);font-weight:700;white-space:nowrap}
   .sl-tool{color:var(--muted);font-size:var(--fs-sm);margin-left:var(--sp-1)}
-  .sl-line2{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1) var(--sp-5);min-width:0;min-height:22px}
+  .sl-line2{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1) var(--sp-5);min-width:0;min-height:var(--btn-h-sm)}
+  .sl-actions{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:var(--sp-2);margin-left:auto}
+  .sl-actions + .menu-holder{margin-left:0}
   .sl-line2 .state{min-width:150px;white-space:normal}
-  .sl-lending{display:inline-flex;align-items:center;gap:var(--sp-5);white-space:nowrap}
   .sl-lend{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
   .sl-row .menu-holder{flex:0 0 auto;margin-left:auto}
   .btn.sl-put{margin:0 0 var(--sp-3)}
   .sl-add{margin:var(--sp-2) 0 var(--sp-1)}
-  .sl-foot{margin:var(--sp-5) var(--sp-1) var(--sp-1);font-size:var(--fs-xs)}
+  .sl-foot{margin:var(--sp-5) var(--sp-1) var(--sp-1);font-size:var(--fs-sm)}
   .account-meter{display:none;width:100%;box-sizing:border-box;margin:0;margin-top:auto;padding:var(--sp-4) var(--sp-5);background:var(--subtle);border-top:1px solid var(--line)}
   .account-meter-row + .account-meter-row{margin-top:var(--sp-4);padding-top:var(--sp-3);border-top:1px dashed var(--line)}
   .account-meter-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:var(--sp-4);font-size:var(--fs-sm);margin-bottom:var(--sp-2)}
   .account-meter-left{font-weight:600;color:var(--ink);display:inline-flex;align-items:baseline;gap:var(--sp-2)}
-  .account-meter-left.warn,.account-meter-left.hot{color:var(--tone)}
+  .account-meter-left.warn,.account-meter-left.bad{color:var(--tone)}
   .account-meter-name{font-weight:600;color:var(--ink)}
-  .account-meter-used{color:var(--muted);font-size:var(--fs-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .account-meter-used{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
   .account-meter .quota-bar{width:100%;height:6px;margin-top:0;background:var(--bar-track);border-radius:3px}
   .account-meter .quota-bar i{border-radius:3px}
-  .bar.good i{background:var(--tone-fill)}
   .cust-toolbar{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);flex-wrap:wrap;margin:var(--sp-3) 0 var(--sp-5)}
   .cust-pills{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center}
   .cust-pill{font:inherit;font-size:var(--fs-sm);color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:var(--sp-2) var(--sp-5);cursor:pointer;transition:all .12s}
@@ -696,6 +700,11 @@
   .mcp-added-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-4);margin-bottom:var(--sp-1)}
   .mcp-added-line{display:flex;align-items:flex-start;gap:var(--sp-4);margin:var(--sp-3) 0;line-height:1.4;overflow-wrap:anywhere}
   .healthfoot.mcp-add-form{flex-wrap:wrap;gap:var(--sp-3);align-items:flex-end}
+  /* In the Add your own form the add control takes a line of its own under the boxes, the
+     ticks Choose tools opens first and the buttons after them, so nothing floats beside a
+     box or hangs under another. */
+  .mcp-add-form > .mcp-add{flex:1 1 100%;align-items:stretch;margin-left:0}
+  .mcp-add-form > .mcp-add > .mcp-choose{order:-1}
   .hm .linkbtn.mcp-details{display:inline-block;font-size:var(--fs-sm);padding:0;margin-top:var(--sp-1)}
   /* Shared rules, Set up: what will change, before anything does. */
   .rules-setup{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-5) var(--sp-5);margin:var(--sp-3) 0 var(--sp-5);font-size:var(--fs-md);line-height:1.45}
@@ -780,7 +789,7 @@
   .gw-code{font-family:Consolas,monospace;font-size:var(--fs-sm);background:var(--subtle);border:1px solid var(--line);border-radius:5px;padding:var(--sp-1) var(--sp-3);color:var(--ink)}
   .gw-key-label{font-weight:600;color:var(--ink);cursor:pointer;padding:var(--sp-1) var(--sp-3);margin:calc(-1 * var(--sp-1)) calc(-1 * var(--sp-3));border-radius:5px;border:1px dashed transparent;display:inline-flex;align-items:center;gap:var(--sp-2);transition:background .12s,border-color .12s}
   .gw-key-label:hover{background:var(--hover-soft);border-color:var(--line)}
-  .gw-key-label .gw-edit-hint{font-size:var(--fs-xs);color:var(--muted);opacity:0;transition:opacity .12s;font-weight:400}
+  .gw-key-label .gw-edit-hint{font-size:var(--fs-sm);color:var(--muted);opacity:0;transition:opacity .12s;font-weight:400}
   .gw-key-label:hover .gw-edit-hint{opacity:1}
   .gw-key-label-input{font:inherit;font-size:var(--fs-sm);font-weight:600;padding:var(--sp-1) var(--sp-3);border:1px solid var(--accent);border-radius:5px;outline:none;min-width:160px;background:var(--card);color:var(--ink)}
   .gw-scope-select{font:inherit;font-size:var(--fs-sm);padding:var(--sp-1) var(--sp-3);border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
@@ -794,6 +803,16 @@
   .gw-feed-outcome::before{content:"";flex:0 0 auto;width:8px;height:8px;border-radius:50%;margin-top:.35em;background:var(--tone-fill,var(--ok-fill))}
   .gw-feed-outcome.ok,.gw-feed-outcome.warn,.gw-feed-outcome.bad,.gw-feed-outcome.off{color:var(--tone)}
   .gw-feed-outcome.ok{color:var(--ink)}
+  /* Recent activity, one row a request: the sentence of who asked and what was lent takes
+     the room, its result and when it was sit at the right and drop under it when the
+     sentence needs the line. Rows are divided by a hairline, not boxed. */
+  .gw-feed{display:flex;flex-direction:column}
+  .gw-feed-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-5);padding:var(--sp-3) 0;border-top:1px solid var(--line);font-size:var(--fs-md);line-height:1.4}
+  .gw-feed-row:first-child{border-top:0;padding-top:0}
+  .gw-feed-what{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+  .gw-feed-place{color:var(--muted)}
+  .gw-feed-end{flex:0 1 auto;margin-left:auto;display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--sp-5);min-width:0}
+  .gw-feed-when{flex:0 0 auto;color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
   /* Recent activity: a place label stays on one line, and an account's dot keeps clear of
      the name after it. A result label is one rounded block: a short one stays on one line,
      and a long one (some are whole sentences, such as why a request was refused) wraps
@@ -803,7 +822,9 @@
   .gw-table td > .color-dot{margin-right:var(--sp-3)}
   .prov-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:var(--sp-4);margin:var(--sp-3) 0}
   .prov-grid .prov{margin:0;align-items:flex-start}
-  .gw-drawer-row td{background:var(--subtle);padding:var(--sp-5) var(--sp-5);border-bottom:1px solid var(--line)}
+  /* How to connect opens under its key's row set apart as every opened fold is (a line at its
+     left and an indent), not as a tinted box around the tinted box of the command in it. */
+  .gw-drawer-row td{background:none;padding:var(--sp-3) 0 var(--sp-5) var(--sp-5);border-bottom:1px solid var(--line);box-shadow:inset 2px 0 0 var(--line)}
   .gw-drawer-box{display:flex;flex-direction:column;gap:var(--sp-4)}
   .gw-drawer-actions{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap}
   .gw-scope-badge{display:inline-block;font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:var(--sp-1) var(--sp-3);border-radius:4px;background:var(--subtle);color:var(--muted);border:1px solid var(--line);margin-right:var(--sp-2)}
@@ -811,16 +832,18 @@
   .health-groups-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:var(--sp-5);margin:var(--sp-3) 0}
   .health-group-card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-5) var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-3)}
   .health-group-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-4);padding-bottom:var(--sp-2);border-bottom:1px solid var(--line)}
-  .health-group-title{font-size:var(--fs-sm);font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  .health-group-title{font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
   .health-group-card .hc{margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:var(--sp-4) 0 var(--sp-2)}
   .health-group-body > .hc:first-child{border-top:0}
   .about-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:var(--sp-5);align-items:start}
   /* A labelled box: a short label above every text box and list, and only a short example
      inside it (fieldBox). A long hint inside the box was cut off at the window's size. */
-  .field{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0;max-width:100%;font-size:var(--fs-xs);line-height:1.3;color:var(--muted)}
+  .field{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0;max-width:100%;font-size:var(--fs-sm);line-height:1.3;color:var(--muted)}
   .card-form > .field,.healthfoot > .field{flex:1 1 180px}
   .field > .field-label{font-weight:600}
   .field > input,.field > select{width:100%;min-width:0;max-width:100%;min-height:var(--btn-h);font-size:var(--fs-md)}
+  /* The one text box and list: typed text at the body size, whether or not a label is above it. */
+  .input{font:inherit;font-size:var(--fs-md);min-height:var(--btn-h);padding:0 var(--sp-4);border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);min-width:0;max-width:100%;box-sizing:border-box}
   .card-form > .field.narrow,.healthfoot > .field.narrow{flex:0 1 auto}
   /* A table is drawn as stacked rows below about 700 px of room, which includes the
      window's own 544 px: the name and its state on the first line, each detail under the
@@ -836,16 +859,23 @@
     /* A detail's label sits at the left of its value on the same line, in a column of its
        own, so a stacked row takes about half the height a label above each value did. */
     td[data-label]::before{content:attr(data-label);display:inline-block;width:112px;margin-right:var(--sp-4);vertical-align:baseline;font-size:var(--fs-xs);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+    /* A list in a stacked row sits beside its label, as every other value does: the label
+       is 112 px and its gap 8 px, and the list takes only the width its words need. */
+    td[data-label] .gw-scope-select{width:auto;max-width:calc(100% - 120px)}
     td.cell-lead{order:-2;flex:0 1 auto;font-weight:600}
     td.cell-state{order:-1;flex:0 1 auto;margin-left:auto;text-align:right}
     td.cell-actions,.gw-key-actions{order:1;display:flex;flex-wrap:wrap;gap:var(--sp-3);padding-top:var(--sp-3)}
     td.cell-actions .btn,.gw-key-actions .btn{display:inline-flex;margin:0}
-    .gw-drawer-row td{padding:var(--sp-5) var(--sp-5);border-radius:6px}
+    .gw-drawer-row td{padding:var(--sp-3) 0 var(--sp-5) var(--sp-5);border-radius:0}
   }
   /* A message that carries something to act on (a sign-in command, text that could not be
-     copied) sits under the tab strip and stays until Dismiss (actionNote). The amber edge is
-     the Needs you colour. Quick confirmations still use the toast, which fades by itself. */
-  .notices{flex:0 0 auto;display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-4) var(--sp-5) 0}
+     copied) sits under the tab strip and stays until Dismiss (actionNote). It is outside the
+     box the page scrolls in, on the strip's background with the same bottom edge, so it is in
+     view whatever part of the page the person pressed the button on; a page scrolled down
+     would otherwise get its message far above the part on screen. Several messages at once
+     scroll inside their own band rather than pushing the page off the window. The amber edge
+     is the Needs you colour. Quick confirmations still use the toast, which fades by itself. */
+  .notices{flex:0 0 auto;display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-4) var(--sp-5);background:var(--card);border-bottom:1px solid var(--line);max-height:45vh;overflow-y:auto}
   .notices:empty{display:none}
   .notice{display:flex;align-items:flex-start;flex-wrap:wrap;gap:var(--sp-3) var(--sp-5);background:var(--card);border:1px solid var(--line);border-left:3px solid var(--warn-fill);border-radius:8px;padding:var(--sp-4) var(--sp-5);font-size:var(--fs-md);line-height:1.45}
   .notice-text{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
@@ -903,8 +933,8 @@
     <button class="tab" data-tab="settings">Settings</button>
   </div>
   <div class="status-line" id="statusLine" role="status" hidden></div>
-  <div class="page" id="page">
   <div class="notices" id="notices" aria-live="polite"></div>
+  <div class="page" id="page">
   <p class="purpose" id="purpose">Your AI subscriptions. See how much each has left and choose which one new terminals use.</p>
   <div class="panel on" id="tab-accounts"><div class="empty">Loading&hellip;</div></div>
   <div class="panel" id="tab-providers"><div class="empty">Detecting installed tools&hellip;</div></div>
@@ -968,9 +998,16 @@ const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let toastTimer = null;
-function toast(msg) {
+/**
+ * A short note that fades by itself. `tone` says what it reports: 'ok' for something done,
+ * drawn with the OK edge, 'bad' for something that failed, drawn with the Not working edge,
+ * and nothing for a note that is neither (a field to fill in first), drawn with a plain
+ * edge. A failure that carries a step to take is an actionNote instead, which stays.
+ */
+function toast(msg, tone = '') {
   const t = $('#toast');
   t.textContent = msg;
+  t.className = 'toast' + (tone === 'ok' || tone === 'bad' ? ` ${tone}` : '');
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
@@ -1366,20 +1403,24 @@ function beginRender(key) {
 }
 function isCurrentRender(key, seq) { return renderSeqs[key] === seq; }
 
+// function meterTone(pct) {
+//   const n = Number(pct);
+//   if (n >= 100) return 'hot';
+//   if (n >= 80) return 'warn';
+//   return 'good';
+// }
 /**
- * The colour of a usage meter for how much of a limit is used: green while there is room,
- * amber from 80% (the default warning level on Settings, Alerts), because an account nearly
- * at its limit still works, and red only once the limit is reached, when it does not. The
- * Usage Monitor keeps the same rule (barTone there; test/ui-status.test.js keeps the two equal).
+ * The colour of a usage meter, as core sent it with the reading (core/hooks.js meterTone):
+ * green below the person's own warning level for that window, amber from it, red at the
+ * limit. The Usage Monitor draws the same tone from the same function. A meter that came with
+ * no tone is drawn grey rather than given a colour the page guessed.
  */
-function meterTone(pct) {
-  const n = Number(pct);
-  if (n >= 100) return 'hot';
-  if (n >= 80) return 'warn';
-  return 'good';
+function meterTone(win) {
+  const tone = win?.tone;
+  return tone === 'ok' || tone === 'warn' || tone === 'bad' ? tone : 'off';
 }
 
-function barClass(pct) { return 'bar quota-bar ' + meterTone(pct); }
+function barClass(win) { return 'bar quota-bar ' + meterTone(win); }
 function fmtAccountTime(ms) {
   return ms ? new Date(ms).toLocaleString([], {
     weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
@@ -1413,35 +1454,58 @@ function showUsageState(host, summary, { title, detail, tone = '', loading = fal
   if (!loading) host.setAttribute('aria-busy', 'false');
 }
 
+/**
+ * The meters an account card's strip shows, at most two: the five-hour one and the weekly
+ * one first, never extra usage. The card's open Usage area leaves these out (they are
+ * already in the strip), so a card says each reading once. Each is { window, pct }.
+ */
+function stripMeters(windows) {
+  const measured = (Array.isArray(windows) ? windows : [])
+    .filter((w) => w.key !== 'extra' && !/extra\s*usage/i.test(w.label || '') && w.usedPercent != null && Number.isFinite(Number(w.usedPercent)))
+    .map((w) => ({ window: w, pct: Number(w.usedPercent) }));
+  if (!measured.length) return [];
+  // Prioritize primary 5h session and primary weekly windows, excluding extra usage.
+  const session = measured.find((m) => m.window.key === 'session' || /session|5h|five-hour/i.test(m.window.label || ''));
+  const week = measured.find((m) => m.window.key === 'week' || /week.*all/i.test(m.window.label || ''))
+    || measured.find((m) => m !== session && /week/i.test(m.window.label || ''));
+  if (session && week) return [session, week];
+  if (session) {
+    const next = measured.find((m) => m !== session);
+    return next ? [session, next] : [session];
+  }
+  if (week) {
+    const next = measured.find((m) => m !== week);
+    return next ? [week, next] : [week];
+  }
+  return measured.slice(0, 2);
+}
+
 function updateAccountBar(barEl, q, now = Date.now()) {
   if (!barEl) return;
   const windows = Array.isArray(q?.windows) ? q.windows : [];
-  const measured = windows
-    .filter((w) => w.key !== 'extra' && !/extra\s*usage/i.test(w.label || '') && w.usedPercent != null && Number.isFinite(Number(w.usedPercent)))
-    .map((w) => ({ window: w, pct: Number(w.usedPercent) }));
+  const selected = stripMeters(windows);
 
-  if (!measured.length) {
+  if (!selected.length) {
     barEl.style.display = 'none';
     return;
   }
 
-  // Prioritize primary 5h session and primary weekly windows, excluding extra usage.
-  let selected = [];
-  const session = measured.find((m) => m.window.key === 'session' || /session|5h|five-hour/i.test(m.window.label || ''));
-  const week = measured.find((m) => m.window.key === 'week' || /week.*all/i.test(m.window.label || ''))
-    || measured.find((m) => m !== session && /week/i.test(m.window.label || ''));
-
-  if (session && week) {
-    selected = [session, week];
-  } else if (session) {
-    const next = measured.find((m) => m !== session);
-    selected = next ? [session, next] : [session];
-  } else if (week) {
-    const next = measured.find((m) => m !== week);
-    selected = next ? [week, next] : [week];
-  } else {
-    selected = measured.slice(0, 2);
-  }
+  // The choice of meters moved to stripMeters, which the Usage area shares:
+  // const session = measured.find((m) => m.window.key === 'session' || /session|5h|five-hour/i.test(m.window.label || ''));
+  // const week = measured.find((m) => m.window.key === 'week' || /week.*all/i.test(m.window.label || ''))
+  //   || measured.find((m) => m !== session && /week/i.test(m.window.label || ''));
+  //
+  // if (session && week) {
+  //   selected = [session, week];
+  // } else if (session) {
+  //   const next = measured.find((m) => m !== session);
+  //   selected = next ? [session, next] : [session];
+  // } else if (week) {
+  //   const next = measured.find((m) => m !== week);
+  //   selected = next ? [week, next] : [week];
+  // } else {
+  //   selected = measured.slice(0, 2);
+  // }
 
   barEl.replaceChildren();
   const titles = [];
@@ -1450,7 +1514,7 @@ function updateAccountBar(barEl, q, now = Date.now()) {
     const pct = m.pct;
     const usedPct = Math.min(100, Math.max(0, pct));
     const leftPct = Math.max(0, 100 - pct);
-    const tone = meterTone(pct);
+    const tone = meterTone(m.window);
     const row = el('div', 'account-meter-row');
 
     const head = el('div', 'account-meter-head');
@@ -1607,12 +1671,17 @@ function renderUsageWindows(host, summary, q, onRefresh = null, now = Date.now()
   // only the headline, which reads as "where this account stands now", leaves it out.
   const running = measured.filter((m) => !(m.window.resetsAt && Number(m.window.resetsAt) < now));
   const highest = running.sort((a, b) => b.pct - a.pct)[0];
-  if (highest) {
+  // The strip under the card's head already shows its meters (stripMeters), so the Usage
+  // area neither headlines one of them again nor lists them again below.
+  const inStrip = new Set(stripMeters(windows).map((m) => m.window));
+  if (highest && inStrip.size) {
+    setUsageSummary(summary, '');
+  } else if (highest) {
     const reached = highest.pct >= 100 ? ' · limit reached' : '';
     setUsageSummary(
       summary,
       `${highest.window.label}: ${highest.pct}% used${reached}`,
-      meterTone(highest.pct) === 'good' ? '' : meterTone(highest.pct),
+      ['warn', 'bad'].includes(meterTone(highest.window)) ? meterTone(highest.window) : '',
     );
   } else if (measured.length) {
     setUsageSummary(summary, 'Reset since this reading', 'warn');
@@ -1622,6 +1691,7 @@ function renderUsageWindows(host, summary, q, onRefresh = null, now = Date.now()
 
   const grid = el('div', 'usage-grid');
   for (const w of windows) {
+    if (inStrip.has(w)) continue;
     const metric = el('div', 'usage-metric');
     const pct = Number(w.usedPercent);
     const hasPercent = w.usedPercent != null && Number.isFinite(pct);
@@ -1650,7 +1720,7 @@ function renderUsageWindows(host, summary, q, onRefresh = null, now = Date.now()
     }
     grid.appendChild(metric);
   }
-  host.replaceChildren(grid, quotaSourceRow(q, onRefresh));
+  host.replaceChildren(...(grid.children.length ? [grid] : []), quotaSourceRow(q, onRefresh));
   host.setAttribute('aria-busy', 'false');
   return true;
 }
@@ -1691,11 +1761,11 @@ function cardShell({ titleId, title, badge = null, person = null, wrapPerson = f
   if (dot) titleRow.appendChild(dot);
   titleRow.appendChild(name);
   if (badge) titleRow.appendChild(accountBadgeMark(badge));
-  // The same chevron as Details, at the right end of the title row; it points right while
-  // the card is folded (aria-expanded, see the stylesheet).
-  const tog = el('button', 'account-head-toggle', CARD_CHEVRON);
+  // Details and its chevron at the right end of the title row, as on every account card:
+  // the one fold control (see the stylesheet), whose chevron turns when the card opens.
+  const tog = el('button', 'account-head-toggle', 'Details' + CARD_CHEVRON);
   tog.type = 'button';
-  tog.setAttribute('aria-label', `Toggle ${title} card`);
+  tog.setAttribute('aria-label', `Details for ${title}`);
   tog.setAttribute('aria-expanded', isCompact ? 'false' : 'true');
   const toggleCompact = () => {
     const isNowCompact = card.classList.toggle('compact');
@@ -1800,7 +1870,7 @@ function detailsCardShell(card, { titleId, title, badge, person, folder, actions
   row.appendChild(titleRow);
   const actionRow = el('div', 'account-actions');
   for (const action of actions) actionRow.appendChild(action);
-  const more = el('button', 'details-btn', 'Details<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>');
+  const more = el('button', 'details-btn', 'Details' + CARD_CHEVRON);
   more.type = 'button';
   more.setAttribute('aria-label', `Details for ${title}`);
   more.setAttribute('aria-expanded', folded ? 'false' : 'true');
@@ -1846,15 +1916,22 @@ function colorDot(color, keepSpace = false) {
 }
 
 /**
- * The dot after an account's name. It is a button wherever the color can be changed, and
- * a dashed ring when there is no color yet, which is the only way to find out the
- * account can have one. Where it cannot be changed and there is none, there is no dot.
+ * The square before an account's name: its color, drawn once. It is a button wherever the
+ * color can be changed. An account with no color shows no mark, only the square's empty
+ * space, so the names of a tool's accounts line up whether or not they have a color, as on
+ * the Switching list and in the Usage Monitor. A card that is not an account's (no way to
+ * choose a color) keeps no space.
  */
 function accountDot(title, color, onColor) {
   // No colour, no mark: an empty outline after the name read as an unticked tick box. The
   // colour is chosen from the card's "..." menu (Color), which every account has.
   // if (!color && !onColor) return null;
-  if (!color) return null;
+  if (!color) {
+    if (!onColor) return null;
+    const space = el('span', 'account-dot no-color');
+    space.setAttribute('aria-hidden', 'true');
+    return space;
+  }
   const dot = el(onColor ? 'button' : 'span', 'account-dot');
   dot.style.setProperty('--acct-color', color);
   if (onColor) {
@@ -1889,7 +1966,7 @@ function openColorPicker(anchor, account, { t3Color = null, onSaved = null } = {
       await sb.setColor(account.id, value);
       if (onSaved) onSaved();
     } catch (e) {
-      toast('Could not set the color: ' + (e.message || e));
+      toast('Could not set the color: ' + (e.message || e), 'bad');
     }
   };
   const swatches = el('div', 'color-swatches');
@@ -2063,8 +2140,9 @@ function fieldBox(label, control, { cls = '', flex = '' } = {}) {
 
 /**
  * A message that carries something to act on: a command to type, text that could not be
- * put on the clipboard, a next step only the person can take. It shows under the tab strip,
- * not over the bottom of the page, and stays until Dismiss, where a toast would vanish after
+ * put on the clipboard, a next step only the person can take. It shows under the tab strip
+ * and the status sentence, outside the part that scrolls, so it is in view wherever the
+ * person was on the page, and stays until Dismiss, where a toast would vanish after
  * a few seconds. A command sits on its own line, selectable, with Copy beside it. `button`
  * ({ label, run }) is a step Switchboard can take for the person, such as signing in the
  * account just added; pressing it takes the step and closes the message. The same message
@@ -2108,9 +2186,9 @@ function failureNote(r) {
 async function copyNoteText(text) {
   try {
     await navigator.clipboard.writeText(text);
-    toast('Copied.');
+    toast('Copied.', 'ok');
   } catch {
-    toast('Could not copy it. Select the line in the message and copy it by hand.');
+    toast('Could not copy it. Select the line in the message and copy it by hand.', 'bad');
   }
 }
 
@@ -2142,7 +2220,7 @@ const NOTE_FOLD_AT = 170;
 function noteFold(html, { title = 'How this works', cls = 'panelnote', textCls = 'note-fold-text' } = {}) {
   if (String(html ?? '').length <= NOTE_FOLD_AT) return el('p', cls, html);
   const box = el('details', 'note-fold ' + cls);
-  box.appendChild(el('summary', 'note-fold-head', esc(title) + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'));
+  box.appendChild(el('summary', 'note-fold-head', esc(title) + CARD_CHEVRON));
   box.appendChild(el('div', textCls, html));
   return box;
 }
@@ -2211,9 +2289,16 @@ function oneColumn(card) {
 }
 
 /** A titled group of cards, with the one-line summary that belongs to the group. */
-function toolSection(id, title, summary) {
+function toolSection(id, title, summary, { headed = true } = {}) {
   const section = el('section', 'provider-section');
   const titleId = `provider-${id}`;
+  // A section that holds one card of the same name draws no heading of its own: "ALERTS"
+  // over a card called Alerts said the name twice. Its line stays, as a plain line.
+  if (!headed) {
+    section.setAttribute('aria-label', title);
+    if (summary) section.appendChild(el('p', 'panelnote', esc(summary)));
+    return section;
+  }
   section.setAttribute('aria-labelledby', titleId);
   const head = el('div', 'provider-head');
   const heading = el('h2', 'grouphead', esc(title));
@@ -2316,7 +2401,7 @@ async function signInAdded(accountId) {
     // should happen when one runs out once it lands.
     await sb.signin(accountId, { added: true });
   } catch (e) {
-    toast('Could not open sign-in: ' + (e.message || e));
+    toast('Could not open sign-in: ' + (e.message || e), 'bad');
   }
   renderAccounts();
 }
@@ -2333,10 +2418,10 @@ async function addToolAccount(p) {
     // the sign-in the card uses, scoped to this account's folder, instead of a line to copy.
     // if (r.ok) actionNote(`Added "${r.account.label}". If its folder is not signed in yet, sign it in now or later from its card.`, { button: { label: 'Sign in', run: () => signInAdded(r.account.id) } });
     // A folder that is already signed in needs nothing more, so it is only told.
-    if (r.ok && r.signedIn === true) toast(`Added "${r.account.label}". Its folder is already signed in.`);
+    if (r.ok && r.signedIn === true) toast(`Added "${r.account.label}". Its folder is already signed in.`, 'ok');
     else if (r.ok) actionNote(r.signedIn === false ? `Added "${r.account.label}". Its folder is not signed in yet: sign it in now, or later from its card.` : `Added "${r.account.label}". If its folder is not signed in yet, sign it in now or later from its card.`, { button: { label: 'Sign in', run: () => signInAdded(r.account.id) } });
   } catch (e) {
-    toast('Could not add that account: ' + (e.message || e));
+    toast('Could not add that account: ' + (e.message || e), 'bad');
   }
 }
 
@@ -2359,7 +2444,7 @@ function addAccountForm(p, button, { name = '', focus = true } = {}) {
   input.value = name;
   // accountsOpen.forms.set(p.id, { tool: { id: p.id, name: p.name }, name });
   // Where it was opened is kept too: a tool with no section of its own has a button both in
-  // Getting started and in its row under "+ Add another tool", and the form stays at the one used.
+  // Getting started and in its row under "Add another tool", and the form stays at the one used.
   accountsOpen.forms.set(p.id, { tool: { id: p.id, name: p.name }, name, inShelf: Boolean(button.closest?.('.tool-shelf')) });
   input.addEventListener('input', () => {
     const open = accountsOpen.forms.get(p.id);
@@ -2387,7 +2472,7 @@ function addAccountForm(p, button, { name = '', focus = true } = {}) {
       renderAccounts();
     } catch (e) {
       createButton.disabled = false;
-      toast('Could not add that account: ' + (e.message || e));
+      toast('Could not add that account: ' + (e.message || e), 'bad');
     }
   };
   const createButton = cardButton('Add and sign in', create, { primary: true });
@@ -2408,7 +2493,7 @@ function addAccountForm(p, button, { name = '', focus = true } = {}) {
 
 /**
  * What the person has open on Accounts that a drawing would otherwise close: whether they
- * opened or closed "+ Add another tool" (null until they touch it), and each tool's open
+ * opened or closed "Add another tool" (null until they touch it), and each tool's open
  * "+ Add ... account" form with the name typed in it. Every drawing reads it, so the minute
  * check, a refresh from the main process and a finished sign-in wait can all draw the page
  * without holding back and without losing either.
@@ -2450,10 +2535,10 @@ function signInWaitCard(w, runOutChoices) {
     const answer = async (yes) => {
       try {
         const r = await sb.answerListQuestion(w.list.toolId, yes);
-        if (r && r.ok === false) toast(r.error || 'That question no longer applies.');
-        else if (yes) toast('Added to the switching list.');
+        if (r && r.ok === false) toast(r.error || 'That question no longer applies.', 'bad');
+        else if (yes) toast('Added to the switching list.', 'ok');
       } catch (e) {
-        toast('Could not change the switching list: ' + (e.message || e));
+        toast('Could not change the switching list: ' + (e.message || e), 'bad');
       }
       renderAccounts();
     };
@@ -2472,12 +2557,12 @@ async function answerSignInWait(w, id) {
     } else {
       if (id === 'use') {
         await sb.setActive(w.accountId);
-        toast('New terminals and apps will use it now. Running processes are unchanged.');
+        toast('New terminals and apps will use it now. Running processes are unchanged.', 'ok');
       }
       await sb.stopWaiting(w.accountId);
     }
   } catch (e) {
-    toast('Could not do that: ' + (e.message || e));
+    toast('Could not do that: ' + (e.message || e), 'bad');
   }
   renderAccounts();
 }
@@ -2632,7 +2717,7 @@ function accountCard(p, account, view) {
     try {
       await sb.signin(a.id);
     } catch (e) {
-      toast('Could not open sign-in: ' + (e.message || e));
+      toast('Could not open sign-in: ' + (e.message || e), 'bad');
       return;
     }
     renderAccounts();
@@ -2664,7 +2749,7 @@ function accountCard(p, account, view) {
         actionNote(result.windowDetail || result.detail, { button: { label: 'Open terminal', run: () => sb.openTerminal(result.openTerminal.bin, a.id) } });
       } else toast(result.detail);
     } catch (e) {
-      toast('Sign-out failed: ' + (e.message || e));
+      toast('Sign-out failed: ' + (e.message || e), 'bad');
     }
     renderAccounts();
   };
@@ -2674,16 +2759,16 @@ function accountCard(p, account, view) {
     try {
       await sb.removeAccount(a.id);
     } catch (e) {
-      toast('Remove failed: ' + (e.message || e));
+      toast('Remove failed: ' + (e.message || e), 'bad');
     }
   };
 
   const useForNewTerminals = async () => {
     try {
       await sb.setActive(a.id);
-      toast(`New terminals and apps will use ${p.name}: ${a.label}. Running processes are unchanged.`);
+      toast(`New terminals and apps will use ${p.name}: ${a.label}. Running processes are unchanged.`, 'ok');
     } catch (e) {
-      toast('Switch failed: ' + (e.message || e));
+      toast('Switch failed: ' + (e.message || e), 'bad');
     }
   };
 
@@ -2748,7 +2833,7 @@ function accountCard(p, account, view) {
           await sb.rename(a.id, value);
           refreshExpected = true;
         } catch (e) {
-          toast('Rename failed: ' + (e.message || e));
+          toast('Rename failed: ' + (e.message || e), 'bad');
         }
       }
       if (!refreshExpected) renderAccounts();
@@ -2810,9 +2895,9 @@ function accountCard(p, account, view) {
               try {
                 const result = await sb.setUsageSource(a.id);
                 if (result.ok) renderAccounts();
-                else if (result.error) toast(result.error);
+                else if (result.error) toast(result.error, 'bad');
               } catch (e) {
-                toast('Could not select usage data: ' + (e.message || e));
+                toast('Could not select usage data: ' + (e.message || e), 'bad');
               }
             },
           });
@@ -2925,9 +3010,9 @@ function candidateCard(c) {
     actions: [cardButton('Add', async () => {
       try {
         await sb.register(c);
-        toast(`Added "${c.label}".`);
+        toast(`Added "${c.label}".`, 'ok');
       } catch (e) {
-        toast('Could not add that folder: ' + (e.message || e));
+        toast('Could not add that folder: ' + (e.message || e), 'bad');
       }
     }, { primary: true })],
   });
@@ -3030,7 +3115,7 @@ function antigravitySection(ag) {
       sb.openTerminal('agy');
       if (!ag.signedIn) {
         pollUntil(async () => (await sb.antigravity()).signedIn === true, () => {
-          toast('Antigravity signed in.');
+          toast('Antigravity signed in.', 'ok');
           renderAccounts();
         }, null);
       }
@@ -3043,7 +3128,7 @@ function antigravitySection(ag) {
     try {
       if (sb.antigravityQuota) await sb.antigravityQuota(true);
       await sb.appLaunch('antigravity');
-      toast('Opened Antigravity to sync Google AI plan...');
+      toast('Opened Antigravity to sync Google AI plan...', 'ok');
       const startPlan = ag.plan;
       pollUntil(
         async () => {
@@ -3051,7 +3136,7 @@ function antigravitySection(ag) {
           return Boolean(latest && latest.plan && latest.plan !== startPlan);
         },
         (latest) => {
-          toast(`Google AI plan updated: ${latest?.plan || 'Ultra'}!`);
+          toast(`Google AI plan updated: ${latest?.plan || 'Ultra'}!`, 'ok');
           renderAccounts();
         },
         async () => {
@@ -3062,7 +3147,7 @@ function antigravitySection(ag) {
       );
     } catch (e) {
       syncBtn.disabled = false;
-      toast('Could not sync Antigravity plan: ' + (e.message || e));
+      toast('Could not sync Antigravity plan: ' + (e.message || e), 'bad');
     }
   }, { title: 'Launch Google Antigravity desktop app to refresh Google AI Ultra subscription status' });
 
@@ -3083,14 +3168,14 @@ function antigravitySection(ag) {
 }
 
 /**
- * "Install CLI" for Antigravity: on its card, and on its row under "+ Add another tool"
+ * "Install CLI" for Antigravity: on its card, and on its row under "Add another tool"
  * when it has no card because nothing of it is on this computer.
  */
 function antigravityInstallButton() {
   const button = cardButton('Install CLI', async () => {
     button.disabled = true;
     const r = await sb.install('antigravity', 'install');
-    toast(`Opened a terminal running: ${r.cmd}`);
+    toast(`Opened a terminal running: ${r.cmd}`, 'ok');
     button.textContent = 'Waiting for install…';
     pollUntil(async () => (await sb.antigravity()).cliInstalled, () => {
       actionNote('Antigravity CLI installed. Sign in once from its terminal.');
@@ -3103,7 +3188,7 @@ function antigravityInstallButton() {
   return button;
 }
 
-/** Antigravity's row under "+ Add another tool", for a computer that has none of it. */
+/** Antigravity's row under "Add another tool", for a computer that has none of it. */
 function antigravityShelfRow() {
   const row = el('div', 'tool-row');
   row.dataset.tool = 'antigravity';
@@ -3137,7 +3222,7 @@ function presenceSection(tools) {
         sb.openTerminal(t.bin);
         if (!t.signedIn) {
           pollUntil(async () => (await sb.presence()).find((x) => x.id === t.id)?.signedIn === true, () => {
-            toast(`${t.name} signed in.`);
+            toast(`${t.name} signed in.`, 'ok');
             renderAccounts();
           }, null);
         }
@@ -3159,21 +3244,55 @@ function presenceSection(tools) {
   return section;
 }
 
+// /**
+//  * A row that shows or hides what is under it: a dashed button whose words say what a click
+//  * does, over a list that is hidden until it is opened. Used by "Add another tool" on
+//  * Accounts and by Send to Slack and Run a command on Alerts.
+//  */
+// function foldRow(open, { closedLabel, openLabel }) {
+//   const list = el('div', 'tool-shelf' + (open ? ' open' : ''));
+//   const toggle = el('button', 'addbtn', esc(open ? openLabel : closedLabel));
+//   toggle.type = 'button';
+//   toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+//   toggle.addEventListener('click', () => {
+//     const nowOpen = !list.classList.contains('open');
+//     list.classList.toggle('open', nowOpen);
+//     toggle.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
+//     toggle.textContent = nowOpen ? openLabel : closedLabel;
+//   });
+//   return { toggle, list };
+// }
+
 /**
- * A row that shows or hides what is under it: a dashed button whose words say what a click
- * does, over a list that is hidden until it is opened. Used by "+ Add another tool" on
- * Accounts and by Send to Slack and Run a command on Alerts.
+ * The one fold control as a button: the label, the chevron after it, and an optional taste
+ * of what is inside at the right (`hint`). The label never changes; the chevron turns when it
+ * is open (aria-expanded). `row` draws it as a row of its own, for a list under it.
  */
-function foldRow(open, { closedLabel, openLabel }) {
-  const list = el('div', 'tool-shelf' + (open ? ' open' : ''));
-  const toggle = el('button', 'addbtn', esc(open ? openLabel : closedLabel));
+function foldToggle(label, { open = false, hint = '', row = true } = {}) {
+  const toggle = el('button', 'fold' + (row ? ' fold-row' : ''));
   toggle.type = 'button';
   toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  toggle.appendChild(el('span', 'fold-label', esc(label)));
+  toggle.appendChild(el('span', 'fold-chevron', CARD_CHEVRON));
+  if (hint) toggle.appendChild(el('span', 'fold-hint', esc(hint)));
+  return toggle;
+}
+
+/**
+ * A row that shows or hides the list under it, through the one fold control: Add another
+ * tool on Accounts, the tools you can add on Command-line tools, the tools that take MCP
+ * servers, Send to Slack or run a command on Alerts, and the services of tools not on this
+ * computer. The opened list is set apart (fold-body). `onToggle(open)` lets a caller keep
+ * the choice across redraws.
+ */
+function foldRow(open, { label, hint = '', onToggle = null }) {
+  const list = el('div', 'tool-shelf fold-body' + (open ? ' open' : ''));
+  const toggle = foldToggle(label, { open, hint });
   toggle.addEventListener('click', () => {
     const nowOpen = !list.classList.contains('open');
     list.classList.toggle('open', nowOpen);
     toggle.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
-    toggle.textContent = nowOpen ? openLabel : closedLabel;
+    if (onToggle) onToggle(nowOpen);
   });
   return { toggle, list };
 }
@@ -3181,7 +3300,7 @@ function foldRow(open, { closedLabel, openLabel }) {
 /** The tools you do not have, one line each, out of the way until you want one. */
 function shelfSection(absent, open, accounts = []) {
   const section = el('section', 'provider-section');
-  const { toggle, list } = foldRow(open, { closedLabel: '+ Add another tool', openLabel: 'Hide other tools' });
+  const { toggle, list } = foldRow(open, { label: 'Add another tool' });
   // // A list the person opened holds the page back from drawing, which would close it again
   // // (refreshAccountsIfChanged); closing it ends the hold.
   // list.dataset.drawnOpen = open ? 'true' : 'false';
@@ -3228,9 +3347,9 @@ function copyT3ColorsLink(accounts) {
   link.addEventListener('click', async () => {
     try {
       const r = await sb.copyT3Colors();
-      toast(r.changed ? `Copied ${r.changed} color${r.changed === 1 ? '' : 's'} from T3 Code.` : 'Already the same as T3 Code.');
+      toast(r.changed ? `Copied ${r.changed} color${r.changed === 1 ? '' : 's'} from T3 Code.` : 'Already the same as T3 Code.', 'ok');
     } catch (e) {
-      toast('Could not copy the colors: ' + (e.message || e));
+      toast('Could not copy the colors: ' + (e.message || e), 'bad');
     }
   });
   return link;
@@ -3294,7 +3413,7 @@ async function setGettingStartedPanel(panel) {
   try {
     await sb.setGettingStarted({ panel });
   } catch (e) {
-    toast('Could not save that: ' + (e.message || e));
+    toast('Could not save that: ' + (e.message || e), 'bad');
   }
   renderAccounts();
 }
@@ -3304,7 +3423,7 @@ async function showGettingStarted() {
   try {
     await sb.setGettingStarted({ panel: 'open' });
   } catch (e) {
-    toast('Could not save that: ' + (e.message || e));
+    toast('Could not save that: ' + (e.message || e), 'bad');
   }
   openTab('accounts');
   renderAccounts();
@@ -3380,9 +3499,9 @@ function gettingStartedStep(step) {
       sw.disabled = true;
       try {
         const r = await sb.setStartWithWindows(sw.checked);
-        toast(r.on ? 'Switchboard now starts with Windows.' : 'Switchboard no longer starts with Windows.');
+        toast(r.on ? 'Switchboard now starts with Windows.' : 'Switchboard no longer starts with Windows.', 'ok');
       } catch (e) {
-        toast('Could not change Start with Windows: ' + (e.message || e));
+        toast('Could not change Start with Windows: ' + (e.message || e), 'bad');
       }
       renderAccounts();
     });
@@ -3413,10 +3532,10 @@ function gettingStartedStep(step) {
     const answer = async (yes) => {
       try {
         const r = await sb.answerListQuestion(step.question.toolId, yes);
-        if (r && r.ok === false) toast(r.error || 'That question no longer applies.');
-        else if (yes) toast('Added to the switching list.');
+        if (r && r.ok === false) toast(r.error || 'That question no longer applies.', 'bad');
+        else if (yes) toast('Added to the switching list.', 'ok');
       } catch (e) {
-        toast('Could not change the switching list: ' + (e.message || e));
+        toast('Could not change the switching list: ' + (e.message || e), 'bad');
       }
       renderAccounts();
     };
@@ -3525,8 +3644,10 @@ async function renderAccounts() {
   toolbar.appendChild(toggleBtn);
   subrow.appendChild(toolbar);
   // The two words this page is built on, said once where they first appear: what an
-  // account is, and what the NEW TERMINALS label on one of them means.
-  if (top.accountsNote) panel.appendChild(noteFold(ACCOUNTS_NOTE));
+  // account is, and what the NEW TERMINALS label on one of them means. Both are one lines
+  // the words reference promises in plain sight, so this note never folds.
+  // if (top.accountsNote) panel.appendChild(noteFold(ACCOUNTS_NOTE));
+  if (top.accountsNote) panel.appendChild(el('p', 'panelnote', ACCOUNTS_NOTE));
   const { present, absent } = splitToolsByPresence(Object.values(state.providers), state.accounts, state.candidates || []);
 
   for (const p of present) {
@@ -3577,7 +3698,7 @@ async function renderAccounts() {
 
   // panel.appendChild(await antigravitySection());
   // Antigravity has a card only where some of it is on this computer (core decides,
-  // onAccounts); otherwise it is a row under "+ Add another tool", with Install CLI.
+  // onAccounts); otherwise it is a row under "Add another tool", with Install CLI.
   const ag = await sb.antigravity();
   if (ag.onAccounts) panel.appendChild(antigravitySection(ag));
 
@@ -3627,7 +3748,7 @@ async function renderAccounts() {
  * Draw every "+ Add ... account" form the person had open (accountsOpen) into a new drawing of
  * Accounts, with the name typed in it, in place of its tool's button: the one by the tool's
  * cards, else the one it was opened at (Getting started's, as addFromGettingStarted chooses, or
- * the tool's row under "+ Add another tool", where openAddAccount opens it). A form whose tool has no
+ * the tool's row under "Add another tool", where openAddAccount opens it). A form whose tool has no
  * button left in the drawing is forgotten. The keyboard is not moved here: keepFocus puts it
  * back in the name box if it was there.
  */
@@ -3694,7 +3815,7 @@ function editingIn(host) {
  * with the same key, without scrolling. The key is the control's kind and label (its
  * aria-label, else its words) inside the nearest card, row or section around it, named by
  * that one's aria-labelledby, which each builds from its account's, row's or tool's id.
- * Some controls still share a key (every "Add account" under "+ Add another tool", the
+ * Some controls still share a key (every "Add account" under "Add another tool", the
  * buttons of two waiting cards of one tool), so the control's place among those that share
  * it is part of the key too, and the focus is put back only when the new drawing has the
  * same number of them: otherwise it cannot be told which one is the same, and a wrong row's
@@ -3735,7 +3856,7 @@ function keepFocus(area) {
  * Redraw the Accounts page when any sign-in, or the order accounts are listed in, has
  * changed since it was drawn. The main process caches each check and drops the cache the
  * moment a credential file changes, so a tick costs nothing at the vendor. An open
- * "+ Add ... account" form (with the name typed in it) and an opened "+ Add another tool"
+ * "+ Add ... account" form (with the name typed in it) and an opened "Add another tool"
  * list are drawn again as they were (accountsOpen), so neither stops the drawing. The page
  * is left alone only for this tick while a "..." menu is open or someone is typing in a box
  * (editingIn), and the next tick looks again.
@@ -3916,7 +4037,7 @@ function toolStatusView(tool, update, accountCount) {
  * page is drawn once and kept, so it is drawn first only when the tool is not on it yet.
  *
  * A tool with no account and no folder found yet has no section of its own: it is a row
- * inside the "+ Add another tool" fold. That is exactly the first-account case this button
+ * inside the "Add another tool" fold. That is exactly the first-account case this button
  * is for, so the fold is opened and the same form opens in that row. `tool` is the card's
  * tool ({ id, name }), which is all the form needs.
  */
@@ -3941,7 +4062,7 @@ async function openAddAccount(tool) {
 /**
  * Where "Add account" lands on the Accounts page for one tool: the "+ Add <tool> account"
  * button of its section (or the form already open there), or, for a tool with no section,
- * its row's button inside the "+ Add another tool" fold, with the fold's own button so it
+ * its row's button inside the "Add another tool" fold, with the fold's own button so it
  * can be opened first. Null when the tool is on neither.
  */
 function addAccountTarget(toolId) {
@@ -3956,7 +4077,7 @@ function addAccountTarget(toolId) {
   const node = row.querySelector('.add-account-form') || row.querySelector('button');
   if (!node) return null;
   const shelf = row.closest('.provider-section');
-  const fold = shelf ? [...shelf.children].find((c) => c.classList.contains('addbtn')) || null : null;
+  const fold = shelf ? [...shelf.children].find((c) => c.classList.contains('fold')) || null : null;
   return { node, inSection: false, fold };
 }
 
@@ -4001,7 +4122,7 @@ function installedToolCard(t, chip) {
     try {
       await sb.openTerminal(t.bin, chip ? chip.openAccountId : null);
     } catch (e) {
-      toast(`Could not open ${t.name}: ${e.message || e}`);
+      toast(`Could not open ${t.name}: ${e.message || e}`, 'bad');
     }
   });
   actions.appendChild(open);
@@ -4028,7 +4149,7 @@ function installedToolCard(t, chip) {
       onClick: async () => {
         if (!confirm(`Reinstall ${t.name}? This re-runs the vendor install in a visible terminal, useful when the tool is misbehaving. Accounts and their folders are not touched.`)) return;
         const r = await sb.install(t.id, 'reinstall');
-        toast(`Reinstalling in the terminal: ${r.cmd}`);
+        toast(`Reinstalling in the terminal: ${r.cmd}`, 'ok');
       },
     });
   }
@@ -4039,7 +4160,7 @@ function installedToolCard(t, chip) {
       onClick: async () => {
         if (!confirm(`Uninstall ${t.name}? This runs "${t.uninstallCmd}" in a visible terminal. Your accounts and their folders are not touched.`)) return;
         const r = await sb.install(t.id, 'uninstall');
-        toast(`Opened a terminal running: ${r.cmd}`);
+        toast(`Opened a terminal running: ${r.cmd}`, 'ok');
         watchTool(t, null, false);
       },
     });
@@ -4071,7 +4192,7 @@ function installedToolCard(t, chip) {
       btn.addEventListener('click', async () => {
         btn.disabled = true;
         const r = await sb.install(t.id, 'update');
-        toast(`Opened a terminal running: ${r.cmd}`);
+        toast(`Opened a terminal running: ${r.cmd}`, 'ok');
         btn.textContent = 'Terminal opened';
       });
       status.appendChild(btn);
@@ -4102,7 +4223,7 @@ function absentToolCard(t) {
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       const r = await sb.install(t.id, 'install');
-      toast(`Opened a terminal running: ${r.cmd}`);
+      toast(`Opened a terminal running: ${r.cmd}`, 'ok');
       watchTool(t, btn, true);
     });
     actions.appendChild(btn);
@@ -4131,26 +4252,17 @@ function toolsInstallNote(arrowShown) {
 let toolShelfOpen = null;
 
 /**
- * The folded row under the installed tools, built on the fold "+ Add another tool" has on
- * the Accounts page (the same dashed button and the same shelf that opens under it), with
- * an arrow and a taste of what is inside. The note about how installs run lives inside,
+ * The folded row under the installed tools, the one fold control (foldRow) that Add
+ * another tool on Accounts uses too, with a taste of what is inside at its right. The note about how installs run lives inside,
  * because it is about installing.
  */
 function toolShelf(absent, anyInstalled) {
   const wrap = el('div', 'tool-shelf-wrap');
   const open = toolShelfOpen ?? !anyInstalled;
-  const list = el('div', 'tool-shelf' + (open ? ' open' : ''));
-  const toggle = el('button', 'addbtn fold-row');
-  toggle.type = 'button';
-  toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-  toggle.innerHTML = '<svg class="fold-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
-  toggle.appendChild(el('span', 'fold-title', esc(toolShelfTitle(absent.length, anyInstalled))));
-  toggle.appendChild(el('span', 'fold-hint', esc(toolShelfHint(absent.map((t) => t.name)))));
-  toggle.addEventListener('click', () => {
-    const nowOpen = !list.classList.contains('open');
-    toolShelfOpen = nowOpen;
-    list.classList.toggle('open', nowOpen);
-    toggle.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
+  const { toggle, list } = foldRow(open, {
+    label: toolShelfTitle(absent.length, anyInstalled),
+    hint: toolShelfHint(absent.map((t) => t.name)),
+    onToggle: (nowOpen) => { toolShelfOpen = nowOpen; },
   });
   for (const t of absent) list.appendChild(absentToolCard(t));
   list.appendChild(noteFold(toolsInstallNote(absent.some((t) => t.url))));
@@ -4528,20 +4640,32 @@ function switchingRow(row, { reorderable = false, onAction = () => {} } = {}) {
   main.appendChild(top);
   const line = el('div', 'sl-line2');
   line.appendChild(statusMark(row.state.tone, row.state.text));
-  const fix = row.state.action;
-  if (fix) line.appendChild(cardButton(fix.label, () => onAction(fix, card)));
-  if (row.lending) {
-    // The lending words and their Approve button wrap as one, so a row with a fix of its
-    // own never leaves Approve alone on a line under words it belongs to.
-    const lend = el('span', 'sl-lending');
-    lend.appendChild(el('span', 'sl-lend', esc(row.lending.text)));
-    const approve = row.lending.approve;
-    if (approve) lend.appendChild(cardButton(approve.label, () => onAction({ kind: 'approve', ...approve }, card)));
-    line.appendChild(lend);
-  }
-  for (const b of line.querySelectorAll('.btn')) b.classList.add('sl-btn');
+  // const fix = row.state.action;
+  // if (fix) line.appendChild(cardButton(fix.label, () => onAction(fix, card)));
+  // if (row.lending) {
+  //   // The lending words and their Approve button wrap as one, so a row with a fix of its
+  //   // own never leaves Approve alone on a line under words it belongs to.
+  //   const lend = el('span', 'sl-lending');
+  //   lend.appendChild(el('span', 'sl-lend', esc(row.lending.text)));
+  //   const approve = row.lending.approve;
+  //   if (approve) lend.appendChild(cardButton(approve.label, () => onAction({ kind: 'approve', ...approve }, card)));
+  //   line.appendChild(lend);
+  // }
+  // for (const b of line.querySelectorAll('.btn')) b.classList.add('sl-btn');
+  if (row.lending) line.appendChild(el('span', 'sl-lend', esc(row.lending.text)));
   main.appendChild(line);
   card.appendChild(main);
+  // A row's buttons (the one that fixes its state, Approve for lending) sit in one column at
+  // the right, before "...", at the small button height, so every row is one height and a
+  // person finds each row's step in the same place; buttons inside the words had each row's
+  // step start somewhere else and made rows with a button taller.
+  const actions = el('div', 'sl-actions');
+  const fix = row.state.action;
+  if (fix) actions.appendChild(cardButton(fix.label, () => onAction(fix, card)));
+  const approve = row.lending?.approve;
+  if (approve) actions.appendChild(cardButton(approve.label, () => onAction({ kind: 'approve', ...approve }, card)));
+  for (const b of actions.children) b.classList.add('sl-btn');
+  if (actions.children.length) card.appendChild(actions);
   const holder = el('span', 'menu-holder');
   attachMenu(holder, row.menu.map((item) => ({ label: item.label, danger: item.danger === true, onClick: () => onAction(item, holder.children[0]) })));
   holder.children[0].setAttribute('aria-label', `More for ${row.name}`);
@@ -4561,7 +4685,7 @@ async function switchingAction(item, row, anchor) {
     try {
       await sb.signin(row.accountId);
     } catch (e) {
-      toast('Could not open sign-in: ' + (e.message || e));
+      toast('Could not open sign-in: ' + (e.message || e), 'bad');
       return;
     }
     // renderLanes();
@@ -4570,9 +4694,9 @@ async function switchingAction(item, row, anchor) {
     if (!confirm(item.confirm)) return;
     try {
       const r = await sb.fix(item.action, item.args);
-      toast(r.did || 'Done.');
+      toast(r.did || 'Done.', 'ok');
     } catch (e) {
-      toast('Could not open the approval: ' + (e.message || e));
+      toast('Could not open the approval: ' + (e.message || e), 'bad');
       return;
     }
     watchSwitchingRow(row);
@@ -4592,7 +4716,7 @@ async function switchingAction(item, row, anchor) {
   } else if (item.kind === 'remove') {
     if (!confirm(item.confirm)) return;
     const r = await sb.removeLane(row.id);
-    if (r && r.ok === false) toast('Could not remove that row: ' + (r.error || 'unknown reason'));
+    if (r && r.ok === false) toast('Could not remove that row: ' + (r.error || 'unknown reason'), 'bad');
     renderLanes();
   }
 }
@@ -4631,10 +4755,10 @@ function putOnListButton(label, toolId, cls, redraw) {
   button.addEventListener('click', async () => {
     try {
       const r = await sb.putOnList(toolId);
-      if (r && r.ok === false) toast('Could not change the switching list: ' + (r.error || 'unknown reason'));
-      else toast('Added to the switching list.');
+      if (r && r.ok === false) toast('Could not change the switching list: ' + (r.error || 'unknown reason'), 'bad');
+      else toast('Added to the switching list.', 'ok');
     } catch (e) {
-      toast('Could not change the switching list: ' + (e.message || e));
+      toast('Could not change the switching list: ' + (e.message || e), 'bad');
     }
     redraw();
   });
@@ -4678,12 +4802,12 @@ function switchingAddForm(add, button) {
     try {
       const res = await sb.addLane({ accountId: account.value, billing: billing.value });
       if (!res?.ok) {
-        toast('Could not add that account to the list: ' + (res?.error || 'unknown reason'));
+        toast('Could not add that account to the list: ' + (res?.error || 'unknown reason'), 'bad');
         return;
       }
       renderLanes();
     } catch (e) {
-      toast('Could not add that account to the list: ' + (e.message || e));
+      toast('Could not add that account to the list: ' + (e.message || e), 'bad');
     }
   }, { primary: true }));
   // form.appendChild(cardButton('Cancel', () => box.replaceWith(button), { ghost: true }));
@@ -5177,29 +5301,29 @@ async function runLendingAction(action, button) {
   try {
     if (action.kind === 'widen') {
       const res = await sb.gatewaySetScope(action.to);
-      toast(res?.ok ? `Who may connect: ${action.toLabel}.` : 'Could not change who may connect: ' + (res?.error || 'unknown error'));
+      toast(res?.ok ? `Who may connect: ${action.toLabel}.` : 'Could not change who may connect: ' + (res?.error || 'unknown error'), res?.ok ? 'ok' : 'bad');
     } else if (action.kind === 'add-to-list') {
       const res = await sb.addLane({ accountId: action.accountId, billing: 'subscription' });
-      toast(res?.ok ? `Put ${action.accountLabel} on the switching list.` : 'Could not put it on the switching list: ' + (res?.error || 'unknown error'));
+      toast(res?.ok ? `Put ${action.accountLabel} on the switching list.` : 'Could not put it on the switching list: ' + (res?.error || 'unknown error'), res?.ok ? 'ok' : 'bad');
     } else if (action.kind === 'approve') {
       // const res = await sb.fix('mint-lane-token', { laneId: action.laneId, label: action.accountLabel });
       const res = await sb.fix(action.action, action.args);
-      toast(res?.did || 'Done.');
+      toast(res?.did || 'Done.', 'ok');
     } else if (action.kind === 'lending') {
       if (action.on && action.widen && confirm(action.widen.ask)) {
         const widened = await sb.gatewaySetScope(action.widen.to);
         if (!widened?.ok) {
-          toast('Could not change who may connect: ' + (widened?.error || 'unknown error'));
+          toast('Could not change who may connect: ' + (widened?.error || 'unknown error'), 'bad');
           return;
         }
       }
       const res = await sb.gatewayToggle(action.on);
-      if (!res?.ok) toast(`Could not turn lending ${action.on ? 'on' : 'off'}: ` + (res?.error || 'unknown error'));
-      else toast(res.status?.running ? 'Lending is on.' : 'Lending is off.');
+      if (!res?.ok) toast(`Could not turn lending ${action.on ? 'on' : 'off'}: ` + (res?.error || 'unknown error'), 'bad');
+      else toast(res.status?.running ? 'Lending is on.' : 'Lending is off.', 'ok');
     } else if (action.kind === 'make-key') {
       const res = await sb.gatewayCreateKey({ label: action.keyLabel, scope: action.keyScope });
       if (!res?.ok) {
-        toast('Could not make the key: ' + (res?.error || 'unknown error'));
+        toast('Could not make the key: ' + (res?.error || 'unknown error'), 'bad');
         return;
       }
       // What to do next is said in the box under the steps, as for a key made under Access
@@ -5208,10 +5332,10 @@ async function runLendingAction(action, button) {
       lastMadeAccessKey = madeKeyFrom(res, action.keyScope);
       openGatewayQuickConnectKeyId = res.key.id;
       const wslNote = res.provisioned?.wslDistros?.length ? ` and put it into WSL (${res.provisioned.wslDistros.join(', ')})` : '';
-      toast(`Made a key for "${res.key.label}"${wslNote}.`);
+      toast(`Made a key for "${res.key.label}"${wslNote}.`, 'ok');
     }
   } catch (e) {
-    toast('That did not work: ' + (e.message || e));
+    toast('That did not work: ' + (e.message || e), 'bad');
   } finally {
     renderGateway();
   }
@@ -5245,12 +5369,12 @@ function lendingStepRow(step) {
       const res = await sb.gatewaySetScope(chosen);
       const words = (v) => (step.choose.choices ?? []).find((c) => c.value === v)?.label ?? v;
       if (res?.ok) {
-        toast(`Who may connect: ${words(chosen)}.`);
+        toast(`Who may connect: ${words(chosen)}.`, 'ok');
       } else {
         // Nothing was saved, so the choice is forgotten and the list shows the saved one again,
         // unless another pick has been made since.
         if (pick.value === chosen) pick.value = pick.dataset.drawn;
-        toast(`Could not change who may connect, so it stays ${words(pick.dataset.drawn)}: ${res?.error || 'unknown error'}`);
+        toast(`Could not change who may connect, so it stays ${words(pick.dataset.drawn)}: ${res?.error || 'unknown error'}`, 'bad');
       }
       renderGateway();
     });
@@ -5275,9 +5399,9 @@ function lendingStepRow(step) {
       sw.disabled = true;
       try {
         const r = await sb.setStartWithWindows(sw.checked);
-        toast(r.on ? 'Switchboard now starts with Windows.' : 'Switchboard no longer starts with Windows.');
+        toast(r.on ? 'Switchboard now starts with Windows.' : 'Switchboard no longer starts with Windows.', 'ok');
       } catch (e) {
-        toast('Could not change Start with Windows: ' + (e.message || e));
+        toast('Could not change Start with Windows: ' + (e.message || e), 'bad');
       }
       renderGateway();
     });
@@ -5445,7 +5569,7 @@ async function copyConnectLine(keyId) {
     // toast(res?.ok ? `Copied the line for "${res.keyLabel}". The key is in it, so paste it only into that computer.` : 'Could not copy it: ' + (res?.error || 'unknown error'));
     // A key that could not be copied stays as a message until dismissed; the key itself is
     // never drawn on the page, so the message says what to do instead.
-    if (res?.ok) toast(`Copied the line for "${res.keyLabel}". The key is in it, so paste it only into that computer.`);
+    if (res?.ok) toast(`Copied the line for "${res.keyLabel}". The key is in it, so paste it only into that computer.`, 'ok');
     else actionNote('Could not copy it: ' + (res?.error || 'unknown error'));
   } catch (e) {
     // toast('Could not copy it: ' + (e.message || e));
@@ -5457,11 +5581,11 @@ async function copyConnectLine(keyId) {
 async function putKeyIntoWsl(keyId) {
   const res = await sb.gatewayInstallClient(keyId);
   if (!res?.ok) {
-    toast('Could not put the key in place: ' + (res?.error || 'unknown error'));
+    toast('Could not put the key in place: ' + (res?.error || 'unknown error'), 'bad');
     return;
   }
   const distros = res.wslDistros?.length ? ` and WSL (${res.wslDistros.join(', ')})` : '';
-  toast(`Put the key ("${res.keyLabel}") and the switchboard-lease command into Windows${distros}.`);
+  toast(`Put the key ("${res.keyLabel}") and the switchboard-lease command into Windows${distros}.`, 'ok');
 }
 
 /** What the page keeps about a key it has just made: never the key itself. */
@@ -5528,7 +5652,7 @@ function keyConnectDrawer(k, st) {
     const p = '~/.local/bin/switchboard-lease';
     try {
       await navigator.clipboard.writeText(p);
-      toast('Copied ~/.local/bin/switchboard-lease to the clipboard.');
+      toast('Copied ~/.local/bin/switchboard-lease to the clipboard.', 'ok');
     } catch {
       // toast(p);
       actionNote('Could not put it on the clipboard. Copy it from here:', { command: p });
@@ -5552,7 +5676,7 @@ function keyConnectDrawer(k, st) {
 async function copyAddress(url) {
   try {
     await navigator.clipboard.writeText(url);
-    toast('Copied the address to the clipboard.');
+    toast('Copied the address to the clipboard.', 'ok');
   } catch {
     // toast(url);
     actionNote('Could not put the address on the clipboard. Copy it from here:', { command: url });
@@ -5773,14 +5897,14 @@ async function renderGateway() {
           }
           const res = await sb.gatewayUpdateKey({ keyId: k.id, label: nextLabel });
           if (!res?.ok) {
-            toast('Could not rename key: ' + (res?.error || 'unknown error'));
+            toast('Could not rename key: ' + (res?.error || 'unknown error'), 'bad');
             renderGateway();
             return;
           }
           if (lastMadeAccessKey?.id === k.id) {
             lastMadeAccessKey.label = res.key.label;
           }
-          toast(`Renamed key to "${res.key.label}".`);
+          toast(`Renamed key to "${res.key.label}".`, 'ok');
           renderGateway();
         };
         input.addEventListener('keydown', (ev) => {
@@ -5817,11 +5941,11 @@ async function renderGateway() {
         const nextScope = rowScopeSelect.value;
         const res = await sb.gatewayUpdateKey({ keyId: k.id, scope: nextScope });
         if (!res?.ok) {
-          toast('Could not change who may connect: ' + (res?.error || 'unknown error'));
+          toast('Could not change who may connect: ' + (res?.error || 'unknown error'), 'bad');
           renderGateway();
           return;
         }
-        toast(`"${k.label}" now allows: ${gatewayScopeLabel(res.key.scope, st.scopeWords)}.`);
+        toast(`"${k.label}" now allows: ${gatewayScopeLabel(res.key.scope, st.scopeWords)}.`, 'ok');
         renderGateway();
       });
       scopeTd.appendChild(rowScopeSelect);
@@ -5841,7 +5965,10 @@ async function renderGateway() {
       const isDrawerOpen = openGatewayQuickConnectKeyId === k.id;
       const actionTd = el('td', 'gw-key-actions');
       // actionTd.style.cssText = 'text-align:right;white-space:nowrap';
-      const qcBtn = cardButton(isDrawerOpen ? 'How to connect \u25b4' : 'How to connect \u25be', () => {
+      // const qcBtn = cardButton(isDrawerOpen ? 'How to connect \u25b4' : 'How to connect \u25be', () => {
+      // The one fold control: the same label open or closed, and the chevron turns.
+      const qcBtn = foldToggle('How to connect', { open: isDrawerOpen, row: false });
+      qcBtn.addEventListener('click', () => {
         openGatewayQuickConnectKeyId = openGatewayQuickConnectKeyId === k.id ? null : k.id;
         renderGateway();
       });
@@ -5851,12 +5978,12 @@ async function renderGateway() {
         if (!confirm(`Cancel the key "${k.label}"? That place stops working with your accounts at once. The key is deleted here; a copy saved in that place stays but no longer works.`)) return;
         const res = await sb.gatewayRevokeKey(k.id);
         if (!res?.ok) {
-          toast('Could not cancel the key: ' + (res?.error || 'unknown error'));
+          toast('Could not cancel the key: ' + (res?.error || 'unknown error'), 'bad');
           return;
         }
         if (lastMadeAccessKey?.id === k.id) lastMadeAccessKey = null;
         if (openGatewayQuickConnectKeyId === k.id) openGatewayQuickConnectKeyId = null;
-        toast(`Cancelled the key "${k.label}".`);
+        toast(`Cancelled the key "${k.label}".`, 'ok');
         renderGateway();
       }));
       // tr.appendChild(actionTd);
@@ -5936,7 +6063,7 @@ async function renderGateway() {
   // form.appendChild(labelInput);
   // The question is the box's label; only a short example sits inside, so nothing is cut.
   labelInput.placeholder = 'For example WSL Ubuntu';
-  labelInput.style.cssText = 'font:inherit;font-size:var(--fs-md);padding:var(--sp-2) var(--sp-4);border:1px solid var(--line);border-radius:6px';
+  labelInput.className = 'input';
   form.appendChild(fieldBox('Who is it for?', labelInput, { flex: '1 1 190px' }));
 
   const keyScopeSelect = el('select');
@@ -5955,7 +6082,7 @@ async function renderGateway() {
     }
     const res = await sb.gatewayCreateKey({ label, scope: keyScopeSelect.value });
     if (!res?.ok) {
-      toast('Could not make the key: ' + (res?.error || 'unknown error'));
+      toast('Could not make the key: ' + (res?.error || 'unknown error'), 'bad');
       return;
     }
     // lastCreatedGatewaySecret = { id: res.key.id, label: res.key.label, secret: res.secret };
@@ -5972,7 +6099,7 @@ async function renderGateway() {
     // } catch {
       // toast(`Made a key for "${res.key.label}"${wslNote}.`);
     // }
-    toast(`Made a key for "${res.key.label}"${wslNote}.`);
+    toast(`Made a key for "${res.key.label}"${wslNote}.`, 'ok');
     renderGateway();
   }));
   // }, { primary: true }));
@@ -5999,7 +6126,7 @@ async function renderGateway() {
     try { res = await sb.t3EnvSetup({ targets }); } catch (e) { res = { ok: false, error: String(e.message || e) }; }
     t3SetupBusy = false;
     lastT3SetupLines = t3SetupSummary(res);
-    toast(res?.ok ? 'T3 Code environment ready: every account answered through Switchboard.' : 'T3 Code environment setup did not finish cleanly; see the card for why.');
+    toast(res?.ok ? 'T3 Code environment ready: every account answered through Switchboard.' : 'T3 Code environment setup did not finish cleanly; see the card for why.', res?.ok ? 'ok' : 'bad');
     renderGateway();
   };
   const envs = t3State?.environments ?? [];
@@ -6031,7 +6158,7 @@ async function renderGateway() {
       actionTd.appendChild(cardButton('Remove', async () => {
         if (!confirm(`Remove ${e.id} from this list? Switchboard stops checking it. Nothing in that place is changed, and its T3 Code entries keep working while its access key is valid.`)) return;
         const res = await sb.t3EnvForget(e.id);
-        toast(res?.ok ? `Removed ${e.id}.` : 'Could not remove it: ' + (res?.error || 'unknown error'));
+        toast(res?.ok ? `Removed ${e.id}.` : 'Could not remove it: ' + (res?.error || 'unknown error'), res?.ok ? 'ok' : 'bad');
         renderGateway();
       }));
       // tr.appendChild(actionTd);
@@ -6058,7 +6185,7 @@ async function renderGateway() {
   // t3Host.style.cssText = 'flex:1;min-width:190px;font:inherit;font-size:.82rem;padding:5px 9px;border:1px solid var(--line);border-radius:6px';
   // t3Form.appendChild(t3Host);
   t3Host.placeholder = 'For example worker01';
-  t3Host.style.cssText = 'font:inherit;font-size:var(--fs-md);padding:var(--sp-2) var(--sp-4);border:1px solid var(--line);border-radius:6px';
+  t3Host.className = 'input';
   t3Form.appendChild(fieldBox('Another computer (ssh host or alias)', t3Host, { flex: '1 1 190px' }));
   const t3Go = cardButton(t3SetupBusy ? 'Setting up...' : 'Set up', () => {
     const host = t3Host.value.trim();
@@ -6100,8 +6227,12 @@ async function renderGateway() {
     // const feedBody = el('tbody');
     // Stacked at the window's own size: who asked and the result on the first line, then
     // when, what was asked for and the account lent, each under its label.
-    const feedColumns = [{ head: 'When' }, { head: 'From', part: 'lead' }, { head: 'Asked for' }, { head: 'Account lent' }, { head: 'Result', part: 'state' }];
-    const { table: feedTable, body: feedBody } = fitTable('gw-table', feedColumns);
+    // const feedColumns = [{ head: 'When' }, { head: 'From', part: 'lead' }, { head: 'Asked for' }, { head: 'Account lent' }, { head: 'Result', part: 'state' }];
+    // const { table: feedTable, body: feedBody } = fitTable('gw-table', feedColumns);
+    // One request is one row: who asked and from where, what for and which account was
+    // lent, in one sentence, its result with its dot, and when at the right. As a stacked
+    // table each request took five lines under capital labels, about 130 px a request.
+    const feedList = el('div', 'gw-feed');
     for (const ev of st.events.slice(0, 50)) {
       // const tr = el('tr');
       const view = gatewayEventView(ev);
@@ -6127,17 +6258,31 @@ async function renderGateway() {
       //   <td><span class="${badgeCls}">${esc(view.result)}</span></td>
       // `;
       // feedBody.appendChild(tr);
-      const whenTd = el('td', '', esc(formatGatewayTimeAgo(ev.time)));
-      whenTd.style.color = 'var(--muted)';
-      const fromTd = el('td', '', `<div><b>${esc(view.from)}</b></div><div style="margin-top:var(--sp-1)"><span class="gw-scope-badge${scopeCls}">${esc(view.place)}</span><span class="gw-code">${esc(ev.remoteAddress || '')}</span></div>`);
-      const askedTd = el('td', '', esc(view.asked));
-      askedTd.title = `${ev.method || ''} ${String(ev.path || '').split('?')[0]}`.trim();
-      const lentTd = el('td', '', routedHtml);
-      const resultTd = el('td', '', `<span class="${badgeCls}">${esc(view.result)}</span>`);
-      feedBody.appendChild(fitRow(feedColumns, [whenTd, fromTd, askedTd, lentTd, resultTd]));
+      // const whenTd = el('td', '', esc(formatGatewayTimeAgo(ev.time)));
+      // whenTd.style.color = 'var(--muted)';
+      // const fromTd = el('td', '', `<div><b>${esc(view.from)}</b></div><div style="margin-top:var(--sp-1)"><span class="gw-scope-badge${scopeCls}">${esc(view.place)}</span><span class="gw-code">${esc(ev.remoteAddress || '')}</span></div>`);
+      // const askedTd = el('td', '', esc(view.asked));
+      // askedTd.title = `${ev.method || ''} ${String(ev.path || '').split('?')[0]}`.trim();
+      // const lentTd = el('td', '', routedHtml);
+      // const resultTd = el('td', '', `<span class="${badgeCls}">${esc(view.result)}</span>`);
+      // feedBody.appendChild(fitRow(feedColumns, [whenTd, fromTd, askedTd, lentTd, resultTd]));
+      const row = el('div', 'gw-feed-row');
+      const what = el('div', 'gw-feed-what',
+        `<b>${esc(view.from)}</b> <span class="gw-feed-place${scopeCls}">${esc(view.place)}</span>`
+        + ` \u00b7 ${esc(view.asked)}`
+        + (lentText ? ` \u00b7 ${routedHtml}` : (view.tool ? ` \u00b7 ${esc(view.tool)}` : '')));
+      what.title = `${ev.method || ''} ${String(ev.path || '').split('?')[0]}${ev.remoteAddress ? ` from ${ev.remoteAddress}` : ''}`.trim();
+      row.appendChild(what);
+      // The result and when it was stay together, at the right or on the line under.
+      const end = el('span', 'gw-feed-end');
+      end.appendChild(el('span', badgeCls, esc(view.result)));
+      end.appendChild(el('span', 'gw-feed-when', esc(formatGatewayTimeAgo(ev.time))));
+      row.appendChild(end);
+      feedList.appendChild(row);
     }
     // feedTable.appendChild(feedBody);
-    feedArea.appendChild(feedTable);
+    // feedArea.appendChild(feedTable);
+    feedArea.appendChild(feedList);
   } else {
     feedArea.appendChild(el('div', 'muted', 'Nothing yet. Turn lending on and connect an access key to see requests here.'));
   }
@@ -6315,7 +6460,7 @@ async function openApp(a, profileDir) {
   try {
     await sb.appLaunch(a.id, profileDir ?? null);
   } catch (e) {
-    toast(`Could not open ${a.name}: ${e.message || e}`);
+    toast(`Could not open ${a.name}: ${e.message || e}`, 'bad');
   }
 }
 
@@ -6324,7 +6469,11 @@ async function openApp(a, profileDir) {
 // Switchboard installs) still opens from the tray menu, so the line says so.
 // const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it.';
 // const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it. A tool with no account card opens from Open a terminal in the tray menu.';
-const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it. A tool with no account card opens from Open terminal on its card on Command-line tools, or from Open a terminal in the tray menu.';
+// const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it. A tool with no account card opens from Open terminal on its card on Command-line tools, or from Open a terminal in the tray menu.';
+// The one line for Open terminal stays in plain sight (the words reference promises it);
+// the rest of the page's explanation is long, so it folds under How this works.
+const APPS_TERMINAL_NOTE = 'To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it.';
+const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. A tool with no account card opens from Open terminal on its card on Command-line tools, or from Open a terminal in the tray menu.';
 
 async function renderApps() {
   const seq = beginRender('apps');
@@ -6396,13 +6545,13 @@ async function renderApps() {
           }
           const r = await sb.addAppProfile(a.id);
           if (!r.ok) {
-            if (r.error) toast(r.error);
+            if (r.error) toast(r.error, 'bad');
             return undefined;
           }
           renderApps();
           toast(r.alreadyListed
             ? `${a.name} was already offered on that folder. Opening it.`
-            : `Opening ${a.name} on that folder. Sign in there as the account you want it to use.`);
+            : `Opening ${a.name} on that folder. Sign in there as the account you want it to use.`, 'ok');
           return openApp(a, r.dir);
         },
       }));
@@ -6415,7 +6564,7 @@ async function renderApps() {
             onClick: async () => {
               if (!confirm(`Reinstall ${a.name}? This re-runs the vendor install in a visible terminal, useful when the app is misbehaving.`)) return;
               const r = await sb.appInstall(a.id, 'reinstall');
-              toast(`Reinstalling in the terminal: ${r.cmd}`);
+              toast(`Reinstalling in the terminal: ${r.cmd}`, 'ok');
             },
           });
           appMenu.push({
@@ -6424,7 +6573,7 @@ async function renderApps() {
             onClick: async () => {
               if (!confirm(`Uninstall ${a.name}? This runs winget uninstall in a visible terminal. Your data and logins for that app are handled by its own uninstaller.`)) return;
               const r = await sb.appInstall(a.id, 'uninstall');
-              toast(`Opened a terminal running: ${r.cmd}`);
+              toast(`Opened a terminal running: ${r.cmd}`, 'ok');
               watchApp(a, null, false);
             },
           });
@@ -6441,7 +6590,7 @@ async function renderApps() {
       btn.addEventListener('click', async () => {
         btn.disabled = true;
         const r = await sb.appInstall(a.id, 'install');
-        toast(`Opened a terminal running: ${r.cmd}`);
+        toast(`Opened a terminal running: ${r.cmd}`, 'ok');
         watchApp(a, btn, true);
       });
       row.appendChild(btn);
@@ -6454,6 +6603,7 @@ async function renderApps() {
   panel.appendChild(add);
 
   // panel.appendChild(el('p', 'panelnote', 'A terminal button opens that tool on the account named on it, for that window only: new terminals and every other running terminal stay as they are. Where a tool has more than one account, the arrow opens on one of the others. An app that keeps each account in its own data folder works the same way, and its arrow can add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now.'));
+  panel.appendChild(el('p', 'panelnote', APPS_TERMINAL_NOTE));
   panel.appendChild(noteFold(APPS_NOTE));
   realPanel.replaceChildren(...panel.childNodes);
   // fillTerminals(terminals, seq);
@@ -6819,7 +6969,9 @@ function localModelsFallbackWhy(state) {
 function localModelsFallbackSection(state, actions) {
   const wrap = el('div');
   wrap.appendChild(el('div', 'grouphead', 'When no account can take a job'));
-  wrap.appendChild(noteFold(esc(LOCAL_MODELS_FALLBACK_NOTE), { cls: 'panelnote lead' }));
+  // The fallback's one line, in plain sight as the words reference promises: never folded.
+  // wrap.appendChild(noteFold(esc(LOCAL_MODELS_FALLBACK_NOTE), { cls: 'panelnote lead' }));
+  wrap.appendChild(el('p', 'panelnote lead', esc(LOCAL_MODELS_FALLBACK_NOTE)));
   const why = localModelsFallbackWhy(state);
   const group = el('div', 'lm-box');
   group.setAttribute('role', 'radiogroup');
@@ -6884,7 +7036,7 @@ function drawLocalModels(realPanel, state) {
   panel.appendChild(localModelsModelsSection(state, localModelsCheck, now));
   panel.appendChild(localModelsT3Section(state, localModelsCheck, now, actions));
   panel.appendChild(localModelsFallbackSection(state, actions));
-  panel.appendChild(noteFold('On the command line, switchboard t3 ollama checks or changes the server, switchboard t3 ollama fallback chooses the model for a job no account can take, and switchboard t3 setup --ollama-only adds the models to T3 Code.'));
+  panel.appendChild(noteFold('On the command line, switchboard t3 ollama checks or changes the server, switchboard t3 ollama fallback chooses the model for a job no account can take, and switchboard t3 setup --ollama-only adds the models to T3 Code.', { title: 'On the command line' }));
   realPanel.replaceChildren(...panel.childNodes);
   putFocusBack();
   // // A check that lands while an address or a host is being typed keeps the typing where it was.
@@ -6950,7 +7102,7 @@ async function localModelsSave(input, button) {
     // toast(blocked ? 'Saved. Both models are on the server. The chosen fallback cannot run on this computer until it has the models for this address.' : 'Saved. Both models are on the server.');
     // A fallback that can no longer run is a next step for the person, so it stays until Dismiss.
     if (blocked) actionNote('Saved. Both models are on the server. The chosen fallback cannot run on this computer until it has the models for this address.');
-    else toast('Saved. Both models are on the server.');
+    else toast('Saved. Both models are on the server.', 'ok');
     return;
   }
   localModelsRedraw();
@@ -6976,8 +7128,8 @@ async function localModelsAdd(state, ids, button) {
   // toast(res && res.ok ? 'Both models added to T3 Code.' : 'Not every environment got the models. The page says why.');
   // What did not finish stays on the page, in Last add and on each row that failed, so the
   // toast only points there.
-  if (res && res.ok) toast('Both models added to T3 Code.');
-  else toast('Not every environment got the models. The page says why.');
+  if (res && res.ok) toast('Both models added to T3 Code.', 'ok');
+  else toast('Not every environment got the models. The page says why.', 'bad');
   await renderLocalModels(false);
 }
 
@@ -6997,12 +7149,12 @@ async function localModelsDrop(target, how) {
   }
   if (r && r.ok) {
     if (localModelsPicked && how === 'remove') localModelsPicked.delete(target.id);
-    if (r.dropped && how === 'remove') toast(`Removed ${target.label} from this list. Only Switchboard's own record of adding the models there was dropped; T3 Code, account lending and that computer were not changed.`);
-    if (r.dropped && how === 'clear') toast(`Cleared the failed try on ${target.label}. Only Switchboard's own record of that try was dropped; T3 Code, account lending and that computer were not changed.`);
+    if (r.dropped && how === 'remove') toast(`Removed ${target.label} from this list. Only Switchboard's own record of adding the models there was dropped; T3 Code, account lending and that computer were not changed.`, 'ok');
+    if (r.dropped && how === 'clear') toast(`Cleared the failed try on ${target.label}. Only Switchboard's own record of that try was dropped; T3 Code, account lending and that computer were not changed.`, 'ok');
   } else {
     // toast((how === 'clear' ? 'Not cleared: ' : 'Not removed: ') + ((r && r.error) || 'no answer'));
-    if (how === 'clear') toast('Not cleared: ' + ((r && r.error) || 'no answer'));
-    else toast('Not removed: ' + ((r && r.error) || 'no answer'));
+    if (how === 'clear') toast('Not cleared: ' + ((r && r.error) || 'no answer'), 'bad');
+    else toast('Not removed: ' + ((r && r.error) || 'no answer'), 'bad');
   }
   await renderLocalModels(false);
 }
@@ -7015,11 +7167,11 @@ async function localModelsChooseFallback(choice) {
     r = { ok: false, error: String(e.message || e) };
   }
   const name = r && r.fallback ? ((localModelsShown && localModelsShown.models.find((m) => m.id === r.fallback)) || { name: r.fallback }).name : null;
-  if (r && r.ok) toast(name ? `Saved. A job no account can take now goes to ${name}.` : 'Saved. A job no account can take now stops.');
+  if (r && r.ok) toast(name ? `Saved. A job no account can take now goes to ${name}.` : 'Saved. A job no account can take now stops.', 'ok');
   // A refusal core marked (this computer cannot run that model; windowFailure answers it with
   // its `command` field) is a next step, so it stays until Dismiss (failureNote).
   else if (r && Object.prototype.hasOwnProperty.call(r, 'command')) failureNote(r);
-  else toast('Not saved: ' + ((r && r.error) || 'no answer'));
+  else toast('Not saved: ' + ((r && r.error) || 'no answer'), 'bad');
   await renderLocalModels(false);
   // The redraw replaces the choices, so the one in use gets the focus back: someone moving
   // through them with the arrow keys can carry on from there.
@@ -7328,7 +7480,7 @@ function openBridgeModal() {
 
   $('#bridgeSave').onclick = async () => {
     const r = await sb.addBridge({ label: name.value, match: match.value });
-    if (!r.ok) { toast(r.error); return; }
+    if (!r.ok) { toast(r.error, 'bad'); return; }
     overlay.style.display = 'none';
     list.style.display = 'none';
     document.removeEventListener('click', closeDropdown);
@@ -7346,7 +7498,7 @@ function openRenameBridgeModal(bridge) {
   $('#bridgeRenameCancel').onclick = () => { overlay.style.display = 'none'; };
   $('#bridgeRenameSave').onclick = async () => {
     const r = await sb.renameBridge(bridge.id, name.value);
-    if (!r.ok) { toast(r.error); return; }
+    if (!r.ok) { toast(r.error, 'bad'); return; }
     overlay.style.display = 'none';
     refreshBackgroundPrograms();
   };
@@ -7405,7 +7557,7 @@ function watchApp(a, btn, expectInstalled) {
     const now = apps.find((x) => x.id === a.id);
     if (now && now.installed === expectInstalled) {
       clearInterval(timer);
-      toast(expectInstalled ? `${a.name} installed.` : `${a.name} removed.`);
+      toast(expectInstalled ? `${a.name} installed.` : `${a.name} removed.`, 'ok');
       renderApps();
       return;
     }
@@ -7534,7 +7686,7 @@ function watchTool(t, btn, expectInstalled) {
     try { d = await sb.detectOne(t.id); } catch { return; }
     if (d.installed === expectInstalled) {
       clearInterval(timer);
-      toast(expectInstalled ? `${t.name} installed${d.version ? ` (${d.version})` : ''}.` : `${t.name} removed.`);
+      toast(expectInstalled ? `${t.name} installed${d.version ? ` (${d.version})` : ''}.` : `${t.name} removed.`, 'ok');
       renderProviders();
       return;
     }
@@ -7689,9 +7841,9 @@ function everydayCard(data) {
     sw.disabled = true;
     try {
       const r = await sb.setStartWithWindows(sw.checked);
-      toast(r.on ? 'Switchboard now starts with Windows.' : 'Switchboard no longer starts with Windows.');
+      toast(r.on ? 'Switchboard now starts with Windows.' : 'Switchboard no longer starts with Windows.', 'ok');
     } catch (e) {
-      toast('Could not change Start with Windows: ' + (e.message || e));
+      toast('Could not change Start with Windows: ' + (e.message || e), 'bad');
       refreshEverydayCard();
     } finally {
       sw.disabled = false;
@@ -7759,9 +7911,9 @@ function everydayCard(data) {
       try {
         await sb.setNotifySettings({ thresholds: { [key]: next } });
         input.dataset.saved = String(next);
-        toast('Warning level saved.');
+        toast('Warning level saved.', 'ok');
       } catch (e) {
-        toast('Could not save the warning level: ' + (e.message || e));
+        toast('Could not save the warning level: ' + (e.message || e), 'bad');
         input.value = input.dataset.saved;
       }
     };
@@ -7791,9 +7943,9 @@ function warningLevel(text) {
 async function chooseWatchMode(id, label) {
   try {
     await sb.setWatchMode(id);
-    toast(`When an account runs out: ${label}. One setting for all tools.`);
+    toast(`When an account runs out: ${label}. One setting for all tools.`, 'ok');
   } catch (e) {
-    toast('Could not change the setting: ' + (e.message || e));
+    toast('Could not change the setting: ' + (e.message || e), 'bad');
     refreshEverydayCard();
     renderAccounts();
   }
@@ -7808,9 +7960,14 @@ function trayIconCard(flyoutSettings) {
     wrapPerson: true,
   });
   const area = el('section', 'account-area note-area');
-  const hoverLabel = el('label', 'tick');
-  const hoverCheck = el('input');
+  // const hoverLabel = el('label', 'tick');
+  // const hoverCheck = el('input');
+  // An on/off setting is the window's one switch, as Start with Windows is on General: a
+  // tick box for one setting and a switch for the next drew on and off two ways.
+  const hoverLabel = el('label', 'opt lead');
+  const hoverCheck = el('input', 'sw');
   hoverCheck.type = 'checkbox';
+  hoverCheck.setAttribute('role', 'switch');
   hoverCheck.checked = Boolean(flyoutSettings?.trayHoverFlyout);
   hoverCheck.addEventListener('change', async () => {
     hoverCheck.disabled = true;
@@ -7818,19 +7975,26 @@ function trayIconCard(flyoutSettings) {
       if (sb.setTrayFlyoutSettings) {
         await sb.setTrayFlyoutSettings({ trayHoverFlyout: hoverCheck.checked });
       }
-      toast(hoverCheck.checked ? 'The Usage Monitor now opens when the pointer rests on the tray icon.' : 'The Usage Monitor now opens on a click only.');
+      toast(hoverCheck.checked ? 'The Usage Monitor now opens when the pointer rests on the tray icon.' : 'The Usage Monitor now opens on a click only.', 'ok');
     } catch (e) {
-      toast('Could not update setting: ' + (e.message || e));
+      toast('Could not update setting: ' + (e.message || e), 'bad');
     } finally {
       hoverCheck.disabled = false;
     }
   });
   hoverLabel.appendChild(hoverCheck);
-  hoverLabel.appendChild(el('span', null, 'Open the Usage Monitor when the pointer rests on the tray icon'));
-  area.appendChild(hoverLabel);
+  // hoverLabel.appendChild(el('span', null, 'Open the Usage Monitor when the pointer rests on the tray icon'));
+  // area.appendChild(hoverLabel);
+  // // The one line for Usage Monitor (docs/references/window-words.md), where the window
+  // // first names it.
+  // area.appendChild(el('div', 'qnote', 'The small panel that one click on the tray icon opens. It shows usage and changes nothing.'));
   // The one line for Usage Monitor (docs/references/window-words.md), where the window
-  // first names it.
-  area.appendChild(el('div', 'qnote', 'The small panel that one click on the tray icon opens. It shows usage and changes nothing.'));
+  // first names it, under the switch's words as Start with Windows has its line.
+  const hoverText = el('span', 'opt-text');
+  hoverText.appendChild(el('b', null, 'Open the Usage Monitor when the pointer rests on the tray icon'));
+  hoverText.appendChild(el('span', null, 'The small panel that one click on the tray icon opens. It shows usage and changes nothing.'));
+  hoverLabel.appendChild(hoverText);
+  area.appendChild(hoverLabel);
   card.appendChild(area);
   return card;
 }
@@ -7895,9 +8059,9 @@ async function renderBackup() {
     exportBtn.disabled = true;
     try {
       const r = await sb.configExport();
-      if (r.ok) toast(`Exported ${r.summary.accounts} account(s)${configFilesNote(r.summary.files)} to ${r.filePath.split(/[\\/]/).pop()}.`);
+      if (r.ok) toast(`Exported ${r.summary.accounts} account(s)${configFilesNote(r.summary.files)} to ${r.filePath.split(/[\\/]/).pop()}.`, 'ok');
     } catch (e) {
-      toast('Export failed: ' + (e.message || e));
+      toast('Export failed: ' + (e.message || e), 'bad');
     } finally {
       exportBtn.disabled = false;
     }
@@ -7909,11 +8073,11 @@ async function renderBackup() {
       if (r.ok) {
         const warning = r.warnings?.length ? ` ${r.warnings.join(' ')}` : '';
         const files = r.files ? ` Files: ${r.files.created} created, ${r.files.replaced} replaced, ${r.files.same} already the same.` : '';
-        toast(`Imported ${r.summary.accounts} account(s). A pre-import backup was saved.${files}${warning}`);
+        toast(`Imported ${r.summary.accounts} account(s). A pre-import backup was saved.${files}${warning}`, 'ok');
         renderBackup();
       }
     } catch (e) {
-      toast('Import failed: ' + (e.message || e));
+      toast('Import failed: ' + (e.message || e), 'bad');
     } finally {
       importBtn.disabled = false;
     }
@@ -7946,7 +8110,7 @@ async function renderAlerts() {
   const panel = el('div');
   panel.appendChild(tabSubtabs('settings', 'alerts'));
 
-  const notif = toolSection('about-notifications', 'Alerts', 'Send a Slack message or run a command when an account nears its limit.');
+  const notif = toolSection('about-notifications', 'Alerts', 'Send a Slack message or run a command when an account nears its limit.', { headed: false });
 
   const testBtn = cardButton('Send test alert', async () => {
     testBtn.disabled = true;
@@ -7958,7 +8122,7 @@ async function renderAlerts() {
       if (res && res.command) msg += ' Command: ' + (res.command.ok ? 'executed' : res.command.error) + '.';
       toast(msg);
     } catch (e) {
-      toast('Test failed: ' + (e.message || e));
+      toast('Test failed: ' + (e.message || e), 'bad');
     } finally {
       testBtn.disabled = false;
       testBtn.textContent = 'Send test alert';
@@ -7975,10 +8139,10 @@ async function renderAlerts() {
         webhookUrl: webhookVal || 'none',
         command: commandVal || 'none',
       });
-      toast('Alerts saved.');
+      toast('Alerts saved.', 'ok');
       renderAlerts();
     } catch (e) {
-      toast('Save failed: ' + (e.message || e));
+      toast('Save failed: ' + (e.message || e), 'bad');
     } finally {
       saveHooksBtn.disabled = false;
     }
@@ -7993,44 +8157,26 @@ async function renderAlerts() {
   });
 
   const { area: notifConfigArea } = cardArea(notifCard, 'Configuration', 'note-area');
-  // The two boxes sit behind one row, the same fold as "+ Add another tool" on Accounts.
+  // The two boxes sit behind one row, the same fold as Add another tool on Accounts.
   // It starts open when either already holds something, so a saved alert is never hidden.
-  const { toggle: foldToggle, list: formBox } = foldRow(alertsFoldOpen(notifyState), { closedLabel: '+ Send to Slack or run a command', openLabel: 'Hide Send to Slack and Run a command' });
+  const { toggle: alertsToggle, list: formBox } = foldRow(alertsFoldOpen(notifyState), { label: 'Send to Slack or run a command' });
   formBox.id = 'alerts-hooks';
-  foldToggle.setAttribute('aria-controls', 'alerts-hooks');
-  notifConfigArea.appendChild(foldToggle);
+  alertsToggle.setAttribute('aria-controls', 'alerts-hooks');
+  notifConfigArea.appendChild(alertsToggle);
 
-  const whRow = el('div', null);
-  whRow.style.display = 'flex';
-  whRow.style.flexDirection = 'column';
-  whRow.style.gap = 'var(--sp-1)';
-  whRow.appendChild(el('label', null, '<b>Send to Slack</b> (a Slack or Discord incoming webhook address, optional)'));
-  const webhookInput = el('input');
+  // Each box has its short label above it (fieldBox), as every other form in the window
+  // does; they were a bold word with a grey bracket after it, a fourth way of labelling.
+  const webhookInput = el('input', 'input');
   webhookInput.type = 'text';
   webhookInput.placeholder = 'https://hooks.slack.com/...';
-  webhookInput.style.font = 'inherit';
-  webhookInput.style.padding = 'var(--sp-2) var(--sp-4)';
-  webhookInput.style.border = '1px solid var(--line)';
-  webhookInput.style.borderRadius = '6px';
   webhookInput.value = notifyState?.webhookUrl || '';
-  whRow.appendChild(webhookInput);
-  formBox.appendChild(whRow);
+  formBox.appendChild(fieldBox('Send to Slack: a Slack or Discord incoming webhook address (optional)', webhookInput));
 
-  const cmdRow = el('div', null);
-  cmdRow.style.display = 'flex';
-  cmdRow.style.flexDirection = 'column';
-  cmdRow.style.gap = 'var(--sp-1)';
-  cmdRow.appendChild(el('label', null, '<b>Run a command</b> (optional; it receives the alert as JSON on standard input)'));
-  const commandInput = el('input');
+  const commandInput = el('input', 'input');
   commandInput.type = 'text';
   commandInput.placeholder = 'node scripts/alert.js';
-  commandInput.style.font = 'inherit';
-  commandInput.style.padding = 'var(--sp-2) var(--sp-4)';
-  commandInput.style.border = '1px solid var(--line)';
-  commandInput.style.borderRadius = '6px';
   commandInput.value = notifyState?.command || '';
-  cmdRow.appendChild(commandInput);
-  formBox.appendChild(cmdRow);
+  formBox.appendChild(fieldBox('Run a command: it receives the alert as JSON on standard input (optional)', commandInput));
 
   notifConfigArea.appendChild(formBox);
 
@@ -8102,9 +8248,9 @@ function sharedFolderAction(redraw) {
       // A failure the main process marked as a next step stays on screen (failureNote).
       if (failureNote(r)) return;
       const message = done ? done(r) : null;
-      if (message) toast(message);
+      if (message) toast(message, 'ok');
     } catch (e) {
-      toast(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+      toast(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'bad');
     } finally {
       redraw();
     }
@@ -8174,7 +8320,7 @@ function sharedFolderCardView(st) {
 /** Add-ons, Rules: the shared AI folder and the rule files every tool's rules are built from. */
 function sharedFolderSection(st) {
   const view = sharedFolderCardView(st);
-  const section = toolSection('settings-shared', 'Shared AI folder', view.summary);
+  const section = toolSection('settings-shared', 'Shared AI folder', view.summary, { headed: false });
   const run = sharedFolderAction(() => renderMcp());
   const choose = cardButton(view.choose, () => run(choose, () => sb.sharedFolderChoose()));
   const off = st.path
@@ -8270,6 +8416,18 @@ function phLabel(entry) {
   return { limited: 'Limited info', 'no-feed': 'Not tracked', 'not-applicable': 'Not applicable', local: 'Local check' }[entry.tier] || 'Unknown';
 }
 
+/**
+ * The words at the right of a Health group's head: "Action needed" when a check in it fails,
+ * "1 needs you" or "2 need you" for its warnings, and nothing when every check in it is fine
+ * or only a note, because each row already says it is.
+ */
+function healthGroupPill(items) {
+  const warns = items.filter((i) => i.level === 'warn').length;
+  if (items.some((i) => i.level === 'bad')) return { text: 'Action needed', tone: 'bad' };
+  if (warns) return { text: `${warns} ${warns === 1 ? 'needs' : 'need'} you`, tone: 'warn' };
+  return null;
+}
+
 function phRelTime(ms) {
   if (!ms) return 'Not checked yet';
   const mins = Math.round((Date.now() - ms) / 60000);
@@ -8307,8 +8465,17 @@ function providerHealthCard(entry) {
   card.appendChild(head);
   if (entry.components?.length) {
     const list = el('div', 'phc-components');
+    // for (const c of entry.components) {
+    //   list.appendChild(el('div', 'phc-row', `<span class="dot ${c.level}"></span><span class="phc-name">${esc(c.name)}</span><b>${esc(c.status)}</b>`));
+    // }
+    // The card's head already says the service's state once. A part in that same state is
+    // only named; a part that differs (one degraded part of a working service) gets its own
+    // dot and words, so the card says each fact once and the odd one out stands out.
     for (const c of entry.components) {
-      list.appendChild(el('div', 'phc-row', `<span class="dot ${c.level}"></span><span class="phc-name">${esc(c.name)}</span><b>${esc(c.status)}</b>`));
+      const differs = c.level !== entry.level;
+      list.appendChild(el('div', 'phc-row', differs
+        ? `<span class="dot ${c.level}"></span><span class="phc-name">${esc(c.name)}</span><b>${esc(c.status)}</b>`
+        : `<span class="phc-name">${esc(c.name)}</span>`));
     }
     card.appendChild(list);
   }
@@ -8366,17 +8533,20 @@ let serviceStatusShowAll = false;
 /**
  * What Service status shows. Every tool used to get a card whether it was installed or
  * not, so the counts mixed in services the person never uses. The installed tools come
- * first; the rest wait behind "Show all 14". A tool whose install state could not be read
- * (core sends null) is shown, because hiding it would be a guess.
+ * first; the rest wait in a fold under them ("12 more, for tools not on this computer"),
+ * the one fold control, whose label is the same open or closed. A tool whose install state
+ * could not be read (core sends null) is shown, because hiding it would be a guess.
  */
 function serviceStatusView(list, showAll) {
   const all = Array.isArray(list) ? list : [];
   const mine = all.filter((e) => e && e.installed !== false);
   const rest = all.filter((e) => e && e.installed === false);
   return {
+    mine,
+    rest,
     shown: showAll ? [...mine, ...rest] : mine,
     noneInstalled: mine.length === 0,
-    link: rest.length === 0 ? null : (showAll ? 'Show only installed tools' : `Show all ${all.length}`),
+    more: rest.length === 0 ? null : `${rest.length} more, for tools not on this computer`,
   };
 }
 
@@ -8392,30 +8562,31 @@ function providerHealthSection(list, onRefresh) {
     head.appendChild(refresh);
     parts.push(head);
     parts.push(el('p', 'panelnote', 'Whether each maker\'s online service is up right now, from its public status page.'));
-    const grid = el('div', 'phc-grid');
-    const cards = view.shown.map((entry) => {
-      const card = providerHealthCard(entry);
-      card.level = entry.level;
-      grid.appendChild(card);
-      return card;
-    });
-    if (cards.length) {
+    const cards = [];
+    const gridOf = (entries) => {
+      const grid = el('div', 'phc-grid');
+      for (const entry of entries) {
+        const card = providerHealthCard(entry);
+        card.level = entry.level;
+        grid.appendChild(card);
+        cards.push(card);
+      }
+      return grid;
+    };
+    const grid = gridOf(view.mine);
+    // The counts are of what is drawn: the services of the tools here, and the rest too
+    // while their fold is open.
+    if (view.shown.length) {
       parts.push(providerHealthSummary(view.shown, (level) => {
         for (const card of cards) card.hidden = Boolean(level) && card.level !== level;
       }));
-      parts.push(grid);
-    } else {
-      parts.push(el('div', 'empty', 'No AI tool is installed on this computer yet, so there is no service of yours to show.'));
     }
-    if (view.link) {
-      const more = el('button', 'linkbtn phc-more', esc(view.link));
-      more.type = 'button';
-      more.setAttribute('aria-expanded', serviceStatusShowAll ? 'true' : 'false');
-      more.addEventListener('click', () => {
-        serviceStatusShowAll = !serviceStatusShowAll;
-        draw();
-      });
-      parts.push(more);
+    if (view.mine.length) parts.push(grid);
+    else parts.push(el('div', 'empty', 'No AI tool is installed on this computer yet, so there is no service of yours to show.'));
+    if (view.more) {
+      const { toggle, list: restBox } = foldRow(serviceStatusShowAll, { label: view.more, onToggle: (open) => { serviceStatusShowAll = open; draw(); } });
+      if (serviceStatusShowAll) restBox.appendChild(gridOf(view.rest));
+      parts.push(toggle, restBox);
     }
     section.replaceChildren(...parts);
   };
@@ -8475,11 +8646,11 @@ function healthCheckRow(c) {
       btn.disabled = true;
       try {
         const r = await sb.fix(c.fix.action, c.fix.args);
-        toast(r.did || 'Done.');
+        toast(r.did || 'Done.', 'ok');
         renderHealth({ fresh: true });
       } catch (e) {
         btn.disabled = false;
-        toast('Fix failed: ' + (e.message || e));
+        toast('Fix failed: ' + (e.message || e), 'bad');
       }
     });
     row.appendChild(btn);
@@ -8527,14 +8698,12 @@ async function renderHealth({ fresh = false } = {}) {
   for (const g of groups) {
     if (!g.items.length) continue;
     const card = el('div', 'health-group-card');
-    const worst = g.items.some((i) => i.level === 'bad') ? 'bad'
-      : g.items.some((i) => i.level === 'warn') ? 'warn'
-      : g.items.some((i) => i.level === 'ok') ? 'ok' : 'info';
+    // const worst = g.items.some((i) => i.level === 'bad') ? 'bad'
+    //   : g.items.some((i) => i.level === 'warn') ? 'warn'
+    //   : g.items.some((i) => i.level === 'ok') ? 'ok' : 'info';
     // const pillText = worst === 'bad' ? 'Action needed' : worst === 'warn' ? `${g.items.filter((i) => i.level === 'warn').length} warning(s)` : worst === 'ok' ? 'All clear' : 'Info';
-    // A group shows a mark only when something in it is not fine; each row already says it is.
-    const warns = g.items.filter((i) => i.level === 'warn').length;
-    const pillText = worst === 'bad' ? 'Action needed' : worst === 'warn' ? `${warns} ${warns === 1 ? 'needs' : 'need'} you` : '';
-    const head = el('div', 'health-group-head', `<span>${esc(g.title)}</span>` + (pillText ? `<span class="phc-pill ${worst}">${esc(pillText)}</span>` : ''));
+    const pill = healthGroupPill(g.items);
+    const head = el('div', 'health-group-head', `<span>${esc(g.title)}</span>` + (pill ? `<span class="phc-pill ${pill.tone}">${esc(pill.text)}</span>` : ''));
     card.appendChild(head);
     const body = el('div', 'health-group-body');
     if (g.line) body.appendChild(el('div', 'qnote', esc(g.line)));
@@ -8693,26 +8862,34 @@ function mcpError(e) {
 function mcpToggle(server, clients, onDone) {
   const off = Boolean(server.disabled);
   const name = server.label || server.title || server.name;
-  const btn = el('button', 'hi', off ? '&ndash;' : MARK.ok);
-  btn.setAttribute('aria-pressed', off ? 'false' : 'true');
+  // const btn = el('button', 'hi', off ? '&ndash;' : MARK.ok);
+  // btn.setAttribute('aria-pressed', off ? 'false' : 'true');
+  // The window's one on/off switch (.sw), as on Settings: the round mark it used to be is
+  // how a row's state is drawn, so a switch drawn the same way read as a status.
+  const btn = el('input', 'sw');
+  btn.type = 'checkbox';
+  btn.setAttribute('role', 'switch');
+  btn.checked = !off;
+  btn.setAttribute('aria-checked', off ? 'false' : 'true');
+  btn.setAttribute('aria-label', `${name}, on in every tool`);
   const still = off ? mcpStillOn(server, clients) : [];
   btn.title = still.length
     ? 'Switched off here, but still on in ' + mcpClientNames(still, clients) + '. Click to switch ' + name + ' back on in every tool.'
     : off
       ? 'Switched off. Click to switch ' + name + ' back on.'
       : 'Switched on. Click to switch ' + name + ' off in every tool.';
-  btn.addEventListener('click', async () => {
-    if (!off && !confirm(mcpDisableQuestion(server))) return;
+  btn.addEventListener('change', async () => {
+    if (!off && !confirm(mcpDisableQuestion(server))) { btn.checked = true; return; }
     btn.disabled = true;
     try {
       const res = (off ? await sb.mcpEnable(server.name) : await sb.mcpDisable(server.name)) || {};
       const where = mcpClientNames(res.clients, clients);
-      toast(name + (off ? ' switched back on' : ' switched off') + (where ? ' in ' + where : '') + '.');
+      toast(name + (off ? ' switched back on' : ' switched off') + (where ? ' in ' + where : '') + '.', 'ok');
       // A client that refused is the half of the job that did not happen, and saying so
       // matters more than the tidy sentence above it.
-      if (res.failed && res.failed.length) toast(res.failed.join(' '));
+      if (res.failed && res.failed.length) toast(res.failed.join(' '), 'bad');
     } catch (e) {
-      toast(mcpError(e));
+      toast(mcpError(e), 'bad');
     } finally {
       onDone();
     }
@@ -8760,12 +8937,12 @@ function mcpChip(server, client, onDone) {
     try {
       if (on) {
         await sb.mcpUnregister(client.id, server.name);
-        toast((server.label || server.title || server.name) + ' removed from ' + client.name + '.');
+        toast((server.label || server.title || server.name) + ' removed from ' + client.name + '.', 'ok');
       } else {
         await mcpAddToOneTool(server, client);
       }
     } catch (e) {
-      toast(mcpError(e));
+      toast(mcpError(e), 'bad');
     } finally {
       onDone();
     }
@@ -8794,9 +8971,9 @@ function mcpProviderControl(server, clients, onDone) {
       badge.disabled = true;
       try {
         await sb.mcpUnregister(c.id, server.name);
-        toast((server.label || server.title || server.name) + ' removed from ' + c.name + '.');
+        toast((server.label || server.title || server.name) + ' removed from ' + c.name + '.', 'ok');
       } catch (e) {
-        toast(mcpError(e));
+        toast(mcpError(e), 'bad');
       } finally {
         onDone();
       }
@@ -8837,7 +9014,7 @@ function mcpProviderControl(server, clients, onDone) {
       const missingIds = writableClients.filter((c) => ((server.state && server.state[c.id]) || 'off') === 'off').map((c) => c.id);
       if (!missingIds.length) {
         const unsure = writableClients.some((c) => server.state && server.state[c.id] === 'unknown');
-        toast((server.label || server.title || server.name) + (unsure ? ' is on in every tool whose config Switchboard could read.' : ' is already on in every tool that can use it.'));
+        toast((server.label || server.title || server.name) + (unsure ? ' is on in every tool whose config Switchboard could read.' : ' is already on in every tool that can use it.'), 'ok');
         return;
       }
       allBtn.disabled = true;
@@ -8892,12 +9069,12 @@ function mcpProviderControl(server, clients, onDone) {
       try {
         if (on) {
           await sb.mcpUnregister(c.id, server.name);
-          toast((server.label || server.title || server.name) + ' removed from ' + c.name + '.');
+          toast((server.label || server.title || server.name) + ' removed from ' + c.name + '.', 'ok');
         } else {
           await mcpAddToOneTool(server, c);
         }
       } catch (e) {
-        toast(mcpError(e));
+        toast(mcpError(e), 'bad');
       } finally {
         onDone();
       }
@@ -8946,7 +9123,9 @@ function mcpAddResultBox(last, onHide) {
   box.setAttribute('role', 'status');
   const head = el('div', 'mcp-added-head');
   head.appendChild(el('b', null, esc(last.title) + ': what happened in each tool'));
-  const hide = el('button', 'btn ghost', 'Hide');
+  // const hide = el('button', 'btn ghost', 'Hide');
+  // Hide is the same link as Getting started's Hide, so one word does not look two ways.
+  const hide = el('button', 'linkbtn', 'Hide');
   hide.type = 'button';
   hide.addEventListener('click', onHide);
   head.appendChild(hide);
@@ -9007,7 +9186,7 @@ async function mcpAddToMyTools(name, clientIds, button) {
     const res = await sb.mcpAddToTools(name, clientIds);
     mcpLastAdd = { title: (res && res.title) || name, results: (res && res.results) || [] };
   } catch (e) {
-    toast(mcpError(e));
+    toast(mcpError(e), 'bad');
     if (button) { button.disabled = false; button.textContent = label; }
     return false;
   }
@@ -9043,7 +9222,7 @@ function mcpOwnServerStart(read) {
       saved = payload;
       return payload.name;
     } catch (e) {
-      toast(mcpError(e));
+      toast(mcpError(e), 'bad');
       return null;
     }
   };
@@ -9061,14 +9240,19 @@ function mcpAddControl(server, clients, start) {
   const buttons = el('div', 'mcp-add-buttons');
   const add = el('button', 'btn', 'Add to my tools');
   add.type = 'button';
-  const choose = el('button', 'linkbtn', 'Choose tools');
-  choose.type = 'button';
+  // const choose = el('button', 'linkbtn', 'Choose tools');
+  // choose.type = 'button';
+  // Choose tools shows and hides the ticks, so it is the one fold control: its label stays
+  // and its chevron turns. Closing it again goes back to every tool, which Add then says.
+  const choose = foldToggle('Choose tools', { row: false });
   const ticks = mcpToolTicks(server, clients);
   ticks.box.hidden = true;
+  ticks.box.className += ' fold-body';
   choose.addEventListener('click', () => {
     ticks.box.hidden = !ticks.box.hidden;
+    choose.setAttribute('aria-expanded', ticks.box.hidden ? 'false' : 'true');
     add.textContent = ticks.box.hidden ? 'Add to my tools' : 'Add to the chosen tools';
-    choose.textContent = ticks.box.hidden ? 'Choose tools' : 'Use all my tools';
+    // choose.textContent = ticks.box.hidden ? 'Choose tools' : 'Use all my tools';
   });
   add.addEventListener('click', async () => {
     const chosen = ticks.box.hidden ? null : ticks.chosen();
@@ -9185,6 +9369,10 @@ function mcpRow(server, clients, onDone, opts) {
   details.addEventListener('click', () => mcpOpenDetails(server, clients));
   hm.appendChild(details);
   row.appendChild(hm);
+  // The row's buttons go on a line of their own under its words, lined up with them, so a
+  // description has the card's whole width instead of the part two buttons left it (it ran
+  // to five or more lines at the window's width).
+  const acts = el('div', 'mcp-row-actions');
   if (server.toolCount > 0 && typeof sb !== 'undefined' && sb.mcpServerTools) {
     const toolsBtn = el('button', 'btn', mcpActionsLabel(server.toolCount));
     toolsBtn.title = 'See the actions ' + (server.label || server.name) + ' offers';
@@ -9200,22 +9388,23 @@ function mcpRow(server, clients, onDone, opts) {
         drawer.innerHTML = tools.map((t) => '<div><b>' + esc(t.name) + '</b>' + (t.description ? ' &middot; ' + esc(t.description.slice(0, 95)) : '') + '</div>').join('');
         hm.appendChild(drawer);
       } catch (e) {
-        toast(mcpError(e));
+        toast(mcpError(e), 'bad');
       }
     });
-    row.appendChild(toolsBtn);
+    acts.appendChild(toolsBtn);
   }
   // A server no tool has yet gets the one way in, "Add to my tools"; once a tool has it,
   // the list of tools is where it is turned on for more of them or taken out of one.
-  row.appendChild(anyOn || off ? mcpProviderControl(server, clients, onDone) : mcpAddControl(server, clients));
+  acts.appendChild(anyOn || off ? mcpProviderControl(server, clients, onDone) : mcpAddControl(server, clients));
+  row.appendChild(acts);
   if (opts.forgettable) {
     const del = el('button', 'btn ghost danger', 'Remove');
     del.title = "Take it off Switchboard's list. Tools that already have it keep their own entry.";
     del.addEventListener('click', async () => {
       if (!confirm('Remove "' + server.name + '" from Switchboard\'s list? Tools that already have it keep their own entry; switch it off first to take it out of them too.')) return;
-      try { await sb.mcpRemove(server.name); onDone(); } catch (e) { toast(e.message || String(e)); }
+      try { await sb.mcpRemove(server.name); onDone(); } catch (e) { toast(e.message || String(e), 'bad'); }
     });
-    row.appendChild(del);
+    acts.appendChild(del);
   }
   return row;
 }
@@ -9362,10 +9551,10 @@ function customizationSkillRow(skill, clients, onDone) {
     try {
       await sb.customizationsSetSkill(skill.name, client.id, nextEnabled);
       if (!opts || !opts.silent) {
-        toast('Turned /' + skill.name + (nextEnabled ? ' on' : ' off') + ' in ' + client.name + '.');
+        toast('Turned /' + skill.name + (nextEnabled ? ' on' : ' off') + ' in ' + client.name + '.', 'ok');
       }
     } catch (e) {
-      toast(mcpError(e));
+      toast(mcpError(e), 'bad');
     } finally {
       if (!opts || !opts.silent) onDone();
     }
@@ -9406,7 +9595,9 @@ function customizationMarketplaceRow(item, onInstall, onDetails) {
   const subBits = [esc(item.kind || 'plugin')];
   if (item.category) subBits.push(esc(item.category));
   if (item.author) subBits.push('by ' + esc(item.author));
-  if (item.sources && item.sources.length) subBits.push('trusted: ' + esc(item.sources.map(marketplaceSourceLabel).join(' + ')));
+  // The sources are the pills under the description; the line under the title named them
+  // as well, so each card said its sources twice.
+  // if (item.sources && item.sources.length) subBits.push('trusted: ' + esc(item.sources.map(marketplaceSourceLabel).join(' + ')));
   titleWrap.appendChild(el('div', 'mkt-sub', subBits.join(' &middot; ')));
   head.appendChild(titleWrap);
   card.appendChild(head);
@@ -9564,12 +9755,12 @@ function openMarketplaceOverviewModal(item, mcpClients, custClients, onInstalled
           target: item.name,
           clients: chosen,
         });
-        toast('Installed ' + (item.title || res.name) + ' into ' + (res.clients || []).length + ' tools.');
+        toast('Installed ' + (item.title || res.name) + ' into ' + (res.clients || []).length + ' tools.', 'ok');
       }
       backdrop.remove();
       if (onInstalled) onInstalled();
     } catch (e) {
-      toast(mcpError(e));
+      toast(mcpError(e), 'bad');
       installBtn.disabled = false;
       installBtn.textContent = isMcp ? 'Add to the chosen tools' : 'Install into the chosen tools';
     }
@@ -9744,10 +9935,10 @@ function rulesSetupBox(plan) {
       const r = await sb.rulesAddSource();
       if (r && r.ok) {
         rulesSetupOpen = false;
-        toast('Rule file added and synced to every tool.');
+        toast('Rule file added and synced to every tool.', 'ok');
       } else failureNote(r);
     } catch (e) {
-      toast(mcpError(e));
+      toast(mcpError(e), 'bad');
     } finally {
       renderMcp();
     }
@@ -9782,18 +9973,11 @@ let mcpMissingOpen = false;
  */
 function mcpMissingShelf(missing) {
   const wrap = el('div', 'tool-shelf-wrap');
-  const list = el('div', 'tool-shelf' + (mcpMissingOpen ? ' open' : ''));
-  const toggle = el('button', 'addbtn fold-row');
-  toggle.type = 'button';
-  toggle.setAttribute('aria-expanded', mcpMissingOpen ? 'true' : 'false');
-  toggle.innerHTML = '<svg class="fold-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
   const count = missing.length;
-  toggle.appendChild(el('span', 'fold-title', esc(count + (count === 1 ? ' more tool that takes' : ' more tools that take') + ' MCP servers')));
-  toggle.appendChild(el('span', 'fold-hint', esc(missing.map((c) => c.name).join(', '))));
-  toggle.addEventListener('click', () => {
-    mcpMissingOpen = !list.classList.contains('open');
-    list.classList.toggle('open', mcpMissingOpen);
-    toggle.setAttribute('aria-expanded', mcpMissingOpen ? 'true' : 'false');
+  const { toggle, list } = foldRow(mcpMissingOpen, {
+    label: count + (count === 1 ? ' more tool that takes' : ' more tools that take') + ' MCP servers',
+    hint: missing.map((c) => c.name).join(', '),
+    onToggle: (nowOpen) => { mcpMissingOpen = nowOpen; },
   });
   for (const c of missing) {
     const row = el('div', 'hc info');
@@ -9814,7 +9998,11 @@ function mcpMissingShelf(missing) {
 function addonsInput(placeholder, flex) {
   const input = el('input');
   input.placeholder = placeholder;
-  input.style.cssText = 'font:inherit;padding:var(--sp-3) var(--sp-4);border:1px solid var(--line);border-radius:6px;min-width:120px;max-width:100%' + (flex ? ';flex:' + flex : '');
+  // input.style.cssText = 'font:inherit;padding:var(--sp-3) var(--sp-4);border:1px solid var(--line);border-radius:6px;min-width:120px;max-width:100%' + (flex ? ';flex:' + flex : '');
+  // The window's one text box (.input). An inline font:inherit beat the labelled box's own
+  // size and left typed text at the label's small size.
+  input.className = 'input';
+  if (flex) input.style.flex = flex;
   return input;
 }
 
@@ -9916,10 +10104,10 @@ async function renderMcp() {
             await sb.customizationsSetSkill(sk, client.id, nextEnabled);
           }
           if (!opts || !opts.silent) {
-            toast('Turned ' + (p.title || p.name) + (nextEnabled ? ' on' : ' off') + ' in ' + client.name + '.');
+            toast('Turned ' + (p.title || p.name) + (nextEnabled ? ' on' : ' off') + ' in ' + client.name + '.', 'ok');
           }
         } catch (e) {
-          toast(mcpError(e));
+          toast(mcpError(e), 'bad');
         } finally {
           if (!opts || !opts.silent) renderMcp();
         }
@@ -9980,9 +10168,9 @@ async function renderMcp() {
             const failed = r && Array.isArray(r.targets) ? r.targets.filter((x) => x.action === 'failed') : [];
             toast(r && r.error ? r.error
               : failed.length ? 'Could not write ' + failed.length + ' skill cop' + (failed.length === 1 ? 'y' : 'ies') + ': ' + failed.map((x) => x.path).join(', ')
-              : 'Skills synced to every tool.');
+              : 'Skills synced to every tool.', r && r.error ? 'bad' : 'ok');
           } catch (e) {
-            toast(mcpError(e));
+            toast(mcpError(e), 'bad');
           } finally {
             renderMcp();
           }
@@ -10016,10 +10204,10 @@ async function renderMcp() {
           body: '# ' + sName.value + '\n\n' + sDesc.value + '\n',
           clients: custClients.map((c) => c.id),
         });
-        toast('Created the skill /' + sName.value.trim() + ' in ' + custClients.length + ' tools.');
+        toast('Created the skill /' + sName.value.trim() + ' in ' + custClients.length + ' tools.', 'ok');
         renderMcp();
       } catch (e) {
-        toast(mcpError(e));
+        toast(mcpError(e), 'bad');
       }
     });
     // skillFoot.appendChild(sName);
@@ -10071,9 +10259,9 @@ async function renderMcp() {
               const failed = r && Array.isArray(r.targets) ? r.targets.filter((t) => t.action === 'failed') : [];
               toast(r && r.error ? r.error
                 : failed.length ? 'Could not write ' + failed.length + ' rules file' + (failed.length === 1 ? '' : 's') + ': ' + failed.map((t) => t.file).join(', ')
-                : 'Rules synced to every tool.');
+                : 'Rules synced to every tool.', r && r.error ? 'bad' : 'ok');
             } catch (e) {
-              toast(mcpError(e));
+              toast(mcpError(e), 'bad');
             } finally {
               renderMcp();
             }
@@ -10119,10 +10307,10 @@ async function renderMcp() {
         try {
           await sb.customizationsSetAgent(a.name, client.id, nextEnabled);
           if (!opts || !opts.silent) {
-            toast('Turned the agent ' + a.name + (nextEnabled ? ' on' : ' off') + ' in ' + client.name + '.');
+            toast('Turned the agent ' + a.name + (nextEnabled ? ' on' : ' off') + ' in ' + client.name + '.', 'ok');
           }
         } catch (e) {
-          toast(mcpError(e));
+          toast(mcpError(e), 'bad');
         } finally {
           if (!opts || !opts.silent) renderMcp();
         }
@@ -10273,7 +10461,7 @@ async function renderCustomizationsMarketplace(panel, mcpClients, custClients, k
   const srcSelect = el('select');
   srcSelect.setAttribute('aria-label', 'Where from');
   for (const [val, text] of [
-    ['all', 'All Trusted Sources'],
+    ['all', 'All trusted sources'],
     ['google', 'Google Antigravity'],
     ['anthropic', 'Anthropic Claude'],
     ['openai', 'OpenAI Codex'],
@@ -10305,10 +10493,10 @@ async function renderCustomizationsMarketplace(panel, mcpClients, custClients, k
         target: spec,
         clients: custClients.map((c) => c.id),
       });
-      toast('Installed ' + res.name + ' into ' + (res.clients || []).length + ' tools.');
+      toast('Installed ' + res.name + ' into ' + (res.clients || []).length + ' tools.', 'ok');
       openTab('mcp:skills');
     } catch (e) {
-      toast(mcpError(e));
+      toast(mcpError(e), 'bad');
       ghBtn.disabled = false;
       ghBtn.textContent = 'Install from GitHub';
     }
@@ -10351,10 +10539,10 @@ async function renderCustomizationsMarketplace(panel, mcpClients, custClients, k
             target: picked.name,
             clients: custClients.map((c) => c.id),
           });
-          toast('Installed ' + (picked.title || res.name) + ' into ' + (res.clients || []).length + ' tools.');
+          toast('Installed ' + (picked.title || res.name) + ' into ' + (res.clients || []).length + ' tools.', 'ok');
           openTab('mcp:skills');
         } catch (e) {
-          toast(mcpError(e));
+          toast(mcpError(e), 'bad');
           btn.disabled = false;
           btn.textContent = 'Install';
         }
@@ -10448,14 +10636,20 @@ async function renderCustomizationsAutomations(panel) {
     // Not green when switched on: green reads as "this is working", and nothing runs a
     // saved prompt yet. The tick still says it is switched on.
     const row = el('div', 'hc ' + (a.enabled ? 'info' : 'off'));
-    const tog = el('button', 'hi', a.enabled ? MARK.ok : '&ndash;');
+    // const tog = el('button', 'hi', a.enabled ? MARK.ok : '&ndash;');
+    // The window's one on/off switch, not a round mark that reads as a state.
+    const tog = el('input', 'sw');
+    tog.type = 'checkbox';
+    tog.setAttribute('role', 'switch');
+    tog.checked = a.enabled === true;
+    tog.setAttribute('aria-label', `${a.name}, on`);
     tog.title = a.enabled ? 'Enabled. Click to pause.' : 'Paused. Click to enable.';
-    tog.addEventListener('click', async () => {
+    tog.addEventListener('change', async () => {
       try {
         await sb.automationsToggle(a.id, !a.enabled);
         renderMcp();
       } catch (e) {
-        toast(mcpError(e));
+        toast(mcpError(e), 'bad');
       }
     });
     row.appendChild(tog);
@@ -10480,7 +10674,7 @@ async function renderCustomizationsAutomations(panel) {
         await sb.automationsRemove(a.id);
         renderMcp();
       } catch (e) {
-        toast(mcpError(e));
+        toast(mcpError(e), 'bad');
       }
     });
     row.appendChild(delBtn);
@@ -10495,7 +10689,7 @@ async function renderCustomizationsAutomations(panel) {
   const nameIn = addonsInput('For example Daily check', '');
   const promptIn = addonsInput('What to ask', '');
   const intSelect = el('select');
-  intSelect.style.cssText = 'font:inherit;padding:var(--sp-3) var(--sp-4);border:1px solid var(--line);border-radius:6px';
+  intSelect.className = 'input';
   for (const p of (data.presets && data.presets.length ? data.presets : [
     { minutes: 60, label: 'Every hour' },
     { minutes: 360, label: 'Every 6 hours' },
@@ -10514,10 +10708,10 @@ async function renderCustomizationsAutomations(panel) {
         prompt: promptIn.value,
         intervalMinutes: Number(intSelect.value) || 1440,
       });
-      toast('Added the scheduled prompt "' + nameIn.value.trim() + '".');
+      toast('Added the scheduled prompt "' + nameIn.value.trim() + '".', 'ok');
       renderMcp();
     } catch (e) {
-      toast(mcpError(e));
+      toast(mcpError(e), 'bad');
     }
   });
   // foot.appendChild(nameIn);
@@ -10597,7 +10791,7 @@ async function runUpdate(info, button) {
     $('#updateOverlay').style.display = 'none';
     button.disabled = false;
     button.textContent = `Update to ${info.tag}`;
-    toast('Update failed: ' + (e.message || e));
+    toast('Update failed: ' + (e.message || e), 'bad');
   }
 }
 
@@ -10623,10 +10817,10 @@ async function manualUpdateCheck() {
     const note = updateErrorNote(r);
     // if (note.command) actionNote(note.text, { command: note.command });
     if (note.stays) actionNote(note.text, { command: note.command });
-    else toast(note.text);
+    else toast(note.text, 'bad');
     return;
   }
-  toast('Switchboard is up to date.');
+  toast('Switchboard is up to date.', 'ok');
 }
 
 function openRepoModal() {
@@ -10641,7 +10835,7 @@ function openRepoModal() {
       overlay.style.display = 'none';
       if (input.value.trim()) manualUpdateCheck();
     } catch (e) {
-      toast(e.message || String(e));
+      toast(e.message || String(e), 'bad');
     }
   };
 }

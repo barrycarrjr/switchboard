@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeRulesSetup } from '../core/rules-sync.js';
-import { loadPage, makeNode as pageNode, textOf, buttonNamed, liftShared } from '../test-support/fake-page.js';
+import { loadPage, makeNode as pageNode, textOf, buttonNamed, buttonName, liftShared } from '../test-support/fake-page.js';
+import { pageText, rulesOf, styleOf } from '../test-support/stylesheet.js';
 import { pageWithoutComments } from '../test-support/code-only.js';
 
 /**
@@ -596,7 +597,7 @@ test('MCP tools that are not on this computer wait in a fold while a tool is her
   await folded.renderMcp();
   const toggle = folded.tab.querySelector('.fold-row');
   assert.ok(toggle, 'one folded row');
-  assert.equal(textOf(toggle.querySelector('.fold-title')), '1 more tool that takes MCP servers', 'the verb follows the count');
+  assert.equal(textOf(toggle.querySelector('.fold-label')), '1 more tool that takes MCP servers', 'the verb follows the count');
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   const shelf = folded.tab.querySelector('.tool-shelf');
   assert.ok(!shelf.classList.contains('open'), 'folded');
@@ -608,7 +609,7 @@ test('MCP tools that are not on this computer wait in a fold while a tool is her
   const four = [...THREE, { id: 'vscode', name: 'VS Code', available: false, site: 'https://code.visualstudio.com/' }];
   const two = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers: [], local: [], clients: four }) } });
   await two.renderMcp();
-  assert.equal(textOf(two.tab.querySelector('.fold-title')), '2 more tools that take MCP servers', 'and with two, the plural verb');
+  assert.equal(textOf(two.tab.querySelector('.fold-label')), '2 more tools that take MCP servers', 'and with two, the plural verb');
 
   const none = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers: [], local: [], clients: [THREE[2]] }) } });
   await none.renderMcp();
@@ -778,12 +779,13 @@ test('Browse on All shows the search box, the Type list, skills and plugins with
   assert.equal(type.value, 'all');
   assert.ok(words.includes('Skills and plugins'), 'the first heading');
   const where = page.panel.querySelector('[aria-label="Where from"]');
-  assert.deepEqual(where.options.map((o) => o.text), ['All Trusted Sources', 'Google Antigravity', 'Anthropic Claude', 'OpenAI Codex', 'Official MCP Registry']);
+  assert.deepEqual(where.options.map((o) => o.text), ['All trusted sources', 'Google Antigravity', 'Anthropic Claude', 'OpenAI Codex', 'Official MCP Registry']);
   assert.ok(buttonNamed(page.panel, 'Install from GitHub'), 'with the GitHub box');
   assert.ok(all(page.panel).find((n) => n.tag === 'input' && n.placeholder === 'GitHub owner/repo or link'));
   assert.ok(words.includes('1 of 2 skills and plugins matches'), 'a search counts what matched out of all');
   assert.ok(words.includes('Code audit'), 'the card is drawn');
-  assert.ok(words.includes('trusted: Anthropic Claude'), 'naming the catalogue that vouches for it');
+  assert.ok(words.includes('Anthropic Claude'), 'naming the catalogue that vouches for it, once, as its pill');
+  assert.ok(!words.includes('trusted: Anthropic Claude'), 'and not a second time under the title');
   assert.deepEqual(page.panel.querySelectorAll('h2').map((h) => h.innerHTML), ['Skills and plugins', 'MCP servers'], 'one heading over each list');
   assert.deepEqual(page.panel.querySelector('[aria-label="Category"]').options.map((o) => o.text), ['All categories', 'Monitoring (1)']);
   assert.ok(words.includes('1 of 3 servers match'));
@@ -1080,15 +1082,19 @@ test('custom agents are listed with their model and can be switched per tool, wh
 
 // ---- MCP servers and Skills & plugins: the parts of each page a person uses ----
 
-test('the fold of missing MCP tools names them, shows its arrow, says when it is open, and each row offers Get it', async () => {
+test('the fold of missing MCP tools names them, is the one fold control, says when it is open, and each row offers Get it', async () => {
   const opened = [];
   const page = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers: [], local: [], clients: THREE }), openExternal: (u) => opened.push(u) } });
   await page.renderMcp();
   const toggle = page.tab.querySelector('.fold-row');
-  assert.match(toggle.innerHTML, /fold-arrow/, 'the arrow that says it opens');
+  assert.equal(toggle.className, 'fold fold-row');
+  assert.equal(toggle.querySelector('.fold-label').innerHTML, '1 more tool that takes MCP servers');
+  assert.ok(toggle.querySelector('.fold-chevron'), 'the chevron that says it opens');
   assert.equal(toggle.querySelector('.fold-hint').innerHTML, 'Junie', 'the folded tools are named');
   await toggle.click();
   assert.equal(toggle.getAttribute('aria-expanded'), 'true', 'a screen reader hears that it opened');
+  assert.equal(toggle.querySelector('.fold-label').innerHTML, '1 more tool that takes MCP servers', 'the label is the same open');
+  assert.ok(page.tab.querySelector('.tool-shelf').className.includes('fold-body'), 'the opened list is set apart');
   const row = page.tab.querySelector('.tool-shelf').querySelector('.hc');
   assert.equal(row.firstChild.innerHTML, 'i', 'marked as information');
   await buttonNamed(page.tab.querySelector('.tool-shelf'), 'Get it').click();
@@ -1160,15 +1166,26 @@ test('the box after Add to my tools is read out, marks each line, and says when 
   assert.ok(textOf(none).includes('Nothing was added: no tool was chosen, or none of your tools takes MCP servers.'));
 });
 
-test('Choose tools opens real ticks and turns into "Use all my tools", and back', async () => {
+test('Choose tools is the one fold control: it opens real ticks, keeps its label, and Add says which tools it will use', async () => {
   const { mcpAddControl } = mcpEnv();
   const control = mcpAddControl({ name: 'sentry', cannot: {} }, TWO);
   const choose = buttonNamed(control, 'Choose tools');
+  assert.equal(choose.className, 'fold');
   await choose.click();
-  assert.equal(choose.innerHTML, 'Use all my tools');
+  assert.equal(buttonName(choose), 'Choose tools', 'the same label open');
+  assert.equal(choose.getAttribute('aria-expanded'), 'true');
+  assert.ok(buttonNamed(control, 'Add to the chosen tools'), 'Add says it uses the ticks');
   assert.ok(control.querySelectorAll('input').every((t) => t.type === 'checkbox'), 'each tool is a tick box');
   await choose.click();
-  assert.equal(choose.innerHTML, 'Choose tools');
+  assert.equal(choose.getAttribute('aria-expanded'), 'false');
+  assert.ok(buttonNamed(control, 'Add to my tools'), 'closed again, every tool');
+});
+
+test('in the Add your own form the ticks and the buttons take a line of their own under the boxes, ticks first', () => {
+  const rules = rulesOf(styleOf(pageText('window')));
+  const line = rules.find((r) => r.head === '.mcp-add-form > .mcp-add');
+  assert.equal(line?.decls.flex, '1 1 100%');
+  assert.equal(rules.find((r) => r.head === '.mcp-add-form > .mcp-add > .mcp-choose')?.decls.order, '-1');
 });
 
 test('Add to my tools with nothing chosen changes nothing; a failure says why and gives the button back; success says it went', async () => {
@@ -1384,19 +1401,11 @@ const SLICE_STYLE_RUNS = [
     '.tool-shelf .panelnote{margin-top:var(--sp-2)}',
   ],
   [
-    '.addbtn.fold-row{display:flex;align-items:center;gap:var(--sp-4);text-align:left;padding:var(--sp-4) var(--sp-5);margin:var(--sp-4) 0 var(--sp-1)}',
-    '.addbtn.fold-row .fold-arrow{flex:0 0 auto;width:13px;height:13px;stroke:var(--muted);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}',
-    '.addbtn.fold-row[aria-expanded="true"] .fold-arrow{transform:rotate(90deg)}',
-    '.addbtn.fold-row .fold-title{flex:0 0 auto;color:var(--ink);font-weight:600}',
-    '.addbtn.fold-row .fold-hint{flex:1 1 auto;min-width:0;text-align:right;color:var(--muted);font-size:var(--fs-sm)}',
-  ],
-  [
     '.phc-head .phc-title{white-space:normal;overflow:visible;overflow-wrap:anywhere}',
     '.phc-pill{white-space:nowrap}',
     '.phc-row{align-items:flex-start}',
     '.phc-row .phc-name{flex:1 1 auto;min-width:0}',
     '.phc-row .dot{margin:.42em var(--sp-1) 0 0}',
-    '.phc-more{margin:0 var(--sp-1) var(--sp-5)}',
     '.phc-foot span:first-child{white-space:nowrap}',
     '.phc-foot span:last-child{text-align:right}',
   ],
@@ -1414,6 +1423,8 @@ const SLICE_STYLE_RUNS = [
     '.mcp-added-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-4);margin-bottom:var(--sp-1)}',
     '.mcp-added-line{display:flex;align-items:flex-start;gap:var(--sp-4);margin:var(--sp-3) 0;line-height:1.4;overflow-wrap:anywhere}',
     '.healthfoot.mcp-add-form{flex-wrap:wrap;gap:var(--sp-3);align-items:flex-end}',
+    '.mcp-add-form > .mcp-add{flex:1 1 100%;align-items:stretch;margin-left:0}',
+    '.mcp-add-form > .mcp-add > .mcp-choose{order:-1}',
     '.hm .linkbtn.mcp-details{display:inline-block;font-size:var(--fs-sm);padding:0;margin-top:var(--sp-1)}',
   ],
   [

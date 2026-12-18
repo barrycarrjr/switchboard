@@ -71,7 +71,7 @@ const WINDOW_RULES = [
   ['.btn.danger:hover,.btn.ghost.danger:hover{color:var(--bad)}', 'not-a-state'],
   // An MCP server's chip for one tool: "On, not signed in yet" or "Still on there".
   ['.btn.pending{border-color:var(--warn);color:var(--warn);background:var(--warn-bg)}', 'counted', ['mcp.js:mcpNeeds']],
-  ['.bar.warn i,.bar.hot i{background:var(--tone-fill)}', 'usage'],
+  ['.bar.ok i,.bar.warn i,.bar.bad i,.bar.off i{background:var(--tone-fill)}', 'usage'],
   ['.qnote.needsauth{color:var(--warn);background:var(--warn-bg);border-radius:6px;padding:var(--sp-2) var(--sp-4);margin-top:var(--sp-4)}', 'unused', null, /needsauth/],
   ['.qnote.needsauth .loginstate{color:var(--warn)}', 'unused', null, /needsauth/],
   ['.default-badge.out-badge{background:var(--bad-bg);color:var(--bad)}', 'unused', null, /out-badge/],
@@ -81,7 +81,7 @@ const WINDOW_RULES = [
   ['.account-area.warn{background:var(--warn-bg)}', 'counted', ['doctor.js:runChecks']],
   ['.chip.bad{background:var(--bad-bg);color:var(--bad)}', 'unused', null, /chip bad|'chip ' \+/],
   ['.account-area.signin-area.warn{background:var(--warn-bg)}', 'counted', ['doctor.js:runChecks']],
-  ['.usage-summary.warn,.usage-summary.hot{color:var(--tone)}', 'usage'],
+  ['.usage-summary.warn,.usage-summary.bad{color:var(--tone)}', 'usage'],
   ['.usage-state.warn,.usage-state.bad{background:var(--tone-bg)}', 'usage'],
   ['.usage-state.warn strong,.usage-state.bad strong{color:var(--tone)}', 'usage'],
   ['.quota-reset.past{color:var(--warn)}', 'usage'],
@@ -110,8 +110,9 @@ const WINDOW_RULES = [
   // itself: the same rows as before (Local models' rows carry it on the mark, just done, and the
   // lines of what an add did are just done too), so the same core functions count it.
   ['.hi{flex:0 0 auto;width:8px;height:8px;border-radius:50%;font-size:var(--fs-xs);color:transparent;overflow:hidden;align-self:flex-start;margin-top:.55em;background:var(--tone-fill,var(--off-fill))}', 'counted', ['doctor.js:runChecks', 'mcp.js:mcpNeeds', 'rules-sync.js:rulesNeeds', 'skills-sync.js:skillsNeeds']],
-  // An MCP server's on/off switch: its words take the row's tone, counted by mcpNeeds.
-  ['button.hi{width:20px;height:20px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;align-self:center;margin:0;font:inherit;font-size:var(--fs-sm);font-weight:700;border:1px solid var(--btn-border);padding:0;background:var(--btn-bg);color:var(--tone,var(--muted));cursor:pointer}', 'counted', ['mcp.js:mcpNeeds']],
+  // An MCP server's on/off switch was a round button drawn like a mark; it is the window's
+  // switch now (.sw), which paints no state colour.
+  // ['button.hi{width:20px;height:20px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;align-self:center;margin:0;font:inherit;font-size:var(--fs-sm);font-weight:700;border:1px solid var(--btn-border);padding:0;background:var(--btn-bg);color:var(--tone,var(--muted));cursor:pointer}', 'counted', ['mcp.js:mcpNeeds']],
   ['.phc-pill::before{content:"";flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill))}', 'service-status'],
   ['.phc-pill.warn,.phc-pill.bad,.phc-pill.info{color:var(--tone)}', 'service-status'],
   ['.phc .dot,.phc-summary .dot{background:var(--tone-fill,var(--off-fill))}', 'service-status'],
@@ -125,8 +126,7 @@ const WINDOW_RULES = [
   // counted by its health check.
   ['.signin-wait.late{border-color:var(--warn)}', 'just-done'],
   ['.signin-wait-warn{color:var(--warn);font-size:var(--fs-sm);margin-top:var(--sp-2)}', 'just-done'],
-  ['.account-meter-left.warn,.account-meter-left.hot{color:var(--tone)}', 'usage'],
-  ['.bar.good i{background:var(--tone-fill)}', 'green'],
+  ['.account-meter-left.warn,.account-meter-left.bad{color:var(--tone)}', 'usage'],
   // Why a typed Ollama server address was not saved, under the box it was typed in: the
   // answer to Check and save just pressed.
   ['.lm-form-note{color:var(--warn);font-size:var(--fs-sm);line-height:1.45;margin:var(--sp-2) var(--sp-1) 0;overflow-wrap:anywhere}', 'just-done'],
@@ -145,8 +145,10 @@ const WINDOW_RULES = [
   // A lent request's result in core's tone (requestState): red for one that failed, also
   // after a move to another account.
   ['.gw-feed-outcome.ok,.gw-feed-outcome.warn,.gw-feed-outcome.bad,.gw-feed-outcome.off{color:var(--tone)}', 'history'],
-  // A confirmation that fades by itself, after something the person just did.
-  ['.toast{position:fixed;left:12px;right:12px;bottom:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:3px solid var(--ok-fill);border-radius:8px;box-shadow:0 8px 22px rgba(0,0,0,.28);padding:var(--sp-4) var(--sp-5);font-size:var(--fs-md);opacity:0;transition:opacity .25s;pointer-events:none}', 'just-done'],
+  // A note that fades by itself, after something the person just did: its edge is the OK
+  // colour only for something done and the Not working colour for something that failed
+  // (toast's tone); a note that is neither has a plain edge and no rule of this list.
+  ['.toast.ok,.toast.bad{border-left-color:var(--tone-fill)}', 'just-done'],
   // A message with a step to take after something the person just did (a sign-in command
   // to run), in the amber edge its own comment names; it stays until Dismiss.
   ['.notice{display:flex;align-items:flex-start;flex-wrap:wrap;gap:var(--sp-3) var(--sp-5);background:var(--card);border:1px solid var(--line);border-left:3px solid var(--warn-fill);border-radius:8px;padding:var(--sp-4) var(--sp-5);font-size:var(--fs-md);line-height:1.45}', 'just-done'],
@@ -162,9 +164,9 @@ const MONITOR_RULES = [
   ['.badge.warn,.badge.bad,.badge.err{background:var(--tone-bg);color:var(--tone)}', 'usage'],
   // The chip beside an account: Not signed in (its health check) in amber; a limit is usage.
   ['.badge.note.warn,.badge.note.bad{background:var(--tone-bg);color:var(--tone);border-color:transparent}', 'counted', ['doctor.js:runChecks']],
-  ['.meter-left.warn,.meter-left.hot{color:var(--tone)}', 'usage'],
-  ['.bar>i{display:block;height:100%;border-radius:calc(3px * var(--bar-scale,1));background:var(--ok-fill);transition:width 0.25s ease}', 'green'],
-  ['.bar.warn>i,.bar.hot>i{background:var(--tone-fill)}', 'usage'],
+  ['.meter-left.warn,.meter-left.bad{color:var(--tone)}', 'usage'],
+  ['.bar>i{display:block;height:100%;border-radius:3px;background:var(--ok-fill);transition:width 0.25s ease}', 'green'],
+  ['.bar.ok>i,.bar.warn>i,.bar.bad>i,.bar.off>i{background:var(--tone-fill)}', 'usage'],
 ];
 
 for (const [page, listed] of [['window', WINDOW_RULES], ['monitor', MONITOR_RULES]]) {
@@ -387,9 +389,8 @@ const BLUE_RULES = {
     ['.phc-filter:hover{border-color:var(--accent);color:var(--accent)}', 'button'],
     ['.phc-filter.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}', 'chosen'],
     ['.phc-filter.on b{color:var(--accent)}', 'chosen'],
-    ['.account-head-toggle:hover{color:var(--accent)}', 'button'],
-    ['.details-btn:hover{color:var(--accent)}', 'button'],
-    ['.note-fold>summary:hover{color:var(--accent)}', 'button'],
+    // The one fold control, wherever it is drawn (a list's row, Details, a long note).
+    ['.fold:hover,.details-btn:hover,.account-head-toggle:hover,.note-fold>summary:hover{color:var(--accent)}', 'button'],
     ['.cust-pill:hover{border-color:var(--accent);color:var(--accent)}', 'button'],
     ['.cust-pill.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}', 'chosen'],
     ['.cust-badge{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);font-weight:600;border-radius:99px;padding:var(--sp-1) var(--sp-4);background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent);cursor:pointer;white-space:nowrap}', 'button'],

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rulesOf, styleOf } from '../test-support/stylesheet.js';
 import { TOOLS, holdsSeveralAccounts, offPathNote } from '../core/providers.js';
 import { loadPage, makeNode, textOf, buttonNamed } from '../test-support/fake-page.js';
 import { pageWithoutComments } from '../test-support/code-only.js';
@@ -107,26 +108,26 @@ test('a tool with one sign-in per computer shows no account count', () => {
   assert.deepEqual(toolStatusView(noVersion, { updateAvailable: null }, 0).parts, ['update status unknown']);
 });
 
-test('Service status shows the services of the installed tools, and Show all adds the rest', () => {
+test('Service status shows the services of the installed tools, and the rest wait in a fold whose label does not change', () => {
   const list = TOOLS.map((t) => ({ id: t.id, name: t.name, installed: ['claude', 'codex'].includes(t.id) }));
   const mine = serviceStatusView(list, false);
   assert.deepEqual(mine.shown.map((e) => e.name), ['Claude Code', 'Codex']);
-  assert.equal(mine.link, 'Show all 14');
+  assert.equal(mine.more, '12 more, for tools not on this computer');
   const all = serviceStatusView(list, true);
   assert.equal(all.shown.length, 14);
   assert.deepEqual(all.shown.slice(0, 2).map((e) => e.id), ['claude', 'codex'], 'the installed ones stay first');
-  assert.equal(all.link, 'Show only installed tools', 'and there is a way back');
+  assert.equal(all.more, mine.more, 'the same label open');
 });
 
 test('a service whose install state is unknown is shown, and no link offers nothing', () => {
   const unknown = TOOLS.map((t) => ({ id: t.id, name: t.name, installed: null }));
   const view = serviceStatusView(unknown, false);
   assert.equal(view.shown.length, 14);
-  assert.equal(view.link, null);
+  assert.equal(view.more, null);
   const none = serviceStatusView(TOOLS.map((t) => ({ id: t.id, name: t.name, installed: false })), false);
   assert.equal(none.shown.length, 0);
   assert.equal(none.noneInstalled, true);
-  assert.equal(none.link, 'Show all 14');
+  assert.equal(none.more, '14 more, for tools not on this computer');
 });
 
 test('the Ollama card footer points at Health, Checks, not at a check below', () => {
@@ -309,7 +310,7 @@ test('Add account on a tool with no account yet opens the fold on the Accounts t
   await page.openAddAccount(gemini);
   assert.deepEqual(calls.tabs, ['accounts']);
   assert.equal(calls.renders, 1, 'the page is drawn once, since the tool was not on it');
-  const fold = tab.querySelector('.addbtn');
+  const fold = tab.querySelector('.fold');
   assert.equal(fold.getAttribute('aria-expanded'), 'true', 'the fold is opened');
   assert.equal(calls.open.shelf, true, 'and remembered as open, so the next drawing of Accounts keeps it open');
   assert.equal(calls.forms.length, 1, 'and the add form opens');
@@ -359,18 +360,20 @@ function servicePage(installedIds) {
   return { ...page, section, refreshed: () => refreshed };
 }
 
-test('Service status draws the services of the installed tools, and "Show all 14" draws the rest until it is pressed again', async () => {
+test('Service status draws the services of the installed tools, and the fold under them draws the rest, set apart, until it is closed', async () => {
   const { section, vars } = servicePage(['claude', 'codex']);
   assert.deepEqual(section.querySelectorAll('.phc-title').map((n) => n.innerHTML), ['Claude Code', 'Codex']);
   assert.ok(section.querySelector('.phc-summary'), 'the counts strip counts only what is shown');
   assert.ok(textOf(section.querySelector('.phc-summary')).includes('<b>2</b> no live signal'));
-  const more = buttonNamed(section, 'Show all 14');
+  const more = buttonNamed(section, '12 more, for tools not on this computer');
   assert.ok(more, 'the way to the rest');
+  assert.equal(more.className, 'fold fold-row', 'the one fold control, not a blue link');
   await more.click();
   assert.equal(section.querySelectorAll('.phc').length, 14);
+  assert.equal(section.querySelector('.fold-body').querySelectorAll('.phc').length, 12, 'the rest are set apart in the opened fold');
   assert.equal(vars().serviceStatusShowAll, true, 'kept for Check now and a return to the page');
-  const back = buttonNamed(section, 'Show only installed tools');
-  assert.ok(back, 'and a way back');
+  const back = buttonNamed(section, '12 more, for tools not on this computer');
+  assert.equal(back.getAttribute('aria-expanded'), 'true', 'the same label, open');
   await back.click();
   assert.equal(section.querySelectorAll('.phc').length, 2);
 });
@@ -379,14 +382,14 @@ test('Service status with nothing installed says so and still offers the rest', 
   const { section } = servicePage([]);
   assert.equal(section.querySelectorAll('.phc').length, 0);
   assert.ok(textOf(section).includes('No AI tool is installed on this computer yet, so there is no service of yours to show.'));
-  assert.ok(buttonNamed(section, 'Show all 14'));
+  assert.ok(buttonNamed(section, '14 more, for tools not on this computer'));
   assert.ok(buttonNamed(section, 'Check now'));
 });
 
 test('Service status with the installed list unknown shows every service and no link', async () => {
   const { section, refreshed } = servicePage(null);
   assert.equal(section.querySelectorAll('.phc').length, 14);
-  assert.equal(buttonNamed(section, 'Show all 14'), null);
+  assert.equal(section.querySelector('.fold'), null);
   await buttonNamed(section, 'Check now').click();
   assert.equal(refreshed(), 1, 'Check now asks again');
 });
@@ -503,13 +506,16 @@ test('a card in the fold shows the tool\'s colour and "Several accounts", its ar
   assert.equal(calls.watched[0][1], install);
 });
 
-test('the folded row shows the arrow that says it opens', () => {
+test('the folded row is the one fold control: its label, the chevron that says it opens, and a taste of what is inside', () => {
   const { toolShelf } = cardEnv();
   const shelf = toolShelf([{ id: 'gemini', name: 'Gemini CLI', install: { via: 'npm' } }], true);
-  assert.match(shelf.querySelector('.fold-row').innerHTML, /fold-arrow/);
+  const row = shelf.querySelector('.fold-row');
+  assert.equal(row.className, 'fold fold-row');
+  assert.deepEqual(row.children.map((c) => c.className), ['fold-label', 'fold-chevron', 'fold-hint']);
+  assert.equal(row.children[1].innerHTML, `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`, 'the same chevron as Details');
 });
 
-test('Service status is headed, its counts filter the cards, and Show all says whether it is open', async () => {
+test('Service status is headed, its counts filter the cards, and the fold of the rest says whether it is open', async () => {
   const list = [
     { id: 'claude', name: 'Claude Code', tier: 'live', level: 'warn', installed: true, summary: 'Slow replies', pageUrl: 'https://status.example.com', components: [{ name: 'API', level: 'warn', status: 'Degraded' }] },
     { id: 'codex', name: 'Codex', tier: 'live', level: 'ok', installed: true },
@@ -523,7 +529,7 @@ test('Service status is headed, its counts filter the cards, and Show all says w
   const section = page.providerHealthSection(list, () => {});
   assert.equal(section.querySelector('.grouphead').innerHTML, 'Service status');
   const claude = section.querySelectorAll('.phc')[0];
-  assert.ok(textOf(claude).includes('<span class="phc-name">API</span><b>Degraded</b>'), 'each part of the service is listed');
+  assert.ok(textOf(claude).includes('<span class="phc-name">API</span>'), 'each part of the service is listed, its state said once on the card head');
   const issue = claude.querySelector('.phc-issue');
   assert.equal(issue.children[0].innerHTML, ' ', 'a space keeps the link off the last word');
   await issue.querySelector('a').click();
@@ -531,10 +537,10 @@ test('Service status is headed, its counts filter the cards, and Show all says w
   const degraded = section.querySelectorAll('.phc-filter').find((b) => b.innerHTML.includes('degraded'));
   await degraded.click();
   assert.deepEqual(section.querySelectorAll('.phc').map((c) => c.hidden), [false, true], 'only the degraded card stays');
-  const more = section.querySelector('.phc-more');
+  const more = section.querySelector('.fold');
   assert.equal(more.getAttribute('aria-expanded'), 'false');
   await more.click();
-  assert.equal(section.querySelector('.phc-more').getAttribute('aria-expanded'), 'true');
+  assert.equal(section.querySelector('.fold').getAttribute('aria-expanded'), 'true');
 });
 
 test('Add account brings the form it opens into view', async () => {
@@ -568,7 +574,7 @@ test('Desktop apps draws every app: an installed one with Launch, one with an in
     { id: 'store', name: 'Store App', installed: false, install: { via: 'winget' } },
     { id: 'site', name: 'Site App', installed: false, install: { via: 'manual', url: 'https://example.com/get' } },
   ];
-  const { renderApps } = loadPage(['renderSeqs', 'beginRender', 'isCurrentRender', 'APPS_NOTE', 'renderApps'], ['renderApps'], {
+  const { renderApps } = loadPage(['renderSeqs', 'beginRender', 'isCurrentRender', 'APPS_TERMINAL_NOTE', 'APPS_NOTE', 'renderApps'], ['renderApps'], {
     roots: [tab],
     globals: {
       sb: { apps: async () => apps, appInstall: async (id, how) => { calls.installs.push([id, how]); return { cmd: `${how} ${id}` }; }, openExternal: (u) => calls.opened.push(u) },
@@ -604,4 +610,24 @@ test('Desktop apps draws every app: an installed one with Launch, one with an in
   assert.equal(calls.watched.length, 1);
   await buttonNamed(rows[2], 'Get').click();
   assert.deepEqual(calls.opened.slice(-1), ['https://example.com/get']);
+});
+
+test('a Service status card says its state once: a part in the same state is only named, and a part that differs keeps its dot and words', () => {
+  const page = loadPage(SERVICE_PAGE, ['providerHealthCard'], { globals: { sb: { openExternal: () => {} }, phLabel: () => 'Operational', phRelTime: () => 'just now' } });
+  const card = page.providerHealthCard({ id: 'claude', name: 'Claude Code', tier: 'live', level: 'ok', installed: true, components: [
+    { name: 'API', level: 'ok', status: 'Operational' },
+    { name: 'Console', level: 'warn', status: 'Degraded' },
+  ] });
+  const rows = card.querySelectorAll('.phc-row');
+  assert.equal(rows[0].innerHTML, '<span class="phc-name">API</span>', 'no second dot and no second "Operational"');
+  assert.equal(rows[1].innerHTML, '<span class="dot warn"></span><span class="phc-name">Console</span><b>Degraded</b>');
+  assert.equal(card.querySelectorAll('.phc-pill').length, 1, 'the one mark on the card head');
+});
+
+test('Service status cards stand in one column at the window\'s width, so no name is squeezed and no short card sits beside a tall one', () => {
+  const grid = rulesOf(styleOf(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8'))).find((r) => r.head === '.phc-grid');
+  const min = Number(grid.decls['grid-template-columns'].match(/(\d+)px/)[1]);
+  // 544 px inside, less the page's own padding on both sides: two columns need twice the
+  // minimum and the gap, which must not fit.
+  assert.ok(min * 2 + 8 > 544 - 24, `two ${min} px columns do not fit at the window's width`);
 });

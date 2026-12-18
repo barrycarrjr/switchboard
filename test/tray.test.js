@@ -845,8 +845,8 @@ test('main window and Usage Monitor share Light / Dark / System theme and green/
   assert.match(usageMonitorHtml, /--warn-fill: #d99a00;/);
   assert.match(usageMonitorHtml, /--bad-fill: #d13438;/);
   // Words of a meter that is fine stay in ink, as every OK state does; amber and red colour them.
-  assert.match(usageMonitorHtml, /\.meter-left\.warn,\s*\.meter-left\.hot \{ color: var\(--tone\); \}/);
-  assert.match(usageMonitorHtml, /\.bar\.warn > i,\s*\.bar\.hot > i \{ background: var\(--tone-fill\); \}/);
+  assert.match(usageMonitorHtml, /\.meter-left\.warn,\s*\.meter-left\.bad \{ color: var\(--tone\); \}/);
+  assert.match(usageMonitorHtml, /\.bar\.ok > i,\s*\.bar\.warn > i,\s*\.bar\.bad > i,\s*\.bar\.off > i \{ background: var\(--tone-fill\); \}/);
   assert.match(usageMonitorHtml, /\.meter-name \{\s*color: var\(--ink\);/);
   assert.match(usageMonitorHtml, /grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 320px\), 1fr\)\)/);
   const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');

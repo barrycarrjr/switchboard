@@ -13,12 +13,14 @@ const PAGES = { window: pageText('window'), monitor: pageText('monitor') };
 const TYPE = '(?:xs|sm|md|lg|xl)';
 const SPACING_PROPS = /^(margin|padding)(-(top|right|bottom|left))?$|^(row-|column-)?gap$/;
 
-/** A font size on the scale: a type step, or a type step times the Usage Monitor's row scale. */
+/**
+ * A font size on the scale: a type step, never one multiplied by a factor set while the page
+ * runs. The Usage Monitor once grew its text to fill spare height, so the same words were
+ * drawn at two sizes depending on how many accounts it showed.
+ */
 function fontSizeOnScale(value) {
   const v = value.trim();
-  return v === 'inherit'
-    || new RegExp(`^var\\(--fs-${TYPE}\\)$`).test(v)
-    || new RegExp(`^calc\\(var\\(--fs-${TYPE}\\) \\* var\\(--[a-z-]+, 1\\)\\)$`).test(v);
+  return v === 'inherit' || new RegExp(`^var\\(--fs-${TYPE}\\)$`).test(v);
 }
 
 /** The `font` shorthand: inherit, or a type step (after an optional weight) and a line height. */
@@ -28,15 +30,14 @@ function fontShorthandOnScale(value) {
 }
 
 /**
- * A margin, padding or gap on the scale: each part is 0, auto, a spacing step (or its negative,
- * or a step times the Usage Monitor's padding scale), or an em offset that lines a mark up
- * with the first line of its text. The tab strip's side space shrinks between two steps.
+ * A margin, padding or gap on the scale: each part is 0, auto, a spacing step (or its
+ * negative), or an em offset that lines a mark up with the first line of its text. The tab
+ * strip's side space shrinks between two steps.
  */
 function spacingOnScale(value) {
   const rest = value
     .replace(/clamp\(var\(--sp-[1-7]\),calc\(\(100vw - \d+px\) \/ \d+\),var\(--sp-[1-7]\)\)/g, '')
     .replace(/calc\(\s*-1\s*\*\s*var\(--sp-[1-7]\)\s*\)/g, '')
-    .replace(/calc\(\s*var\(--sp-[1-7]\)\s*\*\s*var\(--[a-z-]+,\s*1\)\s*\)/g, '')
     .replace(/var\(--sp-[1-7]\)/g, '')
     .trim();
   return rest.split(/\s+/).filter(Boolean).every((part) => part === '0' || part === 'auto' || /^-?\d*\.?\d+em$/.test(part));
@@ -97,6 +98,32 @@ test('every font size in the window and the Usage Monitor is one of the scale\'s
   assert.deepEqual(off, []);
 });
 
+test('the smallest size is only for capital labels, chips and marks: grey words a person reads are never under 12 px', () => {
+  // A chip, a pill or a badge is a few words in a box; a mark draws no words (its letter is
+  // transparent); a glyph inside a button is an icon. Everything else at --fs-xs was grey
+  // secondary text left at 11 px, which the scale meant to end.
+  const SMALL_THINGS = /\.(badge|chip|src-pill|gw-scope-badge|caret|hi|tick)(?![\w-])|\.btn\.term i$/;
+  const off = [];
+  for (const [name, html] of Object.entries(PAGES)) {
+    for (const r of rulesOf(styleOf(html))) {
+      if (r.selectors.includes(':root')) continue;
+      if (!/var\(--fs-xs\)/.test(r.decls['font-size'] ?? '')) continue;
+      const capitals = r.decls['text-transform'] === 'uppercase';
+      const noWords = r.decls.color === 'transparent';
+      const small = r.selectors.every((sel) => SMALL_THINGS.test(sel.trim()));
+      if (!capitals && !noWords && !small) off.push(`${name}: ${r.head}`);
+    }
+  }
+  assert.deepEqual(off, []);
+  // And every capital label is that one size, in both pages, so a section heading and a
+  // label inside a card are not two sizes of the same kind of word.
+  const capitalSizes = new Set();
+  for (const html of Object.values(PAGES)) {
+    for (const r of rulesOf(styleOf(html))) if (r.decls['text-transform'] === 'uppercase' && r.decls['font-size']) capitalSizes.add(r.decls['font-size']);
+  }
+  assert.deepEqual([...capitalSizes], ['var(--fs-xs)']);
+});
+
 test('every margin, padding and gap in the window and the Usage Monitor is a step of the spacing scale', () => {
   const off = [];
   for (const [name, html] of Object.entries(PAGES)) {
@@ -149,4 +176,22 @@ test('the scale checks catch a size that is off the scale, in a rule, an inline 
   assert.equal(spacingOnScale('var(--sp-4) 10px'), false);
   assert.equal(fontShorthandOnScale('var(--fs-lg)/1.5 "Segoe UI",system-ui,sans-serif'), true);
   assert.equal(fontShorthandOnScale('14px/1.5 "Segoe UI"'), false);
+  assert.equal(fontSizeOnScale('calc(var(--fs-sm) * var(--row-scale, 1))'), false, 'a size scaled while the page runs');
+  assert.equal(spacingOnScale('calc(var(--sp-4) * var(--pad-scale, 1))'), false);
+});
+
+test('typed text is the body size in every box: no box sets its own font in the script, which beat the labelled box\'s size', () => {
+  const code = scriptOf(PAGES.window).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  assert.doesNotMatch(code, /\.style\.font\s*=|style\.cssText\s*=\s*'[^']*font:inherit/, 'a box gets the .input class instead');
+  const input = rulesOf(styleOf(PAGES.window)).find((r) => r.head === '.input');
+  assert.equal(input?.decls['font-size'], 'var(--fs-md)');
+});
+
+test('a button that cannot be pressed yet looks it on both themes: faint, dashed, and unchanged under the pointer', () => {
+  // Pinned whole: Run now on Scheduled prompts once passed for a live button on the dark
+  // theme, at the old opacity and with a solid edge.
+  const rule = (head) => rulesOf(styleOf(PAGES.window)).find((r) => r.head === head)?.decls;
+  assert.deepEqual(rule('.btn[disabled]'), { opacity: '.45', 'border-style': 'dashed', cursor: 'default', filter: 'none' });
+  assert.deepEqual(rule('.btn[disabled]:hover'), { 'border-color': 'var(--btn-border)', color: 'var(--ink)' });
+  assert.deepEqual(rule('.btn.primary[disabled]:hover'), { color: 'var(--on-accent)', 'border-color': 'var(--accent-fill)' }, 'a filled one keeps its own edge, not a grey one');
 });

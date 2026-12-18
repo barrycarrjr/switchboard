@@ -320,14 +320,6 @@
     flex-direction: column;
     gap: var(--sp-3);
     flex-shrink: 0;
-    --row-scale: 1;
-    --bar-scale: 1;
-    --pad-scale: 1;
-    --head-scale: 1;
-  }
-  .flyout-body.fill-height .prov-group {
-    flex: var(--prov-weight, 1) 0 var(--base-group-h, auto);
-    min-height: var(--base-group-h, auto);
   }
   .prov-head {
     display: flex;
@@ -340,13 +332,13 @@
   }
   .prov-name {
     font-weight: 600;
-    font-size: calc(var(--fs-sm) * var(--head-scale, 1));
+    font-size: var(--fs-xs);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.055em;
     color: var(--sub);
   }
   .prov-how {
-    font-size: calc(var(--fs-sm) * var(--head-scale, 1));
+    font-size: var(--fs-sm);
     color: var(--sub);
     text-align: right;
   }
@@ -374,7 +366,7 @@
     box-shadow: inset 3px 0 0 var(--accent);
   }
   .acct-head {
-    padding: calc(var(--sp-5) * var(--pad-scale, 1)) calc(var(--sp-5) * var(--pad-scale, 1)) calc(var(--sp-4) * var(--pad-scale, 1));
+    padding: var(--sp-5) var(--sp-5) var(--sp-4);
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
@@ -390,10 +382,10 @@
   .acct-id {
     display: flex;
     align-items: center;
-    gap: calc(var(--sp-3) * var(--row-scale, 1));
+    gap: var(--sp-3);
     min-width: 0;
     font-weight: 700;
-    font-size: calc(var(--fs-lg) * var(--row-scale, 1));
+    font-size: var(--fs-lg);
     line-height: 1.3;
   }
   .acct-label {
@@ -429,18 +421,22 @@
     display: block;
   }
   .acct-rank {
-    font-size: calc(var(--fs-sm) * var(--row-scale, 1));
+    font-size: var(--fs-sm);
     color: var(--sub);
     font-weight: 600;
     flex-shrink: 0;
   }
   .dot {
-    width: calc(10px * var(--row-scale, 1));
-    height: calc(10px * var(--row-scale, 1));
+    width: 10px;
+    height: 10px;
     border-radius: 2px;
     flex-shrink: 0;
     background: var(--sub);
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+  }
+  /* An account with no colour keeps the square's room and draws nothing in it. */
+  .dot.no-color {
+    visibility: hidden;
   }
   .acct-badges {
     display: flex;
@@ -450,9 +446,9 @@
     flex-shrink: 0;
   }
   .badge {
-    font-size: calc(var(--fs-sm) * var(--row-scale, 1));
+    font-size: var(--fs-sm);
     font-weight: 700;
-    padding: calc(var(--sp-1) * var(--pad-scale, 1)) calc(var(--sp-4) * var(--pad-scale, 1));
+    padding: var(--sp-1) var(--sp-4);
     border-radius: 99px;
     letter-spacing: 0.03em;
   }
@@ -484,17 +480,17 @@
     box-sizing: border-box;
     margin: 0;
     flex: 1 0 auto;
-    padding: calc(var(--sp-4) * var(--pad-scale, 1)) calc(var(--sp-5) * var(--pad-scale, 1));
+    padding: var(--sp-4) var(--sp-5);
     background: var(--subtle);
     border-top: 1px solid var(--line);
     border-radius: 0 0 7px 7px;
     display: flex;
     flex-direction: column;
-    justify-content: space-evenly;
+    justify-content: flex-start;
   }
   .meter + .meter {
-    margin-top: calc(var(--sp-4) * var(--pad-scale, 1));
-    padding-top: calc(var(--sp-3) * var(--pad-scale, 1));
+    margin-top: var(--sp-4);
+    padding-top: var(--sp-3);
     border-top: 1px dashed var(--line);
   }
   .meter-top {
@@ -503,12 +499,11 @@
     align-items: baseline;
     justify-content: space-between;
     gap: var(--sp-4);
-    font-size: calc(var(--fs-sm) * var(--row-scale, 1));
-    margin-bottom: calc(var(--sp-2) * var(--pad-scale, 1));
+    font-size: var(--fs-sm);
+    margin-bottom: var(--sp-2);
   }
   /* Each label stays on one line. When there is no room for both on one line, the reset
-     time moves under the name as a whole (the row wraps); the text is never enlarged that
-     far (updateRowScales), and the words are never cut. */
+     time moves under the name as a whole (the row wraps), and the words are never cut. */
   .meter-left {
     font-weight: 600;
     color: var(--ink);
@@ -518,32 +513,34 @@
     white-space: nowrap;
   }
   .meter-left.warn,
-  .meter-left.hot { color: var(--tone); }
+  .meter-left.bad { color: var(--tone); }
   .meter-name {
     color: var(--ink);
     font-weight: 600;
   }
   .meter-right {
-    font-size: calc(var(--fs-sm) * var(--row-scale, 1));
+    font-size: var(--fs-sm);
     color: var(--sub);
     white-space: nowrap;
   }
   .bar {
     width: 100%;
-    height: calc(6px * var(--bar-scale, 1));
-    border-radius: calc(3px * var(--bar-scale, 1));
+    height: 6px;
+    border-radius: 3px;
     background: var(--bar-track);
     overflow: hidden;
   }
   .bar > i {
     display: block;
     height: 100%;
-    border-radius: calc(3px * var(--bar-scale, 1));
+    border-radius: 3px;
     background: var(--ok-fill);
     transition: width 0.25s ease;
   }
+  .bar.ok > i,
   .bar.warn > i,
-  .bar.hot > i { background: var(--tone-fill); }
+  .bar.bad > i,
+  .bar.off > i { background: var(--tone-fill); }
   .prov-resizer {
     height: 10px;
     margin: var(--sp-1) 0 calc(-1 * var(--sp-1));
@@ -739,55 +736,70 @@ function naturalGroupMetrics(g) {
   return { metersCount, baseCardH, gridRows, baseListH, baseGroupH, listEl, firstCard: cards[0] };
 }
 
+/**
+ * The cards keep their natural height and their text its normal size at every panel size,
+ * the Usage Monitor's own and maximised, and the room left over stays empty below the last
+ * card. The panel used to stretch the cards and enlarge their text, bars and padding to fill
+ * spare height, so the calm panel (one account each) drew the largest text of either window
+ * and the same words shrank as soon as another account appeared. The row resizer only ever
+ * shared out that spare height, so it has nothing to do and stays hidden (no can-resize-rows).
+ */
 function updateRowScales() {
   const body = document.getElementById('body');
-  const shell = document.getElementById('shell');
-  const groups = Array.from(document.querySelectorAll('.prov-group'));
-  if (!body || !groups.length) return;
-
-  const metrics = groups.map((g) => ({ g, ...naturalGroupMetrics(g) }));
-  for (const { g, baseGroupH } of metrics) {
-    g.style.setProperty('--base-group-h', `${baseGroupH}px`);
-  }
-  const resizersH = groups.length * 8;
-  const totalNaturalH = metrics.reduce((sum, m) => sum + m.baseGroupH, 0) + Math.max(0, groups.length - 1) * 8 + resizersH + 24;
-  const isMax = Boolean(shell?.classList.contains('maximized'));
-  const hasSurplusSpace = isMax || (body.clientHeight > totalNaturalH + 20);
-
-  if (!hasSurplusSpace) {
-    body.classList.remove('fill-height', 'can-resize-rows');
-    for (const { g } of metrics) {
-      g.style.setProperty('--row-scale', '1');
-      g.style.setProperty('--bar-scale', '1');
-      g.style.setProperty('--pad-scale', '1');
-      g.style.setProperty('--head-scale', '1');
-    }
-    return;
-  }
-
-  body.classList.add('fill-height', 'can-resize-rows');
-  for (const { g, baseCardH, gridRows, listEl, firstCard } of metrics) {
-    const actualListH = listEl?.clientHeight || (g.clientHeight - 28);
-    const perRowCardH = Math.max(baseCardH, (actualListH - Math.max(0, gridRows - 1) * 8) / gridRows);
-    const cardW = firstCard?.clientWidth || g.clientWidth || 360;
-    const ratio = Math.max(1, perRowCardH / baseCardH);
-    const maxScaleByWidth = Math.max(1, Math.min(1.9, cardW / 305));
-    const rowScale = Math.max(1, Math.min(maxScaleByWidth, 1 + Math.max(0, ratio - 1) * 0.48));
-    const barScale = Math.max(1, Math.min(2.7, 1 + Math.max(0, ratio - 1) * 0.72));
-    const padScale = Math.max(1, Math.min(1.85, 1 + Math.max(0, ratio - 1) * 0.42));
-    const headScale = Math.max(1, Math.min(1.35, 1 + Math.max(0, ratio - 1) * 0.22));
-    // g.style.setProperty('--row-scale', rowScale.toFixed(3));
-    g.style.setProperty('--bar-scale', barScale.toFixed(3));
-    g.style.setProperty('--pad-scale', padScale.toFixed(3));
-    g.style.setProperty('--head-scale', headScale.toFixed(3));
-    // The text grows only as far as every reset time still fits beside its meter's name.
-    const textScale = largestFittingScale(rowScale, (scale) => {
-      g.style.setProperty('--row-scale', scale.toFixed(3));
-      return labelsOnOneLine(g);
-    });
-    g.style.setProperty('--row-scale', textScale.toFixed(3));
-  }
+  if (!body) return;
+  body.classList.remove('fill-height', 'can-resize-rows');
 }
+
+// The scaling it replaced, kept as the undo path:
+// function updateRowScalesToFill() {
+//   const body = document.getElementById('body');
+//   const shell = document.getElementById('shell');
+//   const groups = Array.from(document.querySelectorAll('.prov-group'));
+//   if (!body || !groups.length) return;
+//
+//   const metrics = groups.map((g) => ({ g, ...naturalGroupMetrics(g) }));
+//   for (const { g, baseGroupH } of metrics) {
+//     g.style.setProperty('--base-group-h', `${baseGroupH}px`);
+//   }
+//   const resizersH = groups.length * 8;
+//   const totalNaturalH = metrics.reduce((sum, m) => sum + m.baseGroupH, 0) + Math.max(0, groups.length - 1) * 8 + resizersH + 24;
+//   const isMax = Boolean(shell?.classList.contains('maximized'));
+//   const hasSurplusSpace = isMax || (body.clientHeight > totalNaturalH + 20);
+//
+//   if (!hasSurplusSpace) {
+//     body.classList.remove('fill-height', 'can-resize-rows');
+//     for (const { g } of metrics) {
+//       g.style.setProperty('--row-scale', '1');
+//       g.style.setProperty('--bar-scale', '1');
+//       g.style.setProperty('--pad-scale', '1');
+//       g.style.setProperty('--head-scale', '1');
+//     }
+//     return;
+//   }
+//
+//   body.classList.add('fill-height', 'can-resize-rows');
+//   for (const { g, baseCardH, gridRows, listEl, firstCard } of metrics) {
+//     const actualListH = listEl?.clientHeight || (g.clientHeight - 28);
+//     const perRowCardH = Math.max(baseCardH, (actualListH - Math.max(0, gridRows - 1) * 8) / gridRows);
+//     const cardW = firstCard?.clientWidth || g.clientWidth || 360;
+//     const ratio = Math.max(1, perRowCardH / baseCardH);
+//     const maxScaleByWidth = Math.max(1, Math.min(1.9, cardW / 305));
+//     const rowScale = Math.max(1, Math.min(maxScaleByWidth, 1 + Math.max(0, ratio - 1) * 0.48));
+//     const barScale = Math.max(1, Math.min(2.7, 1 + Math.max(0, ratio - 1) * 0.72));
+//     const padScale = Math.max(1, Math.min(1.85, 1 + Math.max(0, ratio - 1) * 0.42));
+//     const headScale = Math.max(1, Math.min(1.35, 1 + Math.max(0, ratio - 1) * 0.22));
+//     // g.style.setProperty('--row-scale', rowScale.toFixed(3));
+//     g.style.setProperty('--bar-scale', barScale.toFixed(3));
+//     g.style.setProperty('--pad-scale', padScale.toFixed(3));
+//     g.style.setProperty('--head-scale', headScale.toFixed(3));
+//     // The text grows only as far as every reset time still fits beside its meter's name.
+//     const textScale = largestFittingScale(rowScale, (scale) => {
+//       g.style.setProperty('--row-scale', scale.toFixed(3));
+//       return labelsOnOneLine(g);
+//     });
+//     g.style.setProperty('--row-scale', textScale.toFixed(3));
+//   }
+// }
 
 function attachRowResizer(group, getGroups) {
   const handle = document.createElement('div');
@@ -906,12 +918,17 @@ if (typeof sb !== 'undefined') {
   if (sb.onThemeChanged) sb.onThemeChanged(applyFlyoutTheme);
 }
 
-// The same rule as the window's meterTone: amber from 80% (the default warning level),
-// because an account nearly at its limit still works, and red only at the limit itself.
-function barTone(pct) {
-  if (pct >= 100) return 'hot';
-  if (pct >= 80) return 'warn';
-  return 'good';
+// function barTone(pct) {
+//   if (pct >= 100) return 'hot';
+//   if (pct >= 80) return 'warn';
+//   return 'good';
+// }
+// The meter's colour is the one core sent with it (core/hooks.js meterTone, from the
+// person's own warning level for that window), the same as the window's meters. A meter
+// with no tone is grey, never a colour the panel guessed.
+function barTone(win) {
+  const tone = win?.tone;
+  return tone === 'ok' || tone === 'warn' || tone === 'bad' ? tone : 'off';
 }
 
 function formatResetInfo(win, now = Date.now()) {
@@ -1070,7 +1087,7 @@ function renderMeter(title, win, now = Date.now()) {
   const rawPct = Math.round(Number(win.usedPercent) || 0);
   const pct = Math.max(0, Math.min(100, rawPct));
   const leftPct = Math.max(0, 100 - rawPct);
-  const tone = barTone(pct);
+  const tone = barTone(win);
   const reached = rawPct >= 100 ? ' &middot; limit reached' : '';
   const resetInfo = formatResetInfo(win, now);
   wrap.innerHTML = `
@@ -1081,6 +1098,21 @@ function renderMeter(title, win, now = Date.now()) {
     <div class="bar ${tone}"><i style="width:${pct}%"></i></div>
   `;
   return wrap;
+}
+
+/**
+ * The height the panel asks for when it opens at its own size: every fixed row it draws (the
+ * title bar, the run-out link under it, the footer, and any row added later) plus the body's
+ * natural height, so the last card is never cut off under the footer. Adding up named rows
+ * missed the run-out link once it moved to a row of its own, and the panel opened short.
+ */
+function openingHeight(shell, body, naturalBodyH) {
+  let fixed = 0;
+  for (const row of shell?.children ?? []) {
+    if (row !== body) fixed += row.offsetHeight || 0;
+  }
+  // The shell's own edge, top and bottom, and a little room so no scroll bar flickers on.
+  return fixed + naturalBodyH + 4;
 }
 
 async function paint() {
@@ -1201,13 +1233,20 @@ async function paint() {
       if (a.person) {
         bindAccountHover(lbl, a.person);
       }
-      // The account's colour is one square before its name, as on the window's cards.
-      if (a.color) {
-        const dot = document.createElement('span');
-        dot.className = 'dot';
-        dot.style.background = a.color;
-        left.appendChild(dot);
-      }
+      // The account's colour is one square before its name, as on the window's cards. An
+      // account with no colour keeps the square's empty space, so every name in the tool's
+      // list starts at the same place.
+      // if (a.color) {
+      //   const dot = document.createElement('span');
+      //   dot.className = 'dot';
+      //   dot.style.background = a.color;
+      //   left.appendChild(dot);
+      // }
+      const dot = document.createElement('span');
+      dot.className = a.color ? 'dot' : 'dot no-color';
+      if (a.color) dot.style.background = a.color;
+      else dot.setAttribute('aria-hidden', 'true');
+      left.appendChild(dot);
       left.appendChild(lbl);
 
       // The words and their colour both come from core/tray.js, so a change of wording there
@@ -1335,12 +1374,9 @@ async function paint() {
   if (sb.flyoutResize && !model.maximized && !model.userSized && !model.userMoved) {
     body.classList.remove('fill-height', 'can-resize-rows');
     body.style.flex = '0 0 auto';
-    const headEl = document.querySelector('.flyout-head');
-    const footEl = document.querySelector('.flyout-foot');
     const naturalBodyH = body?.scrollHeight || 120;
     body.style.flex = '';
-    const desired = (headEl?.offsetHeight || 42) + naturalBodyH + (footEl?.offsetHeight || 42) + 4;
-    sb.flyoutResize(desired);
+    sb.flyoutResize(openingHeight(document.getElementById('shell'), body, naturalBodyH));
   }
   requestAnimationFrame(updateRowScales);
 }

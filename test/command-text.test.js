@@ -158,7 +158,7 @@ test('the window sends every result and failure core marks through the message t
   const page = withoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
   // assert.match(page, /if \(result && result\.command\) actionNote\(result\.windowDetail \|\| result\.detail, \{ command: result\.command \}\);\n\s+else toast\(result\.detail\);/, 'sign-out');
   assert.match(page, /if \(result && result\.openTerminal\) \{\n\s+actionNote\(result\.windowDetail \|\| result\.detail, \{ button: \{ label: 'Open terminal', run: \(\) => sb\.openTerminal\(result\.openTerminal\.bin, a\.id\) \} \}\);\n\s+\} else toast\(result\.detail\);/, 'sign-out');
-  assert.match(page, /toast\('Rule file added and synced to every tool\.'\);\n\s+\} else failureNote\(r\);/, 'Set up\'s Choose a rule file');
+  assert.match(page, /toast\('Rule file added and synced to every tool\.', 'ok'\);\n\s+\} else failureNote\(r\);/, 'Set up\'s Choose a rule file');
   const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   for (const channel of ['sb:rulesAddSource', 'sb:rulesSetSources', 'sb:rulesRestore']) {
     const from = main.indexOf(`ipcMain.handle('${channel}'`);

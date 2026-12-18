@@ -570,7 +570,7 @@ test('every page-level value the Local models page keeps is declared, with its s
 const STYLE_RUN = [
   '.hc.lm-server .hm b{display:block;font-weight:600;overflow-wrap:anywhere}',
   '.hc.lm-server .lm-actions{display:flex;gap:var(--sp-3);flex-wrap:wrap;margin-left:auto}',
-  '.hc.lm-model .lm-tag{color:var(--muted);font-size:var(--fs-xs);margin-left:var(--sp-2);overflow-wrap:anywhere}',
+  '.hc.lm-model .lm-tag{color:var(--muted);font-size:var(--fs-sm);margin-left:var(--sp-2);overflow-wrap:anywhere}',
   '.card-form.lm-form{margin:var(--sp-3) 0 var(--sp-1)}',
   '.card-form.lm-form input{flex:1 1 220px;min-width:0}',
   '.lm-form-note{color:var(--warn);font-size:var(--fs-sm);line-height:1.45;margin:var(--sp-2) var(--sp-1) 0;overflow-wrap:anywhere}',

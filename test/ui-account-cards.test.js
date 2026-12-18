@@ -33,7 +33,7 @@ const signedOut = () => ({ signedIn: false, level: 'warn', detail: 'Not signed i
 // main.js gives each tool its accounts' badges from core (core/state-tones.js accountBadge).
 const CLAUDE = { id: 'claude', name: 'Claude Code', installed: true, hasQuota: false, quotaNote: 'No reading here.', usageTitle: 'Usage not reported', canSignOut: true, followsLanes: false, activeAccountId: 'claude-work', badges: { 'claude-work': accountBadge({ current: true }) } };
 
-const HELPERS = ['el', 'esc', 'CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
+const HELPERS = ['el', 'esc', 'CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone', 'stripMeters', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
   'cardButton', 'cardArea', 'cardUsage', 'cardSignIn', 'setUsageSummary', 'showUsageState', 'accountBadge', 'attachMenu', 'closeMenus',
   'cardStateMark', 'cardLines', 'placeMenu', 'accountCard', 'ADD_ACCOUNT_NOTE', 'signInWaitCard', 'answerSignInWait', 'signInWatches',
   'watchSignInWait', 'themeChoiceStep', 'runOutChoiceGroup', 'antigravityInstallButton', 'antigravityShelfRow', 'MARK', 'healthCheckRow',
@@ -277,6 +277,7 @@ test('a signed-out card draws core\'s view: the state beside the name, Sign in, 
     header.account-head.stacked on:click
       div.head-row
         div.account-title
+          span.account-dot.no-color aria-hidden=true
           h3.account-name id=account-claude-claude-personal "Personal"
           span.state.warn
             i
@@ -709,10 +710,12 @@ test('Accounts draws each card from core, the waiting cards above Add, and Antig
 
 test('Desktop apps has no Terminals strip, and its note says where Open terminal went, for a tool with an account card or without (its card on Command-line tools, or the tray menu)', () => {
   const apps = lift('renderApps');
-  // The note is long, so it folds under How this works (noteFold) and the apps come first.
-  assert.ok(apps.includes("  panel.appendChild(noteFold(APPS_NOTE));\n  realPanel.replaceChildren(...panel.childNodes);\n"));
+  // Open terminal's one line stays in plain sight; the rest is long, so it folds under How
+  // this works (noteFold) and the apps come first.
+  assert.ok(apps.includes("  panel.appendChild(el('p', 'panelnote', APPS_TERMINAL_NOTE));\n  panel.appendChild(noteFold(APPS_NOTE));\n  realPanel.replaceChildren(...panel.childNodes);\n"));
   assert.doesNotMatch(apps, /fillTerminals\(|'grouphead', 'Open terminal'|A terminal button opens/);
-  assert.equal(lift('APPS_NOTE'), "const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it. A tool with no account card opens from Open terminal on its card on Command-line tools, or from Open a terminal in the tray menu.';");
+  assert.equal(lift('APPS_TERMINAL_NOTE'), "const APPS_TERMINAL_NOTE = 'To open a tool in a terminal, use Open terminal on its account card on Accounts: it opens that tool on that account in a new terminal. Only that window uses it.';");
+  assert.equal(lift('APPS_NOTE'), "const APPS_NOTE = 'An app that keeps each account in its own data folder can open on any of them from the arrow beside Launch, which can also add another folder. Switchboard only names the folder on the command line: signing in is still done in the app itself, and a running application is never touched. A green dot on an app means a process of it is running right now. A tool with no account card opens from Open terminal on its card on Command-line tools, or from Open a terminal in the tray menu.';");
 });
 
 test('Health draws every check through the row that carries its fix', () => {
@@ -744,10 +747,6 @@ test('the stylesheet rules the account card work added are pinned whole', () => 
     '  .state i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto}',
     '  .state.warn,.state.bad,.state.off,.state.unknown{color:var(--tone)}',
     '  .state + .state{margin-left:var(--sp-4)}',
-    '  .details-btn{font:inherit;font-size:var(--fs-sm);font-weight:500;min-height:var(--btn-h);border:0;background:none;color:var(--muted);padding:0 0 0 var(--sp-1);cursor:pointer;display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}',
-    '  .details-btn:hover{color:var(--accent)}',
-    '  .details-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}',
-    '  .details-btn[aria-expanded="true"] svg{transform:rotate(180deg)}',
     '  .menu-holder{display:inline-flex}',
     '  .menu.floating{position:fixed;left:auto}',
     '  /* A sign-in being waited for, and what to do once it lands. */',

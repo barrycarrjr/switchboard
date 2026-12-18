@@ -67,7 +67,7 @@ import { accountNote, colorDotBitmap, loginStatesFrom, noteSaysOut, trayFlyoutMo
 import { readUserEnv, readMachineEnv } from '../core/env.js';
 import { dataDir, samePath, writeJsonAtomic } from '../core/paths.js';
 import { CONFIG_SIZE_LIMIT, buildBackupConfig, configSummary, keepLocalEnv, parseSwitchboardConfig, settingsFromConfig } from '../core/config.js';
-import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
+import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, loadAlertMemory, saveAlertMemory, withMeterTones } from '../core/hooks.js';
 import { createGatewayServer, gatewayRecordFacts, makeAccessKeyForWindow, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
 import { createRulesWatcher, loadRulesSources, planRulesSetup, rulesNeeds, saveRulesSources, sourcesOutsideSharedFolder, stateAfterSync, syncRules } from '../core/rules-sync.js';
 import { createSkillsWatcher, setSkillState, skillsNeeds, syncSkills } from '../core/skills-sync.js';
@@ -1638,7 +1638,7 @@ ipcMain.handle('sb:trayFlyoutState', () => {
   const isMaximized = Boolean(flyoutWin && !flyoutWin.isDestroyed() && flyoutWin.isMaximized());
   const savedBounds = restorableFlyoutBounds();
   return {
-    ...trayFlyoutModel({ ...inputs, accounts, quotas, signedIn, notes }),
+    ...trayFlyoutModel({ ...inputs, accounts, quotas, signedIn, notes, thresholds: s.thresholds }),
     pinned: Boolean(s.flyoutPinned),
     maximized: isMaximized,
     userMoved: Boolean(savedBounds.userMoved),
@@ -2947,7 +2947,7 @@ ipcMain.handle('sb:removeCustomApp', (_e, appId) => {
 ipcMain.handle('sb:antigravityQuota', async (_e, force = false) => {
   const reading = await getAntigravityQuota(force);
   trayFacts.antigravityQuota = reading;
-  return reading;
+  return withMeterTones(reading, loadSettings().thresholds);
 });
 
 // ipcMain.handle('sb:antigravity', () => antigravityPresence());
@@ -3142,7 +3142,8 @@ ipcMain.handle('sb:quota', async (_e, accountId, force = false) => {
   // rather than waiting for the next cache-only tray pass or asking the provider again.
   trayFacts.quotas = { ...trayFacts.quotas, [account.id]: result };
   refreshTray();
-  return result;
+  // Each meter carries its colour from the person's warning levels (core/hooks.js).
+  return withMeterTones(result, loadSettings().thresholds);
 });
 
 ipcMain.handle('sb:setUsageSource', async (_e, accountId) => {

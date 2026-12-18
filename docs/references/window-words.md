@@ -43,6 +43,9 @@ the window, the Usage Monitor, the tray or a notice. It checks:
   retired helper cannot keep a one line counted as drawn after nothing draws it. Three
   older ones that were already uncalled before the redesign (barClass, mcpChip and
   customizationClientChip) are named in the test and let stay.
+- That each one line in the tables below is in plain sight: one found only inside a long
+  explanation the window folds under "How this works" (or another fold title) counts as not
+  shown, so folding a promised line fails the check.
 
 It reads words between tags, the title, placeholder, aria-label and alt attributes, and
 string literals that read like words. It leaves alone ids, class names, function names,

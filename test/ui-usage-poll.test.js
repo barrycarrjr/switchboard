@@ -381,7 +381,7 @@ function accountsDrawing({ tools = ['claude', 'codex', 'gemini'] } = {}) {
     const fits = (n) => (m[1] === 'section' ? n.tag === 'section' : n.className.split(' ').includes('tool-row')) && n.getAttribute(m[2]) === m[3];
     return realPanel.querySelectorAll('*').find(fits) ?? null;
   };
-  const names = ['el', 'esc', 'cardButton', 'ADD_ACCOUNT_NOTE', 'addAccountForm', 'accountsOpen', 'foldRow', 'shelfNote', 'shelfSection',
+  const names = ['el', 'esc', 'cardButton', 'ADD_ACCOUNT_NOTE', 'addAccountForm', 'accountsOpen', 'CARD_CHEVRON', 'foldToggle', 'foldRow', 'shelfNote', 'shelfSection',
     'toolSection', 'splitToolsByPresence', 'reopenAddForms', 'editingIn', 'keepFocus', 'signInSignature', 'listOrderSignature',
     'refreshAccountsIfChanged', 'renderAccounts', 'addAccountTarget', 'openAddAccount'];
   const src = `let drawnSignIns = null;\nlet drawnOrder = null;\nlet t3Colors = {};\nlet gettingStartedShow = null;\n${names.map(lifter(HTML)).join('\n')}\nreturn { ${names.join(', ')} };`;
@@ -395,13 +395,13 @@ function accountsDrawing({ tools = ['claude', 'codex', 'gemini'] } = {}) {
   };
 }
 
-test('every drawing of Accounts, the minute check included, draws an opened "+ Add another tool" list and an open add form again, with the name typed in it and the keyboard back in its box', async () => {
+test('every drawing of Accounts, the minute check included, draws an opened "Add another tool" list and an open add form again, with the name typed in it and the keyboard back in its box', async () => {
   const page = accountsDrawing();
   await page.renderAccounts();
   const shelfList = () => byClass(page.panel, 'tool-shelf')[0];
   const nameBox = () => byClass(page.panel, 'account-name-input')[0];
   assert.equal(shelfList().classList.contains('open'), false, 'drawn closed while a tool has accounts');
-  await button(page.panel, '+ Add another tool').click();
+  await button(page.panel, 'Add another tool').click();
   await button(page.panel, '+ Add Claude Code account').click();
   const typed = nameBox();
   assert.equal(page.document.activeElement, typed, 'the form opens with the keyboard in its box');
@@ -416,7 +416,7 @@ test('every drawing of Accounts, the minute check included, draws an opened "+ A
   await settle();
   assert.notEqual(nameBox(), typed, 'the page was drawn again');
   assert.equal(shelfList().classList.contains('open'), true, 'the list the person opened is open in the new drawing');
-  assert.equal(button(page.panel, 'Hide other tools').attrs['aria-expanded'], 'true');
+  assert.equal(button(page.panel, 'Add another tool').attrs['aria-expanded'], 'true');
   assert.equal(nameBox().value, 'Work', 'the form is open again with the name typed in it');
   assert.equal(button(page.panel, '+ Add Claude Code account'), undefined, 'in place of its button');
   assert.notEqual(page.document.activeElement, details);
@@ -435,7 +435,7 @@ test('every drawing of Accounts, the minute check included, draws an opened "+ A
 
   // What the person closes stays closed.
   await button(page.panel, 'Cancel').click();
-  await button(page.panel, 'Hide other tools').click();
+  await button(page.panel, 'Add another tool').click();
   await page.renderAccounts();
   assert.equal(byClass(page.panel, 'add-account-form').length, 0, 'a cancelled form is not drawn again');
   assert.ok(button(page.panel, '+ Add Claude Code account'));
@@ -450,7 +450,7 @@ test('with nothing registered, the tool list is drawn open until the person clos
   assert.equal(shelfList().classList.contains('open'), true, 'the catalogue is the page');
   await page.renderAccounts();
   assert.equal(shelfList().classList.contains('open'), true);
-  await button(page.panel, 'Hide other tools').click();
+  await button(page.panel, 'Add another tool').click();
   await page.renderAccounts();
   assert.equal(shelfList().classList.contains('open'), false);
 });
@@ -462,7 +462,7 @@ test('"Add account" on a Tools card opens its tool\'s add form on Accounts, and 
   const row = (id) => byClass(page.panel, 'tool-row').find((r) => r.getAttribute('data-tool') === id);
   const nameBox = () => byClass(page.panel, 'account-name-input')[0];
 
-  // Gemini CLI has no account yet, so it is a row inside the folded "+ Add another tool" list.
+  // Gemini CLI has no account yet, so it is a row inside the folded "Add another tool" list.
   assert.equal(shelfList().classList.contains('open'), false);
   await page.openAddAccount({ id: 'gemini', name: 'Gemini CLI' });
   assert.equal(shelfList().classList.contains('open'), true, 'the list is opened');
@@ -485,7 +485,7 @@ test('"Add account" on a Tools card opens its tool\'s add form on Accounts, and 
   assert.equal(button(page.panel, '+ Add Claude Code account'), undefined);
 });
 
-test('a form open for a tool with no section is drawn again at the button it was opened at: Getting started\'s or its row under "+ Add another tool"', () => {
+test('a form open for a tool with no section is drawn again at the button it was opened at: Getting started\'s or its row under "Add another tool"', () => {
   for (const inShelf of [false, true]) {
     const page = accountsDrawing();
     const { document } = page;
@@ -505,10 +505,10 @@ test('a form open for a tool with no section is drawn again at the button it was
 });
 
 test('two controls with the same label in one place keep the keyboard on the same one through a drawing, and on neither when their number changes', async () => {
-  // Every row under "+ Add another tool" has an "Add account" button, in no card of its own.
+  // Every row under "Add another tool" has an "Add account" button, in no card of its own.
   const page = accountsDrawing({ tools: ['claude', 'codex', 'gemini'] });
   await page.renderAccounts();
-  await button(page.panel, '+ Add another tool').click();
+  await button(page.panel, 'Add another tool').click();
   const rowButton = (name) => byClass(page.panel, 'tool-row').find((row) => row.textContent.startsWith(name)).children[1];
   const gemini = rowButton('Gemini CLI');
   gemini.focus();
@@ -656,7 +656,7 @@ test('a usage card read again by the minute check keeps the keyboard on the butt
 /* --------------------- the reading against the clock ------------------------ */
 
 const USAGE_HELPERS = [
-  'meterTone', 'barClass', 'fmtAccountTime', 'setUsageSummary', 'showUsageState',
+  'meterTone', 'stripMeters', 'barClass', 'fmtAccountTime', 'setUsageSummary', 'showUsageState',
   'quotaProblemLabel', 'quotaSourceRow', 'renderUsageWindows',
 ];
 
@@ -664,13 +664,20 @@ function drawn(now) {
   const { renderUsageWindows, createElement } = load(USAGE_HELPERS, ['renderUsageWindows']);
   const host = createElement('div');
   const summary = createElement('span');
+  // The five-hour and weekly meters are the card's strip, so the Usage area lists the rest:
+  // here a model's own week, which carries the reset being checked.
   const reading = {
-    windows: [{ key: 'session', label: 'Session (5h)', usedPercent: 23, resetsAt: Date.parse('2026-08-31T17:49:00Z') }],
+    windows: [
+      { key: 'session', label: 'Session (5h)', usedPercent: 10 },
+      { key: 'week', label: 'Week (all models)', usedPercent: 5 },
+      { key: 'week_opus', label: 'Week (Opus)', usedPercent: 23, resetsAt: Date.parse('2026-08-31T17:49:00Z') },
+    ],
     source: 'token',
     vendor: 'Anthropic',
     observedAt: Date.parse('2026-08-31T16:51:00Z'),
   };
   assert.equal(renderUsageWindows(host, summary, reading, null, now), true);
+  assert.equal(host.children[0].children.length, 1, 'only the meter the strip does not show');
   const metric = host.children[0].children[0];
   const line = metric.children.find((c) => String(c.className).startsWith('quota-reset'));
   assert.ok(line, 'the card states when the window turns over');
@@ -709,7 +716,7 @@ test('a window that has turned over no longer headlines the card', () => {
   };
 
   renderUsageWindows(host, summary, reading, null, now);
-  assert.equal(summary.textContent, 'Week (all models): 40% used', 'the spent session has reset, so the week is where it stands');
+  assert.equal(summary.textContent, '', 'the strip shows both meters, so the Usage heading does not say one of them a second time');
 
   renderUsageWindows(host, summary, { ...reading, windows: [session] }, null, now);
   assert.equal(summary.textContent, 'Reset since this reading', 'no figure left that describes a running window');
@@ -720,4 +727,25 @@ test('the moment of drawing is the caller\'s to state, so the verdict cannot be 
   const before = drawn(Date.parse('2026-08-31T17:48:59Z'));
   const after = drawn(Date.parse('2026-08-31T17:49:01Z'));
   assert.notEqual(before.textContent, after.textContent, 'two seconds either side of the turnover read differently');
+});
+
+test('an open card says each reading once: the strip shows its meters, and the Usage area neither headlines nor lists them again', () => {
+  const { renderUsageWindows, createElement } = load(USAGE_HELPERS, ['renderUsageWindows']);
+  const host = createElement('div');
+  const summary = createElement('span');
+  const reading = {
+    windows: [
+      { key: 'session', label: 'Five-hour', usedPercent: 30 },
+      { key: 'week', label: 'Week (all models)', usedPercent: 18 },
+      { key: 'week_sonnet', label: 'Week (Sonnet)', usedPercent: 4 },
+      { key: 'extra', label: 'Extra usage', usedPercent: null, valueLabel: 'Not enabled' },
+    ],
+    source: 'token',
+    vendor: 'Anthropic',
+    observedAt: Date.now(),
+  };
+  renderUsageWindows(host, summary, reading);
+  assert.equal(summary.textContent, '', 'no "Week (all models): 18% used" heading over the strip that says it');
+  const labels = host.children[0].children.map((m) => m.children[0].children[0].innerHTML);
+  assert.deepEqual(labels, ['Week (Sonnet)', 'Extra usage'], 'only what the strip does not show');
 });

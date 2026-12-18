@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir, writeJsonAtomic } from './paths.js';
 import { toolName } from './providers.js';
+import { stateTone } from './state-tones.js';
 
 /**
  * Default thresholds for notifications, in integer percentages (0-100).
@@ -28,6 +29,45 @@ export function normalizeThresholds(input) {
     if (!Number.isNaN(num) && num >= 1 && num <= 100) clean[k] = num;
   }
   return clean;
+}
+
+/**
+ * The warning level that applies to one usage meter: the person's own level for that window
+ * (Settings, General: the five-hour one and the weekly one), the same level the alerts use.
+ * A meter with no level of its own (a model's own week, a monthly allowance, a Gemini bucket)
+ * takes the five-hour level when it is a five-hour window and the weekly level otherwise, so
+ * every meter has one.
+ */
+export function warningLevel(win, thresholds) {
+  const levels = normalizeThresholds(thresholds);
+  const key = String(win?.key ?? '');
+  if (Number.isFinite(levels[key])) return levels[key];
+  const name = `${win?.label ?? ''} ${key}`.toLowerCase();
+  return /five-hour|5h|5-hour|session/.test(name) ? levels.session : levels.week;
+}
+
+/**
+ * The colour of a usage meter, the one rule the window's meters and the Usage Monitor's both
+ * draw: green below the person's warning level for that window, amber from it, because an
+ * account nearly at its limit still works, and red only once the limit is reached, when it
+ * does not. A meter with no percentage has no tone (null) and is drawn grey.
+ */
+export function meterTone(win, thresholds) {
+  const used = Number(win?.usedPercent);
+  if (win?.usedPercent == null || !Number.isFinite(used)) return null;
+  if (used >= 100) return stateTone('limit-reached');
+  if (used >= warningLevel(win, thresholds)) return stateTone('nearly-at-limit');
+  return stateTone('usage-has-room');
+}
+
+/**
+ * A usage reading with each meter's colour on it (`tone`, from meterTone), as the window is
+ * sent it, so the page draws core's colour and decides none itself. Anything that is not a
+ * reading with meters comes back as it was.
+ */
+export function withMeterTones(reading, thresholds) {
+  if (!reading || typeof reading !== 'object' || !Array.isArray(reading.windows)) return reading;
+  return { ...reading, windows: reading.windows.map((w) => (w && typeof w === 'object' ? { ...w, tone: meterTone(w, thresholds) } : w)) };
 }
 
 /**

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withMeterTones } from '../core/hooks.js';
 
 const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
 
@@ -64,7 +65,7 @@ function makeDom() {
 }
 
 function load(deps, returns) {
-  const src = [...[...deps, 'safeColor', 'colorDot', 'accountDot', 'CARD_CHEVRON', 'meterTone'].filter((n, i, a) => a.indexOf(n) === i).map(lift), `return { ${returns.join(', ')} };`].join('\n\n');
+  const src = [...[...deps, 'safeColor', 'colorDot', 'accountDot', 'CARD_CHEVRON', 'meterTone', 'stripMeters'].filter((n, i, a) => a.indexOf(n) === i).map(lift), `return { ${returns.join(', ')} };`].join('\n\n');
   const { document, createElement } = makeDom();
   const api = new Function('document', 'el', 'esc', src)(
     document,
@@ -86,13 +87,14 @@ test('updateAccountBar renders stacked dual bars for session (5h) and weekly usa
   const { updateAccountBar, createElement } = load(['updateAccountBar'], ['updateAccountBar']);
   const barEl = createElement('div');
 
-  const reading = {
+  // The reading as the window is sent it, each meter with core's colour on it.
+  const reading = withMeterTones({
     windows: [
       { key: 'session', label: 'Session (5h)', usedPercent: 29 },
       { key: 'week', label: 'Week (all models)', usedPercent: 10 },
       { key: 'extra', label: 'Extra usage', usedPercent: 80 },
     ],
-  };
+  }, { session: 80, week: 85 });
 
   updateAccountBar(barEl, reading);
   assert.equal(barEl.style.display, 'block');
@@ -104,7 +106,7 @@ test('updateAccountBar renders stacked dual bars for session (5h) and weekly usa
   const head0 = row0.children[0];
   const bar0 = row0.children[1];
   assert.equal(head0.className, 'account-meter-head');
-  assert.equal(head0.children[0].className, 'account-meter-left good');
+  assert.equal(head0.children[0].className, 'account-meter-left ok');
   assert.equal(head0.children[0].children[0].textContent, 'Session (5h):');
   assert.equal(head0.children[0].children[1].textContent, ' 29%');
   assert.equal(head0.children[0].children[2].textContent, ' used');
@@ -119,7 +121,7 @@ test('updateAccountBar renders stacked dual bars for session (5h) and weekly usa
   const head1 = row1.children[0];
   const bar1 = row1.children[1];
   assert.equal(head1.className, 'account-meter-head');
-  assert.equal(head1.children[0].className, 'account-meter-left good');
+  assert.equal(head1.children[0].className, 'account-meter-left ok');
   assert.equal(head1.children[0].children[0].textContent, 'Week (all models):');
   assert.equal(head1.children[0].children[1].textContent, ' 10%');
   assert.equal(head1.children[0].children[2].textContent, ' used');
@@ -129,41 +131,34 @@ test('updateAccountBar renders stacked dual bars for session (5h) and weekly usa
   assert.equal(bar1.children[0].style.width, '10%');
 });
 
-test('updateAccountBar shows warn tone from 80% used (the default warning level) and hot tone only at the limit', () => {
+test('updateAccountBar draws each meter in the tone core sent: amber from the person\'s own warning level for that window, red only at the limit', () => {
   const { updateAccountBar, createElement } = load(['updateAccountBar'], ['updateAccountBar']);
   const barEl = createElement('div');
+  const drawn = (key, label, usedPercent, thresholds) => {
+    updateAccountBar(barEl, withMeterTones({ windows: [{ key, label, usedPercent }] }, thresholds));
+    const row = barEl.children[0];
+    assert.equal(row.children[1].className, `bar quota-bar ${row.children[0].children[0].className.split(' ')[1]}`, 'the words and the bar agree');
+    return row.children[0].children[0].className.split(' ')[1];
+  };
+  const defaults = { session: 80, week: 85 };
+  assert.equal(drawn('session', 'Five-hour', 79, defaults), 'ok');
+  assert.equal(drawn('session', 'Five-hour', 80, defaults), 'warn', 'the five-hour warning level');
+  assert.equal(drawn('session', 'Five-hour', 99, defaults), 'warn', 'nearly at the limit still works: amber, not red');
+  assert.equal(drawn('session', 'Five-hour', 100, defaults), 'bad', 'the limit reached');
+  assert.equal(drawn('week', 'Week (all models)', 84, defaults), 'ok', 'the weekly level is its own, 85% by default');
+  assert.equal(drawn('week', 'Week (all models)', 85, defaults), 'warn');
+  assert.equal(drawn('session', 'Five-hour', 60, { session: 60, week: 85 }), 'warn', 'a person who set 60% sees amber at 60%');
+  assert.equal(drawn('week_sonnet', 'Week (Sonnet)', 84, defaults), 'ok', 'a meter with no level of its own takes the weekly one');
 
-  // 80% used -> warn
-  updateAccountBar(barEl, {
-    windows: [{ key: 'session', label: 'Session (5h)', usedPercent: 80 }],
-  });
-  const rowWarn = barEl.children[0];
-  assert.equal(rowWarn.children[0].children[0].className, 'account-meter-left warn');
-  assert.equal(rowWarn.children[1].className, 'bar quota-bar warn');
-  assert.equal(rowWarn.children[1].children[0].style.width, '80%');
-  assert.equal(rowWarn.children[0].children[0].children[1].textContent, ' 80%');
-  assert.equal(rowWarn.children[0].children[0].children[2].textContent, ' used');
-  assert.match(rowWarn.children[0].children[1].textContent, /20% left/);
-
-  // 96% used still works: amber, not red
-  updateAccountBar(barEl, {
-    windows: [{ key: 'session', label: 'Session (5h)', usedPercent: 96 }],
-  });
-  const rowNearly = barEl.children[0];
-  assert.equal(rowNearly.children[0].children[0].className, 'account-meter-left warn');
-  assert.equal(rowNearly.children[1].className, 'bar quota-bar warn');
-
-  // 100% used -> hot: the limit is reached
-  updateAccountBar(barEl, {
-    windows: [{ key: 'session', label: 'Session (5h)', usedPercent: 100 }],
-  });
+  updateAccountBar(barEl, withMeterTones({ windows: [{ key: 'session', label: 'Five-hour', usedPercent: 100 }] }, defaults));
   const rowHot = barEl.children[0];
-  assert.equal(rowHot.children[0].children[0].className, 'account-meter-left hot');
-  assert.equal(rowHot.children[1].className, 'bar quota-bar hot');
   assert.equal(rowHot.children[1].children[0].style.width, '100%');
   assert.equal(rowHot.children[0].children[0].children[1].textContent, ' 100%');
-  assert.equal(rowHot.children[0].children[0].children[2].textContent, ' used');
   assert.match(rowHot.children[0].children[1].textContent, /0% left/);
+
+  // A reading that came with no tone is grey, never a colour the page worked out.
+  updateAccountBar(barEl, { windows: [{ key: 'session', label: 'Five-hour', usedPercent: 100 }] });
+  assert.equal(barEl.children[0].children[1].className, 'bar quota-bar off');
 });
 
 test('updateAccountBar hides bar when no windows report percentage', () => {
@@ -186,7 +181,7 @@ test('cardShell includes toggle button and toggles compact mode on header click'
   const tog = titleRow.children.find((c) => c.className === 'account-head-toggle');
 
   assert.ok(tog, 'toggle button exists in title row');
-  assert.match(tog.innerHTML, /^<svg /, 'the same chevron as Details');
+  assert.match(tog.innerHTML, /^Details<svg /, 'Details and its chevron, the same fold control as on every account card');
   assert.equal(tog.attrs?.['aria-expanded'] ?? tog.getAttribute?.('aria-expanded'), 'true');
 
   // Toggle via tog click
