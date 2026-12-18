@@ -14,10 +14,10 @@ export const THEME_LABELS = {
 };
 
 /**
- * The next appearance mode when pressing the top-bar theme button in the window or the Usage
- * Monitor. Starting from Match Windows, the first press always flips the visible theme right
- * away (Light when Windows is dark, Dark when Windows is light), the second press flips to
- * the opposite fixed theme, and the third press returns to Match Windows.
+ * The next appearance mode when pressing the title-bar Appearance button in the window or the
+ * Usage Monitor. Starting from Match Windows, the first press always flips the visible theme
+ * right away (Light when Windows is dark, Dark when Windows is light), the second press flips
+ * to the opposite fixed theme, and the third press returns to Match Windows.
  */
 export function nextThemeMode(mode, systemTheme = 'light') {
   const valid = THEME_MODES.includes(mode) ? mode : 'system';
@@ -29,7 +29,22 @@ export function nextThemeMode(mode, systemTheme = 'light') {
 }
 
 /**
- * Everything a window needs to apply the current appearance and label its top-bar theme
+ * Electron's nativeTheme.shouldUseDarkColors reports the forced theme once themeSource is set
+ * to 'light' or 'dark', rather than Windows' own setting. Record Windows' setting while
+ * themeSource is still 'system' (before forcing a fixed theme at startup, and whenever Match
+ * Windows is active) so the title-bar Appearance button reaches all three choices.
+ */
+export function readSystemTheme(nativeTheme, remembered = null) {
+  const source = nativeTheme?.themeSource || 'system';
+  if (source === 'system' && typeof nativeTheme?.shouldUseDarkColors === 'boolean') {
+    return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  }
+  if (remembered === 'dark' || remembered === 'light') return remembered;
+  return nativeTheme?.shouldUseDarkColors ? 'dark' : 'light';
+}
+
+/**
+ * Everything a window needs to apply the current appearance and label its title-bar Appearance
  * button, decided once in core so both windows and Settings, General agree.
  */
 export function themeToggleInfo({ theme = 'system', systemTheme = 'light' } = {}) {

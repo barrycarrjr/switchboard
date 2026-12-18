@@ -239,6 +239,9 @@
     stroke-linejoin: round;
     pointer-events: none;
   }
+  #btnTheme svg {
+    stroke-width: 2.6;
+  }
   .win-btn:hover {
     background: rgba(148, 163, 184, 0.16);
     color: var(--ink);
@@ -317,6 +320,7 @@
     flex-shrink: 0;
   }
   .prov-group {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
@@ -749,7 +753,8 @@ function naturalGroupMetrics(g) {
   const cols = Math.max(1, Math.min(cardCount, Math.floor((listW + 8) / 328)));
   const gridRows = Math.max(1, Math.ceil(cardCount / cols));
   const baseListH = gridRows * baseCardH + Math.max(0, gridRows - 1) * 8;
-  const baseGroupH = 26 + baseListH;
+  // Includes the 26 px heading row and the 16 px drag-bar row (10 px bar + 6 px flex gap).
+  const baseGroupH = 26 + baseListH + 16;
   return { metersCount, baseCardH, gridRows, baseListH, baseGroupH, listEl, firstCard: cards[0] };
 }
 
@@ -760,11 +765,11 @@ function naturalGroupMetrics(g) {
 // }
 
 /**
- * When the Usage Monitor is maximised or stretched taller than its natural compact height,
- * each tool's row shares out the spare height according to its saved weight (with a drag bar
- * under each row to adjust that share) and scales up its cards, text, bars and padding to fit
- * the larger display without wrapping a meter's reset time onto a second line unless needed.
- * At its compact docked height, every row stays at scale 1 and the drag bars stay hidden.
+ * When the Usage Monitor is maximised or sized taller by hand with genuine spare room, each
+ * tool's row shares out the extra height according to its saved weight (with a drag bar under
+ * each row to adjust that share) and scales up its cards, text, bars and padding only as far
+ * as the row still fits its allocated box without overlapping the next row. When opened from
+ * the tray at its own compact size, every row stays at scale 1 and the drag bars stay hidden.
  */
 function updateRowScales() {
   const body = document.getElementById('body');
@@ -772,52 +777,110 @@ function updateRowScales() {
   const groups = Array.from(document.querySelectorAll('.prov-group'));
   if (!body || !groups.length) return;
 
-  const metrics = groups.map((g) => ({ g, ...naturalGroupMetrics(g) }));
-  for (const { g, baseGroupH } of metrics) {
-    g.style.setProperty('--base-group-h', `${baseGroupH}px`);
+  body.classList.remove('fill-height', 'can-resize-rows');
+  for (const g of groups) {
+    if (typeof g.style.removeProperty === 'function') g.style.removeProperty('--base-group-h');
+    else g.style.setProperty('--base-group-h', 'auto');
+    g.style.setProperty('--row-scale', '1');
+    g.style.setProperty('--bar-scale', '1');
+    g.style.setProperty('--pad-scale', '1');
+    g.style.setProperty('--head-scale', '1');
   }
-  let otherChildrenH = 0;
-  for (const child of Array.from(body.children || [])) {
-    if (!child.classList?.contains('prov-group')) {
-      otherChildrenH += (child.offsetHeight || 0) + 8;
-    }
-  }
-  const resizersH = groups.length * 8;
-  const totalNaturalH = otherChildrenH + metrics.reduce((sum, m) => sum + m.baseGroupH, 0) + Math.max(0, groups.length - 1) * 8 + resizersH + 24;
-  const isMax = Boolean(shell?.classList.contains('maximized'));
-  const hasSurplusSpace = isMax || (body.clientHeight > totalNaturalH + 20);
 
-  if (!hasSurplusSpace) {
-    body.classList.remove('fill-height', 'can-resize-rows');
-    for (const { g } of metrics) {
-      g.style.setProperty('--row-scale', '1');
-      g.style.setProperty('--bar-scale', '1');
-      g.style.setProperty('--pad-scale', '1');
-      g.style.setProperty('--head-scale', '1');
-    }
+  const isMax = Boolean(shell?.classList.contains('maximized'));
+  const isCustomSized = Boolean(shell?.classList.contains('custom-sized'));
+  if (!isMax && !isCustomSized) return;
+
+  // Measure every row's real unscaled DOM height with the drag bars shown and fill-height off,
+  // so wrapped headings, wrapped narrow-width meters and the 16 px drag bars are all counted
+  // and no previous scale can feed into the next calculation.
+  body.classList.add('can-resize-rows');
+  const measured = new Map();
+  const metrics = groups.map((g) => {
+    const fallback = naturalGroupMetrics(g);
+    const naturalGroupH = g.offsetHeight > 0 ? g.offsetHeight : fallback.baseGroupH;
+    const naturalListH = fallback.listEl?.offsetHeight > 0
+      ? fallback.listEl.offsetHeight
+      : (fallback.listEl?.clientHeight > 0 ? fallback.listEl.clientHeight : fallback.baseListH);
+    const naturalOneLine = labelsOnOneLine(g);
+    measured.set(g, naturalGroupH);
+    return { g, ...fallback, naturalGroupH, naturalListH, naturalOneLine };
+  });
+
+  const cs = typeof getComputedStyle === 'function' ? getComputedStyle(body) : null;
+  const padV = cs ? (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) : 20;
+  const bodyGap = cs ? (parseFloat(cs.rowGap || cs.gap) || 0) : 8;
+  const childHeights = Array.from(body.children || [])
+    .map((child) => (measured.has(child) ? measured.get(child) : (child.offsetHeight || 0)))
+    .filter((h) => h > 0);
+  const totalNaturalH = padV
+    + childHeights.reduce((sum, h) => sum + h, 0)
+    + Math.max(0, childHeights.length - 1) * bodyGap;
+
+  if (body.clientHeight < totalNaturalH + 12) {
+    body.classList.remove('can-resize-rows');
     return;
   }
 
-  body.classList.add('fill-height', 'can-resize-rows');
-  for (const { g, baseCardH, gridRows, listEl, firstCard } of metrics) {
-    const actualListH = listEl?.clientHeight || (g.clientHeight - 28);
-    const perRowCardH = Math.max(baseCardH, (actualListH - Math.max(0, gridRows - 1) * 8) / gridRows);
-    const cardW = firstCard?.clientWidth || g.clientWidth || 360;
-    const ratio = Math.max(1, perRowCardH / baseCardH);
+  for (const { g, naturalGroupH } of metrics) {
+    g.style.setProperty('--base-group-h', `${naturalGroupH}px`);
+  }
+  body.classList.add('fill-height');
+
+  // Read each group's flex-allocated height and resting bottom edge while all scales are
+  // still 1, before growing text or bars can push internal content past the allocated box.
+  const allocations = metrics.map((m) => {
+    const allocGroupH = m.g.clientHeight > 0 ? m.g.clientHeight : m.naturalGroupH;
+    const nonListH = Math.max(0, m.naturalGroupH - m.naturalListH);
+    const allocListH = m.listEl?.clientHeight > 0 ? m.listEl.clientHeight : Math.max(m.naturalListH, allocGroupH - nonListH);
+    const cardW = m.firstCard?.clientWidth || m.g.clientWidth || 360;
+    const last = m.g.lastElementChild;
+    const maxScrollH = Math.max(allocGroupH, m.g.scrollHeight || 0);
+    const maxLastBottom = last && typeof last.offsetTop === 'number' && typeof last.offsetHeight === 'number'
+      ? Math.max(allocGroupH, last.offsetTop + last.offsetHeight)
+      : allocGroupH;
+    return { ...m, allocGroupH, allocListH, cardW, maxScrollH, maxLastBottom };
+  });
+
+  const fitsAllocatedBox = (g, maxScrollH, maxLastBottom) => {
+    if (g.scrollHeight && g.scrollHeight > maxScrollH + 1) return false;
+    const last = g.lastElementChild;
+    if (last && typeof last.offsetTop === 'number' && typeof last.offsetHeight === 'number') {
+      if (last.offsetTop + last.offsetHeight > maxLastBottom + 1) return false;
+    }
+    return true;
+  };
+
+  for (const { g, naturalListH, naturalOneLine, allocListH, cardW, maxScrollH, maxLastBottom } of allocations) {
+    const ratio = Math.max(1, allocListH / Math.max(1, naturalListH));
     const maxScaleByWidth = Math.max(1, Math.min(1.9, cardW / 305));
-    const rowScale = Math.max(1, Math.min(maxScaleByWidth, 1 + Math.max(0, ratio - 1) * 0.48));
-    const barScale = Math.max(1, Math.min(2.7, 1 + Math.max(0, ratio - 1) * 0.72));
-    const padScale = Math.max(1, Math.min(1.85, 1 + Math.max(0, ratio - 1) * 0.42));
-    const headScale = Math.max(1, Math.min(1.35, 1 + Math.max(0, ratio - 1) * 0.22));
-    g.style.setProperty('--bar-scale', barScale.toFixed(3));
-    g.style.setProperty('--pad-scale', padScale.toFixed(3));
-    g.style.setProperty('--head-scale', headScale.toFixed(3));
-    // The text grows only as far as every reset time still fits beside its meter's name.
-    const textScale = largestFittingScale(rowScale, (scale) => {
-      g.style.setProperty('--row-scale', scale.toFixed(3));
-      return labelsOnOneLine(g);
-    });
-    g.style.setProperty('--row-scale', textScale.toFixed(3));
+    const applyAt = (factor) => {
+      const r = 1 + factor * (ratio - 1);
+      const barScale = Math.max(1, Math.min(2.7, 1 + (r - 1) * 0.72));
+      const padScale = Math.max(1, Math.min(1.85, 1 + (r - 1) * 0.42));
+      const headScale = Math.max(1, Math.min(1.35, 1 + (r - 1) * 0.22));
+      const rowScale = naturalOneLine ? Math.max(1, Math.min(maxScaleByWidth, 1 + (r - 1) * 0.48)) : 1;
+      g.style.setProperty('--bar-scale', barScale.toFixed(3));
+      g.style.setProperty('--pad-scale', padScale.toFixed(3));
+      g.style.setProperty('--head-scale', headScale.toFixed(3));
+      g.style.setProperty('--row-scale', rowScale.toFixed(3));
+      return rowScale;
+    };
+
+    let wantedRowScale = 1;
+    const fittedFactor = largestFittingScale(2, (probe) => {
+      wantedRowScale = applyAt(probe - 1);
+      return fitsAllocatedBox(g, maxScrollH, maxLastBottom);
+    }, 0.05) - 1;
+    wantedRowScale = applyAt(Math.max(0, fittedFactor));
+
+    if (naturalOneLine && wantedRowScale > 1) {
+      const textScale = largestFittingScale(wantedRowScale, (scale) => {
+        g.style.setProperty('--row-scale', scale.toFixed(3));
+        return labelsOnOneLine(g) && fitsAllocatedBox(g, maxScrollH, maxLastBottom);
+      });
+      g.style.setProperty('--row-scale', textScale.toFixed(3));
+    }
   }
 }
 
@@ -838,7 +901,10 @@ function attachRowResizer(group, getGroups) {
     if (idx < 0 || groups.length < 1) return;
     handle.classList.add('dragging');
     const startY = e.clientY;
-    const minHeights = groups.map((g) => naturalGroupMetrics(g).baseGroupH);
+    const minHeights = groups.map((g) => {
+      const savedBase = parseFloat(typeof g.style.getPropertyValue === 'function' ? g.style.getPropertyValue('--base-group-h') : g.style['--base-group-h']);
+      return savedBase > 0 ? savedBase : naturalGroupMetrics(g).baseGroupH;
+    });
     const startHeights = groups.map((g, i) => Math.max(minHeights[i], g.getBoundingClientRect().height));
     const totalSurplus = startHeights.reduce((sum, h, i) => sum + Math.max(0, h - minHeights[i]), 0);
     if (totalSurplus < 8) {
@@ -953,15 +1019,8 @@ function applyFlyoutTheme(info) {
 }
 
 async function cycleFlyoutTheme() {
-  if (typeof sb === 'undefined') return;
-  if (sb.cycleTheme) {
+  if (typeof sb !== 'undefined' && sb.cycleTheme) {
     const res = await sb.cycleTheme();
-    applyFlyoutTheme(res);
-  } else if (sb.setTheme) {
-    const cur = document.documentElement.getAttribute('data-theme-mode') || 'system';
-    const eff = document.documentElement.getAttribute('data-theme') || 'light';
-    const next = cur === 'system' ? (eff === 'dark' ? 'light' : 'dark') : cur === 'light' ? 'dark' : 'system';
-    const res = await sb.setTheme(next);
     applyFlyoutTheme(res);
   }
 }
@@ -1177,6 +1236,7 @@ async function paint() {
   const shell = document.getElementById('shell');
   if (shell) {
     shell.classList.toggle('maximized', Boolean(model.maximized));
+    shell.classList.toggle('custom-sized', Boolean(model.userSized));
   }
   // One line under the title bar, in two parts: the setting's name, then its choice with
   // "Change" and an arrow. The link opens Settings, General, where the setting is changed.
@@ -1455,7 +1515,16 @@ async function paint() {
 }
 
 if (typeof ResizeObserver !== 'undefined') {
-  const ro = new ResizeObserver(() => updateRowScales());
+  let prevSize = '';
+  const ro = new ResizeObserver(() => {
+    const b = document.getElementById('body');
+    if (!b) return;
+    const cur = `${b.clientWidth}x${b.clientHeight}`;
+    if (cur === prevSize) return;
+    prevSize = cur;
+    updateRowScales();
+    prevSize = `${b.clientWidth}x${b.clientHeight}`;
+  });
   const bodyEl = document.getElementById('body');
   if (bodyEl) ro.observe(bodyEl);
 }

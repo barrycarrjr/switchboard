@@ -7,7 +7,7 @@ import { withoutComments } from '../test-support/code-only.js';
 import { sharedUntilWritten } from '../core/attention.js';
 import { withMeterTones } from '../core/hooks.js';
 import { antigravityForWindow } from '../core/account-cards.js';
-import { nextThemeMode, themeToggleInfo } from '../core/settings.js';
+import { nextThemeMode, readSystemTheme, THEME_MODES, themeToggleInfo } from '../core/settings.js';
 
 /**
  * A few handlers of src/main.js run here as they are written, each lifted out of the file
@@ -79,7 +79,15 @@ test('Antigravity\'s usage answer carries the same colours, from the same levels
   assert.equal(trayFacts.antigravityQuota.windows[0].tone, undefined, 'the Switching list\'s copy is the reading as it came');
 });
 
-test('sb:cycleTheme steps through all three appearance modes and flips the visible theme on the first click from Match Windows', () => {
+function mainSlice(fromText, toText) {
+  const from = MAIN.indexOf(fromText);
+  assert.ok(from >= 0, `found ${fromText}`);
+  const end = MAIN.indexOf(toText, from);
+  assert.ok(end > from, `found ${toText}`);
+  return MAIN.slice(from, end);
+}
+
+test('sb:cycleTheme steps through all three appearance modes even though Electron flips shouldUseDarkColors when themeSource is forced', () => {
   assert.deepEqual(
     ['system', 'dark', 'light'].map((m) => nextThemeMode(m, 'light')),
     ['dark', 'light', 'system'],
@@ -90,33 +98,73 @@ test('sb:cycleTheme steps through all three appearance modes and flips the visib
     ['light', 'dark', 'system'],
     'on Dark Windows: Match Windows flips straight to Light, then Dark, then Match Windows',
   );
-  let saved = { theme: 'system' };
-  let systemTheme = 'dark';
-  let broadcasts = 0;
-  const currentThemeInfo = (mode = saved.theme) => themeToggleInfo({ theme: mode, systemTheme });
-  const handler = handlerOf('sb:cycleTheme', {
-    loadSettings: () => ({ ...saved }),
-    saveSettings: (next) => { saved = { ...next }; },
-    currentThemeInfo,
-    applyThemeSetting: (mode) => currentThemeInfo(mode),
-    broadcastTheme: () => { broadcasts += 1; },
-  });
-  const first = handler();
+
+  // Real Electron reports the forced theme on nativeTheme.shouldUseDarkColors once themeSource
+  // leaves 'system'. Lift main.js's real applyThemeSetting and currentThemeInfo to prove all
+  // three choices are still reached on both dark and light Windows.
+  const themeFnsSrc = mainSlice('let rememberedSystemTheme = null;', '\nfunction broadcastTheme()');
+  const buildHarness = ({ initialSaved = 'system', osDark = true } = {}) => {
+    let saved = { theme: initialSaved };
+    let broadcasts = 0;
+    const nativeTheme = {
+      osDark,
+      themeSource: 'system',
+      get shouldUseDarkColors() {
+        if (this.themeSource === 'dark') return true;
+        if (this.themeSource === 'light') return false;
+        return this.osDark;
+      },
+    };
+    const loadSettings = () => ({ ...saved });
+    const saveSettings = (next) => { saved = { ...next }; };
+    // eslint-disable-next-line no-new-func
+    const { applyThemeSetting, currentThemeInfo } = new Function(
+      'THEME_MODES', 'nativeTheme', 'loadSettings', 'readSystemTheme', 'themeToggleInfo',
+      `${themeFnsSrc}\nreturn { applyThemeSetting, currentThemeInfo };`,
+    )(THEME_MODES, nativeTheme, loadSettings, readSystemTheme, themeToggleInfo);
+    // Startup applies whatever theme was saved while nativeTheme.themeSource starts at 'system'.
+    applyThemeSetting(saved.theme);
+    const handler = handlerOf('sb:cycleTheme', {
+      loadSettings,
+      saveSettings,
+      currentThemeInfo,
+      applyThemeSetting,
+      broadcastTheme: () => { broadcasts += 1; },
+    });
+    return { handler, nativeTheme, getSaved: () => saved, getBroadcasts: () => broadcasts };
+  };
+
+  // Dark Windows, starting from Match Windows: Light -> Dark -> Match Windows.
+  const darkWin = buildHarness({ initialSaved: 'system', osDark: true });
+  const first = darkWin.handler();
   assert.equal(first.theme, 'light');
   assert.equal(first.effectiveTheme, 'light');
+  assert.equal(darkWin.nativeTheme.shouldUseDarkColors, false, 'Electron now reports false because themeSource is forced light');
   assert.equal(first.title, 'Appearance: Light (click for Dark)');
-  assert.equal(saved.theme, 'light');
-  const second = handler();
-  assert.equal(second.theme, 'dark');
+  assert.equal(darkWin.getSaved().theme, 'light');
+  const second = darkWin.handler();
+  assert.equal(second.theme, 'dark', 'second click reaches Dark instead of bouncing back to Match Windows');
   assert.equal(second.title, 'Appearance: Dark (click for Match Windows)');
-  const third = handler();
+  const third = darkWin.handler();
   assert.equal(third.theme, 'system');
   assert.equal(third.effectiveTheme, 'dark');
   assert.equal(third.title, 'Appearance: Match Windows (click for Light)');
-  assert.equal(broadcasts, 3);
-  systemTheme = 'light';
-  const fourth = handler();
+  assert.equal(darkWin.getBroadcasts(), 3);
+
+  // If Windows switches to Light while Switchboard is in Match Windows, the next cycle adapts.
+  darkWin.nativeTheme.osDark = false;
+  const fourth = darkWin.handler();
   assert.equal(fourth.theme, 'dark', 'when Windows is light, Match Windows flips to Dark on the first click');
+  const fifth = darkWin.handler();
+  assert.equal(fifth.theme, 'light', 'second click on Light Windows reaches fixed Light');
+  const sixth = darkWin.handler();
+  assert.equal(sixth.theme, 'system');
+  assert.equal(sixth.effectiveTheme, 'light');
+
+  // Dark Windows starting from a saved fixed 'light' setting at app launch still remembers dark OS.
+  const savedFixed = buildHarness({ initialSaved: 'light', osDark: true });
+  assert.equal(savedFixed.handler().theme, 'dark');
+  assert.equal(savedFixed.handler().theme, 'system');
 });
 
 // ---- a redraw after a change Switchboard did not make itself

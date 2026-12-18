@@ -300,8 +300,8 @@ function trayIconCard(flyoutSettings) {
 }
 
 /**
- * Light, Dark or Match Windows. It was a switch in the title bar; the saved setting and
- * its three values (light, dark, system) are the same as before.
+ * Light, Dark or Match Windows, shared with the Appearance button in both title bars; the
+ * saved setting and its three values (light, dark, system) are the same as before.
  */
 function appearanceCard() {
   const card = el('article', 'acct account-card');

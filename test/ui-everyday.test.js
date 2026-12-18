@@ -434,56 +434,131 @@ test('a reset time is worded by core, the way the Switching list words it, and k
 //   const meters = rules.find((r) => r.head === '.meters');
 //   assert.notEqual(meters.decls['justify-content'], 'space-evenly', 'the meters sit at the top of their card, not spread over a stretched one');
 // });
-test('the Usage Monitor keeps scale 1 when docked at compact height and enables row dividers and scaling when stretched or maximised', () => {
+test('the Usage Monitor keeps scale 1 when docked at the 650 px tray floor and scales without overlap or drift only when maximised or user-sized with spare room', () => {
   const rules = rulesOf(styleOf(pageText('monitor')));
   const meters = rules.find((r) => r.head === '.meters');
   assert.equal(meters.decls['justify-content'], 'space-evenly', 'meters distribute evenly across stretched cards');
   const fillRule = rules.find((r) => r.head === '.flyout-body.fill-height .prov-group');
   assert.ok(fillRule && /--prov-weight/.test(fillRule.decls.flex ?? ''), 'fill-height shares surplus height by row weight');
 
-  const mkGroup = (listHeight) => ({
-    dataset: { meters: '2', provKey: 'claude', defaultWeight: '1.28' },
-    classList: { contains: (c) => c === 'prov-group' },
-    style: { setProperty(k, v) { this[k] = v; } },
-    clientWidth: 640,
-    clientHeight: listHeight + 28,
-    querySelector: () => ({ clientWidth: 640, clientHeight: listHeight }),
-    querySelectorAll: (sel) => (sel === '.acct-row' ? [{ clientWidth: 620 }] : []),
-  });
-
-  // Compact docked height with a 28 px status sentence above the group: must NOT falsely enter fill-height.
-  const statusChild = { offsetHeight: 28, classList: { contains: () => false } };
-  const compactGroup = mkGroup(136);
-  const compactClasses = new Set();
-  const compactBody = {
-    clientHeight: 28 + 8 + (26 + 128) + 8 + 24,
-    children: [statusChild, compactGroup],
-    classList: { add: (...c) => c.forEach((x) => compactClasses.add(x)), remove: (...c) => c.forEach((x) => compactClasses.delete(x)) },
+  const mkGroup = ({ naturalGroupH = 170, naturalListH = 128, allocGroupH = 170, allocListH = 128, overflowAtScale = Infinity } = {}) => {
+    const style = {
+      setProperty(k, v) { this[k] = v; },
+      removeProperty(k) { delete this[k]; },
+      getPropertyValue(k) { return this[k] ?? ''; },
+    };
+    const listEl = {
+      clientWidth: 640,
+      get offsetHeight() { return naturalListH; },
+      get clientHeight() { return bodyState.fill ? allocListH : naturalListH; },
+    };
+    return {
+      dataset: { meters: '2', provKey: 'claude', defaultWeight: '1.28' },
+      classList: { contains: (c) => c === 'prov-group' },
+      style,
+      clientWidth: 640,
+      get offsetHeight() { return naturalGroupH; },
+      get clientHeight() { return bodyState.fill ? allocGroupH : naturalGroupH; },
+      get scrollHeight() {
+        const s = Number(style['--row-scale']) || 1;
+        return s > overflowAtScale ? allocGroupH + 14 : allocGroupH;
+      },
+      querySelector: () => listEl,
+      querySelectorAll: (sel) => (sel === '.acct-row' ? [{ clientWidth: 620 }] : []),
+    };
   };
+
   const src = ['naturalGroupMetrics', 'largestFittingScale', 'labelsOnOneLine', 'updateRowScales'].map((n) => lift(n, MONITOR)).join('\n');
-  new Function('document', `${src}\nupdateRowScales();`)({
-    getElementById: (id) => ({ body: compactBody, shell: { classList: { contains: () => false } } })[id],
-    querySelectorAll: () => [compactGroup],
-  });
-  assert.deepEqual([...compactClasses], [], 'compact docked panel stays unscaled with no resizer bars');
-  assert.equal(compactGroup.style['--row-scale'], '1');
+  const statusChild = { offsetHeight: 28, classList: { contains: () => false } };
+  let bodyState = { fill: false };
 
-  // Maximised / large display: enables fill-height + can-resize-rows and scales text, bars, padding and heading.
-  const tallGroup = mkGroup(360);
-  const tallClasses = new Set();
-  const tallBody = {
-    clientHeight: 900,
-    children: [statusChild, tallGroup],
-    classList: { add: (...c) => c.forEach((x) => tallClasses.add(x)), remove: (...c) => c.forEach((x) => tallClasses.delete(x)) },
+  const makeBody = (clientHeight, children) => {
+    const classes = new Set();
+    bodyState = { get fill() { return classes.has('fill-height'); } };
+    return {
+      classes,
+      body: {
+        clientHeight,
+        children,
+        classList: {
+          add: (...c) => c.forEach((x) => classes.add(x)),
+          remove: (...c) => c.forEach((x) => classes.delete(x)),
+        },
+      },
+    };
   };
+
+  // 1. Tray-opened docked panel at 650 px minimum height (body 522 px, two small 1-account tools
+  //    taking ~368 px): neither maximized nor custom-sized, so it MUST stay at scale 1 with no bars.
+  const dockedG1 = mkGroup({ naturalGroupH: 170, naturalListH: 128, allocGroupH: 230, allocListH: 188 });
+  const dockedG2 = mkGroup({ naturalGroupH: 170, naturalListH: 128, allocGroupH: 230, allocListH: 188 });
+  const docked = makeBody(522, [statusChild, dockedG1, dockedG2]);
   new Function('document', `${src}\nupdateRowScales();`)({
-    getElementById: (id) => ({ body: tallBody, shell: { classList: { contains: (c) => c === 'maximized' } } })[id],
+    getElementById: (id) => ({ body: docked.body, shell: { classList: { contains: () => false } } })[id],
+    querySelectorAll: () => [dockedG1, dockedG2],
+  });
+  assert.deepEqual([...docked.classes], [], 'docked tray flyout never stretches or shows drag bars even with spare height');
+  assert.equal(dockedG1.style['--row-scale'], '1');
+  assert.equal(dockedG2.style['--row-scale'], '1');
+
+  // 2. Maximised panel when cards + resizers exceed the viewport (776 px natural in 596 px body):
+  //    must NOT force fill-height or drag bars when there is no spare height.
+  const crowdedGroups = [1, 2, 3, 4].map(() => mkGroup({ naturalGroupH: 194, naturalListH: 152 }));
+  const crowded = makeBody(596, [statusChild, ...crowdedGroups]);
+  new Function('document', `${src}\nupdateRowScales();`)({
+    getElementById: (id) => ({ body: crowded.body, shell: { classList: { contains: (c) => c === 'maximized' } } })[id],
+    querySelectorAll: () => crowdedGroups,
+  });
+  assert.deepEqual([...crowded.classes], [], 'maximised without spare height scrolls cleanly at scale 1');
+
+  // 3. Maximised / user-sized panel with genuine spare height: scales up, counts the 16 px drag bar
+  //    in --base-group-h, caps scale before overflowing allocGroupH, and shrinking back matches a
+  //    fresh open (no previous scale feeding into the next measurement).
+  let currentAllocListH = 360;
+  let currentAllocGroupH = 402;
+  const tallGroup = {
+    ...mkGroup(),
+    get clientHeight() { return bodyState.fill ? currentAllocGroupH : 170; },
+  };
+  const origList = tallGroup.querySelector();
+  Object.defineProperty(origList, 'clientHeight', { get: () => (bodyState.fill ? currentAllocListH : 128) });
+  const tall = makeBody(900, [statusChild, tallGroup]);
+  const runTall = () => new Function('document', `${src}\nupdateRowScales();`)({
+    getElementById: (id) => ({ body: tall.body, shell: { classList: { contains: (c) => c === 'custom-sized' } } })[id],
     querySelectorAll: () => [tallGroup],
   });
-  assert.deepEqual([...tallClasses].sort(), ['can-resize-rows', 'fill-height']);
+  runTall();
+  assert.deepEqual([...tall.classes].sort(), ['can-resize-rows', 'fill-height']);
+  assert.equal(tallGroup.style['--base-group-h'], '170px', 'measured natural height with 16 px resizer is stored');
+  const bigRowScale = Number(tallGroup.style['--row-scale']);
   for (const k of ['--row-scale', '--bar-scale', '--pad-scale', '--head-scale']) {
     assert.ok(Number(tallGroup.style[k]) > 1, `${k} grows above 1 on a larger screen (${tallGroup.style[k]})`);
   }
+
+  // Shrink from 900 px down to 320 px body: must match a fresh open at 320 px, not keep prior scale.
+  tall.body.clientHeight = 320;
+  currentAllocGroupH = 240;
+  currentAllocListH = 198;
+  runTall();
+  const shrunkScale = tallGroup.style['--row-scale'];
+  assert.ok(Number(shrunkScale) < bigRowScale, `shrinking lowers scale (${bigRowScale} -> ${shrunkScale})`);
+
+  const freshGroup = mkGroup({ naturalGroupH: 170, naturalListH: 128, allocGroupH: 240, allocListH: 198 });
+  const fresh = makeBody(320, [statusChild, freshGroup]);
+  new Function('document', `${src}\nupdateRowScales();`)({
+    getElementById: (id) => ({ body: fresh.body, shell: { classList: { contains: (c) => c === 'custom-sized' } } })[id],
+    querySelectorAll: () => [freshGroup],
+  });
+  assert.equal(shrunkScale, freshGroup.style['--row-scale'], 'shrinking matches opening fresh at that height');
+
+  // Overflow cap: if growing above 1.15 would push content past allocGroupH, updateRowScales steps back.
+  const cappedGroup = mkGroup({ naturalGroupH: 170, naturalListH: 128, allocGroupH: 280, allocListH: 238, overflowAtScale: 1.15 });
+  const capped = makeBody(400, [statusChild, cappedGroup]);
+  new Function('document', `${src}\nupdateRowScales();`)({
+    getElementById: (id) => ({ body: capped.body, shell: { classList: { contains: (c) => c === 'maximized' } } })[id],
+    querySelectorAll: () => [cappedGroup],
+  });
+  assert.ok(Number(cappedGroup.style['--row-scale']) <= 1.15, `capped before overlapping next row (${cappedGroup.style['--row-scale']})`);
 });
 
 test('dragging a Usage Monitor tool row divider adjusts row weights and double-clicking resets them', () => {

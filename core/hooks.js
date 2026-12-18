@@ -58,8 +58,8 @@ export function meterTone(win, thresholds) {
   if (win?.usedPercent == null || !Number.isFinite(used)) return null;
   const warn = warningLevel(win, thresholds);
   // if (used >= 100) return stateTone('limit-reached');
-  const redAt = warn >= 90 ? 100 : 90;
-  if (used >= redAt) return stateTone('limit-reached');
+  if (used >= 100) return stateTone('limit-reached');
+  if (warn < 90 && used >= 90) return stateTone('usage-nearly-out');
   if (used >= warn) return stateTone('nearly-at-limit');
   return stateTone('usage-has-room');
 }

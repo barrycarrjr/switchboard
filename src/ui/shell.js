@@ -59,15 +59,8 @@ async function chooseTheme(mode) {
 }
 
 async function cycleThemeChoice() {
-  if (typeof sb === 'undefined') return;
-  if (sb.cycleTheme) {
+  if (typeof sb !== 'undefined' && sb.cycleTheme) {
     const res = await sb.cycleTheme();
-    applyThemeInfo(res);
-  } else if (sb.setTheme) {
-    const cur = document.documentElement.getAttribute('data-theme-mode') || 'system';
-    const eff = document.documentElement.getAttribute('data-theme') || 'light';
-    const next = cur === 'system' ? (eff === 'dark' ? 'light' : 'dark') : cur === 'light' ? 'dark' : 'system';
-    const res = await sb.setTheme(next);
     applyThemeInfo(res);
   }
 }
@@ -441,9 +434,10 @@ function isCurrentRender(key, seq) { return renderSeqs[key] === seq; }
 // }
 /**
  * The colour of a usage meter, as core sent it with the reading (core/hooks.js meterTone):
- * green below the person's own warning level for that window, amber from it, red at the
- * limit. The Usage Monitor draws the same tone from the same function. A meter that came with
- * no tone is drawn grey rather than given a colour the page guessed.
+ * green below the person's own warning level for that window, amber from it, red from 90%
+ * (or at 100% when the warning level itself is 90% or above). The Usage Monitor draws the
+ * same tone from the same function. A meter that came with no tone is drawn grey rather than
+ * given a colour the page guessed.
  */
 function meterTone(win) {
   const tone = win?.tone;

@@ -369,7 +369,7 @@ Six tabs, each with one line under the strip that says what it is for:
   note on what it cannot do on this computer, such as Codex switching only once its
   accounts are on the switching list) and the two warning levels ("Warn me at 80% of the
   five-hour limit and 85% of the weekly limit"). Below it: the tray icon clicks, Appearance
-  (Light, Dark or Match Windows; the top bar of both the main window and the Usage Monitor
+  (Light, Dark or Match Windows; the title bar of both the main window and the Usage Monitor
   also has a one-click Appearance button that steps through those three choices and updates
   both windows at once) and "Quit Switchboard". Both settings used to be only in
   the tray menu, which keeps them as shortcuts; the window, the tray menu and the command
@@ -394,7 +394,7 @@ Six tabs, each with one line under the strip that says what it is for:
   "Prompt to run") and only a short example inside it.
 - One set of four states, the same in the window and the Usage Monitor, always a colour
   with words: green for OK, amber for something that needs you, red for something that is
-  not working, grey for off or not known. Blue is never a state: it marks buttons, the lit
+  not working (and for a usage meter in its last 10%, from 90%), grey for off or not known. Blue is never a state: it marks buttons, the lit
   tab, the account new terminals use and a step under way. Which colour a state gets is
   decided once in core (`core/state-tones.js`), so "NEARLY AT LIMIT" beside an account's
   name is amber in both places and "LIMIT REACHED" is red (and so is "Limit reached" on the
@@ -558,23 +558,26 @@ Six tabs, each with one line under the strip that says what it is for:
   window the gaps from the status sentence to the line under the tab strip, the sub-page
   buttons and the first card are the small steps of the spacing scale. The Usage Monitor shows the setting as a
   link, "When an account runs out: Do nothing. Change", on one line under its title bar, that
-  opens Settings, General; the Usage Monitor itself still changes nothing. Its footer says
+  opens Settings, General; the Usage Monitor itself switches no accounts. Its footer says
   when it was drawn ("Updated 11:47 AM.") beside Switching list and Open Switchboard, on one
   row. A meter's reset time reads "Resets Sun 5:45 PM": the
   time alone today, the weekday and time up to seven days out (the date and time in the last
   of those days, when the weekday would read as today's), and the date alone further out.
-  The Switching list words its times the same way, from the same function. The panel opens
-  tall enough for every card it draws; when it is taller than that (maximised, or sized by
-  hand) the cards keep their natural height and their text its normal size, and the room left
-  over stays empty below the last card. No label is cut or broken over two lines. While "Switch
-  automatically" is on and a tool is on the switching list, the right end of each of its
-  account cards that has a row on the list says where the account stands ("next", "then");
-  an account off the list, which Switchboard never moves to, shows nothing there, and
-  nothing is shown for a tool with one account. Only the account new terminals really use
-  says NEW TERMINALS, whether or not it is on the list, and the listed accounts after it read
-  "next" and "then"; when new terminals use a folder that is none of the accounts, no
-  account is called theirs and none says "next" or "then", because Switchboard moves nothing
-  until new terminals use one of them.
+  The Switching list words its times the same way, from the same function. When opened from
+  the tray at its own compact size, the panel keeps every card at its natural height and its
+  text at its normal size, with the drag bars hidden and any leftover room empty below the
+  last card. When maximised or sized taller by hand with spare room, each tool's row shares
+  out the extra height according to its saved weight (with a drag bar under each row to
+  adjust that share, and a double-click to reset) and scales up its cards, text and bars
+  only as far as each row still fits without overlapping the next row. No label is cut. Every
+  account card shows its `#1`, `#2`, `#3` place at its right end; while "Switch
+  automatically" is on and a tool is on the switching list, listed cards after the account
+  new terminals use add where they stand (`"#2 · next"`, `"#3 · then"`), while an account
+  off the list or a tool not using the list shows its number alone. Only the account new
+  terminals really use says NEW TERMINALS, whether or not it is on the list, and when new
+  terminals use a folder that is none of the accounts, no account is called theirs and none
+  says "next" or "then", because Switchboard moves nothing until new terminals use one of
+  them.
 - The line under each tool's heading on Accounts says who new terminals use and why there is
   or is not something to switch to: "New terminals use: Work. Personal is not signed in, so
   there is nothing to switch to.", "... There is no other account to switch to.",
