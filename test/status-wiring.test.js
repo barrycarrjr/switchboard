@@ -25,7 +25,8 @@ function block(start) {
 
 test('one keeper holds the answer, runs the checks with the extras, and redraws every screen when it changes', () => {
   assert.match(MAIN, /\nconst attention = statusKeeper\(\{ check: runDoctorChecks, extras: statusExtras, facts: \(\) => statusFacts\(\), redraw: \(\) => refresh\(\) \}\);\n/);
-  assert.match(block('function statusFacts('), /return \{ settings: loadSettings\(\), running: gatewayServer\.isRunning\(\), warnings: \(opts\) => trayWarningNeeds\(inputs, opts\) \};/);
+  // assert.match(block('function statusFacts('), /return \{ settings: loadSettings\(\), running: gatewayServer\.isRunning\(\), warnings: \(opts\) => trayWarningNeeds\(inputs, opts\) \};/);
+  assert.match(block('function statusFacts('), /const settings = loadSettings\(\);\n\s+return \{\n\s+settings,\n\s+running: gatewayServer\.isRunning\(\),\n\s+warnings: \(opts\) => trayWarningNeeds\(inputs, opts\),\n\s+others: localModelsNeeds\(\{ settings, check: ollamaChecked, fallbackNow: ollamaFallbackSeen \}\),\n\s+\};/);
   assert.match(block('function statusNow('), /return attention\.answer\(statusFacts\(inputs\)\);/);
   assert.match(block('function noteStatusChange('), /attention\.changed\(\);/);
   const extras = block('async function statusExtras(');
@@ -41,6 +42,18 @@ test('one keeper holds the answer, runs the checks with the extras, and redraws 
   assert.match(extras, /return \[\.\.\.rules, \.\.\.skills\];/);
   assert.match(extras, /return parts\.flat\(\);/);
   assert.match(extras, /lastExtras\[name\] = await find\(\);[^]*return lastExtras\[name\] \?\? \[\];/, 'a part that fails keeps its last answer');
+});
+
+test('Local models is counted from what is already known: the page\'s last check of the saved server and a fallback read without blocking', () => {
+  // The page's check of the saved server is kept and the answer redrawn at once; a status run
+  // never asks the server itself.
+  const check = block("ipcMain.handle('sb:localModelsCheck'");
+  assert.match(check, /const answer = await checkOllama\(typeof address === 'string' \? address : null\);\n\s+ollamaChecked = keptOllamaCheck\(ollamaChecked, answer, loadSettings\(\)\);\n\s+noteStatusChange\(\);\n\s+return answer;/);
+  const extras = block('async function statusExtras(');
+  assert.match(extras, /part\('local-models', async \(\) => \{\n\s+ollamaFallbackSeen = await savedFallbackNowWithoutBlocking\(settings\);\n\s+return \[\];\n\s+\}\)/);
+  assert.doesNotMatch(extras, /checkOllama|localModelsState|savedFallbackNow\(|localPiState\(/, 'no request and no file read that holds the main process');
+  // A refusal core marked reaches the window in its own words, for a message that stays.
+  assert.match(block("ipcMain.handle('sb:localModelsFallback'"), /if \(isMarked\(e\)\) return windowFailure\(e\);/);
 });
 
 test('a page that shows a different answer about MCP servers, rules or skills has the checks run again', () => {

@@ -7,6 +7,7 @@ import { runChecks, accountLoginState } from '../core/doctor.js';
 import { lastSharedQuota, sharedProviderQuota } from '../core/quota-cache.js';
 import { collectStatus, formatStatus } from '../core/status.js';
 import { loadSettings, saveSettings } from '../core/settings.js';
+import { ollamaLanes, qwenChoice, runQwen, checkOllama, setOllamaFallback, savedFallbackChoice, runArgsOfDryRun, savedFallbackNow, fallbackCannotRunLine } from '../core/ollama.js';
 import { addLane, removeLane, reorderLanes, setLaneBudget, unknownLaneIds, setLaneToken, removeLaneToken, BILLING_KINDS, resolveAllAccounts } from '../core/lane-admin.js';
 import { laneTokenFor, laneTokenIdentityMatches, validateLaneTokens, mergeLaneTokenResults, extractSetupToken, probeSetupToken, laneTokenState, claudeLanesWithoutToken } from '../core/lane-tokens.js';
 import { readClaudeAccountIdentity } from '../core/quota.js';
@@ -542,7 +543,21 @@ async function main() {
 
       if (!selected) {
         const reason = selectionFailure(pool, filteredPool);
-        out(asJson ? JSON.stringify({ available: false, reason, ...narrowedTo }) : reason);
+        // The model chosen with `t3 ollama fallback`, named whenever `run` with the same
+        // arguments would turn to it, so this answer stays the run's own. Still exit 1 and
+        // available false: no account lane is free, and a caller that reads this to pick an
+        // account's tool must not be handed Pi. A chosen model that cannot run here now is
+        // said with core's reason (savedFallbackNow), as run then refuses with it.
+        const fallback = savedFallbackChoice(settings, runArgsOfDryRun(args));
+        if (fallback) {
+          const said = { laneId: fallback.lane.id, harness: fallback.lane.harness, model: fallback.lane.model };
+          const now = savedFallbackNow(settings);
+          const cannot = fallbackCannotRunLine(now);
+          out(asJson ? JSON.stringify({ available: false, reason, ...narrowedTo, fallback: said, ...(cannot ? { fallbackCannotRun: { reason: now.reason, message: now.message } } : {}) })
+            : `${reason}\n${cannot ?? `Fallback: ${fallback.lane.id} (switchboard run hands this prompt to Pi on this computer, with ${fallback.lane.model} from your Ollama server)`}`);
+        } else {
+          out(asJson ? JSON.stringify({ available: false, reason, ...narrowedTo }) : reason);
+        }
         process.exitCode = 1;
         return;
       }
@@ -593,7 +608,12 @@ async function main() {
     }
     case 'run': {
       const settings = loadSettings();
-      const parsed = parseRunArgs(args);
+      const choice = qwenChoice(args);
+      if (choice && !choice.fallback) {
+        process.exitCode = await runQwen(settings.ollamaEndpoint, choice);
+        return;
+      }
+      const parsed = parseRunArgs(choice ? ['--', choice.prompt] : args);
       // With --quiet switchboard's own lines go to stderr, so a caller parsing the child's
       // stdout as JSON is never handed a status line it did not ask for.
       const say = (msg) => parsed.quiet ? process.stderr.write(msg + '\n') : out(msg);
@@ -631,6 +651,24 @@ async function main() {
         : null;
 
       if (!selected) {
+        // An explicit --fallback-lane wins; otherwise the model chosen with
+        // `t3 ollama fallback` (off unless someone chose one) takes a run that is only
+        // `-- "<prompt of several words>"` (savedFallbackChoice).
+        const fallback = choice?.fallback ? choice : savedFallbackChoice(settings, args);
+        // A saved choice that cannot run here now stops with core's reason, the words dry-run,
+        // `t3 ollama fallback` and the window give, rather than announcing Pi and then failing.
+        const cannot = fallback && !choice?.fallback ? fallbackCannotRunLine(savedFallbackNow(settings)) : null;
+        if (cannot) {
+          say(selectionFailure(settings.lanes, currentPool));
+          say(cannot);
+          process.exitCode = 1;
+          return;
+        }
+        if (fallback) {
+          say('No account lane is available. Using ' + fallback.lane.id);
+          process.exitCode = await runQwen(settings.ollamaEndpoint, fallback);
+          return;
+        }
         say(selectionFailure(settings.lanes, currentPool));
         process.exitCode = 1;
         return;
@@ -1297,9 +1335,11 @@ async function main() {
       if (!sub || sub === 'list' || sub === '--json') {
         if (args.includes('--json')) {
           // setupToken is one word per lane (live, dead, unreadable, none), never the value.
-          out(JSON.stringify({ lanes: settings.lanes.map((lane) => ({ ...lane, setupToken: laneTokenState(settings, lane.id) })), spendPolicies: settings.spendPolicies }, null, 2));
+          out(JSON.stringify({ lanes: settings.lanes.map((lane) => ({ ...lane, setupToken: laneTokenState(settings, lane.id) })),
+            explicitLanes: settings.ollamaEndpoint ? ollamaLanes : [], spendPolicies: settings.spendPolicies }, null, 2));
           return;
         }
+        if (settings.ollamaEndpoint) out('Explicit Pi lanes: ' + ollamaLanes.map(l => l.id).join(', '));
         if (!settings.lanes.length) {
           out('No lanes configured. Add one: switchboard lanes add <accountId>');
           out('Account ids come from: switchboard accounts');
@@ -2188,6 +2228,40 @@ async function main() {
       // A bare `switchboard t3`, or one with only flags, is the status.
       const sub = !args[0] || args[0].startsWith('--') ? 'status' : args[0];
       const asJson = args.includes('--json');
+      if (sub === 'ollama' && args[1] === 'fallback') {
+        // The model `switchboard run` uses when no account lane can start a prompt
+        // (savedFallbackChoice says which runs). The window's Local models page sets the same
+        // value, through the same function and its same refusals.
+        const value = args.slice(2).find(a => !a.startsWith('--'));
+        if (value === undefined) {
+          // Shown with core's answer about whether it can run here now (savedFallbackNow).
+          const now = savedFallbackNow(loadSettings());
+          const cannot = fallbackCannotRunLine(now);
+          if (asJson) out(JSON.stringify({ fallback: now.fallback, ...(cannot ? { fallbackCannotRun: { reason: now.reason, message: now.message } } : {}) }, null, 2));
+          else out(cannot ?? 'Fallback: ' + (now.fallback ?? 'off'));
+          return;
+        }
+        const result = setOllamaFallback(value);
+        if (asJson) out(JSON.stringify(result, null, 2));
+        else out('Fallback: ' + (result.fallback ?? 'off'));
+        return;
+      }
+      if (sub === 'ollama') {
+        // The same check, and the same rule for saving a typed address, as the window's
+        // Local models page (core/ollama.js checkOllama).
+        const value = args.slice(1).find(a => !a.startsWith('--'));
+        const result = await checkOllama(value ?? null);
+        if (!result.ok) throw new Error(result.problem.message);
+        if (!result.complete) process.exitCode = 1;
+        const words = { missing: 'missing', unknown: 'warm state unknown', warm: 'warm', available: 'available' };
+        if (asJson) out(JSON.stringify({ origin: result.origin, lanes: result.lanes }, null, 2));
+        else for (const l of result.lanes) out(`${l.id}  ${l.model}  ${words[result.states[l.id]]}`);
+        // A new address can leave a chosen fallback unable to run until this computer gets the
+        // models for it. Said once; on stderr with --json, so the released answer is unchanged.
+        const cannot = result.saved ? fallbackCannotRunLine(savedFallbackNow(loadSettings())) : null;
+        if (cannot) (asJson ? process.stderr.write(cannot + '\n') : out(cannot));
+        return;
+      }
       if (sub === 'status') {
         // Asks each machine live unless --saved; a machine that does not answer shows its saved
         // reading with its age.
@@ -2228,6 +2302,7 @@ async function main() {
           return;
         }
         const reports = await runT3Setup(targets, {
+          ollamaOnly: args.includes('--ollama-only'),
           replaceSymlink: args.includes('--replace-symlink'),
           prove: !args.includes('--no-proof'),
           onProgress: (line) => { if (!asJson) out(line); },
@@ -2353,7 +2428,10 @@ async function main() {
       out('  lane-token <laneId> [--remove|--check] | --missing   mint, delete or validate the token a lane hands to automation; --missing mints for every Claude lane without one');
       out('  gateway [status|serve|enable|disable|scope|port]   manage the local pass-through API gateway and lease broker');
       out('  gateway provision-client [--label <text>] [--replace-symlink] [--yes] [--json]   broker on, a key with the gateway scope, key file and wrapper here and in every WSL distro');
-      out('  t3 setup [local|wsl:<distro>|ssh:<host> ...] [--all] [--replace-symlink] [--no-proof] [--json]   give T3 Code there one provider per Claude account, borrowed from the broker (no target: every WSL distro)');
+      out('  t3 ollama [url] [--json]   configure or check the two private Pi lanes');
+      out('  t3 ollama fallback [qwen-7b|qwen-14b|off] [--json]   the Pi lane that run -- "<prompt of several words>" uses here when no account lane can start it (off by default)');
+      out('  run --lane <qwen-7b|qwen-14b> -- <prompt>   run a specific managed Pi model');
+      out('  t3 setup [local|wsl:<distro>|ssh:<host> ...] [--all] [--ollama-only] [--replace-symlink] [--no-proof] [--json]   configure T3 providers (no target: every WSL distro)');
       out('  t3 status [--saved] [--json]   the T3 environments set up so far, their sign-ins asked of each machine now (--saved: last reading, no network)');
       out('  t3 sign-in <local|wsl:<distro>|ssh:<host>>   sign each Codex account in on that machine (once; Codex shows a code for your browser)');
       out('  t3 forget <local|wsl:<distro>|ssh:<host>>   stop listing and checking one (nothing on it is changed)');

@@ -56,7 +56,7 @@ test('every tab has its one line under the strip, word for word', () => {
 test('each tab holds these sub-pages, in this order', () => {
   assert.deepEqual(Object.fromEntries(TOP_TABS.map((t) => [t.label, t.pages.map(([, label]) => label)])), {
     Accounts: ['Accounts', 'Switching list'],
-    Tools: ['Command-line tools', 'Desktop apps'],
+    Tools: ['Command-line tools', 'Desktop apps', 'Local models'],
     'Add-ons': ['Rules', 'Skills & plugins', 'MCP servers', 'Browse', 'Scheduled'],
     'Other places': [],
     Health: ['Checks', 'Service status'],

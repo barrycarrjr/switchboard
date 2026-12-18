@@ -212,6 +212,25 @@ test('the settings that start a new run are the ones the checks read, kept only 
   assert.doesNotMatch(key, /secret/);
 });
 
+test('a change to the Local models server, fallback or a try at adding the models runs the checks again, so its fallback is read again', () => {
+  const base = { ollamaEndpoint: 'http://model-host:11434', ollamaFallback: null, ollamaHandovers: {} };
+  const key = statusSettingsKey(base);
+  assert.notEqual(statusSettingsKey({ ...base, ollamaFallback: 'qwen-7b' }), key, 'a fallback chosen');
+  assert.notEqual(statusSettingsKey({ ...base, ollamaEndpoint: 'http://other:11434' }), key, 'another server saved');
+  assert.notEqual(statusSettingsKey({ ...base, ollamaHandovers: { local: { at: 1, ok: true, origin: base.ollamaEndpoint } } }), key, 'an add that wrote this computer\'s Pi');
+});
+
+test('the answer counts what is known at the moment of asking without a run, such as Local models', async () => {
+  const keeper = statusKeeper({
+    check: async () => [],
+    facts: () => ({ settings: {}, running: false, others: [{ id: 'ollama-server', level: 'warn', title: 'The Ollama server did not pass its last check', place: 'local-models' }] }),
+  });
+  await keeper.run();
+  const r = keeper.answer();
+  assert.deepEqual(r.items.map((i) => i.id), ['ollama-server']);
+  assert.equal(r.show.action, 'open:local-models', 'Show opens Local models');
+});
+
 /** A clock and timers a test moves by hand. */
 function fakeTimers() {
   let next = 1;

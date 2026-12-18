@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pageWithoutComments } from '../test-support/code-only.js';
 import { lifter, makeDocument } from '../test-support/fake-card-page.js';
-import { loadPage } from '../test-support/fake-page.js';
+import { loadPage, makeNode } from '../test-support/fake-page.js';
 import { tempDir } from '../test-support/tempdir.js';
 import { accountCardView, antigravityForWindow } from '../core/account-cards.js';
 import { accountBadge, otherToolSignIn } from '../core/state-tones.js';
@@ -14,6 +14,8 @@ import { statusView } from '../core/attention.js';
 import { switchingListNeeds, switchingListView } from '../core/switching-list.js';
 import { environmentStateView, t3EnvironmentStatus, t3SignInNeeds } from '../core/t3env.js';
 import { offPathNote } from '../core/providers.js';
+import { checkOllama, keptOllamaCheck, localModelsNeeds, localModelsState, rememberOllamaHandover, savedFallbackNowWithoutBlocking } from '../core/ollama.js';
+import { writeJsonAtomic } from '../core/paths.js';
 
 /**
  * "Nothing needs you" must never sit beside a mark drawn in amber or red that the status
@@ -185,5 +187,71 @@ test('a tool that is not on PATH is drawn in amber and counted; one on PATH is n
     assert.equal(amber.length > 0, t.onPath === false, `onPath ${t.onPath}: drawn in amber`);
     assert.equal(status.items.some((i) => i.id === 'off-path-claude'), amber.length > 0, `onPath ${t.onPath}: counted exactly when amber`);
     if (amber.length) assert.equal(status.items.find((i) => i.id === 'off-path-claude').title, 'Claude Code is not on PATH');
+  }
+});
+
+// ---- Tools, Local models
+
+const LM_ORIGIN = 'http://model-host:11434';
+const LM_MODELS = ['qwen2.5-coder:7b-t3', 'qwen2.5-coder:14b-t3'];
+const LM_PAGE = ['renderSeqs', 'beginRender', 'isCurrentRender', 'cardButton', 'LOCAL_MODELS_NOTE', 'LOCAL_MODELS_LOADED_NOTE',
+  'LOCAL_MODELS_FALLBACK_NOTE', 'localModelsAge', 'localModelsProblemText', 'localModelsServerView', 'localModelsModelView',
+  'localModelsAddView', 'localModelsNextStep', 'localModelsTargetText', 'localModelsResultLines', 'localModelsSaveNote',
+  'localModelsForm', 'localModelsServerSection', 'localModelsModelsSection', 'localModelsT3Section', 'localModelsFallbackSection',
+  'drawLocalModels', 'localModelsRedraw', 'localModelsAsk', 'localModelsSave', 'localModelsAdd', 'localModelsChooseFallback',
+  'renderLocalModels', 'localModelsChosen', 'localModelsFallbackWhy', 'localModelsDrop', 'keepFocus',
+  'STATUS_TONES', 'statusTone', 'statusMark', 'fieldBox', 'localModelsTone', 'failureNote'];
+
+/** A home folder whose own Pi was set up for this address (null: none), as the installer leaves it. */
+function lmHome(address) {
+  const home = tempDir('sb-amber-');
+  if (address) writeJsonAtomic(path.join(home, '.local/share/switchboard/pi-ollama/agent/models.json'), { providers: { 'ollama-vm': { baseUrl: address + '/v1' } } });
+  return home;
+}
+
+/** core's own check of a fake server with these models (null: nothing answers). */
+async function lmCheck(tags) {
+  const request = async (url) => {
+    if (!tags) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+    if (url.endsWith('/api/tags')) return { ok: true, status: 200, json: async () => ({ models: tags.map((name) => ({ name })) }) };
+    return { ok: true, status: 200, json: async () => ({ models: [] }) };
+  };
+  return checkOllama(null, { load: () => ({ ollamaEndpoint: LM_ORIGIN }), save: () => {}, request, now: () => Date.now() });
+}
+
+test('every amber mark Local models draws is counted by the status answer, once, and its grey notes are not', async () => {
+  const envs = { 'wsl:Ubuntu': { id: 'wsl:Ubuntu', kind: 'wsl', name: 'Ubuntu' } };
+  const failedAdd = rememberOllamaHandover({ ollamaEndpoint: LM_ORIGIN, t3Environments: envs }, 'wsl:Ubuntu', { ok: false, error: 'Pi could not list both models.', origin: LM_ORIGIN }, Date.now() - 60000);
+  const cases = [
+    { name: 'no server set up', settings: {}, tags: LM_MODELS, pi: null, amber: [] },
+    { name: 'everything working, with a fallback that can run', settings: { ollamaEndpoint: LM_ORIGIN, ollamaFallback: 'qwen-7b', t3Environments: envs }, tags: LM_MODELS, pi: LM_ORIGIN, amber: [] },
+    { name: 'a fallback not chosen, which this computer could not run yet', settings: { ollamaEndpoint: LM_ORIGIN }, tags: LM_MODELS, pi: null, amber: [] },
+    { name: 'the saved server not answering', settings: { ollamaEndpoint: LM_ORIGIN }, tags: null, pi: null, amber: ['ollama-server'] },
+    { name: 'a model missing from the server', settings: { ollamaEndpoint: LM_ORIGIN }, tags: [LM_MODELS[1]], pi: null, amber: ['ollama-model-qwen-7b'] },
+    { name: 'a try at adding the models that did not finish', settings: failedAdd, tags: LM_MODELS, pi: null, amber: ['ollama-handover-wsl:Ubuntu'] },
+    { name: 'a chosen fallback that cannot run here', settings: { ollamaEndpoint: LM_ORIGIN, ollamaFallback: 'qwen-14b' }, tags: LM_MODELS, pi: 'http://old-host:11434', amber: ['ollama-fallback'] },
+  ];
+  for (const c of cases) {
+    const home = lmHome(c.pi);
+    const state = localModelsState({ settings: c.settings, distros: [], local: false, home });
+    const check = c.settings.ollamaEndpoint ? await lmCheck(c.tags) : null;
+    const panel = makeNode('div');
+    panel.id = 'tab-local-models';
+    panel.className = 'panel on';
+    const page = loadPage(LM_PAGE, ['drawLocalModels'], {
+      globals: { sb: {}, tabSubtabs: () => makeNode('nav'), toast: () => {}, actionNote: () => {}, openTab: () => {} },
+      lets: { localModelsCheck: check, localModelsShown: state, localModelsEditing: false, localModelsTyped: '', localModelsFormNote: null, localModelsSaving: false, localModelsPicked: null, localModelsBusy: false, localModelsResult: null, localModelsProbeSeq: 0, localModelsHost: '', localModelsShownAt: 0 },
+      roots: [panel],
+    });
+    page.drawLocalModels(panel, state);
+    const amber = ambers(panel);
+    // The status answer as the main process builds it: the page's last check of the saved
+    // server, kept, and the fallback read by the last status run without blocking.
+    const others = localModelsNeeds({ settings: c.settings, check: keptOllamaCheck(null, check, c.settings), fallbackNow: await savedFallbackNowWithoutBlocking(c.settings, { home }) });
+    const status = statusView({ checks: [], others });
+    assert.equal(amber.length, c.amber.length, `${c.name}: ${amber.map((n) => n.className).join(', ') || 'no amber'}`);
+    assert.deepEqual(status.items.map((i) => i.id), c.amber, `${c.name}: counted exactly what is amber, once each`);
+    assert.equal(status.needed, c.amber.length > 0, `${c.name}: ${status.text}`);
+    if (status.show) assert.equal(status.show.action, 'open:local-models', 'Show opens the page that draws it');
   }
 });

@@ -135,9 +135,14 @@ test('the pages draw the tone core sends and never pick a state\'s colour themse
   };
   // The functions that draw a state named by core: the sentence, the account badge and the
   // Usage Monitor's badge and chip. None of them holds a tone word of its own.
-  for (const [src, name] of [[window, 'statusLineView'], [window, 'accountBadgeMark'], [window, 'accountBadge'], [monitor, 'statusLineNode'], [monitor, 'badgeNode'], [monitor, 'noteChipNode']]) {
-    assert.doesNotMatch(body(src, name), /\? '(ok|warn|bad|off|err)'|: '(ok|warn|bad|err)'/, `${name} takes the tone from core`);
+  // Local models decides which of its states applies (it knows the check's age) and takes
+  // each state's tone from core (core/ollama.js localModelsState `tones`). Its Last add lines,
+  // the answer to the press just made, are worded from core's report and are not a state.
+  for (const [src, name] of [[window, 'statusLineView'], [window, 'accountBadgeMark'], [window, 'accountBadge'], [monitor, 'statusLineNode'], [monitor, 'badgeNode'], [monitor, 'noteChipNode'],
+    [window, 'localModelsServerView'], [window, 'localModelsModelView'], [window, 'localModelsFallbackSection']]) {
+    assert.doesNotMatch(body(src, name), /\? '(ok|warn|bad|off|err|info)'|: '(ok|warn|bad|err|info)'/, `${name} takes the tone from core`);
   }
+  assert.match(body(window, 'localModelsT3Section'), /statusMark\(localModelsTone\(state, 'ollama-handover-failed'\), 'Last add did not finish'\)/);
   assert.doesNotMatch(window, /ACCOUNT_BADGE_TONES = /, 'no table of badge words and colours in the window');
   assert.doesNotMatch(window, /isFailover \?/, 'the Recent activity colour is core\'s, not two flags in the page');
   assert.match(window, /const badgeCls = 'gw-feed-outcome ' \+ statusTone\(ev\.resultTone\);/);

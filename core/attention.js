@@ -13,9 +13,11 @@ import { stateTone } from './state-tones.js';
  * whether lending is on, and the other things the window and the Usage Monitor draw in amber
  * or red: the Usage Monitor's warnings, a switching list row that cannot be used until it is
  * fixed, a sign-in T3 Code still needs, an MCP server waiting for a sign-in or still on in a
- * tool where it was switched off, a tool whose MCP list cannot be read, and shared rules or
- * skills out of step (core/tray.js, core/switching-list.js, core/t3env.js, core/mcp.js,
- * core/rules-sync.js, core/skills-sync.js). Whatever is none of these is drawn grey
+ * tool where it was switched off, a tool whose MCP list cannot be read, shared rules or
+ * skills out of step, and on Tools, Local models, a saved Ollama server whose last check
+ * failed or found a model missing, a try at adding the models to T3 Code that did not finish
+ * and a chosen fallback that cannot run here (core/tray.js, core/switching-list.js,
+ * core/t3env.js, core/mcp.js, core/rules-sync.js, core/skills-sync.js, core/ollama.js). Whatever is none of these is drawn grey
  * (core/state-tones.js), such as the sign-in of a tool whose accounts Switchboard does not
  * switch. `test/ui-amber-counted.test.js` draws each card and row kind with the page's own
  * code and checks that every amber or red mark on it is counted here, and
@@ -59,7 +61,8 @@ export function lendingAttention({ settings = {}, running = false } = {}) {
  * `others` are things that need the person found outside the health checks, already in the
  * same shape ({ id, level, title, place }): core/tray.js trayWarningNeeds,
  * core/switching-list.js switchingListNeeds, core/t3env.js t3SignInNeeds, core/mcp.js
- * mcpNeeds, core/rules-sync.js rulesNeeds and core/skills-sync.js skillsNeeds make them. Each
+ * mcpNeeds, core/rules-sync.js rulesNeeds, core/skills-sync.js skillsNeeds and
+ * core/ollama.js localModelsNeeds make them. Each
  * account is counted once (onceByAccount).
  *
  * @param {{ checks?: Array<{ id?: string, level?: string, title?: string }>, lending?: { on?: boolean, needsYou?: boolean } | null, others?: Array<{ id?: string, level?: string, title?: string, place?: string }> }} [known]
@@ -194,8 +197,9 @@ export function statusKey(view) {
  * The parts of the settings file the status answer and the health checks read, and only
  * those fields: whether lending is on, which access keys exist (and whether each can be
  * read), the T3 Code environments, the switching list with its spending limits, and each
- * approval's account, setup token, state and the sign-in it was given under, and the shared
- * AI folder the shared rules and skills are read from. A change to any
+ * approval's account, setup token, state and the sign-in it was given under, the shared
+ * AI folder the shared rules and skills are read from, and the Local models server, fallback
+ * and tries at adding the models. A change to any
  * of them, from the window or from `switchboard` in a terminal, runs the checks again; a
  * change to anything else does not: where a window was left, a colour scheme, and above all
  * the bookkeeping lending writes on every request it serves (a key's last use, where from,
@@ -219,6 +223,13 @@ export function statusSettingsKey(settings) {
     laneTokens: eachOf(settings?.laneTokens, ['accountId', 'token', 'dead', 'unreadable', 'organizationUuid', 'accountUuid']),
     // The shared AI folder, which the shared rules and skills parts read.
     sharedAiFolder: settings?.sharedAiFolder ?? null,
+    // Local models: the saved server and fallback, which decide whether this computer's Pi
+    // can run the fallback (read again by the next run), and each try at adding the models.
+    ollama: {
+      endpoint: settings?.ollamaEndpoint ?? null,
+      fallback: settings?.ollamaFallback ?? null,
+      handovers: eachOf(settings?.ollamaHandovers, ['at', 'ok', 'origin']),
+    },
   };
   return crypto.createHash('sha256').update(JSON.stringify(picked)).digest('hex');
 }
@@ -229,7 +240,8 @@ export function statusSettingsKey(settings) {
  * `check` runs the health checks and `extras` finds the other things that need the person
  * that cost a run to find (switching list rows, T3 Code sign-ins); both run together, one run
  * at a time (oneRunAtATime). `facts` reads what is cheap and current at the moment of asking
- * (the settings, whether lending runs, the tray's warnings, all synchronous), and `answer`
+ * (the settings, whether lending runs, the tray's warnings, what Local models last found,
+ * all synchronous and none of it a file read beyond the settings), and `answer`
  * builds the sentence from the last run and those facts without running anything. `redraw`
  * is called with the new answer whenever it would be drawn differently (statusKey), so the
  * window's line and Health dot, the tray icon and hover and the Usage Monitor are redrawn
@@ -266,7 +278,9 @@ export function statusKeeper({ check, extras = async () => [], facts = () => ({}
       checks: last?.checks ?? null,
       watchMode: f.settings?.quotaWatch,
       lending: lendingAttention({ settings: f.settings ?? {}, running: f.running === true }),
-      others: [...(typeof f.warnings === 'function' ? f.warnings({ checksKnown: known }) : []), ...(last?.others ?? [])],
+      // `others` among the facts: things known at the moment of asking without a run, such as
+      // what Local models last found (core/ollama.js localModelsNeeds).
+      others: [...(typeof f.warnings === 'function' ? f.warnings({ checksKnown: known }) : []), ...(Array.isArray(f.others) ? f.others : []), ...(last?.others ?? [])],
     });
   }
   /** Records an answer some redraw has just drawn. */

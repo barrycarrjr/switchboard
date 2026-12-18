@@ -100,24 +100,30 @@ const WINDOW_RULES = [
   ['.prov.tool-card .pm .chip.warn{background:var(--tone-bg);color:var(--tone)}', 'counted', ['doctor.js:runChecks']],
   // The lending step's caution, in core's tone for it (grey, lending-steps.js).
   ['.lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--tone,var(--muted))}', 'grey'],
-  // Health checks, MCP server rows and the lines for tools whose MCP list cannot be read, and
-  // the shared rules' and skills' lines on Add-ons.
-  ['.hc.ok .hi,.hc.warn .hi,.hc.bad .hi,.hc.info .hi{background:var(--tone-bg);color:var(--tone)}', 'counted', ['doctor.js:runChecks', 'mcp.js:mcpNeeds', 'rules-sync.js:rulesNeeds', 'skills-sync.js:skillsNeeds']],
+  // Health checks, MCP server rows and the lines for tools whose MCP list cannot be read, the
+  // shared rules' and skills' lines on Add-ons, and Local models' server and model rows.
+  ['.hc.ok .hi,.hc.warn .hi,.hc.bad .hi,.hc.info .hi{background:var(--tone-bg);color:var(--tone)}', 'counted', ['doctor.js:runChecks', 'mcp.js:mcpNeeds', 'rules-sync.js:rulesNeeds', 'skills-sync.js:skillsNeeds', 'ollama.js:localModelsNeeds']],
   ['.hc.off .hi{background:var(--tone-bg);color:var(--tone)}', 'grey'],
   ['.phc-pill.ok,.phc-pill.warn,.phc-pill.bad,.phc-pill.info{background:var(--tone-bg);color:var(--tone)}', 'service-status'],
   ['.phc .dot,.phc-summary .dot{background:var(--tone-fill,var(--off-fill))}', 'service-status'],
   ['.phc-issue.ok,.phc-issue.warn,.phc-issue.bad,.phc-issue.info{background:var(--tone-bg);color:var(--tone)}', 'service-status'],
-  // The one status mark: switching list rows, T3 Code environments and an account's sign-in;
-  // a row's limit is usage.
-  ['.state i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto}', 'counted', ['switching-list.js:switchingListNeeds', 't3env.js:t3SignInNeeds', 'doctor.js:runChecks']],
-  ['.state.warn,.state.bad,.state.off,.state.unknown{color:var(--tone)}', 'counted', ['switching-list.js:switchingListNeeds', 't3env.js:t3SignInNeeds', 'doctor.js:runChecks']],
+  // The one status mark: switching list rows, T3 Code environments, an account's sign-in, and
+  // on Local models a try at adding the models that did not finish and a chosen fallback that
+  // cannot run; a row's limit is usage.
+  ['.state i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto}', 'counted', ['switching-list.js:switchingListNeeds', 't3env.js:t3SignInNeeds', 'doctor.js:runChecks', 'ollama.js:localModelsNeeds']],
+  ['.state.warn,.state.bad,.state.off,.state.unknown{color:var(--tone)}', 'counted', ['switching-list.js:switchingListNeeds', 't3env.js:t3SignInNeeds', 'doctor.js:runChecks', 'ollama.js:localModelsNeeds']],
   // The card that waits for a sign-in the person just started; the account's own sign-in is
   // counted by its health check.
   ['.signin-wait.late{border-color:var(--warn)}', 'just-done'],
   ['.signin-wait-warn{color:var(--warn);font-size:.78rem;margin-top:5px}', 'just-done'],
   ['.account-meter-left.good,.account-meter-left.warn,.account-meter-left.hot{color:var(--tone)}', 'usage'],
   ['.bar.good i{background:var(--tone-fill)}', 'green'],
-  // What "Add to my tools" did, tool by tool; the server's row is counted by mcpNeeds.
+  // Why a typed Ollama server address was not saved, under the box it was typed in: the
+  // answer to Check and save just pressed. A saved server is counted by localModelsNeeds.
+  ['.lm-form-note{color:var(--warn);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}', 'just-done'],
+  // What "Add to my tools" did, tool by tool; the server's row is counted by mcpNeeds. The
+  // same lines say what Add the models to T3 Code did on Local models; a try that did not
+  // finish stays marked on its row, counted by localModelsNeeds.
   ['.mcp-added-line.ok .hi,.mcp-added-line.warn .hi,.mcp-added-line.bad .hi,.mcp-added-line.info .hi{background:var(--tone-bg);color:var(--tone)}', 'just-done'],
   ['.gw-status-pill{display:inline-flex;align-items:center;gap:6px;font-size:.76rem;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--ok-bg);color:var(--ok);border:1px solid var(--line)}', 'green'],
   ['.gw-status-pill.off{background:var(--tone-bg);color:var(--tone);border-color:var(--line)}', 'grey'],

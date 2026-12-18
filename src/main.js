@@ -74,8 +74,9 @@ import { createSkillsWatcher, setSkillState, skillsNeeds, syncSkills } from '../
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
-import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, lendingReadings } from '../core/t3env-run.js';
+import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, handOverModels, lendingReadings } from '../core/t3env-run.js';
 import { environmentStateView, t3SignInNeeds } from '../core/t3env.js';
+import { checkOllama, setOllamaFallback, localModelsState, dropOllamaHandover, keptOllamaCheck, localModelsNeeds, savedFallbackNowWithoutBlocking } from '../core/ollama.js';
 import { updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { connectLineFor, keyConnectViews, lendingSetup } from '../core/lending-steps.js';
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
@@ -2285,10 +2286,20 @@ async function runDoctorChecks() {
 //   return [...switchingListNeeds({ settings, accounts: laneAccounts }), ...t3SignInNeeds(currentT3Status({ settings, registry: reg }))];
 // }
 /**
+ * Local models' part of the status answer (core/ollama.js localModelsNeeds) is built from what
+ * is already known: the last check of the saved server the page made (the server is asked only
+ * when the page is opened, on Check and when it is shown again, never by a status run) and
+ * whether this computer's Pi can run the chosen fallback, as the last status run read it.
+ */
+let ollamaChecked = null;
+let ollamaFallbackSeen = null;
+
+/**
  * The other things the window draws in amber or red that take a run to find, beside the
  * checks: switching list rows that cannot be used until fixed, sign-ins T3 Code still needs,
- * MCP servers that need the person, and shared rules or skills out of step, each read the way
- * its page reads it, writing nothing. The checks start the registry listing first in the same
+ * MCP servers that need the person, shared rules or skills out of step, and whether this
+ * computer can run the chosen Local models fallback, each read the way its page reads it,
+ * writing nothing. The checks start the registry listing first in the same
  * pass and this joins it (readEnvironmentHives), so the PATH lookups behind the accounts a row
  * can name start no waiting `reg` and no second listing. Each part is found on its own: one
  * that fails keeps its last answer rather than taking the others with it.
@@ -2344,6 +2355,13 @@ async function statusExtras() {
       attention.remember('skills', JSON.stringify(skills));
       return [...rules, ...skills];
     }),
+    // Whether this computer's Pi can run the chosen Local models fallback, read without
+    // blocking (nothing is read when none is chosen). It is kept for statusFacts, which counts
+    // it with the rest of Local models; nothing here asks the Ollama server.
+    part('local-models', async () => {
+      ollamaFallbackSeen = await savedFallbackNowWithoutBlocking(settings);
+      return [];
+    }),
   ]);
   return parts.flat();
 }
@@ -2358,7 +2376,14 @@ const doctorRuns = attention;
 
 /** What the status answer reads at the moment of asking; nothing here starts a run. */
 function statusFacts(inputs = trayFactsNow()) {
-  return { settings: loadSettings(), running: gatewayServer.isRunning(), warnings: (opts) => trayWarningNeeds(inputs, opts) };
+  // return { settings: loadSettings(), running: gatewayServer.isRunning(), warnings: (opts) => trayWarningNeeds(inputs, opts) };
+  const settings = loadSettings();
+  return {
+    settings,
+    running: gatewayServer.isRunning(),
+    warnings: (opts) => trayWarningNeeds(inputs, opts),
+    others: localModelsNeeds({ settings, check: ollamaChecked, fallbackNow: ollamaFallbackSeen }),
+  };
 }
 
 /**
@@ -3516,6 +3541,43 @@ ipcMain.handle('sb:t3EnvForget', async (_e, targetId) => {
     return { ok: false, error: String(e.message || e) };
   } finally {
     attention.recheckSoon();
+  }
+});
+
+// Local models (Tools tab): the Ollama server, its two models, giving them to T3 Code and the
+// fallback. The same core functions as `switchboard t3 ollama` and `switchboard t3 setup
+// --ollama-only`. The server is asked only when the page asks (on opening it and on Check),
+// never on a timer; reading the page's state asks nothing over the network.
+ipcMain.handle('sb:localModels', async () => localModelsState({ settings: loadSettings(), distros: await wslDistrosCached().catch(() => []), local: process.platform === 'win32' }));
+// ipcMain.handle('sb:localModelsCheck', (_e, address) => checkOllama(typeof address === 'string' ? address : null));
+// ipcMain.handle('sb:localModelsFallback', (_e, choice) => { try { return { ok: true, ...setOllamaFallback(choice) }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+// The answer is kept for the status answer (keptOllamaCheck), which is redrawn at once if it
+// now reads differently, so a server the page found not working is counted without a run.
+ipcMain.handle('sb:localModelsCheck', async (_e, address) => {
+  const answer = await checkOllama(typeof address === 'string' ? address : null);
+  ollamaChecked = keptOllamaCheck(ollamaChecked, answer, loadSettings());
+  noteStatusChange();
+  return answer;
+});
+// A model this computer cannot run is refused in the window's own words (a marked error,
+// core/command-text.js), which the page shows in a message that stays.
+ipcMain.handle('sb:localModelsFallback', (_e, choice) => {
+  try {
+    return { ok: true, ...setOllamaFallback(choice) };
+  } catch (e) {
+    if (isMarked(e)) return windowFailure(e);
+    return { ok: false, error: String(e.message || e) };
+  }
+});
+ipcMain.handle('sb:localModelsHandOver', (_e, targets) => handOverModels(targets));
+// Remove and Clear on Use in T3 Code: only Switchboard's own record of adding the models goes,
+// judged again from the settings as they are at the press (never forgetT3, which also drops a
+// T3 Code environment set up for lending).
+ipcMain.handle('sb:localModelsDrop', async (_e, targetId, how) => {
+  try {
+    return dropOllamaHandover(String(targetId), how, { distros: await wslDistrosCached().catch(() => []), local: process.platform === 'win32' });
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
   }
 });
 

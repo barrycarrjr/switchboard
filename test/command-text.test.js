@@ -35,6 +35,8 @@ const EXPLAINED = [
   // A sign-out that could not finish: the window shows windowDetail in a message that stays,
   // with Open terminal on that account, never a command to copy (test below).
   { file: 'signout.js', line: /^\s+detail: `\$\{def\.name\} could not complete its sign-out/, why: 'the window shows windowDetail with Open terminal on that account' },
+  // "Check npm and registry access" names npm, the program, in words; there is no command.
+  { file: 'ollama.js', line: /Private Pi install failed\. Check npm and registry access\./, why: 'words about npm, not a command' },
 ];
 
 /** The command in a line, outside the brackets the window keeps for the command line's name for a thing. */

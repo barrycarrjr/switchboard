@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSettings, saveSettings } from './settings.js';
+import { distributePi, rememberOllamaHandover } from './ollama.js';
 import { loadRegistry } from './accounts.js';
 import { t3SettingsFile } from './t3colors.js';
 import { detectGatewayHostIp, gatewayEnabledSettings, LENDING_SCOPE_WORDS } from './gateway-keys.js';
@@ -124,7 +125,44 @@ export async function resolveTargets(specs, { all = false, settings = loadSettin
  * starts and its steps when it ends. One target failing, even by an unexpected error, never
  * stops the others.
  */
-export async function runT3Setup(targets, { replaceSymlink = false, prove = true, refreshOnly = false, onProgress = () => {}, run = runScript, hostIp = null, setupLocal = setupLocalT3Environment } = {}) {
+export async function runT3Setup(targets, { ollamaOnly = false, replaceSymlink = false, prove = true, refreshOnly = false, onProgress = () => {}, run = runScript, hostIp = null, setupLocal = setupLocalT3Environment } = {}) {
+  const origin = loadSettings().ollamaEndpoint;
+  // Remembered so the window can say when each environment last got the models, and why the
+  // last try did not finish. Only a note: a settings file that cannot be written (held by a
+  // sync tool, or read-only) costs the note, said on that environment's report, and never the
+  // install that already happened or the environments still to come.
+  function remember(target, report, outcome) {
+    try {
+      saveSettings(rememberOllamaHandover(loadSettings(), target.id, { ...outcome, origin }));
+    } catch (e) {
+      report.notes = [...(report.notes ?? []), `Switchboard could not note this in its settings, so the window may not show it: ${String(e?.message || e)}`];
+    }
+  }
+  async function addPi(target, report) {
+    let outcome;
+    try {
+      if (!origin) throw new Error('Configure Ollama first with t3 ollama <url>.');
+      report.ollama = await distributePi(target, origin, run);
+      report.steps.push('Pi verified both Qwen models.');
+      outcome = { ok: true };
+    } catch (e) {
+      report.ok = false;
+      report.error = 'Ollama: ' + e.message;
+      outcome = { ok: false, error: e.message };
+    }
+    // A run with no address saved changed nothing anywhere, so there is nothing to note.
+    if (origin) remember(target, report, outcome);
+  }
+  if (ollamaOnly) {
+    const reports = [];
+    for (const target of targets) {
+      onProgress('Setting up Pi on ' + target.id);
+      const report = { target: target.id, ok: true, steps: [] };
+      await addPi(target, report);
+      reports.push(report);
+    }
+    return reports;
+  }
   const leaseScript = readLeaseScript();
   const leaseSha = sha256(leaseScript);
   // This machine's own T3 runs the Node.js lease client; it is read only when it is needed.
@@ -186,6 +224,7 @@ export async function runT3Setup(targets, { replaceSymlink = false, prove = true
         report = { ...blank, error: `setup stopped on an unexpected error: ${String(e?.message || e)}` };
       }
     }
+    if (origin && !refreshOnly && report.ok) await addPi(target, report);
     for (const line of report.steps) onProgress(`  ${line}`);
     if (report.error) onProgress(`  Setup stopped: ${report.error}`);
     saveSettings(rememberT3Environment(loadSettings(), target, report, { leaseSha: target.kind === 'local' ? sha256(localClient) : leaseSha }));
@@ -203,6 +242,32 @@ export async function withT3Lock(fn) {
   if (busy) return { busy: true };
   busy = true;
   try { return { busy: false, value: await fn() }; } finally { busy = false; }
+}
+
+/**
+ * Give both models to the T3 Code environments named (`local`, `wsl:<distro>`, `ssh:<host>`),
+ * leaving account lending alone: the window's Add the models to T3 Code, and the same run as
+ * `switchboard t3 setup <targets> --ollama-only`. One T3 setup runs at a time, so a setup
+ * already running is said rather than waited for.
+ */
+export async function handOverModels(specs, { resolve = resolveTargets, setup = runT3Setup, lock = withT3Lock } = {}) {
+  // Refused before the names are resolved, because resolveTargets reads no names as "every
+  // WSL distro" (the command line's rule for `t3 setup` with no target).
+  if (!Array.isArray(specs) || !specs.length || specs.some((s) => typeof s !== 'string' || !s.trim())) {
+    return { ok: false, error: 'No T3 Code environment was chosen.' };
+  }
+  try {
+    const res = await lock(async () => {
+      const targets = await resolve(specs.map((s) => s.trim()));
+      if (!targets.length) return { ok: false, error: 'No T3 Code environment was chosen.' };
+      const reports = await setup(targets, { ollamaOnly: true });
+      return { ok: reports.every((r) => r.ok), reports };
+    });
+    if (res.busy) return { ok: false, error: 'A T3 Code setup is already running. Try again when it has finished.' };
+    return res.value;
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  }
 }
 
 /**

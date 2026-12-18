@@ -47,7 +47,7 @@ const FITS = {
     '.tool-row': TEXT_SHRINKS, '.addbtn.fold-row': TEXT_SHRINKS, '.account-area.lend-step': TEXT_SHRINKS, '.lend-field': TEXT_SHRINKS,
     '.acct.sl-row': TEXT_SHRINKS, '.gw-route-left': TEXT_SHRINKS, '.lend-pick': TEXT_SHRINKS, '.step-pick': TEXT_SHRINKS,
     '.prov.tool-card .tool-status': TEXT_SHRINKS, '.sl-lending': TEXT_SHRINKS, '.mkt-card-head': TEXT_SHRINKS,
-    '.status-line': TEXT_SHRINKS,
+    '.status-line': TEXT_SHRINKS, '.lm-box .lm-target': TEXT_SHRINKS, '.lm-box .opt-text .state': ONE_CONTROL,
     '.cust-modal-backdrop': OVERLAY, '.cust-pop.open': OVERLAY,
   },
   monitor: {
