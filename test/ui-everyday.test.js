@@ -258,7 +258,7 @@ test('the Usage Monitor shows the setting as a link to Settings, General, and st
  * remember sizes are stood in for; the ones that draw (renderMeter and what it uses) are
  * the page's own.
  */
-function paintMonitor(model, { flyoutResize = null, shellRows = null, bodyHeight = 0 } = {}) {
+function paintMonitor(model, { flyoutResize = null, shellRows = null, bodyHeight = 0, rowRatios = {}, onUpdateRowScales = null } = {}) {
   const make = (tag, id = '') => {
     const node = {
       tag,
@@ -297,15 +297,16 @@ function paintMonitor(model, { flyoutResize = null, shellRows = null, bodyHeight
   const document = { createElement: (tag) => make(tag), createTextNode: (text) => Object.assign(make('#text'), { _html: String(text) }), getElementById: (id) => byId[id] ?? null, querySelector: () => null };
   const sb = { trayFlyoutState: async () => model, flyoutAction: (action) => { (paintMonitor.actions ||= []).push(action); } };
   if (flyoutResize) sb.flyoutResize = flyoutResize;
-  const names = ['esc', 'safeHexColor', 'defaultRowWeight', 'barTone', 'formatResetInfo', 'renderMeter', 'toneClass', 'badgeNode', 'noteChipNode', 'footNoteText', 'statusLineNode', 'statusShown', 'keptStatusLine', 'openingHeight', 'paint'];
+  const names = ['esc', 'safeHexColor', 'defaultRowWeight', 'barTone', 'formatResetInfo', 'renderMeter', 'toneClass', 'badgeNode', 'noteChipNode', 'footNoteText', 'statusLineNode', 'statusShown', 'keptStatusLine', 'openingHeight', 'refitDockedFlyout', 'paint'];
   const src = `${names.map((n) => lift(n, MONITOR)).join('\n')}\nreturn paint();`;
   const standIns = {
     hideAccountHover: () => {},
     applyFlyoutTheme: () => {},
     loadRowWeights: () => ({}),
+    loadRowRatios: () => rowRatios,
     attachRowResizer: () => {},
     bindAccountHover: () => {},
-    updateRowScales: () => {},
+    updateRowScales: () => { if (onUpdateRowScales) onUpdateRowScales(byId); },
     requestAnimationFrame: () => {},
   };
   return new Function('document', 'sb', ...Object.keys(standIns), src)(document, sb, ...Object.values(standIns)).then(() => byId);
@@ -434,12 +435,16 @@ test('a reset time is worded by core, the way the Switching list words it, and k
 //   const meters = rules.find((r) => r.head === '.meters');
 //   assert.notEqual(meters.decls['justify-content'], 'space-evenly', 'the meters sit at the top of their card, not spread over a stretched one');
 // });
-test('the Usage Monitor keeps scale 1 when docked at the 650 px tray floor and scales without overlap or drift only when maximised or user-sized with spare room', () => {
+// test('the Usage Monitor keeps scale 1 when docked at the 650 px tray floor and scales without overlap or drift only when maximised or user-sized with spare room', () => {
+test('the Usage Monitor keeps untouched docked rows at scale 1, scales single rows up or compact at any size, and shares spare room without overlap or drift', () => {
   const rules = rulesOf(styleOf(pageText('monitor')));
   const meters = rules.find((r) => r.head === '.meters');
   assert.equal(meters.decls['justify-content'], 'space-evenly', 'meters distribute evenly across stretched cards');
   const fillRule = rules.find((r) => r.head === '.flyout-body.fill-height .prov-group');
   assert.ok(fillRule && /--prov-weight/.test(fillRule.decls.flex ?? ''), 'fill-height shares surplus height by row weight');
+  const compactRule = rules.find((r) => r.head === '.flyout-body.fill-height .prov-group.lane-compacted');
+  assert.equal(compactRule?.decls.flex, '0 0 auto', 'compacted rows opt out of fill-height stretching');
+  assert.equal(compactRule?.decls['min-height'], '0');
 
   const mkGroup = ({ naturalGroupH = 170, naturalListH = 128, getAllocGroupH = () => 170, getAllocListH = () => 128, overflowAtScale = Infinity } = {}) => {
     const style = {
@@ -447,19 +452,24 @@ test('the Usage Monitor keeps scale 1 when docked at the 650 px tray floor and s
       removeProperty(k) { delete this[k]; },
       getPropertyValue(k) { return this[k] ?? ''; },
     };
+    const classes = new Set(['prov-group']);
     const curScale = () => Number(style['--row-scale']) || 1;
     const listEl = {
       clientWidth: 640,
       get offsetHeight() { return Math.round(naturalListH * curScale()); },
-      get clientHeight() { return bodyState.fill ? getAllocListH() : Math.round(naturalListH * curScale()); },
+      get clientHeight() { return bodyState.fill && !classes.has('lane-compacted') ? getAllocListH() : Math.round(naturalListH * curScale()); },
     };
     return {
       dataset: { meters: '2', provKey: 'claude', defaultWeight: '1.28' },
-      classList: { contains: (c) => c === 'prov-group' },
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        contains: (c) => classes.has(c),
+      },
       style,
       clientWidth: 640,
       get offsetHeight() { return Math.round(naturalGroupH * curScale()); },
-      get clientHeight() { return bodyState.fill ? getAllocGroupH() : Math.round(naturalGroupH * curScale()); },
+      get clientHeight() { return bodyState.fill && !classes.has('lane-compacted') ? getAllocGroupH() : Math.round(naturalGroupH * curScale()); },
       get scrollHeight() {
         const ag = getAllocGroupH();
         return curScale() > overflowAtScale ? ag + 14 : ag;
@@ -490,27 +500,78 @@ test('the Usage Monitor keeps scale 1 when docked at the 650 px tray floor and s
   };
 
   // 1. Tray-opened docked panel at 650 px minimum height (body 522 px, two small 1-account tools
-  //    taking ~368 px): neither maximized nor custom-sized, so it MUST stay at scale 1 with no bars.
+  //    taking ~368 px): untouched rows keep scale 1 and fill-height off while offering the drag bars,
+  //    and saved row sizes grow or compact directly in the docked panel without turning fill-height on.
   const dockedG1 = mkGroup({ naturalGroupH: 170, naturalListH: 128, getAllocGroupH: () => 230, getAllocListH: () => 188 });
   const dockedG2 = mkGroup({ naturalGroupH: 170, naturalListH: 128, getAllocGroupH: () => 230, getAllocListH: () => 188 });
   const docked = makeBody(522, [statusChild, dockedG1, dockedG2]);
-  new Function('document', `${src}\nupdateRowScales();`)({
+  const runDocked = () => new Function('document', `${src}\nupdateRowScales();`)({
     getElementById: (id) => ({ body: docked.body, shell: { classList: { contains: () => false } } })[id],
     querySelectorAll: () => [dockedG1, dockedG2],
   });
-  assert.deepEqual([...docked.classes], [], 'docked tray flyout never stretches or shows drag bars even with spare height');
+  runDocked();
+  // assert.deepEqual([...docked.classes], [], 'docked tray flyout never stretches or shows drag bars even with spare height');
+  assert.deepEqual([...docked.classes], ['can-resize-rows'], 'docked tray flyout keeps drag bars available without auto-stretching');
   assert.equal(dockedG1.style['--row-scale'], '1');
   assert.equal(dockedG2.style['--row-scale'], '1');
 
-  // 2. Maximised panel when cards + resizers exceed the viewport (776 px natural in 596 px body):
-  //    must NOT force fill-height or drag bars when there is no spare height.
+  dockedG1.dataset.laneRatio = '1.45';
+  dockedG2.dataset.laneRatio = '0.72';
+  runDocked();
+  assert.deepEqual([...docked.classes], ['can-resize-rows'], 'docked tray flyout keeps fill-height off even with saved row sizes');
+  assert.equal(dockedG1.style['--lane-min-h'], `${Math.round(170 * 1.45)}px`, 'docked enlarged row applies --lane-min-h');
+  assert.ok(Number(dockedG1.style['--row-scale']) > 1, 'docked enlarged row scales up');
+  assert.equal(dockedG2.classList.contains('lane-compacted'), true, 'docked compacted row carries lane-compacted');
+  assert.ok(Number(dockedG2.style['--row-scale']) < 1, 'docked compacted row scales down');
+
+  // 2. Maximised panel when cards + resizers exceed the viewport (776 px natural in 596 px body,
+  //    such as a 1080p display at 150% scaling with many accounts): keeps drag bars available while
+  //    scrolling cleanly at scale 1, and honours direct per-lane compact (< 1) or enlarged (> 1) ratios.
   const crowdedGroups = [1, 2, 3, 4].map(() => mkGroup({ naturalGroupH: 194, naturalListH: 152 }));
   const crowded = makeBody(596, [statusChild, ...crowdedGroups]);
   new Function('document', `${src}\nupdateRowScales();`)({
     getElementById: (id) => ({ body: crowded.body, shell: { classList: { contains: (c) => c === 'maximized' } } })[id],
     querySelectorAll: () => crowdedGroups,
   });
-  assert.deepEqual([...crowded.classes], [], 'maximised without spare height scrolls cleanly at scale 1');
+  // assert.deepEqual([...crowded.classes], [], 'maximised without spare height scrolls cleanly at scale 1');
+  assert.deepEqual([...crowded.classes], ['can-resize-rows'], 'crowded maximised screen still shows drag bars on every row');
+
+  crowdedGroups[0].dataset.laneRatio = '0.72';
+  crowdedGroups[1].dataset.laneRatio = '1.45';
+  new Function('document', `${src}\nupdateRowScales();`)({
+    getElementById: (id) => ({ body: crowded.body, shell: { classList: { contains: (c) => c === 'maximized' } } })[id],
+    querySelectorAll: () => crowdedGroups,
+  });
+  assert.equal(crowdedGroups[0].classList.contains('lane-compacted'), true, 'compacted lane carries lane-compacted class');
+  assert.equal(crowdedGroups[1].classList.contains('lane-compacted'), false);
+  assert.ok(Number(crowdedGroups[0].style['--row-scale']) < 1, `compacted lane shrinks text (${crowdedGroups[0].style['--row-scale']})`);
+  assert.ok(Number(crowdedGroups[0].style['--pad-scale']) < 0.7, `compacted lane tightens padding (${crowdedGroups[0].style['--pad-scale']})`);
+  assert.equal(crowdedGroups[1].style['--lane-min-h'], `${Math.round(194 * 1.45)}px`, 'enlarged lane sets target min-height');
+  assert.ok(Number(crowdedGroups[1].style['--row-scale']) > 1, `enlarged lane grows text (${crowdedGroups[1].style['--row-scale']})`);
+  assert.ok(Number(crowdedGroups[1].style['--bar-scale']) > 1, `enlarged lane grows bars (${crowdedGroups[1].style['--bar-scale']})`);
+
+  // All rows compacted in a spacious maximised window: fill-height stays off so compacted rows stay compact.
+  const allCompactGroups = [mkGroup({ naturalGroupH: 170, naturalListH: 128 }), mkGroup({ naturalGroupH: 170, naturalListH: 128 })];
+  allCompactGroups[0].dataset.laneRatio = '0.72';
+  allCompactGroups[1].dataset.laneRatio = '0.75';
+  const allCompactBody = makeBody(900, [statusChild, ...allCompactGroups]);
+  new Function('document', `${src}\nupdateRowScales();`)({
+    getElementById: (id) => ({ body: allCompactBody.body, shell: { classList: { contains: (c) => c === 'maximized' } } })[id],
+    querySelectorAll: () => allCompactGroups,
+  });
+  assert.deepEqual([...allCompactBody.classes], ['can-resize-rows'], 'fill-height stays off when every row is compacted');
+
+  // Sub-1 weights on active rows are normalized to sum >= 1 before fill-height turns on, preventing an empty band.
+  const lowW1 = mkGroup({ naturalGroupH: 170, naturalListH: 128, getAllocGroupH: () => 300, getAllocListH: () => 258 });
+  const lowW2 = mkGroup({ naturalGroupH: 170, naturalListH: 128, getAllocGroupH: () => 300, getAllocListH: () => 258 });
+  lowW1.style.setProperty('--prov-weight', '0.01');
+  lowW2.style.setProperty('--prov-weight', '0.01');
+  const lowWBody = makeBody(900, [statusChild, lowW1, lowW2]);
+  new Function('document', `${src}\nupdateRowScales();`)({
+    getElementById: (id) => ({ body: lowWBody.body, shell: { classList: { contains: (c) => c === 'maximized' } } })[id],
+    querySelectorAll: () => [lowW1, lowW2],
+  });
+  assert.ok(Number(lowW1.style['--prov-weight']) + Number(lowW2.style['--prov-weight']) >= 1, 'active weights sum to at least 1 in fill-height');
 
   // 3. Maximised / user-sized panel with genuine spare height: scales up, counts the 16 px drag bar
   //    in --base-group-h, caps scale before overflowing allocGroupH, and shrinking back matches a
@@ -563,7 +624,30 @@ test('the Usage Monitor keeps scale 1 when docked at the 650 px tray floor and s
   assert.ok(Number(cappedGroup.style['--row-scale']) <= 1.15, `capped before overlapping next row (${cappedGroup.style['--row-scale']})`);
 });
 
-test('dragging a Usage Monitor tool row divider adjusts row weights and double-clicking resets them', () => {
+test('saved Usage Monitor row weights and sizes ignore bad storage entries and clamp out-of-range numbers', () => {
+  const store = new Map();
+  const localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, v),
+    removeItem: (k) => store.delete(k),
+  };
+  const src = ['ROW_WEIGHTS_KEY', 'ROW_RATIOS_KEY', 'loadRowWeights', 'loadRowRatios'].map((n) => lift(n, MONITOR)).join('\n');
+  const probe = new Function('localStorage', `let memoryRowWeights = {};\nlet memoryRowRatios = {};\n${src}\nreturn { loadRowWeights, loadRowRatios };`)(localStorage);
+  for (const bad of ['{not-json', '[]', '[1,2]', '"str"', '42', 'null']) {
+    store.set('sb:flyoutRowWeights', bad);
+    store.set('sb:flyoutRowRatios', bad);
+    assert.deepEqual(probe.loadRowWeights(), {});
+    assert.deepEqual(probe.loadRowRatios(), {});
+  }
+  store.set('sb:flyoutRowWeights', '{"__proto__":{"polluted":1},"constructor":2,"claude":1.5,"tiny":0.001,"bad":"0x10","bool":true,"neg":-2,"huge":1e308}');
+  store.set('sb:flyoutRowRatios', '{"__proto__":{"polluted":1},"claude":0.2,"codex":9.5,"nearOne":1.01,"str":"1.4","arr":[2],"ok":1.4}');
+  assert.equal(({}).polluted, undefined, 'no prototype pollution');
+  assert.deepEqual(probe.loadRowWeights(), { claude: 1.5, tiny: 0.005, huge: 20 });
+  assert.deepEqual(probe.loadRowRatios(), { claude: 0.68, codex: 3, ok: 1.4 });
+});
+
+// test('dragging a Usage Monitor tool row divider adjusts row weights and double-clicking resets them', () => {
+test('dragging a Usage Monitor tool row divider grows or compacts a row, trades spare-height weights safely, refits when docked, and resets on double-click', () => {
   const winListeners = {};
   const window = {
     addEventListener: (ev, fn) => { winListeners[ev] = fn; },
@@ -576,51 +660,268 @@ test('dragging a Usage Monitor tool row divider adjusts row weights and double-c
     removeItem: (k) => store.delete(k),
   };
   const mkRowGroup = (key, height) => {
+    let curHeight = height;
     const g = {
-      dataset: { provKey: key, meters: '2', defaultWeight: '1.28' },
-      style: { setProperty(k, v) { this[k] = v; } },
+      dataset: { provKey: key, meters: '2', defaultWeight: '1.28', laneRatio: '1', naturalHeight: '168' },
+      style: { setProperty(k, v) { this[k] = v; }, getPropertyValue(k) { return this[k] ?? ''; } },
       children: [],
       clientWidth: 480,
-      getBoundingClientRect: () => ({ height }),
+      get clientHeight() { return curHeight; },
+      setHeight(h) { curHeight = h; },
+      getBoundingClientRect: () => ({ height: curHeight }),
       querySelector: () => ({ clientWidth: 480 }),
       querySelectorAll: () => [{ clientWidth: 460 }],
       appendChild(c) { this.children.push(c); return c; },
     };
     return g;
   };
-  const g1 = mkRowGroup('claude', 320);
-  const g2 = mkRowGroup('codex', 320);
-  const handles = [];
-  const document = {
-    createElement: () => {
-      const h = {
-        className: '',
-        title: '',
-        handlers: {},
-        classList: { add: () => {}, remove: () => {} },
-        addEventListener(ev, fn) { (this.handlers[ev] ||= []).push(fn); },
-      };
-      handles.push(h);
-      return h;
-    },
-    querySelectorAll: () => [g1, g2],
+
+  const src = [
+    'ROW_WEIGHTS_KEY',
+    'ROW_RATIOS_KEY',
+    'loadRowWeights',
+    'saveRowWeights',
+    'loadRowRatios',
+    'saveRowRatios',
+    'openingHeight',
+    'refitDockedFlyout',
+    'resetRowWeights',
+    'naturalGroupMetrics',
+    'attachRowResizer',
+  ].map((n) => lift(n, MONITOR)).join('\n');
+
+  const makeRunner = ({ groups, inFill = false, docked = false, bodyScrollHeight = 520, onResize = null, onScale = null }) => {
+    const bodyClasses = new Set(inFill ? ['fill-height', 'can-resize-rows'] : ['can-resize-rows']);
+    const body = {
+      scrollHeight: bodyScrollHeight,
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach((c) => bodyClasses.add(c)),
+        remove: (...cs) => cs.forEach((c) => bodyClasses.delete(c)),
+        contains: (c) => bodyClasses.has(c),
+      },
+    };
+    const shell = {
+      dataset: { docked: docked ? '1' : '0' },
+      children: [{ offsetHeight: 40 }, { offsetHeight: 28 }, body, { offsetHeight: 50 }],
+    };
+    const handles = [];
+    const document = {
+      getElementById: (id) => ({ body, shell })[id] ?? null,
+      createElement: () => {
+        const h = {
+          className: '',
+          title: '',
+          handlers: {},
+          classList: { add: () => {}, remove: () => {} },
+          addEventListener(ev, fn) { (this.handlers[ev] ||= []).push(fn); },
+        };
+        handles.push(h);
+        return h;
+      },
+      querySelectorAll: () => groups,
+    };
+    const sb = onResize ? { flyoutResize: onResize } : {};
+    const api = new Function(
+      'document',
+      'window',
+      'localStorage',
+      'sb',
+      'requestAnimationFrame',
+      'updateRowScales',
+      `let memoryRowWeights = {};\nlet memoryRowRatios = {};\n${src}\nreturn { attachRowResizer, loadRowWeights, loadRowRatios, saveRowRatios, resetRowWeights };`,
+    )(document, window, localStorage, sb, (fn) => fn(), () => { if (onScale) onScale({ body, groups }); });
+    return { api, handles, body, shell };
   };
-  const src = ['ROW_WEIGHTS_KEY', 'loadRowWeights', 'saveRowWeights', 'resetRowWeights', 'naturalGroupMetrics', 'attachRowResizer'].map((n) => lift(n, MONITOR)).join('\n');
-  const run = new Function('document', 'window', 'localStorage', 'requestAnimationFrame', 'updateRowScales', `let memoryRowWeights = {};\n${src}\nreturn { attachRowResizer, loadRowWeights };`)(
-    document, window, localStorage, (fn) => fn(), () => {},
-  );
-  run.attachRowResizer(g1, () => [g1, g2]);
-  run.attachRowResizer(g2, () => [g1, g2]);
-  handles[0].handlers.mousedown[0]({ button: 0, clientY: 300, preventDefault() {} });
-  winListeners.mousemove({ clientY: 360 });
+
+  // 1. Spare-height fill mode: trades weights, clears stale per-row ratio, respects enlarged neighbour base,
+  //    never refits when not docked, and double-click resets.
+  const g1 = mkRowGroup('claude', 342);
+  g1.style.setProperty('--base-group-h', '252px');
+  const g2 = mkRowGroup('codex', 258);
+  g2.style.setProperty('--base-group-h', '168px');
+  const g3 = mkRowGroup('gemini', 258);
+  g3.style.setProperty('--base-group-h', '168px');
+  g2.dataset.laneRatio = '1.4';
+  store.set('sb:flyoutRowRatios', JSON.stringify({ codex: 1.4 }));
+  const nonDockedResizes = [];
+  const fillRun = makeRunner({ groups: [g1, g2, g3], inFill: true, docked: false, onResize: (h) => nonDockedResizes.push(h) });
+  fillRun.api.attachRowResizer(g1, () => [g1, g2, g3]);
+  fillRun.api.attachRowResizer(g2, () => [g1, g2, g3]);
+  fillRun.api.attachRowResizer(g3, () => [g1, g2, g3]);
+  fillRun.handles[1].handlers.mousedown[0]({ button: 0, clientY: 258, preventDefault() {} });
+  // Purely sideways move (rawDelta === 0 before first vertical move) must leave g2's 1.4 ratio intact.
+  winListeners.mousemove({ clientY: 258 });
+  assert.equal(g2.dataset.laneRatio, '1.4', 'sideways zero-pixel move before vertical movement keeps enlarged ratio');
+  winListeners.mousemove({ clientY: 278 });
+  const movedWeight = Number(g2.style['--prov-weight']);
+  // Returning to startY during an active drag restores the starting weight share.
+  winListeners.mousemove({ clientY: 258 });
+  assert.ok(Number(g2.style['--prov-weight']) < movedWeight, 'returning cursor to startY reverses the mid-drag weight change');
+  winListeners.mousemove({ clientY: 268 });
   winListeners.mouseup();
-  assert.ok(Number(g1.style['--prov-weight']) > Number(g2.style['--prov-weight']), 'dragging down gives the top tool row a larger weight');
-  const saved = JSON.parse(store.get('sb:flyoutRowWeights'));
-  assert.ok(saved.claude > saved.codex, 'persisted to localStorage');
-  handles[0].handlers.dblclick[0]({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(nonDockedResizes.length, 0, 'non-docked window never calls flyoutResize on mouseup');
+  assert.equal(g2.dataset.laneRatio, '1', 'trading weights within fill-height clears stale direct ratio');
+  assert.deepEqual(JSON.parse(store.get('sb:flyoutRowRatios')), {});
+  assert.ok(Number(g2.style['--prov-weight']) > Number(g1.style['--prov-weight']), 'dragging Codex down grows Codex weight above enlarged Claude without stealing Claude base');
+  assert.ok(Number(g2.style['--prov-weight']) > Number(g3.style['--prov-weight']), 'dragging Codex down drains Gemini below it');
+  const weightSum3 = Number(g1.style['--prov-weight']) + Number(g2.style['--prov-weight']) + Number(g3.style['--prov-weight']);
+  assert.ok(Math.abs(weightSum3 - 3) < 0.01, `active weights normalize to active count (${weightSum3})`);
+  fillRun.handles[1].handlers.dblclick[0]({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(nonDockedResizes.length, 0, 'non-docked window never calls flyoutResize on double-click reset');
   assert.equal(store.has('sb:flyoutRowWeights'), false, 'double-clicking clears saved weights');
   assert.equal(g1.style['--prov-weight'], '1.28');
   assert.equal(g2.style['--prov-weight'], '1.28');
+
+  // 2. Dragging a fill-height row up into the 1x snap band keeps its floor weight instead of jumping to defaultWeight.
+  const s1 = mkRowGroup('claude', 287);
+  const s2 = mkRowGroup('codex', 287);
+  const s3 = mkRowGroup('gemini', 287);
+  const snapRun = makeRunner({ groups: [s1, s2, s3], inFill: true });
+  snapRun.api.attachRowResizer(s1, () => [s1, s2, s3]);
+  snapRun.api.attachRowResizer(s2, () => [s1, s2, s3]);
+  snapRun.api.attachRowResizer(s3, () => [s1, s2, s3]);
+  snapRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 287, preventDefault() {} });
+  winListeners.mousemove({ clientY: 165 }); // 165 / 168 = 0.982, inside 1x snap band
+  winListeners.mouseup();
+  assert.equal(s1.dataset.laneRatio, '1');
+  assert.ok(Number(s1.style['--prov-weight']) < 0.02, `row at 1x snap floor keeps 0.005 floor weight (${s1.style['--prov-weight']})`);
+  assert.equal(snapRun.api.loadRowWeights().claude, 0.005, '0.005 floor weight persists and reloads without dropping to defaultWeight');
+  store.clear();
+
+  // 3. Lone row stretched by fill-height (or lone compacted row expanding back into fill-height):
+  //    never saves a hidden enlarged ratio, and compacts cleanly on upward drag.
+  const lone = mkRowGroup('claude', 783);
+  lone.dataset.naturalHeight = '166';
+  const loneRun = makeRunner({ groups: [lone], inFill: true });
+  loneRun.api.attachRowResizer(lone, () => [lone]);
+  loneRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 783, preventDefault() {} });
+  winListeners.mousemove({ clientY: 1450 }); // +667 px so directDesired > startHeights (783), testing maxH > startHeights guard
+  winListeners.mouseup();
+  assert.equal(lone.dataset.laneRatio, '1', 'downward drag on already-stretched >3x lone row never saves 3x');
+  assert.deepEqual(loneRun.api.loadRowRatios(), {});
+  loneRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 783, preventDefault() {} });
+  winListeners.mousemove({ clientY: 733 });
+  winListeners.mouseup();
+  assert.ok(Number(lone.dataset.laneRatio) < 0.75, `upward drag compacts lone row (${lone.dataset.laneRatio})`);
+
+  // Lone compacted row starting with fill-height off, where restoring 1x re-enables fill-height mid-drag:
+  lone.setHeight(120);
+  const loneRestoreRun = makeRunner({
+    groups: [lone],
+    inFill: false,
+    onScale: ({ body }) => {
+      if (Number(lone.dataset.laneRatio) >= 0.999) {
+        body.classList.add('fill-height');
+        lone.setHeight(810);
+      } else {
+        body.classList.remove('fill-height');
+        lone.setHeight(120);
+      }
+    },
+  });
+  loneRestoreRun.api.attachRowResizer(lone, () => [lone]);
+  loneRestoreRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 120, preventDefault() {} });
+  winListeners.mousemove({ clientY: 240 });
+  winListeners.mouseup();
+  assert.equal(lone.dataset.laneRatio, '1', 'restoring a lone compacted row into fill-height keeps ratio at 1');
+  assert.deepEqual(loneRestoreRun.api.loadRowRatios(), {});
+  store.clear();
+
+  // 4. Restoring or nudging a compacted row while other rows fill the window:
+  //    nudging inside the compacted range leaves other active rows untouched and measures from directBaseH,
+  //    while restoring above 1x follows the cursor smoothly without jumping to defaultWeight.
+  const w1 = mkRowGroup('claude', 220);
+  const w2 = mkRowGroup('codex', 354);
+  const w3 = mkRowGroup('gemini', 354);
+  const weightRun = makeRunner({ groups: [w1, w2, w3], inFill: true });
+  weightRun.api.attachRowResizer(w1, () => [w1, w2, w3]);
+  weightRun.api.attachRowResizer(w2, () => [w1, w2, w3]);
+  weightRun.api.attachRowResizer(w3, () => [w1, w2, w3]);
+  weightRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 220, preventDefault() {} });
+  winListeners.mousemove({ clientY: 126 });
+  winListeners.mouseup();
+  // Set drawn height to 136 (higher than 168 * 0.75 = 126) to prove baseForDirect uses directBaseH (126), not drawn 136.
+  w1.setHeight(136);
+  w2.setHeight(406);
+  w3.setHeight(354);
+  assert.equal(w1.dataset.laneRatio, '0.75');
+  const beforeW2 = w2.style['--prov-weight'];
+  const beforeW3 = w3.style['--prov-weight'];
+  assert.ok(Math.abs(Number(beforeW2) + Number(beforeW3) - 2) < 0.01);
+  // Grab already-compacted w1 and nudge 2 px up: w1 shrinks below 0.75 (no upward creep) and w2/w3 weights stay unchanged.
+  weightRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 136, preventDefault() {} });
+  winListeners.mousemove({ clientY: 134 });
+  winListeners.mouseup();
+  assert.ok(Number(w1.dataset.laneRatio) < 0.75, `upward nudge shrinks compacted ratio without pixel creep (${w1.dataset.laneRatio})`);
+  assert.equal(w2.style['--prov-weight'], beforeW2, 'nudging an already-compacted row does not drain the neighbour below it');
+  assert.equal(w3.style['--prov-weight'], beforeW3, 'other active rows keep their exact share');
+  // Snap back to 1x from equal active neighbours (380 / 380): recovery up to natural height is shared proportionally.
+  w2.setHeight(380);
+  w3.setHeight(380);
+  weightRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 136, preventDefault() {} });
+  winListeners.mousemove({ clientY: 178 }); // directBaseH 124 + 42 = 166, inside 1x snap band
+  winListeners.mouseup();
+  assert.equal(w1.dataset.laneRatio, '1');
+  assert.equal(w2.style['--prov-weight'], w3.style['--prov-weight'], 'recovery up to natural height is shared proportionally across active rows');
+  // Reset w1 compacted again and drag +82 px past natural height (directBaseH 124 + 82 = 206, 38 px above 168):
+  w1.dataset.laneRatio = '0.738';
+  w1.setHeight(136);
+  weightRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 136, preventDefault() {} });
+  winListeners.mousemove({ clientY: 218 });
+  winListeners.mouseup();
+  assert.equal(w1.dataset.laneRatio, '1');
+  assert.ok(Number(w1.style['--prov-weight']) < 0.5, `restored row takes cursor share instead of jumping (${w1.style['--prov-weight']})`);
+  const sumW3 = Number(w1.style['--prov-weight']) + Number(w2.style['--prov-weight']) + Number(w3.style['--prov-weight']);
+  assert.ok(Math.abs(sumW3 - 3) < 0.01, `active weights sum to 3 (${sumW3})`);
+  store.clear();
+
+  // 5. Direct resizing when there is no spare window height (docked popup or 150%-scaled screen):
+  //    grows, compacts, snaps back to 1x near natural height, refits docked popup on mouseup and reset.
+  const c1 = mkRowGroup('claude', 168);
+  const c2 = mkRowGroup('codex', 168);
+  const dockedResizes = [];
+  const crowdedRun = makeRunner({
+    groups: [c1, c2],
+    inFill: false,
+    docked: true,
+    bodyScrollHeight: 490,
+    onResize: (h) => dockedResizes.push(h),
+  });
+  crowdedRun.api.attachRowResizer(c1, () => [c1, c2]);
+  crowdedRun.api.attachRowResizer(c2, () => [c1, c2]);
+
+  // Drag down by 72 px on a 168 px lane -> grows above 1x and refits docked popup on mouseup.
+  crowdedRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 200, preventDefault() {} });
+  winListeners.mousemove({ clientY: 272 });
+  assert.equal(dockedResizes.length, 0, 'docked window does not jump mid-drag');
+  winListeners.mouseup();
+  assert.equal(dockedResizes.length, 1, 'docked popup refits immediately when drag ends');
+  assert.ok(Number(c1.dataset.laneRatio) > 1.35, `dragging down enlarges lane in scrolling window (${c1.dataset.laneRatio})`);
+  assert.ok(crowdedRun.api.loadRowRatios().claude > 1.35, 'persisted through real saveRowRatios');
+
+  // Drag up by 45 px on a 168 px lane -> compacts below 1x.
+  crowdedRun.handles[1].handlers.mousedown[0]({ button: 0, clientY: 400, preventDefault() {} });
+  winListeners.mousemove({ clientY: 355 });
+  winListeners.mouseup();
+  c2.setHeight(123);
+  assert.ok(Number(c2.dataset.laneRatio) < 0.8, `dragging up compacts lane in scrolling window (${c2.dataset.laneRatio})`);
+  assert.ok(crowdedRun.api.loadRowRatios().codex < 0.8);
+
+  // Drag compacted c2 back within 2 px of 168 px -> snaps cleanly back to 1x.
+  crowdedRun.handles[1].handlers.mousedown[0]({ button: 0, clientY: 123, preventDefault() {} });
+  winListeners.mousemove({ clientY: 167 });
+  winListeners.mouseup();
+  assert.equal(c2.dataset.laneRatio, '1', 'snaps cleanly back to 1x near natural height');
+  assert.equal(crowdedRun.api.loadRowRatios().codex, undefined);
+
+  // Double-click resets both ratios and weights and refits docked popup.
+  const beforeResetCount = dockedResizes.length;
+  crowdedRun.handles[0].handlers.dblclick[0]({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(store.has('sb:flyoutRowRatios'), false, 'double-clicking clears saved per-lane ratios');
+  assert.equal(c1.dataset.laneRatio, '1');
+  assert.equal(c2.dataset.laneRatio, '1');
+  assert.equal(dockedResizes.length, beforeResetCount + 1, 'double-click reset refits docked popup');
 });
 
 test('the Usage Monitor draws a 3 px coloured top stripe only for valid hex colours, and both windows cycle themes from their top bar', async () => {
@@ -696,11 +997,29 @@ test('the Usage Monitor draws a 3 px coloured top stripe only for valid hex colo
   assert.match(flyIcon.innerHTML, /<circle cx="12" cy="12" r="4"\/>/);
 });
 
-test('the Usage Monitor asks for room for every fixed row it draws, the run-out link included, so the last card is never cut', async () => {
+// test('the Usage Monitor asks for room for every fixed row it draws, the run-out link included, so the last card is never cut', async () => {
+test('the Usage Monitor restores saved row sizes on paint and asks for room for every fixed row after scaling, so the last card is never cut', async () => {
   const asked = [];
-  // Title bar 40, the run-out link's row 28, the body, the footer 50; the cards need 632.
-  await paintMonitor({ ...MONITOR_MODEL, maximized: false }, { flyoutResize: (h) => asked.push(h), shellRows: [40, 28, 'body', 50], bodyHeight: 632 });
+  let scaledBeforeMeasure = false;
+  // Title bar 40, the run-out link's row 28, the body, the footer 50; updateRowScales runs first and sets body scrollHeight to 632.
+  const page = await paintMonitor(
+    { ...MONITOR_MODEL, maximized: false, antigravity: { windows: [{ label: 'Five-hour', usedPercent: 12 }] } },
+    {
+      rowRatios: { claude: 1.45, antigravity: 0.78 },
+      onUpdateRowScales: (byId) => {
+        scaledBeforeMeasure = true;
+        byId.body.scrollHeight = 632;
+      },
+      flyoutResize: (h) => asked.push(h),
+      shellRows: [40, 28, 'body', 50],
+      bodyHeight: 500,
+    },
+  );
+  assert.equal(scaledBeforeMeasure, true, 'updateRowScales runs before measuring docked height');
   assert.deepEqual(asked, [40 + 28 + 50 + 632 + 4]);
+  const groups = page.body.children.filter((c) => c.className === 'prov-group');
+  assert.equal(groups[0].dataset.laneRatio, '1.45', 'paint restores saved provider row ratio');
+  assert.equal(groups[1].dataset.laneRatio, '0.78', 'paint restores saved Antigravity row ratio');
 });
 
 test('a meter\'s labels are never cut and never broken inside, in the Usage Monitor', () => {
