@@ -4,8 +4,9 @@ import { promisify } from 'node:util';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findBinIn } from './providers.js';
-import { freshPathDirs } from './env.js';
+// import { findBinIn } from './providers.js';
+// import { freshPathDirs } from './env.js';
+import { findOnPath, forgetPathLookup } from './path-lookup.js';
 
 const run = promisify(execFile);
 
@@ -201,16 +202,22 @@ function antigravityStateDbPaths() {
  * the keyring entry, and who/plan from the desktop app's state store when it exists.
  * A CLI-only machine still shows signed in, just without the account name.
  */
-export async function antigravityPresence() {
+export async function antigravityPresence({ fresh = false } = {}) {
+  // A wait for Install CLI to finish asks `fresh`: it looks at PATH again on every poll rather
+  // than taking the kept listing, which was read when the terminal opened, before the install.
+  if (fresh) forgetPathLookup();
   const out = { cliInstalled: false, appInstalled: false, signedIn: false, who: null, plan: null };
-  try {
-    const finder = process.platform === 'win32' ? 'where' : 'which';
-    const { stdout } = await run(finder, ['agy'], { windowsHide: true, timeout: 4000 });
-    out.cliInstalled = stdout.trim().length > 0;
-  } catch { /* not on this process's PATH */ }
-  if (!out.cliInstalled && process.platform === 'win32') {
-    out.cliInstalled = findBinIn(freshPathDirs(), 'agy') != null;
-  }
+  // try {
+  //   const finder = process.platform === 'win32' ? 'where' : 'which';
+  //   const { stdout } = await run(finder, ['agy'], { windowsHide: true, timeout: 4000 });
+  //   out.cliInstalled = stdout.trim().length > 0;
+  // } catch { /* not on this process's PATH */ }
+  // if (!out.cliInstalled && process.platform === 'win32') {
+  //   out.cliInstalled = findBinIn(freshPathDirs(), 'agy') != null;
+  // }
+  // This process's PATH and the persisted one, from the listing every lookup shares
+  // (core/path-lookup.js), so no `where` is started for it.
+  out.cliInstalled = (await findOnPath('agy')) != null;
   out.appInstalled = fs.existsSync(path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Antigravity', 'Antigravity.exe'));
   out.signedIn = await antigravityKeyringPresent();
   if (out.signedIn) {

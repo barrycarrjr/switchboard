@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import { stateTone } from './state-tones.js';
+import { configWrites } from './paths.js';
+import { environmentWrites } from './env.js';
 
 /**
  * Whether anything on this computer needs the person, and how many things.
@@ -235,6 +237,79 @@ export function statusSettingsKey(settings) {
 }
 
 /**
+ * How often the tray works the status answer out again with the window shut (src/main.js, the
+ * tray pass), so the amber dot is never further behind than this.
+ */
+export const TRAY_PASS_MS = 5 * 60 * 1000;
+
+/**
+ * How old a status answer a window just shown may take instead of running the checks: a
+ * minute, as before the tray pass took five. Opening the window is what catches a change no
+ * event reports (an account added from the command line, a sign-out in a tool's own terminal,
+ * a variable or a PATH folder set outside Switchboard), and a run now costs a few program
+ * starts, not about fifty.
+ */
+export const SHOWN_REUSE_MS = 60 * 1000;
+
+/** Every write this process has made that a drawing of the window reads: config files and variables. */
+export function writesSoFar() {
+  return `${configWrites()}:${environmentWrites()}`;
+}
+
+/**
+ * One piece of work shared by everyone who asks while it runs, but only with callers that
+ * asked since the last write: `version` counts the writes the work reads (config files and
+ * environment variables, writesSoFar), and an ask made after a write starts its own run,
+ * because a run that began before the write would show the state from before it (a spending
+ * limit just set drawn as the old one). `drop` stops sharing the current run, for any other
+ * change.
+ *
+ * @param {() => Promise<any>} work
+ * @param {{ version?: () => any }} [options]
+ */
+export function sharedUntilWritten(work, { version = writesSoFar } = {}) {
+  let shared = null;
+  return {
+    ask() {
+      const v = version();
+      if (shared && shared.version === v) return shared.job;
+      const entry = { version: v, job: null };
+      // Started at once, as the ask itself, so it reads what was written before this moment.
+      try { entry.job = Promise.resolve(work()); } catch (err) { entry.job = Promise.reject(err); }
+      shared = entry;
+      entry.job.finally(() => { if (shared === entry) shared = null; }).catch(() => {});
+      return entry.job;
+    },
+    drop() {
+      shared = null;
+    },
+  };
+}
+
+/**
+ * Runs `steps` one after another, as one pass, and never two passes at once: a pass asked for
+ * while one is still working gets that one. A step that fails costs only itself. The tray's
+ * five-minute pass reads the usage and sign-ins first and runs the health checks after, so the
+ * checks find those readings (and the shared tool lookup and registry listing) already made
+ * instead of starting the same work beside them at the same moment.
+ *
+ * @param {Array<() => any>} steps
+ */
+export function passOneAtATime(steps) {
+  let running = null;
+  return () => {
+    if (!running) {
+      running = (async () => {
+        for (const step of steps) {
+          try { await step(); } catch { /* the next step and the next pass still run */ }
+        }
+      })().finally(() => { running = null; });
+    }
+    return running;
+  };
+}
+
+/**
  * The one status answer and when it is worked out again, for the main process.
  *
  * `check` runs the health checks and `extras` finds the other things that need the person
@@ -254,7 +329,8 @@ export function statusSettingsKey(settings) {
  * already working. `noticeSettings` and `noticeSignIns` call it only when what they are given
  * differs from last time; the first value they see is only remembered.
  */
-export function statusKeeper({ check, extras = async () => [], facts = () => ({}), redraw = () => {}, debounceMs = 1500, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now } = {}) {
+// export function statusKeeper({ check, extras = async () => [], facts = () => ({}), redraw = () => {}, debounceMs = 1500, shownReuseMs = TRAY_PASS_MS, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now } = {}) {
+export function statusKeeper({ check, extras = async () => [], facts = () => ({}), redraw = () => {}, debounceMs = 1500, shownReuseMs = SHOWN_REUSE_MS, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now } = {}) {
   let last = null;
   let lastKey = null;
   let timer = null;
@@ -328,6 +404,14 @@ export function statusKeeper({ check, extras = async () => [], facts = () => ({}
     run: runs.run,
     recent: runs.recent,
     fresh: runs.fresh,
+    /**
+     * The answer for a window just shown: the kept one while it is under `shownReuseMs` (a
+     * minute) old, else a run, shared with one already working. Five minutes was tried, to
+     * match the tray pass, but some changes have no event that runs the checks again (an
+     * account added from the command line, a sign-out in a tool's own terminal, a variable or
+     * PATH folder set outside Switchboard), and opening the window is how those are caught.
+     */
+    whenShown: () => runs.recent(shownReuseMs),
   };
 }
 

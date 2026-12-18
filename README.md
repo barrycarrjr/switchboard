@@ -456,7 +456,7 @@ Six tabs, each with one line under the strip that says what it is for:
   to 90 characters so the accounts still fit in Windows' 127. Before the checks have run once
   it says "Not checked yet." rather than that nothing needs you. The checks run again soon
   after something they read changes: a sign-in lands, an account is added, removed or
-  renamed, lending is turned on or off, a key is made or cancelled, a T3 Code environment,
+  renamed from the window or the tray, lending is turned on or off, a key is made or cancelled, a T3 Code environment,
   the switching list, a spending limit or an approval changes in the settings file (from the
   window or from `switchboard` in a terminal), the Local models server address, its chosen
   fallback or a try at adding the models changes (from the window, from `switchboard t3
@@ -464,14 +464,32 @@ Six tabs, each with one line under the strip that says what it is for:
   sync writes or fails something, the shared AI folder changes, or Add-ons shows MCP
   servers, rules or skills differently from the last run. What lending writes on every request it serves (a key's last use and
   its count for the day) and the hourly approval check's time stamp start nothing. A burst
-  of these costs one run, and a run never starts beside another. Otherwise the tray, and the
-  window when it is shown, take an answer at most a minute old on demand and at most five
-  minutes old on the five-minute pass. The sentence, the Health dot, the tray icon and hover
+  of these costs one run, and a run never starts beside another. Otherwise the window, when
+  it is shown, takes the last answer at once while it is under a minute old and runs the
+  checks for an older one, which is how a change no event reports is caught (an account
+  added from `switchboard` in a terminal, a sign-out in a tool's own terminal); the tray
+  takes an answer at most five minutes old on its five-minute pass, which reads usage and
+  sign-ins first and runs the checks after, never two passes at once. The sentence, the Health dot, the tray icon and hover
   and the Usage Monitor are redrawn together from one answer, whichever of them is redrawn
   first, and the tray icon has a small amber dot while something needs you (`npm run icons`
   draws both pictures). The checks read the registry's environment in two processes that do
   not hold up the tray, the windows or lending while they run, shared by the whole run and
-  given ten seconds to answer. A run reads no MCP config and redoes no rules or skills dry
+  given ten seconds to answer. The tray and the windows read every environment variable
+  (which account new terminals use, the Claude Code sign-in variables, the persisted PATH)
+  from that same listing: a reading answers from the last listing at once and, when that one
+  is over 15 seconds old, starts a new one in the background; when the new one differs, every
+  screen is redrawn and the checks run again. A listing that cannot be read or takes longer
+  than ten seconds keeps the last good one, which is tried again 15 seconds later, and is
+  never taken as "nothing set"; with no good listing yet, each value is read by itself.
+  Which tools are installed, and where, is one answer for the whole app: one listing of the
+  PATH folders (this process's PATH, then the user's and the machine's from a registry
+  listing at most 15 seconds old), read without starting a program and kept at most a
+  minute from when it was read, so a tool installed in a terminal shows within a minute. It
+  is read again at once when a tool is installed, updated or removed through Switchboard,
+  and whenever a person asks to look: Run checks again, opening Command-line tools, and the
+  wait after Install CLI or an install, update or removal. Add-ons offers a tool for MCP
+  servers only when it is on Switchboard's own PATH, where its `mcp add` can start it.
+  `switchboard doctor` is a new process each time and keeps nothing. A run reads no MCP config and redoes no rules or skills dry
   run of its own: it takes the answer the last sync or Add-ons worked out (every sync, the
   watched one, the ten-minute one and Sync now, leaves its result for it), and the MCP part
   is read again only when one of the files it reads has changed (their size and time of

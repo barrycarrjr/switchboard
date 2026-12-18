@@ -97,7 +97,9 @@ test('at start-up the tray icon is drawn from the first answer and remembered as
 });
 
 test('the checks also run on a timer, at most five minutes old, sharing a run the window caused', () => {
-  assert.match(MAIN, /const checksForTray = \(\) => \{ attention\.recent\(DOCTOR_REUSE_MS\)\.catch\(\(\) => \{\}\); \};\n\s+setTimeout\(checksForTray, 25 \* 1000\);\n\s+setInterval\(checksForTray, 5 \* 60 \* 1000\);/);
+  // assert.match(MAIN, /const checksForTray = \(\) => \{ attention\.recent\(DOCTOR_REUSE_MS\)\.catch\(\(\) => \{\}\); \};\n\s+setTimeout\(checksForTray, 25 \* 1000\);\n\s+setInterval\(checksForTray, 5 \* 60 \* 1000\);/);
+  // One pass, after the usage watch, never two at once (core/attention.js passOneAtATime).
+  assert.match(MAIN, /const trayPass = passOneAtATime\(\[\n\s+\(\) => runQuotaWatch\(\),\n\s+\(\) => attention\.recent\(DOCTOR_REUSE_MS\),\n\s+\(\) => startup\.fresh\(\{ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS \}\),\n\s+\]\);\n\s+setTimeout\(trayPass, 20 \* 1000\);\n\s+setInterval\(trayPass, TRAY_PASS_MS\);/);
 });
 
 test('the checks run again after a sign-in lands, wherever it is noticed', () => {
@@ -110,13 +112,16 @@ test('the checks run again when an account is added, removed or renamed', () => 
 });
 
 test('the checks run again when the settings file changes what they read, from the window or a terminal', () => {
-  assert.match(MAIN, /attention\.noticeSettings\(loadSettings\(\)\);\n\s+settingsWatcher = createSettingsWatcher\(\{ file: settingsFile\(\), onChange: \(\) => \{ applyGatewaySettings\(\); watchMode\.noticeFileChange\(\); attention\.noticeSettings\(loadSettings\(\)\); \} \}\);/);
+  // assert.match(MAIN, /attention\.noticeSettings\(loadSettings\(\)\);\n\s+settingsWatcher = createSettingsWatcher\(\{ file: settingsFile\(\), onChange: \(\) => \{ applyGatewaySettings\(\); watchMode\.noticeFileChange\(\); attention\.noticeSettings\(loadSettings\(\)\); \} \}\);/);
+  // A change from a terminal also stops the window sharing a drawing begun before it.
+  assert.match(MAIN, /attention\.noticeSettings\(loadSettings\(\)\);\n\s+settingsWatcher = createSettingsWatcher\(\{ file: settingsFile\(\), onChange: \(\) => \{ stateDrawings\.drop\(\); applyGatewaySettings\(\); watchMode\.noticeFileChange\(\); attention\.noticeSettings\(loadSettings\(\)\); \} \}\);/);
 });
 
 test('the checks run again when lending finishes starting, and when the window is shown', () => {
   assert.match(MAIN, /gatewayServer\.start\(\)\.catch\(\(err\) => \{\n\s+console\.error\('gateway startup error', err\);\n\s+\}\)\.finally\(\(\) => \{ attention\.recheckSoon\(\); \}\);/);
   // assert.match(MAIN, /win\.on\('show', \(\) => \{ attention\.recheckSoon\(\); \}\);/);
-  assert.match(MAIN, /win\.on\('show', \(\) => \{ attention\.recent\(DOCTOR_REUSE_MS\)\.catch\(\(\) => \{\}\); \}\);/, 'an answer under a minute old, shared with the page\'s own ask');
+  // assert.match(MAIN, /win\.on\('show', \(\) => \{ attention\.recent\(DOCTOR_REUSE_MS\)\.catch\(\(\) => \{\}\); \}\);/, 'an answer under a minute old, shared with the page\'s own ask');
+  assert.match(MAIN, /win\.on\('show', \(\) => \{ attention\.whenShown\(\)\.catch\(\(\) => \{\}\); \}\);/, 'an answer under a minute old, shared with the page\'s own ask');
 });
 
 test('the checks run again after T3 Code Set up or Remove, whether or not it worked', () => {
@@ -136,7 +141,8 @@ test('lending turned on or off redraws the answer at once, also when the start f
 });
 
 test('the window is handed the answer over the bridge, and each T3 Code line carries core\'s words for its state', () => {
-  assert.match(MAIN, /ipcMain\.handle\('sb:attention', async \(\) => \{\n\s+await doctorRuns\.recent\(DOCTOR_REUSE_MS\);\n\s+return statusNow\(\);\n\}\);/);
+  // assert.match(MAIN, /ipcMain\.handle\('sb:attention', async \(\) => \{\n\s+await doctorRuns\.recent\(DOCTOR_REUSE_MS\);\n\s+return statusNow\(\);\n\}\);/);
+  assert.match(MAIN, /ipcMain\.handle\('sb:attention', async \(\) => \{\n\s+await doctorRuns\.whenShown\(\);\n\s+return statusNow\(\);\n\}\);/);
   assert.match(MAIN, /ipcMain\.handle\('sb:status', \(\) => statusNow\(\)\);/);
   assert.match(MAIN, /const environments = currentT3Status\(\)\.map\(\(e\) => \(\{ \.\.\.e, view: environmentStateView\(e\) \}\)\);/);
 });

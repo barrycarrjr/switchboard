@@ -99,7 +99,9 @@ test('the window\'s sign-in is core\'s startSignIn, with the registry, the termi
 });
 
 test('Antigravity reaches the window with where Accounts shows it', () => {
-  has(MAIN, "\nipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));\n", 'the handler');
+  // has(MAIN, "\nipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));\n", 'the handler');
+  // `fresh` comes from the Install CLI wait only (test/window-speed-wiring.test.js).
+  has(MAIN, "\nipcMain.handle('sb:antigravity', async (_e, opts) => antigravityForWindow(await antigravityPresence({ fresh: opts?.fresh === true })));\n", 'the handler');
 });
 
 test('the bridge passes the sign-in options and Stop waiting through', () => {
