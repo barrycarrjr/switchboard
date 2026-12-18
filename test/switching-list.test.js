@@ -121,6 +121,41 @@ test('the rule names the choice in its own words: Do nothing and Tell me use the
   }
 });
 
+/** A home folder whose own Pi has the Ollama models for this address (null: none), as setup leaves it. */
+function piHome(address) {
+  const home = tempDir('sb-sl-identity-');
+  if (address) {
+    const dir = path.join(home, '.local', 'share', 'switchboard', 'pi-ollama', 'agent');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'models.json'), JSON.stringify({ providers: { 'ollama-vm': { baseUrl: address + '/v1' } } }));
+  }
+  return home;
+}
+
+test('with the Ollama fallback chosen, the switchboard run line says which jobs go to it when no row can start them', () => {
+  const run = (view) => view.uses.find((u) => u.label === 'switchboard run:').text;
+  const home = piHome('http://model-host:11434');
+  assert.equal(run(mockup({ settings: { ollamaEndpoint: 'http://model-host:11434', ollamaFallback: 'qwen-7b' }, view: { home } })),
+    'a job moves to the next ready row, also from Claude Code to Codex. When no row can start a job that is only a prompt of several words in quotes, Pi runs it on this computer with Qwen2.5-Coder 7B (Tools, Local models).');
+  const empty = switchingListView({ settings: { lanes: [], quotaWatch: 'off', ollamaEndpoint: 'http://model-host:11434', ollamaFallback: 'qwen-14b' }, accounts: [work, main], toolNames: TOOL_NAMES, now: NOW, home });
+  assert.equal(run(empty), 'a job started with this command needs at least one row here, unless it is only a prompt of several words in quotes: Pi then runs it on this computer with Qwen2.5-Coder 14B (Tools, Local models).');
+  assert.equal(run(mockup({ settings: { ollamaFallback: 'qwen-99b' }, view: { home } })), 'a job moves to the next ready row, also from Claude Code to Codex.', 'a value core does not know is off');
+});
+
+test('a chosen Ollama fallback that cannot run on this computer now is said as that, never as Pi running the job', () => {
+  const run = (view) => view.uses.find((u) => u.label === 'switchboard run:').text;
+  const said = ' Qwen2.5-Coder 7B is chosen for a job no row can start, but cannot run on this computer now (Tools, Local models says why).';
+  for (const [why, settings, home] of [
+    ['older', { ollamaEndpoint: 'http://model-host:11434' }, piHome('http://old-host:11434')],
+    ['missing', { ollamaEndpoint: 'http://model-host:11434' }, piHome(null)],
+    ['not-set', {}, piHome('http://model-host:11434')],
+  ]) {
+    assert.equal(run(mockup({ settings: { ...settings, ollamaFallback: 'qwen-7b' }, view: { home } })), 'a job moves to the next ready row, also from Claude Code to Codex.' + said, why);
+    const empty = switchingListView({ settings: { ...settings, lanes: [], quotaWatch: 'off', ollamaFallback: 'qwen-7b' }, accounts: [work, main], toolNames: TOOL_NAMES, now: NOW, home });
+    assert.equal(run(empty), 'a job started with this command needs at least one row here.' + said, why);
+  }
+});
+
 test('an empty list starts with why you may not need it, offers to put your accounts on it, and has no rule line', () => {
   const view = switchingListView({ settings: { lanes: [], quotaWatch: 'off' }, accounts: [work, main], toolNames: TOOL_NAMES, now: NOW });
   assert.equal(view.empty, true);

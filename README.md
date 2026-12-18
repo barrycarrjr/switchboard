@@ -238,7 +238,9 @@ Six tabs, each with one line under the strip that says what it is for:
 - Accounts: your AI subscriptions, with the sub-pages Accounts and Switching list (the
   accounts Switchboard may move work between or lend; the command line calls each row a
   lane, `switchboard lanes`).
-- Tools: Command-line tools (install and update) and Desktop apps (the app launchers).
+- Tools: Command-line tools (install and update), Desktop apps (the app launchers) and
+  Local models (your own Ollama server's Qwen models for T3 Code; see
+  [Remote Ollama through Pi](#remote-ollama-through-pi)).
   Open terminal, which starts a tool on one account in a new terminal, is on each account
   card on Accounts, on each installed tool's card on Command-line tools and in the tray
   menu; the Terminals strip that used to sit on Desktop apps is gone. Command-line tools
@@ -1051,6 +1053,83 @@ program opens its Google sign-in page with that command and WSL has none. Health
 its wrapper is older than this Switchboard, or (on this machine) T3 would start something
 other than the wrapper. The full behaviour is in `docs/references/cli-commands.md`.
 
+### Remote Ollama through Pi
+
+1. Run `switchboard t3 ollama http://model-host:11434` with your trusted server address.
+2. Run `switchboard t3 setup --all --ollama-only` for remembered environments, or name
+   targets such as `switchboard t3 setup local wsl:Ubuntu ssh:worker --ollama-only`.
+3. In a new T3 chat, choose Ollama VM and select Qwen2.5-Coder 7B or 14B.
+4. Run `switchboard t3 ollama` to see which profiles are installed and warm.
+
+The server needs the exact profiles `qwen2.5-coder:7b-t3` and `qwen2.5-coder:14b-t3`.
+Each uses 24,576 tokens of context and 2,048 output tokens. Pi defaults internally to
+14B. T3 hides the generic default. Setup checks each target, installs private Pi 1.10.0
+with npm under `~/.local/share/switchboard/pi-ollama`, and backs up T3 settings before
+changing them. Use Node 22.23 or later and an existing T3 settings file. The server sees
+prompts and tool results. Use a trusted network for HTTP.
+
+Once configured, normal T3 setup from the Other places tab or CLI also distributes Pi.
+Use `--ollama-only` to leave account lending alone. Repeat setup after changing the address;
+until then a chosen fallback cannot run on this computer, and `switchboard t3 ollama <url>`
+says so when it saves the new address.
+For explicit runs and optional fallback see the [CLI guide](docs/references/cli-commands.md).
+
+The window does the same on Tools, Local models. Its Ollama server row shows the saved
+address and checks it when the page opens, when you press Check, and when the window is
+shown again with the page open (never on a timer, and for up to 6 seconds per request);
+Change address and Check and save keep the command line's rule that an address is saved
+only once both models are on that server. A check that fails says why: nothing answered,
+it answered by sending Switchboard to another address, https was typed for a server that
+answers in plain http, its certificate was not accepted, it did not answer in time, or it
+answered with an error or not as Ollama does. Each model reads Loaded and ready (the server
+has it in memory, what `t3 ollama` calls warm), On the server, not loaded (`available`), On
+the server with its loaded state not known (`warm state unknown`), Not on the server, or
+Not known with the age of the check when the server cannot be reached; a reading older than
+a minute says when it was taken. A page left on screen draws itself again once a minute from
+what it already knows, so every age stays true, and the keyboard stays on the control it was
+on; that asks the server nothing. If the address
+cannot be saved because Switchboard's own settings file cannot be written, Check and save
+says that, with the reason. Use in T3 Code lists the T3 Code environments set up
+before, every environment Switchboard has given the models to (also with `switchboard t3
+setup <target> --ollama-only`), this computer and each WSL distro found, each with what
+Switchboard last did there ("Both models added 2 hours ago.", or why the last try did not
+finish). Where Switchboard has no record of its own (0.36.11 kept none), it says that
+whether the models are there is not known, and does not tick it. This computer is read
+directly as well, from the two things an add here leaves: Pi's model list and T3 Code's own
+settings. Its row says both models are here only when Pi has them for the saved address and
+T3 Code here lists Ollama VM. When only Pi has them (the add writes Pi's model list first, so
+an add that stopped before its last step, or a T3 Code set up again since, leaves that), the
+row says exactly that and is ticked for Add. The fallback below runs Pi alone, so it reads
+Pi's model list alone, the same reading as the row. When the last add here did not finish,
+the row says so with the reason. A row whose last try did not finish, of any kind, is
+never ticked for you and never makes Add the models to T3 Code the filled button: tick it to
+try again, or press Clear, which drops only Switchboard's record of that try. Another
+computer (ssh) takes a computer that already runs T3 Code by its ssh host (`worker01` or
+`ssh:worker01`), and gives it only the models, leaving account lending alone. A computer
+listed only because of Switchboard's record (typed there, or given the models from the
+command line) has Remove, which drops only that record. Remove and Clear read the settings
+again when pressed, change nothing on the computer, and never touch a T3 Code environment set
+up on Other places or its account lending, so a computer set up there since the page was
+drawn stays on the list. Add the models to T3 Code runs `switchboard t3 setup <targets>
+--ollama-only` on the ticked ones, this computer's in a Node of its own so the window and
+the tray keep answering.
+
+When no account can take a job chooses the model `switchboard run` uses when no account
+lane can start a job: Off (the default), Qwen2.5-Coder 14B or Qwen2.5-Coder 7B, the same
+setting as `switchboard t3 ollama fallback`. It runs Pi on this computer against your
+server, so a model can be chosen only once this computer has the models for the saved
+address (`switchboard t3 setup local --ollama-only`, which needs T3 Code on this computer);
+until then the page says so. Only a run that is nothing but one quoted prompt of several
+words moves (`switchboard run -- "explain this project"`); every other run, such as one
+with a tool's own command or flags, stops as before. With it on, the Switching list's
+"switchboard run:" line says so too. A chosen model that can no longer run here (the address
+changed, or this computer's Pi is gone) is said as that everywhere: the page ("is chosen,
+but cannot run on this computer now"), the Switching list, `switchboard t3 ollama fallback`
+and `dry-run`, and `switchboard run` then stops with the same reason instead of starting
+Pi.
+
+### Local T3 on Windows
+
 The target `local` is T3 Code on this Windows machine itself, which gets the same entries.
 T3 on Windows cannot start a script file as Claude, but it does start the folder layout an
 npm install of Claude leaves, so each account gets a folder of that shape under
@@ -1190,7 +1269,12 @@ call is failing is not asked on every run just to be ranked last. When a full re
 that an account ranked first cannot run after all, the rest of its tool is ranked again
 before the run moves on, so the work does not slip past an account of the same tool that
 has room. Because both commands rank on whatever the cache holds at the moment, `dry-run`
-names the lane `run` would take with the same arguments and the same readings. They go by
+names the lane `run` would take with the same arguments and the same readings. When no
+account lane can start the run and the saved Ollama fallback would take it (`switchboard t3
+ollama fallback`, in [Remote Ollama through Pi](#remote-ollama-through-pi)), `dry-run` still
+answers that no lane is available, with exit 1, and names the fallback beside it (a
+`fallback` field in `--json`); when that model cannot run on this computer now, it says so
+with the reason (and `--json` adds `fallbackCannotRun`), the line `run` then stops with. They go by
 the stored setting, so on a machine that runs `switchboard watch --mode auto` without
 storing it, runs keep the order as set. A tool with only one subscription account has
 nothing to rank: it follows its lane order, and the tray and the Accounts page say "set by
@@ -1287,7 +1371,8 @@ holds a command line for are the tools the run may use. `--harnesses claude,code
 the same thing without a spec, which is what `dry-run` needs, since a caller usually asks
 which lane it will get before it has written one. `dry-run` reads `--spec` too, only for
 the tools it covers, so its answer is always the lane `run` would take with the same
-arguments and the same readings. A narrowed `dry-run --json` answer carries a `harnesses` field listing the
+arguments and the same readings (or, when no account lane can, the saved Ollama fallback
+`run` would turn to; an explicit `--fallback-lane` is not part of the answer). A narrowed `dry-run --json` answer carries a `harnesses` field listing the
 tools it was narrowed to, because a version from before this existed ignores the flag
 and answers for every lane: a caller that named its tools and does not get them back
 knows the order still matters on that machine. A run says once which lanes it left out and

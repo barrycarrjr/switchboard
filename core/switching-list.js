@@ -4,6 +4,7 @@ import { addLane, VENDOR_NAMES } from './lane-admin.js';
 import { approvalFix, laneApproval } from './lane-tokens.js';
 import { laneStatus, ordersBySoonestReset, soonestResetOrder, tooFullForDefault } from './lanes.js';
 import { gatingWindowsOf, takenAt } from './lanes-util.js';
+import { savedFallback, savedFallbackNow } from './ollama.js';
 import { toolName } from './providers.js';
 import { readClaudeAccountIdentity } from './quota.js';
 import { reportsUsage, usageReporting } from './usage-reading.js';
@@ -173,14 +174,28 @@ function newTerminalsUse({ mode, lanes, registered }) {
   return blindLine ? `${picks} ${blindLine}` : picks;
 }
 
-/** What "switchboard run:" says, from the rows in the order they are used. */
-function runUse(ordered) {
-  if (!ordered.length) return 'a job started with this command needs at least one row here.';
-  if (ordered.length === 1) return 'a job runs on the one row here.';
+/**
+ * What "switchboard run:" says, from the rows in the order they are used, and the model
+ * chosen on Local models for a job no row can start (core/ollama.js savedFallbackChoice
+ * decides which jobs that is: only a prompt of several words in quotes). `fallback` is
+ * savedFallbackNow's answer, or null when none is chosen: a chosen model that cannot run on
+ * this computer now is said as that, as Local models says it and as run then refuses.
+ */
+function runUse(ordered, fallback = null) {
+  const model = fallback?.lane ?? null;
+  const runs = Boolean(model) && fallback.can;
+  const blocked = model && !runs ? ` ${model.name} is chosen for a job no row can start, but cannot run on this computer now (Tools, Local models says why).` : '';
+  const tail = runs ? ` When no row can start a job that is only a prompt of several words in quotes, Pi runs it on this computer with ${model.name} (Tools, Local models).` : blocked;
+  if (!ordered.length) {
+    return runs
+      ? `a job started with this command needs at least one row here, unless it is only a prompt of several words in quotes: Pi then runs it on this computer with ${model.name} (Tools, Local models).`
+      : 'a job started with this command needs at least one row here.' + blocked;
+  }
+  if (ordered.length === 1) return 'a job runs on the one row here.' + tail;
   const tools = [...new Set(ordered.map((l) => l.harness))].map((id) => toolName(id));
-  if (tools.length === 1) return 'a job moves to the next ready row.';
-  if (tools.length === 2) return `a job moves to the next ready row, also from ${tools[0]} to ${tools[1]}.`;
-  return 'a job moves to the next ready row, also from one tool to another.';
+  if (tools.length === 1) return 'a job moves to the next ready row.' + tail;
+  if (tools.length === 2) return `a job moves to the next ready row, also from ${tools[0]} to ${tools[1]}.` + tail;
+  return 'a job moves to the next ready row, also from one tool to another.' + tail;
 }
 
 /**
@@ -209,13 +224,15 @@ export function accountsOffList({ accounts = [], lanes = [], activeIds = {}, too
  * accountCardViews takes it. `identityOf` reads who a Claude Code folder is signed in as
  * now, which decides whether its approval still counts (laneApproval). `antigravity` is
  * what antigravityPresence last found, so an Antigravity row says whether its usage is
- * reported in the same words as its card (antigravityUsage).
+ * reported in the same words as its card (antigravityUsage). `home` is the home folder whose
+ * Pi decides whether a chosen Ollama fallback can run here (core/ollama.js savedFallbackNow);
+ * it exists for tests.
  *
  * Rows stay in the order of the list, because that is what dragging changes; each row's
  * number is its place in the order really used, which on Switch automatically is soonest
  * weekly reset first (soonestResetOrder, the order `switchboard run` takes).
  */
-export function switchingListView({ settings = {}, accounts = [], laneAccounts = accounts, quotas = {}, activeIds = {}, toolNames = {}, vendorNames = VENDOR_NAMES, now = Date.now(), format = {}, checkedAt = null, identityOf = (a) => readClaudeAccountIdentity(a.home), antigravity = null } = {}) {
+export function switchingListView({ settings = {}, accounts = [], laneAccounts = accounts, quotas = {}, activeIds = {}, toolNames = {}, vendorNames = VENDOR_NAMES, now = Date.now(), format = {}, checkedAt = null, identityOf = (a) => readClaudeAccountIdentity(a.home), antigravity = null, home = undefined } = {}) {
   const lanes = Array.isArray(settings.lanes) ? settings.lanes : [];
   const mode = settings.quotaWatch ?? 'off';
   const spendPolicies = settings.spendPolicies ?? {};
@@ -283,7 +300,7 @@ export function switchingListView({ settings = {}, accounts = [], laneAccounts =
       // With no rule line there is nowhere else to change the setting from, so the first
       // line carries the link when it names Do nothing.
       { label: 'New terminals:', text: newTerminalsUse({ mode, lanes, registered: accounts }), link: empty && mode === 'off' ? 'Change' : null },
-      { label: 'switchboard run:', text: runUse(ordered), link: null },
+      { label: 'switchboard run:', text: runUse(ordered, savedFallback(settings) ? savedFallbackNow(settings, { home }) : null), link: null },
       { label: 'Other places:', text: `${settings.gateway?.enabled === true ? 'lending is on' : 'lending is off'}. Only accounts on this list can be lent.`, link: null },
     ],
     rows,

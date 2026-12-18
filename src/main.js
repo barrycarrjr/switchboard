@@ -70,7 +70,8 @@ import { createSkillsWatcher, setSkillState, syncSkills } from '../core/skills-s
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
-import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, lendingReadings } from '../core/t3env-run.js';
+import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, handOverModels, lendingReadings } from '../core/t3env-run.js';
+import { checkOllama, setOllamaFallback, localModelsState, dropOllamaHandover } from '../core/ollama.js';
 import { updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { connectLineFor, keyConnectViews, lendingSetup } from '../core/lending-steps.js';
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
@@ -3186,6 +3187,25 @@ ipcMain.handle('sb:t3EnvForget', async (_e, targetId) => {
   try {
     forgetT3(String(targetId));
     return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  }
+});
+
+// Local models (Tools tab): the Ollama server, its two models, giving them to T3 Code and the
+// fallback. The same core functions as `switchboard t3 ollama` and `switchboard t3 setup
+// --ollama-only`. The server is asked only when the page asks (on opening it and on Check),
+// never on a timer; reading the page's state asks nothing over the network.
+ipcMain.handle('sb:localModels', async () => localModelsState({ settings: loadSettings(), distros: await wslDistrosCached().catch(() => []), local: process.platform === 'win32' }));
+ipcMain.handle('sb:localModelsCheck', (_e, address) => checkOllama(typeof address === 'string' ? address : null));
+ipcMain.handle('sb:localModelsFallback', (_e, choice) => { try { return { ok: true, ...setOllamaFallback(choice) }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+ipcMain.handle('sb:localModelsHandOver', (_e, targets) => handOverModels(targets));
+// Remove and Clear on Use in T3 Code: only Switchboard's own record of adding the models goes,
+// judged again from the settings as they are at the press (never forgetT3, which also drops a
+// T3 Code environment set up for lending).
+ipcMain.handle('sb:localModelsDrop', async (_e, targetId, how) => {
+  try {
+    return dropOllamaHandover(String(targetId), how, { distros: await wslDistrosCached().catch(() => []), local: process.platform === 'win32' });
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
   }
