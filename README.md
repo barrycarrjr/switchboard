@@ -563,13 +563,15 @@ Six tabs, each with one line under the strip that says what it is for:
   row. A meter's reset time reads "Resets Sun 5:45 PM": the
   time alone today, the weekday and time up to seven days out (the date and time in the last
   of those days, when the weekday would read as today's), and the date alone further out.
-  The Switching list words its times the same way, from the same function. When opened from
-  the tray at its own compact size, the panel keeps every card at its natural height and its
-  text at its normal size, with the drag bars hidden and any leftover room empty below the
-  last card. When maximised or sized taller by hand with spare room, each tool's row shares
-  out the extra height according to its saved weight (with a drag bar under each row to
-  adjust that share, and a double-click to reset) and scales up its cards, text and bars
-  only as far as each row still fits without overlapping the next row. No label is cut. Every
+  The Switching list words its times the same way, from the same function. Every tool's row has
+  a drag bar underneath it at every panel size: drag down to grow that row's cards, text and
+  bars (scrolling smoothly when the rows exceed the window), drag up to compact that row tighter
+  so more fits on a smaller or higher-DPI screen, or double-click any bar to reset all rows.
+  When opened from the tray at its own compact size with no custom row ratios, every card keeps
+  its natural height and its text at its normal size. When maximised or sized taller by hand
+  with leftover vertical room beyond all rows, non-compacted rows share out the extra height
+  according to their saved weights and scale up only as far as each row still fits without
+  overlapping the next row. No label is cut. Every
   account card shows its `#1`, `#2`, `#3` place at its right end; while "Switch
   automatically" is on and a tool is on the switching list, listed cards after the account
   new terminals use add where they stand (`"#2 · next"`, `"#3 · then"`), while an account

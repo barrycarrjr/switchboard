@@ -490,7 +490,7 @@ test('the Usage Monitor keeps scale 1 when docked at the 650 px tray floor and s
   };
 
   // 1. Tray-opened docked panel at 650 px minimum height (body 522 px, two small 1-account tools
-  //    taking ~368 px): neither maximized nor custom-sized, so it MUST stay at scale 1 with no bars.
+  //    taking ~368 px): keeps scale 1 and fill-height off while offering the drag bars.
   const dockedG1 = mkGroup({ naturalGroupH: 170, naturalListH: 128, getAllocGroupH: () => 230, getAllocListH: () => 188 });
   const dockedG2 = mkGroup({ naturalGroupH: 170, naturalListH: 128, getAllocGroupH: () => 230, getAllocListH: () => 188 });
   const docked = makeBody(522, [statusChild, dockedG1, dockedG2]);
@@ -498,19 +498,34 @@ test('the Usage Monitor keeps scale 1 when docked at the 650 px tray floor and s
     getElementById: (id) => ({ body: docked.body, shell: { classList: { contains: () => false } } })[id],
     querySelectorAll: () => [dockedG1, dockedG2],
   });
-  assert.deepEqual([...docked.classes], [], 'docked tray flyout never stretches or shows drag bars even with spare height');
+  // assert.deepEqual([...docked.classes], [], 'docked tray flyout never stretches or shows drag bars even with spare height');
+  assert.deepEqual([...docked.classes], ['can-resize-rows'], 'docked tray flyout keeps drag bars available without auto-stretching');
   assert.equal(dockedG1.style['--row-scale'], '1');
   assert.equal(dockedG2.style['--row-scale'], '1');
 
-  // 2. Maximised panel when cards + resizers exceed the viewport (776 px natural in 596 px body):
-  //    must NOT force fill-height or drag bars when there is no spare height.
+  // 2. Maximised panel when cards + resizers exceed the viewport (776 px natural in 596 px body,
+  //    such as 1920x1080 at 150% scaling with 7 accounts): keeps drag bars available while
+  //    scrolling cleanly at scale 1, and honours direct per-lane compact (< 1) or enlarged (> 1) ratios.
   const crowdedGroups = [1, 2, 3, 4].map(() => mkGroup({ naturalGroupH: 194, naturalListH: 152 }));
   const crowded = makeBody(596, [statusChild, ...crowdedGroups]);
   new Function('document', `${src}\nupdateRowScales();`)({
     getElementById: (id) => ({ body: crowded.body, shell: { classList: { contains: (c) => c === 'maximized' } } })[id],
     querySelectorAll: () => crowdedGroups,
   });
-  assert.deepEqual([...crowded.classes], [], 'maximised without spare height scrolls cleanly at scale 1');
+  // assert.deepEqual([...crowded.classes], [], 'maximised without spare height scrolls cleanly at scale 1');
+  assert.deepEqual([...crowded.classes], ['can-resize-rows'], 'crowded maximised screen still shows drag bars on every row');
+
+  crowdedGroups[0].dataset.laneRatio = '0.72';
+  crowdedGroups[1].dataset.laneRatio = '1.45';
+  new Function('document', `${src}\nupdateRowScales();`)({
+    getElementById: (id) => ({ body: crowded.body, shell: { classList: { contains: (c) => c === 'maximized' } } })[id],
+    querySelectorAll: () => crowdedGroups,
+  });
+  assert.ok(Number(crowdedGroups[0].style['--row-scale']) < 1, `compacted lane shrinks text (${crowdedGroups[0].style['--row-scale']})`);
+  assert.ok(Number(crowdedGroups[0].style['--pad-scale']) < 0.7, `compacted lane tightens padding (${crowdedGroups[0].style['--pad-scale']})`);
+  assert.equal(crowdedGroups[1].style['--lane-min-h'], `${Math.round(194 * 1.45)}px`, 'enlarged lane sets target min-height');
+  assert.ok(Number(crowdedGroups[1].style['--row-scale']) > 1, `enlarged lane grows text (${crowdedGroups[1].style['--row-scale']})`);
+  assert.ok(Number(crowdedGroups[1].style['--bar-scale']) > 1, `enlarged lane grows bars (${crowdedGroups[1].style['--bar-scale']})`);
 
   // 3. Maximised / user-sized panel with genuine spare height: scales up, counts the 16 px drag bar
   //    in --base-group-h, caps scale before overflowing allocGroupH, and shrinking back matches a
@@ -621,6 +636,55 @@ test('dragging a Usage Monitor tool row divider adjusts row weights and double-c
   assert.equal(store.has('sb:flyoutRowWeights'), false, 'double-clicking clears saved weights');
   assert.equal(g1.style['--prov-weight'], '1.28');
   assert.equal(g2.style['--prov-weight'], '1.28');
+
+  // Direct resizing when there is no spare window height (for example a small window or
+  // 150%-scaled screen with many accounts): dragging down grows laneRatio > 1, dragging up compacts laneRatio < 1.
+  const c1 = mkRowGroup('claude', 168);
+  c1.dataset.naturalHeight = '168';
+  const c2 = mkRowGroup('codex', 168);
+  c2.dataset.naturalHeight = '168';
+  const crowdedDoc = {
+    ...document,
+    getElementById: (id) => (id === 'body' ? { classList: { contains: () => false } } : null),
+    querySelectorAll: () => [c1, c2],
+  };
+  const handlesCrowded = [];
+  crowdedDoc.createElement = () => {
+    const h = {
+      className: '',
+      title: '',
+      handlers: {},
+      classList: { add: () => {}, remove: () => {} },
+      addEventListener(ev, fn) { (this.handlers[ev] ||= []).push(fn); },
+    };
+    handlesCrowded.push(h);
+    return h;
+  };
+  const runCrowded = new Function('document', 'window', 'localStorage', 'requestAnimationFrame', 'updateRowScales', `let memoryRowWeights = {};\n${src}\nreturn { attachRowResizer };`)(
+    crowdedDoc, window, localStorage, (fn) => fn(), () => {},
+  );
+  runCrowded.attachRowResizer(c1, () => [c1, c2]);
+  runCrowded.attachRowResizer(c2, () => [c1, c2]);
+
+  // Drag down by 72 px on a 168 px lane -> grows above 1x.
+  handlesCrowded[0].handlers.mousedown[0]({ button: 0, clientY: 200, preventDefault() {} });
+  winListeners.mousemove({ clientY: 272 });
+  winListeners.mouseup();
+  assert.ok(Number(c1.dataset.laneRatio) > 1.35, `dragging down enlarges lane in scrolling window (${c1.dataset.laneRatio})`);
+  assert.ok(JSON.parse(store.get('sb:flyoutRowRatios')).claude > 1.35);
+
+  // Drag up by 45 px on a 168 px lane -> compacts below 1x.
+  handlesCrowded[1].handlers.mousedown[0]({ button: 0, clientY: 400, preventDefault() {} });
+  winListeners.mousemove({ clientY: 355 });
+  winListeners.mouseup();
+  assert.ok(Number(c2.dataset.laneRatio) < 0.8, `dragging up compacts lane in scrolling window (${c2.dataset.laneRatio})`);
+  assert.ok(JSON.parse(store.get('sb:flyoutRowRatios')).codex < 0.8);
+
+  // Double-click resets both ratios and weights.
+  handlesCrowded[0].handlers.dblclick[0]({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(store.has('sb:flyoutRowRatios'), false, 'double-clicking clears saved per-lane ratios');
+  assert.equal(c1.dataset.laneRatio, '1');
+  assert.equal(c2.dataset.laneRatio, '1');
 });
 
 test('the Usage Monitor draws a 3 px coloured top stripe only for valid hex colours, and both windows cycle themes from their top bar', async () => {
