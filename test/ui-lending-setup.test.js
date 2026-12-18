@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { lendingSetup } from '../core/lending-steps.js';
 import { approvalFix } from '../core/lane-tokens.js';
 import { loadPage, makeNode, all, textOf, buttonsOf, buttonNamed } from '../test-support/fake-page.js';
+import { pageText } from '../test-support/stylesheet.js';
 
 /**
  * The setup box at the top of Other places, drawn by the page's own code from what core
@@ -316,7 +317,7 @@ test('the five second redraw never waits for the place choice, and puts the keyb
   refocusLendingPlace(untouched, 'wsl');
   assert.deepEqual(buttonsOf(untouched).filter((b) => b.focused), [], 'no focus is put anywhere it was not');
   // renderGateway notes the focus before it replaces the tab and puts it back after.
-  const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
+  const html = pageText('window');
   const render = html.slice(html.indexOf('async function renderGateway() {'), html.indexOf('\nfunction gatewayRedrawWaits('));
   const noted = render.indexOf('const placeFocus = focusedLendingPlace(document.activeElement);');
   const replaced = render.indexOf('realPanel.replaceChildren(...panel.childNodes);');
@@ -361,7 +362,7 @@ test('step 3\'s Who may connect never holds the redraw, and gets the keyboard ba
   p.refocusLendingWho(untouched, null);
   assert.deepEqual(all(untouched).filter((n) => n.focused), []);
   // renderGateway notes it, tries to leave it in place, and only otherwise replaces the tab and puts the keyboard back.
-  const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
+  const html = pageText('window');
   const render = html.slice(html.indexOf('async function renderGateway() {'), html.indexOf('\nfunction gatewayRedrawWaits('));
   const noted = render.indexOf('const whoFocus = focusedLendingWho(document.activeElement);');
   const kept = render.indexOf('if (!keepLendingWhoInPlace(realPanel, panel, whoFocus)) {');

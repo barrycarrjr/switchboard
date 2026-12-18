@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAntigravityUsage } from '../core/quota.js';
 import { withoutComments } from '../test-support/code-only.js';
+import { pageText } from '../test-support/stylesheet.js';
 import { statusView } from '../core/attention.js';
 import { colorDotBitmap, orderWords, trayModel, trayWarnings, trayWarningNeeds, trayTooltip, trayFlyoutModel, accountNote, accountUsage, noteSaysOut, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
 
@@ -820,7 +821,7 @@ test('the Usage Monitor window is resizable, movable, maximizable, pinnable acro
 test('main window and Usage Monitor share Light / Dark / System theme and green/amber/red usage bars, and Health and Settings keep their sub-pages', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const settings = fs.readFileSync(path.join(root, 'core', 'settings.js'), 'utf8');
-  const indexHtml = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
+  const indexHtml = pageText('window');
   const usageMonitorHtml = fs.readFileSync(path.join(root, 'src', 'ui', 'usage-monitor.html'), 'utf8');
 
   // The theme choice lives on Settings, General now; its three saved values are unchanged.

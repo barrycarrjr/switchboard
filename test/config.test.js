@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pageText } from '../test-support/stylesheet.js';
 import {
   CONFIG_FORMAT,
   CONFIG_VERSION,
@@ -134,7 +135,7 @@ test('MCP endpoints retain the same safe validation used by the MCP editor', () 
 test('the Electron bridge and About panel expose import and export', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const preload = fs.readFileSync(path.join(root, 'src', 'preload.cjs'), 'utf8');
-  const ui = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
+  const ui = pageText('window');
   assert.match(preload, /configExport:.*sb:configExport/);
   assert.match(preload, /configImport:.*sb:configImport/);
   assert.match(ui, /Backup and restore/);

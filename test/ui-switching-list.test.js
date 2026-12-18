@@ -18,7 +18,7 @@ import { pageText, rulesOf, styleOf } from '../test-support/stylesheet.js';
  * end, with the stylesheet rules.
  */
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const RAW = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
+const RAW = pageText('window');
 // Read with its comments taken out, so a pinned line that is commented out fails here.
 const HTML = pageWithoutComments(RAW);
 const lift = lifter(HTML);

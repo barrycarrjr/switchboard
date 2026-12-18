@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withMeterTones } from '../core/hooks.js';
+import { pageText } from '../test-support/stylesheet.js';
 
-const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+const HTML = pageText('window');
 
 function lift(name) {
   const lines = HTML.split('\n');

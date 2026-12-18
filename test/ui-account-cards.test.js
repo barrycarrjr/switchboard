@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pageWithoutComments } from '../test-support/code-only.js';
+import { pageText } from '../test-support/stylesheet.js';
 import { button, byClass, lifter, lines, makeDocument, outline, walk } from '../test-support/fake-card-page.js';
 import { ADD_ACCOUNT_NOTE as CORE_ADD_ACCOUNT_NOTE, accountCardView, antigravityForWindow, createSignInWaits, signInWaitViews } from '../core/account-cards.js';
 import { runOutView } from '../core/everyday.js';
@@ -22,7 +23,7 @@ import { usageReporting } from '../core/usage-reading.js';
  * the end, with the stylesheet rules.
  */
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const RAW = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
+const RAW = pageText('window');
 // Read with its comments taken out, so a pinned line that is commented out fails here.
 const HTML = pageWithoutComments(RAW);
 const lift = lifter(HTML);

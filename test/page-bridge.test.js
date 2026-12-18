@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withoutComments, pageWithoutComments } from '../test-support/code-only.js';
+import { pageText } from '../test-support/stylesheet.js';
 
 /**
  * Every page test hands the page a fake `sb` of its own, so a method missing from
@@ -43,7 +44,7 @@ function runBridge() {
 
 /** Every method name a page uses on `sb` (or `sb?.`), comments taken out. */
 function pageMethods(rel) {
-  const code = pageWithoutComments(read(rel));
+  const code = pageWithoutComments(pageText(path.join(ROOT, rel)));
   return [...new Set([...code.matchAll(/(?<![\w$.])sb\s*(?:\?\.|\.)\s*([A-Za-z_$][\w$]*)/g)].map((m) => m[1]))].sort();
 }
 

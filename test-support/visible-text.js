@@ -183,16 +183,21 @@ const readsLikeWords = (s) => {
 };
 
 /**
- * The class names a page's own <style> blocks define. A string made only of those, such as
- * 'badge current' or 'bar quota-bar hot', is a class list handed to an element, not words,
- * even though it has a space in it.
+ * The class names a page's own <style> blocks (or a raw stylesheet) define. A string made
+ * only of those, such as 'badge current' or 'bar quota-bar hot', is a class list handed to
+ * an element, not words, even though it has a space in it.
  */
-function styleClasses(src) {
+export function styleClasses(src) {
   const names = new Set();
   const style = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
   let m;
+  let matched = false;
   while ((m = style.exec(src))) {
+    matched = true;
     for (const c of m[1].matchAll(/\.([a-zA-Z_][\w-]*)/g)) names.add(c[1]);
+  }
+  if (!matched && !/<[a-zA-Z!]/.test(src)) {
+    for (const c of src.matchAll(/\.([a-zA-Z_][\w-]*)/g)) names.add(c[1]);
   }
   return names;
 }
@@ -228,10 +233,10 @@ function isDrawn(code, offset) {
  * leaves out hover text, hints and named text the script never draws (see the top of this
  * file).
  */
-export function visibleText(src, { html = true, drawnOnly = false } = {}) {
+export function visibleText(src, { html = true, drawnOnly = false, classes: extraClasses = null } = {}) {
   const out = [];
   const lineAt = lineCounter(src);
-  const classes = html ? styleClasses(src) : new Set();
+  const classes = extraClasses ? new Set(extraClasses) : (html ? styleClasses(src) : new Set());
   const isClassList = (value) => {
     const tokens = value.trim().split(/\s+/);
     return tokens[0] !== '' && tokens.every((t) => classes.has(t));

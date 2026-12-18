@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gettingStartedView } from '../core/getting-started.js';
 import { pageWithoutComments, withoutComments } from '../test-support/code-only.js';
+import { pageText } from '../test-support/stylesheet.js';
 
 /**
  * The Getting started panel at the top of Accounts. The page helpers are lifted out of the
@@ -13,7 +14,7 @@ import { pageWithoutComments, withoutComments } from '../test-support/code-only.
  */
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Read with their comments taken out, so a pinned line that is commented out fails here.
-const HTML = pageWithoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
+const HTML = pageWithoutComments(pageText('window'));
 const readCode = (...parts) => withoutComments(fs.readFileSync(path.join(root, ...parts), 'utf8'));
 
 function lift(name) {

@@ -19,7 +19,7 @@ import { pageText, rulesOf, styleOf } from '../test-support/stylesheet.js';
  */
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Read with their comments taken out, so a pinned line that is commented out fails here.
-const HTML = pageWithoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
+const HTML = pageWithoutComments(pageText('window'));
 const MONITOR = pageWithoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'usage-monitor.html'), 'utf8'));
 
 function lift(name, source = HTML) {

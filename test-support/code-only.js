@@ -122,7 +122,7 @@ export function withoutComments(source) {
 }
 
 /** CSS with its comments taken out, line breaks kept. */
-function cssWithoutComments(css) {
+export function cssWithoutComments(css) {
   return css.replace(/\/\*[\s\S]*?\*\//g, (m) => (m.match(/\n/g) ?? []).join('') || ' ');
 }
 

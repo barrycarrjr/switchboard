@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { pageText } from '../test-support/stylesheet.js';
 
 /**
  * What the app says when an update check does not finish. The page is one file, so the
@@ -14,7 +12,7 @@ import { fileURLToPath } from 'node:url';
  * everything on the network, so the words say when it lifts, and suggest signing in to gh
  * only when gh is what was missing.
  */
-const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+const HTML = pageText('window');
 
 /** Pull one top-level `function x() { ... }` block out of the page. */
 function lift(name) {

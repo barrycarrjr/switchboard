@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { pageWithoutComments } from './code-only.js';
+import { pageText } from './stylesheet.js';
 
 /**
  * A page small enough to read, for running the window's own drawing code in a test.
  *
- * The window is one file with no build step, so its functions are lifted out of
+ * The window has no build step, so its functions are lifted out of the scripts loaded by
  * index.html by text and run against these nodes. The nodes keep a parent, so code that
  * moves, replaces or removes a node behaves as it would on the real page, and they answer
  * the simple selectors the drawing code uses (`.class`, `tag`, `[attr="value"]`, joined
@@ -17,7 +15,7 @@ import { pageWithoutComments } from './code-only.js';
  */
 // Comments are taken out first, so a line switched off by commenting it out is gone here
 // too, as it is on the real page (test-support/code-only.js).
-export const HTML = pageWithoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8'));
+export const HTML = pageWithoutComments(pageText('window'));
 
 /** One top-level const, let or function, by the column-0 rule the page keeps. */
 export function lift(name) {

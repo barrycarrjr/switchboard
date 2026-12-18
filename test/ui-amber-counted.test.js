@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pageWithoutComments } from '../test-support/code-only.js';
+import { pageText } from '../test-support/stylesheet.js';
 import { lifter, makeDocument } from '../test-support/fake-card-page.js';
 import { loadPage, makeNode, textOf } from '../test-support/fake-page.js';
 import { tempDir } from '../test-support/tempdir.js';
@@ -30,7 +31,7 @@ import { writeJsonAtomic } from '../core/paths.js';
  */
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const HTML = pageWithoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
+const HTML = pageWithoutComments(pageText('window'));
 const lift = lifter(HTML);
 
 const AMBER_OR_RED = ['warn', 'bad', 'err', 'hot', 'failed'];

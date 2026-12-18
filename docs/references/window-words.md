@@ -15,7 +15,8 @@ keys and internal names.
 other old names in `test-support/retired-words.js`) comes back into text a person reads in
 the window, the Usage Monitor, the tray or a notice. It checks:
 
-- Every string a person can read in these whole files: `src/ui/index.html` (the window),
+- Every string a person can read in these whole files: `src/ui/index.html` and the scripts it
+  loads under `src/ui/` (the window),
   `src/ui/usage-monitor.html` (the Usage Monitor), `src/preload.cjs`, `src/main.js`
   (notices, dialog boxes, and error text the window shows as a message), and every file
   under `core/` that the main process loads. The test finds those by following the imports

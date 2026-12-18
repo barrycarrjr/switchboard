@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installerScriptWithoutComments, pageWithoutComments, withoutComments } from '../test-support/code-only.js';
+import { cssWithoutComments, installerScriptWithoutComments, pageWithoutComments, withoutComments } from '../test-support/code-only.js';
+import { pageAssets, pageText } from '../test-support/stylesheet.js';
 import { tempDir } from '../test-support/tempdir.js';
 
 /**
@@ -51,9 +52,18 @@ test('text inside strings, templates and regular expressions is kept, a URL incl
 test('every line keeps its number, so the page helpers are still found by their first and last lines', () => {
   const code = 'function a() {\n  /* one\n     two */\n  return 1; // why\n}\n// gone\n';
   assert.equal(withoutComments(code), 'function a() {\n  \n\n  return 1;\n}\n\n');
-  for (const file of [['src', 'main.js'], ['src', 'ui', 'index.html'], ['src', 'ui', 'usage-monitor.html']]) {
+  const windowAssets = pageAssets('window');
+  const files = [
+    ['src', 'main.js'],
+    ['src', 'ui', 'index.html'],
+    ['src', 'ui', 'usage-monitor.html'],
+    ...windowAssets.styles.map((rel) => rel.split('/')),
+    ...windowAssets.scripts.map((rel) => rel.split('/')),
+  ];
+  for (const file of files) {
     const text = read(...file);
-    const code = file.at(-1).endsWith('.html') ? pageWithoutComments(text) : withoutComments(text);
+    const ext = path.extname(file.at(-1));
+    const code = ext === '.html' ? pageWithoutComments(text) : (ext === '.css' ? cssWithoutComments(text) : withoutComments(text));
     assert.equal(code.split('\n').length, text.split('\n').length, file.join('/'));
   }
 });
@@ -102,13 +112,20 @@ test('the installer script loses its ; and # comments, and keeps a ; inside quot
 
 test('the files the source pins read still parse with their comments taken out', () => {
   const folder = tempDir('sb-code-only-');
-  for (const [file, as] of [[['src', 'main.js'], 'main.mjs'], [['src', 'preload.cjs'], 'preload.cjs'], [['core', 'startup.js'], 'startup.mjs'], [['bin', 'cli.js'], 'cli.mjs']]) {
+  const jsFiles = [
+    [['src', 'main.js'], 'main.mjs'],
+    [['src', 'preload.cjs'], 'preload.cjs'],
+    [['core', 'startup.js'], 'startup.mjs'],
+    [['bin', 'cli.js'], 'cli.mjs'],
+    ...pageAssets('window').scripts.map((rel) => [rel.split('/'), path.basename(rel)]),
+  ];
+  for (const [file, as] of jsFiles) {
     const copy = path.join(folder, as);
     fs.writeFileSync(copy, withoutComments(read(...file)));
     assert.doesNotThrow(() => execFileSync(process.execPath, ['--check', copy], { stdio: 'pipe' }), file.join('/'));
   }
-  for (const page of ['index.html', 'usage-monitor.html']) {
-    const scripts = [...pageWithoutComments(read('src', 'ui', page)).matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/gi)];
+  for (const page of ['window', 'monitor']) {
+    const scripts = [...pageWithoutComments(pageText(page)).matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/gi)];
     assert.ok(scripts.length > 0, page);
     for (const m of scripts) assert.doesNotThrow(() => new Function(m[1]), page);
   }

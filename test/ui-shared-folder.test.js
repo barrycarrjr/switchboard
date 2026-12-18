@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pageText } from '../test-support/stylesheet.js';
 
 // The Settings page's shared AI folder card, lifted out of the page by text.
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const HTML = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
+const HTML = pageText('window');
 
 function lift(name) {
   const lines = HTML.split('\n');
@@ -67,7 +68,7 @@ test('a saved version reads as its time and its size, and a missing size is said
 });
 
 test('a restore from the page asks first, and its handler syncs after writing', () => {
-  const ui = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
+  const ui = pageText('window');
   const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
   assert.match(ui, /if \(!confirm\('Put this version of '/);
   const handler = main.slice(main.indexOf("ipcMain.handle('sb:rulesRestore'"));
