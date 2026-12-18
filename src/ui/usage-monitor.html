@@ -987,7 +987,7 @@ function updateRowScales() {
 
   const activeMetrics = metrics.filter((m) => m.laneRatio >= 0.999);
   const readWeight = (g) => {
-    const raw = parseFloat(typeof g.style.getPropertyValue === 'function' ? g.style.getPropertyValue('--prov-weight') : g.style['--prov-weight']);
+    const raw = parseFloat(g.style.getPropertyValue('--prov-weight'));
     return Number.isFinite(raw) && raw > 0 ? raw : (Number(g.dataset.defaultWeight) || 1);
   };
   const weightSum = activeMetrics.reduce((s, m) => s + readWeight(m.g), 0);
@@ -1050,8 +1050,13 @@ function attachRowResizer(group, getGroups) {
     const natHeights = groups.map((g) => {
       const dNat = Number(g.dataset.naturalHeight);
       if (dNat > 0) return dNat;
-      const savedBase = parseFloat(typeof g.style.getPropertyValue === 'function' ? g.style.getPropertyValue('--base-group-h') : g.style['--base-group-h']);
+      const savedBase = parseFloat(g.style.getPropertyValue('--base-group-h'));
       return savedBase > 0 ? savedBase : naturalGroupMetrics(g).baseGroupH;
+    });
+    const floorHeights = groups.map((g, i) => {
+      if (i === idx) return natHeights[i];
+      const savedBase = parseFloat(g.style.getPropertyValue('--base-group-h'));
+      return savedBase > 0 ? savedBase : natHeights[i];
     });
     const inFillAtStart = Boolean(body && body.classList.contains('fill-height'));
     const rawStartRatio = Number(group.dataset.laneRatio);
@@ -1060,14 +1065,14 @@ function attachRowResizer(group, getGroups) {
     const directBaseH = Math.round(natHeights[idx] * startRatio);
     const isOtherCompacted = (i) => i !== idx && Number(groups[i].dataset.laneRatio) > 0 && Number(groups[i].dataset.laneRatio) < 0.999;
     const startHeights = groups.map((g, i) => g.getBoundingClientRect().height || natHeights[i]);
-    const totalSurplus = startHeights.reduce((sum, h, i) => (isOtherCompacted(i) || (i === idx && selfStartedCompacted) ? sum : sum + Math.max(0, h - natHeights[i])), 0);
+    const totalSurplus = startHeights.reduce((sum, h, i) => (isOtherCompacted(i) || (i === idx && selfStartedCompacted) ? sum : sum + Math.max(0, h - floorHeights[i])), 0);
     // if (totalSurplus < 8) {
     //   handle.classList.remove('dragging');
     //   return;
     // }
-    const otherSurplus = startHeights.reduce((sum, h, i) => (i === idx || isOtherCompacted(i) ? sum : sum + Math.max(0, h - natHeights[i])), 0);
+    const otherSurplus = startHeights.reduce((sum, h, i) => (i === idx || isOtherCompacted(i) ? sum : sum + Math.max(0, h - floorHeights[i])), 0);
     const nonCompactedOthers = groups.filter((_, i) => i !== idx && !isOtherCompacted(i)).length;
-    const startedInFill = inFillAtStart && !selfStartedCompacted && nonCompactedOthers >= 1 && totalSurplus >= 8;
+    const startedInFill = inFillAtStart && nonCompactedOthers >= 1 && totalSurplus >= 8;
     const loneInFill = inFillAtStart && !selfStartedCompacted && nonCompactedOthers === 0;
 
     const persistDirectRatio = (g, ratioVal) => {
@@ -1094,7 +1099,7 @@ function attachRowResizer(group, getGroups) {
 
       for (const otherIdx of order) {
         if (Math.abs(neededFromOthers) < 0.5) break;
-        const avail = Math.max(0, nextHeights[otherIdx] - natHeights[otherIdx]);
+        const avail = Math.max(0, nextHeights[otherIdx] - floorHeights[otherIdx]);
         if (neededFromOthers > 0) {
           const take = Math.min(avail, neededFromOthers);
           nextHeights[otherIdx] -= take;
@@ -1115,7 +1120,7 @@ function attachRowResizer(group, getGroups) {
       }
       if (!activeIndices.length) return;
 
-      const extras = activeIndices.map((i) => Math.max(0, nextHeights[i] - natHeights[i]));
+      const extras = activeIndices.map((i) => Math.max(0, nextHeights[i] - floorHeights[i]));
       const extraSum = extras.reduce((s, x) => s + x, 0);
       const count = activeIndices.length;
       const rawWeights = extras.map((extra, pos) => {
@@ -1143,7 +1148,9 @@ function attachRowResizer(group, getGroups) {
 
     const onMove = (ev) => {
       const rawDelta = ev.clientY - startY;
-      const rawDesired = startHeights[idx] + rawDelta;
+      if (rawDelta === 0) return;
+      const baseForDirect = selfStartedCompacted && !startedInFill ? directBaseH : startHeights[idx];
+      const rawDesired = baseForDirect + rawDelta;
       const fillMaxH = startHeights[idx] + otherSurplus;
       const minH = Math.max(56, Math.round(natHeights[idx] * 0.68));
       const maxH = Math.round(natHeights[idx] * 3.0);
@@ -1162,9 +1169,15 @@ function attachRowResizer(group, getGroups) {
 
       if (startedInFill) {
         if (rawDesired < natHeights[idx]) {
-          distributeWeightsForTarget(natHeights[idx], false);
           const clampedH = Math.max(minH, rawDesired);
-          persistDirectRatio(group, clampedH / Math.max(1, natHeights[idx]));
+          const rawRatio = Number(Math.max(0.68, Math.min(3.0, clampedH / Math.max(1, natHeights[idx]))).toFixed(3));
+          if (Math.abs(rawRatio - 1) <= 0.025) {
+            persistDirectRatio(group, 1);
+            distributeWeightsForTarget(natHeights[idx], true);
+          } else {
+            distributeWeightsForTarget(natHeights[idx], false);
+            persistDirectRatio(group, rawRatio);
+          }
         } else {
           distributeWeightsForTarget(fillMaxH, true);
           if (maxH > fillMaxH) {
@@ -1193,7 +1206,7 @@ function attachRowResizer(group, getGroups) {
         return;
       }
 
-      if (selfStartedCompacted && inFillAtStart && rawDesired >= natHeights[idx]) {
+      if (selfStartedCompacted && rawDesired >= natHeights[idx]) {
         persistDirectRatio(group, 1);
         updateRowScales();
         if (body && body.classList.contains('fill-height') && (group.clientHeight || 0) >= rawDesired) {
@@ -1495,7 +1508,7 @@ async function paint() {
   if (shell) {
     shell.classList.toggle('maximized', Boolean(model.maximized));
     shell.classList.toggle('custom-sized', Boolean(model.userSized));
-    if (shell.dataset) shell.dataset.docked = (!model.maximized && !model.userSized && !model.userMoved) ? '1' : '0';
+    shell.dataset.docked = (!model.maximized && !model.userSized && !model.userMoved) ? '1' : '0';
   }
   // One line under the title bar, in two parts: the setting's name, then its choice with
   // "Change" and an arrow. The link opens Settings, General, where the setting is changed.
