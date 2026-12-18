@@ -750,6 +750,14 @@ test('dragging a Usage Monitor tool row divider grows or compacts a row, trades 
   fillRun.api.attachRowResizer(g2, () => [g1, g2, g3]);
   fillRun.api.attachRowResizer(g3, () => [g1, g2, g3]);
   fillRun.handles[1].handlers.mousedown[0]({ button: 0, clientY: 258, preventDefault() {} });
+  // Purely sideways move (rawDelta === 0 before first vertical move) must leave g2's 1.4 ratio intact.
+  winListeners.mousemove({ clientY: 258 });
+  assert.equal(g2.dataset.laneRatio, '1.4', 'sideways zero-pixel move before vertical movement keeps enlarged ratio');
+  winListeners.mousemove({ clientY: 278 });
+  const movedWeight = Number(g2.style['--prov-weight']);
+  // Returning to startY during an active drag restores the starting weight share.
+  winListeners.mousemove({ clientY: 258 });
+  assert.ok(Number(g2.style['--prov-weight']) < movedWeight, 'returning cursor to startY reverses the mid-drag weight change');
   winListeners.mousemove({ clientY: 268 });
   winListeners.mouseup();
   assert.equal(nonDockedResizes.length, 0, 'non-docked window never calls flyoutResize on mouseup');
@@ -819,28 +827,42 @@ test('dragging a Usage Monitor tool row divider grows or compacts a row, trades 
   assert.deepEqual(loneRestoreRun.api.loadRowRatios(), {});
   store.clear();
 
-  // 4. Restoring a compacted row while another row fills the window follows the cursor smoothly
-  //    without jumping to defaultWeight, and active weights stay normalized >= 1.
+  // 4. Restoring or nudging a compacted row while other rows fill the window:
+  //    nudging inside the compacted range leaves other active rows untouched and measures from directBaseH,
+  //    while restoring above 1x follows the cursor smoothly without jumping to defaultWeight.
   const w1 = mkRowGroup('claude', 220);
-  const w2 = mkRowGroup('codex', 600);
-  const weightRun = makeRunner({ groups: [w1, w2], inFill: true });
-  weightRun.api.attachRowResizer(w1, () => [w1, w2]);
-  weightRun.api.attachRowResizer(w2, () => [w1, w2]);
+  const w2 = mkRowGroup('codex', 354);
+  const w3 = mkRowGroup('gemini', 354);
+  const weightRun = makeRunner({ groups: [w1, w2, w3], inFill: true });
+  weightRun.api.attachRowResizer(w1, () => [w1, w2, w3]);
+  weightRun.api.attachRowResizer(w2, () => [w1, w2, w3]);
+  weightRun.api.attachRowResizer(w3, () => [w1, w2, w3]);
   weightRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 220, preventDefault() {} });
   winListeners.mousemove({ clientY: 126 });
   winListeners.mouseup();
-  w1.setHeight(126);
-  assert.ok(Number(w1.dataset.laneRatio) < 0.8);
-  assert.equal(Number(w2.style['--prov-weight']), 1, 'sole remaining active row normalizes to weight 1');
-  // Now drag compacted w1 down +80 px (126 -> 206, 38 px above 168 natural height while w2 has 432 px surplus):
-  weightRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 126, preventDefault() {} });
-  winListeners.mousemove({ clientY: 126 }); // zero-pixel move nudges nothing
-  assert.equal(w1.dataset.laneRatio, '0.75', 'zero-pixel move leaves compacted ratio untouched');
-  winListeners.mousemove({ clientY: 206 });
+  // Set drawn height to 136 (higher than 168 * 0.75 = 126) to prove baseForDirect uses directBaseH (126), not drawn 136.
+  w1.setHeight(136);
+  w2.setHeight(406);
+  w3.setHeight(354);
+  assert.equal(w1.dataset.laneRatio, '0.75');
+  const beforeW2 = w2.style['--prov-weight'];
+  const beforeW3 = w3.style['--prov-weight'];
+  assert.ok(Math.abs(Number(beforeW2) + Number(beforeW3) - 2) < 0.01);
+  // Grab already-compacted w1 and nudge 2 px up: w1 shrinks below 0.75 (no upward creep) and w2/w3 weights stay unchanged.
+  weightRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 136, preventDefault() {} });
+  winListeners.mousemove({ clientY: 134 });
+  winListeners.mouseup();
+  assert.ok(Number(w1.dataset.laneRatio) < 0.75, `upward nudge shrinks compacted ratio without pixel creep (${w1.dataset.laneRatio})`);
+  assert.equal(w2.style['--prov-weight'], beforeW2, 'nudging an already-compacted row does not drain the neighbour below it');
+  assert.equal(w3.style['--prov-weight'], beforeW3, 'other active rows keep their exact share');
+  // Now drag compacted w1 down +82 px (directBaseH 124 + 82 = 206, 38 px above 168 natural height):
+  weightRun.handles[0].handlers.mousedown[0]({ button: 0, clientY: 136, preventDefault() {} });
+  winListeners.mousemove({ clientY: 218 });
   winListeners.mouseup();
   assert.equal(w1.dataset.laneRatio, '1');
-  assert.ok(Number(w1.style['--prov-weight']) < 0.4, `restored row takes cursor share instead of jumping (${w1.style['--prov-weight']})`);
-  assert.ok(Math.abs(Number(w1.style['--prov-weight']) + Number(w2.style['--prov-weight']) - 2) < 0.01, 'active weights sum to 2');
+  assert.ok(Number(w1.style['--prov-weight']) < 0.5, `restored row takes cursor share instead of jumping (${w1.style['--prov-weight']})`);
+  const sumW3 = Number(w1.style['--prov-weight']) + Number(w2.style['--prov-weight']) + Number(w3.style['--prov-weight']);
+  assert.ok(Math.abs(sumW3 - 3) < 0.01, `active weights sum to 3 (${sumW3})`);
   store.clear();
 
   // 5. Direct resizing when there is no spare window height (docked popup or 150%-scaled screen):
