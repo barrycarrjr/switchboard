@@ -47,11 +47,46 @@ export const STATE_TONES = Object.freeze({
   'environment-not-working': 'bad',
   'environment-unknown': 'off',
   'sign-ins-left': 'warn',
+  // The one sign-in of a tool whose accounts Switchboard does not switch (the Antigravity
+  // card, the cards under "Other tool accounts"): nothing Switchboard does waits on it, and
+  // no health check names it, so signed out there is grey, a note, never amber. A switching
+  // list row for such a tool is amber when it is signed out, and counted (core/switching-list.js).
+  'other-tool-signed-out': 'off',
+  // A tool's own update is a step on offer (its Update button), not a state that needs the
+  // person: vendors ship them every few days and the status sentence does not count them.
+  'tool-update-available': 'off',
+  'tool-up-to-date': 'ok',
+  // A tool found in a known install folder but not on PATH: Open terminal and Sign in start
+  // it by name and fail, so it needs the person, and its health check counts it.
+  'tool-not-on-path': 'warn',
+  // The lending step's caution that no account is approved yet. Health's own check for the
+  // same thing is amber and counted only while lending is on, so the caution is grey.
+  'lending-not-approved-yet': 'off',
 });
 
 /** The tone of a state by its name: grey for a name nobody knows, never a guessed colour. */
 export function stateTone(state) {
   return Object.prototype.hasOwnProperty.call(STATE_TONES, state) ? STATE_TONES[state] : 'off';
+}
+
+/**
+ * The sign-in of a tool whose accounts Switchboard does not switch, as its card draws it:
+ * the words and the tone (grey when it is not signed in, see 'other-tool-signed-out').
+ */
+export function otherToolSignIn(signedIn) {
+  return signedIn === true
+    ? { text: 'Signed in', tone: stateTone('signed-in') }
+    : { text: 'Not signed in', tone: stateTone('other-tool-signed-out') };
+}
+
+/**
+ * The tone of a tool's update line on Command-line tools, from the update check's answer:
+ * grey for an update on offer, green for up to date, grey when it is not known.
+ */
+export function toolUpdateTone(update) {
+  if (update?.updateAvailable === true) return stateTone('tool-update-available');
+  if (update?.updateAvailable === false) return stateTone('tool-up-to-date');
+  return 'off';
 }
 
 /**

@@ -441,7 +441,9 @@ test('Antigravity has a card on Accounts only when its app or program is install
   assert.equal(antigravityOnAccounts({ cliInstalled: true }), true);
   assert.equal(antigravityOnAccounts({ signedIn: true }), true);
   // assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false });
-  assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false, usage: antigravityUsage({}) });
+  // assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false, usage: antigravityUsage({}) });
+  // With its sign-in's words and tone from core: grey, since Switchboard does not switch it.
+  assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false, usage: antigravityUsage({}), signIn: { text: 'Not signed in', tone: 'off' } });
   // Whether its usage is reported is the answer its switching list row takes.
   assert.deepEqual(antigravityForWindow({ appInstalled: true, cliInstalled: false, signedIn: true }).usage, { reported: false, title: 'Usage not reported', note: ANTIGRAVITY_NO_CLI_NOTE });
   assert.equal(antigravityForWindow({ cliInstalled: true, signedIn: true }).usage.reported, true);

@@ -490,6 +490,19 @@ export const __testing = { GENERATED_MARK, isInside, displayPath };
  * the person beside it. Shared rules that are off, or a state that could not be read at all,
  * need nothing. `test/ui-tone-rules.test.js` holds the page's line and this to the same answer.
  */
+/**
+ * How the copies stand right after a real rules or skills sync, from what it answered: a
+ * copy it wrote, made, took over or removed is now in step ('same'), and one that failed
+ * stays failed. So the status answer can be taken from the sync that just ran, rather than
+ * from a dry run that hashes every copy again (src/main.js). Works for either sync's answer:
+ * both keep each copy's planned action on success and say 'failed' otherwise.
+ */
+export function stateAfterSync(result) {
+  if (!result || typeof result !== 'object') return result;
+  const targets = Array.isArray(result.targets) ? result.targets : [];
+  return { ...result, targets: targets.map((t) => (t && !['skip', 'failed', 'same'].includes(t.action) ? { ...t, action: 'same' } : t)) };
+}
+
 export function rulesNeeds(state) {
   if (!state || typeof state !== 'object') return [];
   const place = 'mcp:rules';

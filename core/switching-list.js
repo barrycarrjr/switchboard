@@ -130,7 +130,10 @@ function rowState(lane, { account, registered, status, quotas, isDefault, budget
  * here, because its health check already names that sign-in; a row for a tool Switchboard
  * found on this computer but does not keep on its list (Antigravity, Copilot CLI and the
  * like) has no health check, so its row is counted. A pay per use row that is also not
- * signed in says only "Not signed in", so it is counted once, for that. Usage nearing or at
+ * signed in, or needs a new sign-in, says only that, so it is counted once, for that: each
+ * item names its account (`accountId`), and the status answer drops it when a health check
+ * already names that account's sign-in (core/attention.js onceByAccount), whether or not the
+ * accounts handed in here carry their sign-in. Usage nearing or at
  * a limit is not counted (core/attention.js says why).
  *
  * `accounts` are the accounts a row can name (the page's laneAccounts), `registered` the
@@ -149,9 +152,11 @@ export function switchingListNeeds({ settings = {}, accounts = [], registered = 
     if (!account) {
       needs.push({ id: `lane-gone-${lane.id}`, level: 'warn', title: 'A switching list row names an account that is no longer on Switchboard\'s list', place: 'lanes' });
     } else if (signedOut) {
-      if (!checked(account)) needs.push({ id: `lane-signed-out-${lane.id}`, level: 'warn', title: `${account.label} on the switching list is not signed in`, place: 'lanes' });
+      if (!checked(account)) needs.push({ id: `lane-signed-out-${lane.id}`, level: 'warn', title: `${account.label} on the switching list is not signed in`, place: 'lanes', accountId: account.id });
     } else if (lane.billing === 'metered' && !(spendPolicies[lane.id]?.budget ?? null)) {
-      needs.push({ id: `lane-budget-${lane.id}`, level: 'warn', title: `${account.label} on the switching list has no spending limit`, place: 'lanes' });
+      // `accountId` lets the status answer drop this when a health check already names the
+      // account's sign-in (core/attention.js onceByAccount): the row then shows the sign-in.
+      needs.push({ id: `lane-budget-${lane.id}`, level: 'warn', title: `${account.label} on the switching list has no spending limit`, place: 'lanes', accountId: account.id });
     }
   }
   return needs;

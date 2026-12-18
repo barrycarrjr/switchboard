@@ -134,7 +134,7 @@ It does not check:
 | The two usage windows | new terminals; five-hour limit; week (on a meter: Five-hour, Week (all models), Gemini (five-hour), Claude & GPT (week)) | Not shown: this row records a change of words rather than a thing to explain. Each of the three names is used where it applies, and the word session is used for neither. | 5h, wk (the tray's short hover text keeps these too, because Windows gives it about 127 characters) |
 | How much is used | usage limit, LIMIT REACHED, NEARLY AT LIMIT | Not shown: each card's meters say it with their own numbers and reset times. The line would be: How much of the plan's limit is used, and when it resets. | quota |
 | Billing by use | Pay per use (API key), Spending limit, Set spending limit (a switching list row says "Pay per use (API key) · Spending limit $5", or "No spending limit, so this row is skipped" with Set spending limit; the add form offers "Pay per use (API key, needs a spending limit)") | Not shown: each row says its own billing and spending limit. The line would be: Billed for what you use, not by a monthly plan. Switchboard skips the row until a spending limit above zero is set. | metered, budget |
-| The panel one tray click opens | Usage Monitor (footer: "Updated 11:47 AM. To switch accounts, open Switchboard."; a meter's reset reads "Resets Sun 5:45 PM"; at the right end of an account card on the switching list "next" or "then" after the account new terminals use, which alone is marked NEW TERMINALS whether or not it is on the list, only while Switch automatically is on and the tool is on the switching list) | The small panel that one click on the tray icon opens. It shows usage and changes nothing. | |
+| The panel one tray click opens | Usage Monitor (footer: "Updated 11:47 AM. To switch accounts, open Switchboard."; a meter's reset reads "Resets Sun 5:45 PM"; at the right end of an account card on the switching list "next" or "then" after the account new terminals use, which alone is marked NEW TERMINALS whether or not it is on the list, only while Switch automatically is on and the tool is on the switching list; nothing for a tool with one account, and nothing while new terminals use a folder that is none of the accounts) | The small panel that one click on the tray icon opens. It shows usage and changes nothing. | |
 | Taking something off a list | Remove (and Cancel key for an access key) | Not shown: Remove sits in each card's and each switching list row's "..." menu, and each confirm box says what goes (below). The line would be: Takes it off Switchboard's list. Where something else goes with it, a confirm box says what. | unregister, forget |
 | Signing in once more | Sign in again (Sign in when it is not signed in); the card that waits for the sign-in says "Waiting for you to sign in to Work in the terminal that just opened.", and after five minutes "Not signed in to Work yet." when the account reads as signed out, "Switchboard has not seen a sign-in to Work yet." when its sign-in cannot be read, or "Switchboard has not seen a new sign-in to Work yet." after Sign in again on an account that was signed in (that one wins, whatever its sign-in reads now) | Not shown: it is a button on a card that needs it and in the "..." menu otherwise. The line would be: Opens the tool's own sign-in for this account. | |
 | More on a card | Show details, Hide details (for every card at once), Details (on each card) | Not shown: the Details button opens the card in place, which says it. The line would be: Opens a card to show its sign-in and extra usage. | |
@@ -148,14 +148,17 @@ with words, never a colour alone:
 - Amber, needs you: "Not signed in", "Needs a new sign-in", "NEARLY AT LIMIT", "Out of date", "1 sign-in left".
 - Red, not working: "LIMIT REACHED", "Not working", a refused request.
 - Grey, off or not known: "Sign-in not known", a server switched off, a service with no
-  live check.
+  live check, "Not signed in" on the Antigravity card and the cards under "Other tool
+  accounts" (Switchboard does not switch those accounts), a tool's "Installed, update
+  available" (bold, beside its Update button), and the caution inside the lending step that
+  no account is approved yet.
 
-Blue is never a state: it marks buttons, the lit tab, the NEW TERMINALS label with the
-edge of the card new terminals use, a box around a step under way (Getting started, a
-sign-in being waited for, setting up shared rules), a step on offer (a tool's "Installed,
-update available" with its Update button, a caution inside a set-up step), and the edge of a
-message under the tab strip that carries something to act on. "not on PATH" beside a tool
-is a grey note. An account's own colour
+Blue is never a state: it marks buttons, links, the lit tab, the NEW TERMINALS label with
+the edge of the card new terminals use, a box around a step under way (Getting started, a
+sign-in being waited for, setting up shared rules), and the edge of a message under the tab
+strip that carries something to act on. No status text is blue. "not on PATH" beside a tool
+is amber: Open terminal and Sign in cannot start it, and the line under the card says which
+folder to add to PATH. An account's own colour
 is a small square wherever it is shown, so it is never read as one of the round state dots.
 A T3 Code environment that is set up but still needs a sign-in of its own there reads
 "Ready" with an amber "1 sign-in left" (or "2 sign-ins left").
@@ -184,14 +187,17 @@ rest ("And 2 more."); the tray hover names as many as fit. Before the health che
 once it starts "Not checked yet." Lending being off needs you only when something depends on
 it: lending was turned on but is not running, or an access key or a T3 Code environment is
 set up. A health check is named by what needs you ("Claude Code Work needs a new sign-in"),
-never by words that say what is fine. Besides the health checks and lending, the sentence
-counts everything else the window and the Usage Monitor show in amber or red as needing
-you: the Usage Monitor's warnings ("Update available", "No accounts set up yet", a tool
-pointed at a folder that is not one of your accounts), a switching list row that is not
-signed in, has no spending limit or names an account no longer on Switchboard's list, a
-sign-in T3 Code still needs in an environment, an MCP server waiting for a sign-in or still
-on in a tool where it was switched off, a tool whose MCP list cannot be read, and shared
-rules or skills out of step. Three kinds of amber and red are not counted, because nothing
+never by words that say what is fine. Besides lending, the sentence counts exactly these
+amber and red marks: the Usage Monitor's warnings ("Update available", "No accounts set up
+yet", a tool pointed at a folder that is not one of your accounts); one of Switchboard's own
+accounts that is not signed in or needs a new sign-in; a tool that is installed but not on
+PATH; a switching list row that is not signed in, has no spending limit or names an account
+no longer on Switchboard's list; a T3 Code environment that is out of date or not working
+(Health judges it exactly as Other places does) and a sign-in T3 Code still needs there; an
+MCP server waiting for a sign-in or still on in a tool where it was switched off, a tool
+whose MCP list cannot be read; and shared rules or skills out of step. Each account is
+counted once: a pay per use row with no spending limit whose account is also not signed in
+is counted for its sign-in alone, as the row shows. Three kinds of amber and red are not counted, because nothing
 can be done about them here but wait: usage nearing or at a limit (NEARLY AT LIMIT, LIMIT
 REACHED, "Limit reached" on a row, a meter) or a usage reading that failed; a vendor's own
 service status on Health; and Recent activity, the record of requests already answered. While
@@ -200,16 +206,16 @@ tray icon and hover and the Usage Monitor are always redrawn together from one a
 the checks behind it run again soon after a sign-in lands, an account is added or removed,
 lending is turned on or off, a key is made or cancelled, a T3 Code environment, the
 switching list, a spending limit or an approval changes (in the window or from a terminal),
-lending finishes starting, a rules or skills sync writes or fails something, or Add-ons
-shows MCP servers, rules or skills differently from the last run; a request lending serves
-starts nothing.
+lending finishes starting, a rules or skills sync writes or fails something, the shared AI
+folder changes, or Add-ons shows MCP servers, rules or skills differently from the last run;
+a request lending serves starts nothing.
 
 A message that carries something to act on stays under the tab strip with Dismiss (and
 Copy, when it holds a command): Sign in after an account is added (the sign-in for that
 account's own folder, offered only when that folder is not already signed in), a key or an
 address that could not be put on the clipboard, an update check that needs `gh auth login`
-or the GitHub CLI, a sign-out that could not finish (with the command to run in that
-account's terminal), a rule file outside the shared AI folder, and a next step only you can
+or the GitHub CLI, a sign-out that could not finish (with Open terminal on that same
+account and the sign-out to type there, never a command to copy), a rule file outside the shared AI folder, and a next step only you can
 take. A quick confirmation still shows briefly at the bottom of the window.
 
 ## What each Remove takes away

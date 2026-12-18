@@ -7,6 +7,7 @@ import path from 'node:path';
 const run = promisify(execFile);
 import { findBinIn } from './providers.js';
 import { freshPathDirs } from './env.js';
+import { otherToolSignIn } from './state-tones.js';
 
 /**
  * Account-holding tools that cannot be multiplexed the way Claude and Codex can
@@ -114,6 +115,9 @@ export async function detectPresence({ whichFn = null } = {}) {
       cliInstalled,
       signedIn,
       who,
+      // The card's words and tone for the sign-in, from core: grey when it is not signed
+      // in, because Switchboard does not switch this tool's accounts (core/state-tones.js).
+      signIn: otherToolSignIn(signedIn),
     });
   }
   return out;

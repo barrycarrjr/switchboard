@@ -951,12 +951,6 @@ function footNoteText(timeStr) {
 }
 
 /**
- * The status sentence from core (core/attention.js, statusView), as the window draws it under
- * its tab strip: a dot in the state's colour, the words, and "Show" while something needs
- * the person, which opens Switchboard on the tab of the first such thing. Nothing for an
- * answer with no sentence.
- */
-/**
  * The status line for one paint: the line already drawn when the answer is drawn the same,
  * so the status region is not built again on every paint (a screen reader could read it
  * out again each time), and a new line only when the answer changed.
@@ -971,6 +965,12 @@ function keptStatusLine(status) {
   return node;
 }
 
+/**
+ * The status sentence from core (core/attention.js, statusView), as the window draws it under
+ * its tab strip: a dot in the state's colour, the words, and "Show" while something needs
+ * the person, which opens Switchboard on the tab of the first such thing. Nothing for an
+ * answer with no sentence.
+ */
 function statusLineNode(status) {
   if (!status || typeof status.text !== 'string' || !status.text.trim()) return null;
   // const tone = status.needed ? 'warn' : status.known === false ? 'off' : 'ok';

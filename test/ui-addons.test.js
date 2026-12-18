@@ -1374,8 +1374,12 @@ const SLICE_STYLE_RUNS = [
     '.prov.tool-card .tool-status .tick{display:inline;color:var(--ok);font-weight:700;margin-right:5px}',
     '.prov.tool-card .tool-status .good{color:var(--ok);font-weight:600}',
     // An update on offer is a step, in the accent; amber is kept for what needs the person.
-    '.prov.tool-card .tool-status .step{color:var(--accent)}',
+    // '.prov.tool-card .tool-status .step{color:var(--accent)}',
+    // Now bold in the plain colour beside its Update button: blue is for buttons, never a state.
     '.prov.tool-card .tool-status .btn{flex:0 0 auto}',
+    // "not on PATH": the line saying what to do, and the chip in core's amber.
+    '.prov.tool-card .tool-path-note{grid-column:2 / span 2;grid-row:3;color:var(--muted);font-size:.77rem;line-height:1.45}',
+    '.prov.tool-card .pm .chip.warn{background:var(--tone-bg);color:var(--tone)}',
     '.tool-shelf .prov.tool-card{margin:0}',
     '.tool-shelf .panelnote{margin-top:4px}',
   ],

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pageText, scriptOf, styleOf } from '../test-support/stylesheet.js';
 import { lift } from '../test-support/fake-page.js';
-import { accountBadge, requestState, stateTone, TONES } from '../core/state-tones.js';
+import { accountBadge, requestState, stateTone, toolUpdateTone, TONES } from '../core/state-tones.js';
 import { noteChipOf } from '../core/tray.js';
 import { mcpNeeds, mcpRowState } from '../core/mcp.js';
 import { rulesNeeds } from '../core/rules-sync.js';
@@ -87,12 +87,19 @@ const WINDOW_RULES = [
   ['.quota-source.warn{background:var(--warn-bg);border-color:var(--warn)}', 'usage'],
   ['.quota-source.warn strong{color:var(--warn)}', 'usage'],
   ['.signin-status .status-dot{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--ok-fill));flex:0 0 auto;margin-top:.34em}', 'counted', ['doctor.js:runChecks']],
-  ['.signin-status.warn strong,.signin-status.unknown strong{color:var(--tone)}', 'counted', ['doctor.js:runChecks']],
+  // ['.signin-status.warn strong,.signin-status.unknown strong{color:var(--tone)}', 'counted', ['doctor.js:runChecks']],
+  // Amber only on Switchboard's own accounts (their health check); a tool whose accounts
+  // Switchboard does not switch is drawn in core's grey (otherToolSignIn), never amber.
+  ['.signin-status.warn strong,.signin-status.unknown strong,.signin-status.off strong{color:var(--tone)}', 'counted', ['doctor.js:runChecks']],
   ['.menu button.danger{color:var(--bad)}', 'not-a-state'],
   ['.prov.running .pi::after{content:"";position:absolute;right:-4px;bottom:-4px;width:9px;height:9px;border-radius:50%;background:var(--ok);border:2px solid var(--card)}', 'green'],
   ['.prov .runstate{color:var(--ok);font-weight:600}', 'green'],
   ['.prov.tool-card .tool-status .tick{display:inline;color:var(--ok);font-weight:700;margin-right:5px}', 'green'],
   ['.prov.tool-card .tool-status .good{color:var(--ok);font-weight:600}', 'green'],
+  // "not on PATH" on a tool's card: Open terminal and Sign in cannot start it.
+  ['.prov.tool-card .pm .chip.warn{background:var(--tone-bg);color:var(--tone)}', 'counted', ['doctor.js:runChecks']],
+  // The lending step's caution, in core's tone for it (grey, lending-steps.js).
+  ['.lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--tone,var(--muted))}', 'grey'],
   // Health checks, MCP server rows and the lines for tools whose MCP list cannot be read, and
   // the shared rules' and skills' lines on Add-ons.
   ['.hc.ok .hi,.hc.warn .hi,.hc.bad .hi,.hc.info .hi{background:var(--tone-bg);color:var(--tone)}', 'counted', ['doctor.js:runChecks', 'mcp.js:mcpNeeds', 'rules-sync.js:rulesNeeds', 'skills-sync.js:skillsNeeds']],
@@ -295,13 +302,95 @@ test('an MCP server row is amber exactly when the sentence counts it, and the pa
   assert.match(page, /function mcpUnreadableRows\(list\) \{\n\s+return \(Array\.isArray\(list\) \? list : \[\]\)\.map\(\(u\) => \{\n\s+const row = el\('div', 'hc warn'\);/, 'each unreadable tool is one amber line, counted above');
 });
 
-test('a tool\'s update, a tool that is not on PATH and a message under the tabs are not drawn in amber', () => {
+// test('a tool\'s update, a tool that is not on PATH and a message under the tabs are not drawn in amber', ...
+test('a tool\'s update and the lending caution are in core\'s grey, a tool not on PATH in amber, and a message keeps its accent edge', () => {
   const tools = new Function(`${lift('toolStatusView')}\nreturn toolStatusView;`)();
-  const view = tools({ name: 'Claude Code', version: '2.1.335' }, { updateAvailable: true, latest: '2.1.400' }, 1);
-  assert.equal(view.tone, 'step');
+  const update = { updateAvailable: true, latest: '2.1.400' };
+  const view = tools({ name: 'Claude Code', version: '2.1.335' }, { ...update, tone: toolUpdateTone(update) }, 1);
+  assert.equal(view.tone, 'off', 'core\'s tone for an update on offer');
+  assert.equal(toolUpdateTone(update), stateTone('tool-update-available'));
+  assert.equal(stateTone('tool-update-available'), 'off');
+  assert.equal(stateTone('tool-not-on-path'), 'warn');
+  assert.equal(stateTone('lending-not-approved-yet'), 'off');
   const css = norm(styleOf(pageText('window')));
-  assert.ok(css.includes('.prov.tool-card .tool-status .step{color:var(--accent)}'));
-  assert.match(css, /\}\.chip\{[^}]*background:var\(--off-bg\);color:var\(--off\)/, 'the PATH chip is a grey note');
-  assert.match(css, /\}\.notice\{[^}]*border-left:3px solid var\(--accent\)/, 'a message with a step to take is marked as a step');
-  assert.match(css, /\}\.lend-warn\{[^}]*color:var\(--accent\)\}/, 'a caution inside a set-up step is a step');
+  assert.ok(!css.includes('.tool-status .step{'), 'no blue line for an update');
+  assert.match(css, /\}\.chip\{[^}]*background:var\(--off-bg\);color:var\(--off\)/, 'a chip is grey unless it carries a tone');
+  assert.match(css, /\}\.notice\{[^}]*border-left:3px solid var\(--accent\)/, 'a message with a step to take keeps its accent edge, a border and not text');
+  assert.match(css, /\}\.lend-warn\{[^}]*color:var\(--tone,var\(--muted\)\)\}/);
 });
+
+// ---- Blue is for buttons, links, the lit tab and the NEW TERMINALS label, never for a state
+
+/** Every rule of a page that sets the text colour to the accent (the link and button blue). */
+function accentTextRules(page) {
+  const css = styleOf(pageText(page));
+  const rules = [];
+  let depth = 0;
+  let buf = '';
+  for (const ch of css) {
+    buf += ch;
+    if (ch === '{') depth += 1;
+    if (ch === '}') {
+      depth -= 1;
+      if (depth <= 1) { rules.push(buf); buf = ''; }
+    }
+  }
+  return rules.map((r) => norm(r).replace(/^@media[^{]*\{/, '')).filter((t) => /(^|[{;])color:var\(--accent\)/.test(t));
+}
+
+// What each blue text is. Anything else in blue (a state, a caution, a status line) fails.
+const BLUE_KINDS = {
+  button: 'a button, or the pointer over or keyboard on one',
+  link: 'a link or a button drawn as a link',
+  chosen: 'the lit tab or a chosen filter',
+  label: 'NEW TERMINALS, a label and not a state',
+  unused: 'nothing in the page draws it',
+};
+const BLUE_RULES = {
+  window: [
+    ['.helpbtn:hover{border-color:var(--accent);color:var(--accent)}', 'button'],
+    ['.tab.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}', 'chosen'],
+    ['.btn:hover{border-color:var(--accent);color:var(--accent)}', 'button'],
+    ['.btn.link:hover{color:var(--accent)}', 'button'],
+    ['.subtab.on{background:var(--seg-active);color:var(--accent);border-color:var(--btn-border);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}', 'chosen'],
+    ['.qnote a{color:var(--accent);cursor:pointer;text-decoration:underline}', 'link'],
+    ['.default-badge{flex:0 0 auto;background:var(--accent-soft);color:var(--accent)}', 'label'],
+    ['.account-path:hover{color:var(--accent);text-decoration:underline}', 'button'],
+    ['[draggable="true"]:hover .drag-handle{opacity:1;color:var(--accent)}', 'button'],
+    ['.linkbtn{border:0;background:none;padding:0;font:inherit;font-size:.78rem;color:var(--accent);cursor:pointer;text-align:left}', 'link'],
+    ['.addbtn:hover{color:var(--accent);border-color:var(--accent)}', 'button'],
+    ['.caret:hover{border-color:var(--accent);color:var(--accent)}', 'button'],
+    ['.prov .pm .ext:hover{color:var(--accent)}', 'button'],
+    ['.phc-filter:hover{border-color:var(--accent);color:var(--accent)}', 'button'],
+    ['.phc-filter.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}', 'chosen'],
+    ['.phc-filter.on b{color:var(--accent)}', 'chosen'],
+    ['.account-head-toggle:hover{color:var(--accent)}', 'button'],
+    ['.details-btn:hover{color:var(--accent)}', 'button'],
+    ['.cust-pill:hover{border-color:var(--accent);color:var(--accent)}', 'button'],
+    ['.cust-pill.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}', 'chosen'],
+    ['.cust-badge{display:inline-flex;align-items:center;gap:4px;font-size:.73rem;font-weight:600;border-radius:99px;padding:2px 9px;background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent);cursor:pointer;white-space:nowrap}', 'button'],
+    ['.cust-pop-item.on{font-weight:600;color:var(--accent)}', 'chosen'],
+    ['.gw-route-meta{font-size:.73rem;font-weight:600;color:var(--accent);background:var(--accent-soft);border:1px solid var(--line);padding:2px 8px;border-radius:99px;white-space:nowrap;margin-left:auto}', 'unused', /gw-route-meta/],
+  ],
+  monitor: [
+    ['.mode-link{font:inherit;font-size:0.76rem;line-height:1.4;color:var(--accent);background:none;border:none;padding:0;text-align:left;white-space:normal;min-width:0;align-self:center;margin-right:6px;cursor:pointer}', 'link'],
+    ['.win-btn.pinned{color:var(--accent);background:var(--accent-soft)}', 'chosen'],
+    ['.status-text button{font:inherit;font-weight:600;color:var(--accent);background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}', 'link'],
+    ['.badge.current{background:var(--accent-soft);color:var(--accent)}', 'label'],
+    ['.btn:hover{border-color:var(--accent);color:var(--accent)}', 'button'],
+  ],
+};
+
+for (const page of ['window', 'monitor']) {
+  test(`no status text in the ${page === 'window' ? 'window' : 'Usage Monitor'} uses the link or button blue`, () => {
+    const found = accentTextRules(page);
+    const listed = BLUE_RULES[page];
+    assert.deepEqual(found.filter((r) => !listed.some(([l]) => l === r)), [], 'a new rule in blue: a status or a caution takes core\'s tone, never the blue');
+    assert.deepEqual(listed.map(([r]) => r).filter((r) => !found.includes(r)), [], 'a listed rule that is gone or changed');
+    const script = scriptOf(pageText(page));
+    for (const [rule, kind, absent] of listed) {
+      assert.ok(BLUE_KINDS[kind], `${rule}: a known kind`);
+      if (kind === 'unused') assert.doesNotMatch(script, absent, `${rule} is drawn by nothing`);
+    }
+  });
+}

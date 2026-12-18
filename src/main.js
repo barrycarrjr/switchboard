@@ -7,7 +7,7 @@ import { loadRegistry, saveRegistry, addAccount, createAccount, removeAccount, r
 import { detectAll, detectInstalled, detectToolById, checkAllUpdates, uninstallCmdFor, installCmdFor, toolExecutable, toolName, toolNames, TOOLS } from '../core/providers.js';
 import { runChecks, runChecksWithoutBlocking, accountLoginState, verifiedAccountLoginState, claudePlanName, readClaudeRateLimitTier } from '../core/doctor.js';
 // import { lendingAttention, oneRunAtATime, statusView, trayIconFile } from '../core/attention.js';
-import { statusKeeper, trayIconFile } from '../core/attention.js';
+import { keptAnswers, statusKeeper, trayIconFile } from '../core/attention.js';
 import { isMarked, windowFailure } from '../core/command-text.js';
 import { accountBadge } from '../core/state-tones.js';
 import { readEnvironmentHives } from '../core/env.js';
@@ -29,7 +29,7 @@ import { appRunning, bridgeProblem, bridgeRunning, candidateBridgeProcesses, lis
 import { terminalRows, terminalChips } from '../core/terminals.js';
 import { matchT3Colors, readT3Instances } from '../core/t3colors.js';
 import { checkAppUpdate, downloadUpdate, validRepoSlug } from '../core/updatecheck.js';
-import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools, registerAndConfirm, addServerToTools, mcpWindowState, mcpBrowseState, mcpNeeds } from '../core/mcp.js';
+import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools, registerAndConfirm, addServerToTools, mcpWindowState, mcpBrowseState, mcpNeeds, mcpFilesStamp } from '../core/mcp.js';
 import {
   MARKETPLACE_SOURCES,
   customizationsSnapshot,
@@ -69,7 +69,7 @@ import { dataDir, samePath, writeJsonAtomic } from '../core/paths.js';
 import { CONFIG_SIZE_LIMIT, buildBackupConfig, configSummary, keepLocalEnv, parseSwitchboardConfig, settingsFromConfig } from '../core/config.js';
 import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
 import { createGatewayServer, gatewayRecordFacts, makeAccessKeyForWindow, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
-import { createRulesWatcher, loadRulesSources, planRulesSetup, rulesNeeds, saveRulesSources, sourcesOutsideSharedFolder, syncRules } from '../core/rules-sync.js';
+import { createRulesWatcher, loadRulesSources, planRulesSetup, rulesNeeds, saveRulesSources, sourcesOutsideSharedFolder, stateAfterSync, syncRules } from '../core/rules-sync.js';
 import { createSkillsWatcher, setSkillState, skillsNeeds, syncSkills } from '../core/skills-sync.js';
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
@@ -1495,6 +1495,9 @@ function runSkillsSync(installedToolIds) {
     // Kept for the Customizations tab rather than thrown out of a timer or a watcher.
     lastSkillsSync = { at: new Date().toISOString(), error: e.message, skills: [], targets: [] };
   }
+  // The status answer's skills part is taken from this sync rather than worked out again
+  // by a dry run on the next status run (sharedNeeds).
+  sharedNeeds.set('skills', skillsKey(installedToolIds), skillsNeeds(stateAfterSync(lastSkillsSync)));
   // A sync that wrote or failed something changes whether skills are out of step, which
   // the status sentence counts; one that found every copy in step changes nothing.
   attention.notice('skills-sync', syncOutcome(lastSkillsSync));
@@ -1516,8 +1519,32 @@ function runRulesSync(installedToolIds) {
     // for the Customizations tab rather than throwing out of a timer.
     lastRulesSync = { at: new Date().toISOString(), error: e.message, sources: loadRulesSources(), targets: [] };
   }
+  sharedNeeds.set('rules', rulesKey(installedToolIds), rulesNeeds(stateAfterSync(lastRulesSync)));
   attention.notice('rules-sync', syncOutcome(lastRulesSync));
   return lastRulesSync;
+}
+
+/**
+ * The MCP, rules and skills parts of the status answer, kept between runs with what each was
+ * worked out from (core/attention.js keptAnswers), so a status run does no file work of its
+ * own on the main process unless something they read has changed. The rules and skills
+ * parts are set by every sync (the watched one, the ten-minute one, Sync now) from what it
+ * just did, and by Add-ons when it reads the same state; they are worked out again only for
+ * another shared AI folder, rules list or set of tools. The MCP part is kept with a
+ * fingerprint of the files it reads (mcpFilesStamp, read without blocking) and read again
+ * only when one of them changed, each file once (core/mcp.js readsOnce).
+ */
+const sharedNeeds = keptAnswers();
+const sortedIds = (ids) => [...(ids ?? [])].sort();
+function rulesKey(installedToolIds) {
+  return JSON.stringify([loadSettings().sharedAiFolder ?? null, sortedIds(installedToolIds), loadRulesSources()]);
+}
+function skillsKey(installedToolIds) {
+  return JSON.stringify([loadSettings().sharedAiFolder ?? null, sortedIds(installedToolIds)]);
+}
+async function mcpKey(clients) {
+  const usable = clients.filter((c) => c.available).map((c) => c.id);
+  return JSON.stringify([usable, await mcpFilesStamp(usable)]);
 }
 
 /** What a rules or skills sync did, file by file, to compare with the one before. */
@@ -2286,20 +2313,35 @@ async function statusExtras() {
       return switchingListNeeds({ settings, accounts: laneAccounts, registered: reg.accounts });
     }),
     part('t3', async () => t3SignInNeeds(currentT3Status({ settings, registry: reg }))),
-    // Each answer is also noted under the name its page notes it by (sb:mcpState,
-    // sb:rulesState, sb:skillsSyncState), so a page that later shows something else has the
-    // checks run again, and one that shows the same starts nothing.
+    // part('mcp', async () => {
+    //   const needs = mcpNeeds(mcpWindowState({ registry: loadServers(), clients: await cachedMcpClients(), sync: () => {} }));
+    //   attention.notice('mcp', JSON.stringify(needs));
+    //   return needs;
+    // }),
+    // part('shared', async () => {
+    //   const installedToolIds = await installedCustomizationToolIds();
+    //   const rules = rulesNeeds(rulesState(installedToolIds));
+    //   const skills = skillsNeeds(skillsState(installedToolIds));
+    //   attention.notice('rules', JSON.stringify(rules));
+    //   attention.notice('skills', JSON.stringify(skills));
+    //   return [...rules, ...skills];
+    // }),
+    // Each part is the kept answer while what it reads is unchanged (sharedNeeds), and is
+    // remembered under the name its page notices it by (sb:mcpState, sb:rulesState,
+    // sb:skillsSyncState) without starting another run: this run already holds it, so a
+    // page that later shows the same answer starts nothing, and one showing another does.
     part('mcp', async () => {
-      const needs = mcpNeeds(mcpWindowState({ registry: loadServers(), clients: await cachedMcpClients(), sync: () => {} }));
-      attention.notice('mcp', JSON.stringify(needs));
+      const clients = await cachedMcpClients();
+      const needs = sharedNeeds.get('mcp', await mcpKey(clients), () => mcpNeeds(mcpWindowState({ registry: loadServers(), clients, sync: () => {} })));
+      attention.remember('mcp', JSON.stringify(needs));
       return needs;
     }),
     part('shared', async () => {
       const installedToolIds = await installedCustomizationToolIds();
-      const rules = rulesNeeds(rulesState(installedToolIds));
-      const skills = skillsNeeds(skillsState(installedToolIds));
-      attention.notice('rules', JSON.stringify(rules));
-      attention.notice('skills', JSON.stringify(skills));
+      const rules = sharedNeeds.get('rules', rulesKey(installedToolIds), () => rulesNeeds(rulesState(installedToolIds)));
+      const skills = sharedNeeds.get('skills', skillsKey(installedToolIds), () => skillsNeeds(skillsState(installedToolIds)));
+      attention.remember('rules', JSON.stringify(rules));
+      attention.remember('skills', JSON.stringify(skills));
       return [...rules, ...skills];
     }),
   ]);
@@ -2369,9 +2411,15 @@ ipcMain.handle('sb:providerHealth', (_e, force = false) => loadServiceStatus(TOO
 // ipcMain.handle('sb:mcpState', async () => mcpWindowState({ registry: loadServers(), clients: await cachedMcpClients() }));
 // A page that shows a different set of MCP servers needing the person from the last run's
 // has the checks run again, so the status sentence follows what the page shows.
+// The answer is also kept for the status run (sharedNeeds), with the fingerprint taken
+// before the lists were read, so a file changed in between is read again on the next run.
 ipcMain.handle('sb:mcpState', async () => {
-  const state = mcpWindowState({ registry: loadServers(), clients: await cachedMcpClients() });
-  attention.notice('mcp', JSON.stringify(mcpNeeds(state)));
+  const clients = await cachedMcpClients();
+  const key = await mcpKey(clients);
+  const state = mcpWindowState({ registry: loadServers(), clients });
+  const needs = mcpNeeds(state);
+  sharedNeeds.set('mcp', key, needs);
+  attention.notice('mcp', JSON.stringify(needs));
   return state;
 });
 
@@ -2481,8 +2529,11 @@ ipcMain.handle('sb:customizationsSyncRule', async (_e, { text = '', clients = []
 // The page's line and the status sentence read the same state (rulesState); a page that
 // shows a different answer from the last run's has the checks run again.
 ipcMain.handle('sb:rulesState', async () => {
-  const state = rulesState(await installedCustomizationToolIds());
-  attention.notice('rules', JSON.stringify(rulesNeeds(state)));
+  const installedToolIds = await installedCustomizationToolIds();
+  const state = rulesState(installedToolIds);
+  const needs = rulesNeeds(state);
+  sharedNeeds.set('rules', rulesKey(installedToolIds), needs);
+  attention.notice('rules', JSON.stringify(needs));
   return state;
 });
 
@@ -2527,8 +2578,11 @@ ipcMain.handle('sb:rulesSetupPlan', async () => planRulesSetup({ installedToolId
 //   }
 // });
 ipcMain.handle('sb:skillsSyncState', async () => {
-  const state = skillsState(await installedCustomizationToolIds());
-  attention.notice('skills', JSON.stringify(skillsNeeds(state)));
+  const installedToolIds = await installedCustomizationToolIds();
+  const state = skillsState(installedToolIds);
+  const needs = skillsNeeds(state);
+  sharedNeeds.set('skills', skillsKey(installedToolIds), needs);
+  attention.notice('skills', JSON.stringify(needs));
   return state;
 });
 

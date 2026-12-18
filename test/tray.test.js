@@ -893,10 +893,27 @@ test('an account card in the Usage Monitor says where it stands in words, only w
   assert.deepEqual(words('auto', LANES), { claude: [null, 'next'], codex: [null] }, 'NEW TERMINALS already says it for the first; one Codex account shows nothing');
   assert.deepEqual(words('notify', LANES), { claude: [null, null], codex: [null] }, 'not on Switch automatically');
   assert.deepEqual(words('auto', []), { claude: [null, null], codex: [null] }, 'not on the switching list');
-  assert.deepEqual(words('auto', LANES, {}), { claude: ['next', 'then'], codex: [null] }, 'with no account in use, none is called the one new terminals use');
+  // assert.deepEqual(words('auto', LANES, {}), { claude: ['next', 'then'], codex: [null] }, 'with no account in use, none is called the one new terminals use');
+  // New terminals on a folder that is none of the accounts: the watch moves nothing then, so
+  // no card claims a place in an order nobody follows.
+  assert.deepEqual(words('auto', LANES, {}), { claude: [null, null], codex: [null] }, 'with no account in use, no card says next or then');
   const decided = (o) => Object.fromEntries(orderWords(o));
   assert.deepEqual(decided({ accounts: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }], listedIds: ['a', 'b', 'c', 'd'], currentId: 'a', followsLanes: true }), { a: null, b: 'next', c: 'then', d: 'then' });
   assert.deepEqual(decided({ accounts: [{ id: 'a' }], listedIds: ['a'], currentId: 'a', followsLanes: true }), { a: null });
+});
+
+test('a tool with one account, or with new terminals on none of its accounts, shows no "next" or "then"', () => {
+  const decided = (o) => Object.fromEntries(orderWords(o));
+  // One account on the list, and new terminals on a folder that is not it: nothing, ever.
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }], listedIds: ['a'], currentId: null, followsLanes: true }), { a: null });
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }], listedIds: ['a'], currentId: 'elsewhere', followsLanes: true }), { a: null });
+  // Two listed, new terminals on neither: the watch plans no switch then (core/watch.js), so nothing.
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }, { id: 'b' }], listedIds: ['a', 'b'], currentId: null, followsLanes: true }), { a: null, b: null });
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }, { id: 'b' }], listedIds: ['a', 'b'], currentId: 'elsewhere', followsLanes: true }), { a: null, b: null });
+  // Through the Usage Monitor's own model, one Claude Code account on the list and new terminals elsewhere.
+  const lone = [{ id: 'solo', provider: 'claude', label: 'Solo' }];
+  const flyout = trayFlyoutModel({ providers: [PROVIDERS[0]], accounts: lone, activeIds: {}, lanes: [{ id: 'l1', harness: 'claude', provider: 'anthropic', accountId: 'solo', billing: 'subscription' }], signedIn: { solo: true }, watchMode: 'auto', now: NOW });
+  assert.equal(flyout.providers[0].accounts[0].order, null);
 });
 
 test('"next" and "then" go only to accounts on the switching list, never to one Switchboard does not move to', () => {

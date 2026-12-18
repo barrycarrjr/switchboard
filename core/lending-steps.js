@@ -6,6 +6,7 @@ import { toolName } from './providers.js';
 import { signInsLeftCount } from './t3env.js';
 import { readClaudeAccountIdentity } from './quota.js';
 import { startWithWindowsNote } from './startup.js';
+import { stateTone } from './state-tones.js';
 
 /**
  * The setup box at the top of Other places: where the accounts are to be used, and five
@@ -331,6 +332,9 @@ function lendingStep(place, { running, scope, rows, approve, t3Ready }) {
   // for the case the button could mislead, a list with nothing approved on it.
   if (rows.length && !approve.approved.length && approve.waiting.length && rows.every((l) => l.billing !== 'metered')) {
     step.warn = 'No Claude Code account is approved yet, so WSL and other computers get nothing. You can still turn lending on: a pay per use row, or a place on this same computer, needs no approval.';
+    // Grey: Health's own check for an approval that is missing is the amber one, counted
+    // while lending is on (core/state-tones.js).
+    step.warnTone = stateTone('lending-not-approved-yet');
   }
   return step;
 }

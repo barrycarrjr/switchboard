@@ -32,6 +32,9 @@ const EXPLAINED = [
   { file: 'doctor.js', line: /^\s+detail: `/, why: 'the window shows windowDetail' },
   // "codex usage endpoint" names the vendor's usage service in a log line, not a command.
   { file: 'quota.js', line: /(codex|copilot) usage endpoint/, why: 'words about a service, not a command' },
+  // A sign-out that could not finish: the window shows windowDetail in a message that stays,
+  // with Open terminal on that account, never a command to copy (test below).
+  { file: 'signout.js', line: /^\s+detail: `\$\{def\.name\} could not complete its sign-out/, why: 'the window shows windowDetail with Open terminal on that account' },
 ];
 
 /** The command in a line, outside the brackets the window keeps for the command line's name for a thing. */
@@ -69,15 +72,50 @@ test('a marked error crosses to the window as its own words, with the command ap
   assert.deepEqual(windowFailure(commandError('x', { command: 'claude auth logout', windowText: 'Run this:' })), { ok: false, error: 'Run this:', command: 'claude auth logout' });
 });
 
-test('a sign-out that could not finish gives its command apart from the window\'s words', async () => {
+// test('a sign-out that could not finish gives its command apart from the window\'s words', async () => {
+test('a sign-out that could not finish offers a terminal on that same account, and no command to copy', async () => {
   const home = tempDir('sb-ct-');
   fs.writeFileSync(path.join(home, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'a', refreshToken: 'r' } }));
   const account = { id: 'acct-1', provider: 'claude', label: 'Work', home };
   const r = await signOutAccount(account, { runImpl: async () => { throw new Error('could not start'); }, executable: 'claude' });
   assert.equal(r.ok, false);
-  assert.equal(r.command, 'claude auth logout');
-  assert.doesNotMatch(r.windowDetail, COMMAND, 'the window\'s words hold no command');
+  // assert.equal(r.command, 'claude auth logout');
+  // assert.doesNotMatch(r.windowDetail, COMMAND, 'the window\'s words hold no command');
+  // Copied into an ordinary terminal, a bare logout would sign out whichever account that
+  // terminal uses; the window offers Open terminal on this account instead.
+  assert.equal(r.command, undefined, 'nothing to copy');
+  assert.deepEqual(r.openTerminal, { bin: 'claude', accountId: 'acct-1' });
+  assert.equal(r.windowDetail, 'Claude Code could not finish signing out Work. Open a terminal on Work and type claude auth logout there: that terminal uses Work\'s folder.');
   assert.match(r.detail, /claude auth logout/, 'the command line still prints it in its line');
+});
+
+test('the window\'s message for a sign-out that could not finish opens a terminal on that account', async () => {
+  const notes = [];
+  const toasts = [];
+  const terminals = [];
+  const result = { ok: false, detail: 'x', windowDetail: 'Claude Code could not finish signing out Work.', openTerminal: { bin: 'claude', accountId: 'acct-1' } };
+  // The card's own sign-out, lifted from the page as it runs inside accountCard.
+  const page = withoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
+  const from = page.indexOf('  const signOutAccount = async () => {');
+  const body = page.slice(from, page.indexOf('\n  };\n', from) + 5);
+  const signOut = new Function('confirm', 'sb', 'actionNote', 'toast', 'renderAccounts', 'isDefault', 'a', 'p', `${body}\nreturn signOutAccount;`)(
+    () => true,
+    { signout: async () => result, openTerminal: async (...args) => { terminals.push(args); } },
+    (text, opts) => notes.push([text, opts]),
+    (t) => toasts.push(t),
+    () => {},
+    false,
+    { id: 'acct-1', label: 'Work' },
+    { name: 'Claude Code' },
+  );
+  await signOut();
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0][0], 'Claude Code could not finish signing out Work.');
+  assert.equal(notes[0][1].command, undefined, 'no command to copy');
+  assert.equal(notes[0][1].button.label, 'Open terminal');
+  await notes[0][1].button.run();
+  assert.deepEqual(terminals, [['claude', 'acct-1']], 'the terminal opens on that account, not on the one new terminals use');
+  assert.deepEqual(toasts, []);
 });
 
 test('a rule file outside the shared AI folder, and a saved copy that is gone, are worded for the window without a command', () => {
@@ -116,7 +154,8 @@ test('the page shows a marked failure in a message that stays, with the command 
 
 test('the window sends every result and failure core marks through the message that stays', () => {
   const page = withoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
-  assert.match(page, /if \(result && result\.command\) actionNote\(result\.windowDetail \|\| result\.detail, \{ command: result\.command \}\);\n\s+else toast\(result\.detail\);/, 'sign-out');
+  // assert.match(page, /if \(result && result\.command\) actionNote\(result\.windowDetail \|\| result\.detail, \{ command: result\.command \}\);\n\s+else toast\(result\.detail\);/, 'sign-out');
+  assert.match(page, /if \(result && result\.openTerminal\) \{\n\s+actionNote\(result\.windowDetail \|\| result\.detail, \{ button: \{ label: 'Open terminal', run: \(\) => sb\.openTerminal\(result\.openTerminal\.bin, a\.id\) \} \}\);\n\s+\} else toast\(result\.detail\);/, 'sign-out');
   assert.match(page, /toast\('Rule file added and synced to every tool\.'\);\n\s+\} else failureNote\(r\);/, 'Set up\'s Choose a rule file');
   const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   for (const channel of ['sb:rulesAddSource', 'sb:rulesSetSources', 'sb:rulesRestore']) {

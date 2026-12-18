@@ -2,7 +2,7 @@
 // The scriptable core. Everything the tray can do, headless.
 import { spawn } from 'node:child_process';
 import { loadRegistry, saveRegistry, addAccount, createAccount, envValueForHome, removeAccount, setAccountColor, detectDefaults, detectCandidates, activeAccount, activeHome, setActive, normalizeHome, PROVIDERS, accountScopedEnv, configuredClaudeCredentialOverrides } from '../core/accounts.js';
-import { detectAll, detectInstalled, TOOLS, toolExecutable } from '../core/providers.js';
+import { detectAll, detectInstalled, offPathNote, TOOLS, toolExecutable } from '../core/providers.js';
 import { runChecks, accountLoginState } from '../core/doctor.js';
 import { lastSharedQuota, sharedProviderQuota } from '../core/quota-cache.js';
 import { collectStatus, formatStatus } from '../core/status.js';
@@ -1254,8 +1254,11 @@ async function main() {
       return;
     }
     case 'doctor': {
-      const installedIds = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
-      const checks = await runChecks({ accounts: registry.accounts, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), ...t3HealthInputs() });
+      // const installedIds = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
+      // const checks = await runChecks({ accounts: registry.accounts, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), ...t3HealthInputs() });
+      const tools = await detectInstalled();
+      const installedIds = new Set(tools.filter((t) => t.installed).map((t) => t.id));
+      const checks = await runChecks({ accounts: registry.accounts, settings: loadSettings(), isInstalled: (id) => installedIds.has(id), offPath: tools.filter((t) => offPathNote(t)), ...t3HealthInputs() });
       const mark = { ok: 'OK  ', info: 'INFO', warn: 'WARN', bad: 'FAIL' };
       for (const c of checks) out(`${mark[c.level]}  ${c.title}\n      ${c.detail}`);
       if (checks.some((c) => c.level === 'bad')) process.exitCode = 1;

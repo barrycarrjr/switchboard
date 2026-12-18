@@ -88,6 +88,7 @@ test('detectTool reports a missing binary as not installed, without throwing', a
   assert.deepEqual(claude, {
     id: 'claude', name: 'Claude Code', url: 'https://example.com/claude', note: 'A note.', bin: 'switchboard-no-such-binary-xyz',
     installed: false, onPath: false, version: null, path: null, install, uninstallCmd: 'npm uninstall -g ghost', severalAccounts: true,
+    pathNote: null,
   });
 });
 

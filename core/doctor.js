@@ -3,7 +3,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readEnvironmentHives, readUserEnv, readMachineEnv } from './env.js';
-import { detectInstalled } from './providers.js';
+import { detectInstalled, offPathNote } from './providers.js';
 import { accountScopedEnv, CLAUDE_CREDENTIAL_ENV_VARS, CREDENTIAL_ENV_VARS, PROVIDERS } from './accounts.js';
 import { toEpochMs, readClaudeAccountIdentity } from './quota.js';
 import { approvalFix, laneTokenIdentityMatches, laneTokenState } from './lane-tokens.js';
@@ -354,7 +354,8 @@ export async function runChecksWithoutBlocking({ accounts = [], loginStateOf = a
     detect(),
   ]);
   const installedIds = new Set((tools ?? []).filter((t) => t.installed).map((t) => t.id));
-  return runChecks({ accounts, loginStates, settings, env: { user: env.user, machine: env.machine, process: readProcessEnv }, isInstalled: (id) => installedIds.has(id), ...extra });
+  // return runChecks({ accounts, loginStates, settings, env: { user: env.user, machine: env.machine, process: readProcessEnv }, isInstalled: (id) => installedIds.has(id), ...extra });
+  return runChecks({ accounts, loginStates, settings, env: { user: env.user, machine: env.machine, process: readProcessEnv }, isInstalled: (id) => installedIds.has(id), offPath: (tools ?? []).filter((t) => offPathNote(t)), ...extra });
 }
 
 /**
@@ -376,6 +377,8 @@ export async function runChecks({
   isInstalled = null,
   t3LeaseSha = null,
   t3LocalFolders = null,
+  t3Environments = null,
+  offPath = [],
   now = Date.now(),
 } = {}) {
   const checks = [];
@@ -489,6 +492,9 @@ export async function runChecks({
       detail: `${login.detail}.${hint}`.replace('..', '.'),
       windowDetail: `${login.detail}.`.replace('..', '.'),
       fix: needsSignIn ? { action: 'signin', args: { id: a.id }, label: login.signedIn === false ? 'Sign in' : 'Sign in again' } : undefined,
+      // Whose sign-in needs the person, so the status answer counts that account once
+      // (core/attention.js onceByAccount): its switching list row shows this sign-in too.
+      signInOf: needsSignIn ? a.id : undefined,
     });
   }
 
@@ -619,8 +625,13 @@ export async function runChecks({
   //     the command that puts it right; nothing here reaches out to the machine itself.
   //     `t3LocalFolders` is what the caller found in this machine's own wrapper folders: a real
   //     Claude in one is started by T3 in the wrapper's place, and only the folder shows it.
+  //     `t3Environments`, when given, is the very list Other places draws (currentT3Status in
+  //     core/t3env-run.js, judged with the Codex accounts, Antigravity and lending's port and
+  //     address too), so an environment that page shows as out of date is counted here.
   const lendableIds = lendableClaudeAccounts({ accounts }, settings ?? {}).lendable.map((a) => a.id);
-  for (const env of t3EnvironmentStatus(settings ?? {}, { leaseSha: t3LeaseSha, localFolders: t3LocalFolders, lendableIds, now })) {
+  // for (const env of t3EnvironmentStatus(settings ?? {}, { leaseSha: t3LeaseSha, localFolders: t3LocalFolders, lendableIds, now })) {
+  const environments = Array.isArray(t3Environments) ? t3Environments : t3EnvironmentStatus(settings ?? {}, { leaseSha: t3LeaseSha, localFolders: t3LocalFolders, lendableIds, now });
+  for (const env of environments) {
     if (env.state === 'ok') {
       // The start-up refresh moves a real Claude out of this machine's wrapper folders with
       // nobody watching, and T3 then cannot start those entries until it is restarted. Setting
@@ -648,6 +659,22 @@ export async function runChecks({
         : `T3 Code environment ${env.id} is out of date`,
       detail: `${env.detail}. Run: switchboard t3 setup ${env.id} (or the Set up again button on Other places).`,
       windowDetail: `${env.detail}. Use Set up again on Other places.`,
+    });
+  }
+
+  // 6c. A tool found in a known install folder but not on PATH. Open terminal and Sign in
+  //     start it by name and fail, so the person has a step to take; its card on
+  //     Command-line tools marks it "not on PATH" in amber and says the same words.
+  for (const t of Array.isArray(offPath) ? offPath : []) {
+    const note = offPathNote(t);
+    if (!note) continue;
+    checks.push({
+      id: `off-path-${t.id}`,
+      level: 'warn',
+      title: `${t.name} is installed but not on PATH`,
+      needs: `${t.name} is not on PATH`,
+      detail: note,
+      windowDetail: note,
     });
   }
 

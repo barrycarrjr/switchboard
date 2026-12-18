@@ -248,8 +248,19 @@ export function currentLocalWrapperFolders(settings = loadSettings(), home = und
  * is gathered here so the CLI and the tray cannot hand Health different facts. `home` exists
  * for tests.
  */
-export function t3HealthInputs({ settings = loadSettings(), home = undefined } = {}) {
-  return { t3LeaseSha: currentLeaseSha(), t3LocalFolders: currentLocalWrapperFolders(settings, home) };
+// export function t3HealthInputs({ settings = loadSettings(), home = undefined } = {}) {
+//   return { t3LeaseSha: currentLeaseSha(), t3LocalFolders: currentLocalWrapperFolders(settings, home) };
+// }
+// The environments are judged here exactly as Other places judges them (currentT3Status), so
+// Health's check and the page's "Out of date" read the same facts: the Codex accounts,
+// Antigravity, lending's port and address and this computer's own lease command too.
+export function t3HealthInputs({ settings = loadSettings(), registry = loadRegistry(), home = undefined } = {}) {
+  const localFolders = currentLocalWrapperFolders(settings, home);
+  // A list that cannot be worked out (settings without lending's part) leaves the check to
+  // judge the environments itself, as it did before, rather than failing every check.
+  let t3Environments = null;
+  try { t3Environments = currentT3Status({ settings, registry, home, localFolders }); } catch { t3Environments = null; }
+  return { t3LeaseSha: currentLeaseSha(), t3LocalFolders: localFolders, t3Environments };
 }
 
 /**

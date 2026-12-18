@@ -3,7 +3,7 @@ import path from 'node:path';
 import { addAccount } from './accounts.js';
 import { cleanGettingStarted, listQuestion } from './getting-started.js';
 import { TOOLS } from './providers.js';
-import { stateTone } from './state-tones.js';
+import { otherToolSignIn, stateTone } from './state-tones.js';
 import { antigravityUsage } from './usage-reading.js';
 
 /**
@@ -335,5 +335,8 @@ export function antigravityOnAccounts(ag = {}) {
  */
 export function antigravityForWindow(ag = {}) {
   // return { ...ag, onAccounts: antigravityOnAccounts(ag) };
-  return { ...ag, onAccounts: antigravityOnAccounts(ag), usage: antigravityUsage(ag) };
+  // return { ...ag, onAccounts: antigravityOnAccounts(ag), usage: antigravityUsage(ag) };
+  // `signIn` is the card's words and tone for the sign-in: grey when it is not signed in, as
+  // for every tool whose accounts Switchboard does not switch (core/state-tones.js).
+  return { ...ag, onAccounts: antigravityOnAccounts(ag), usage: antigravityUsage(ag), signIn: otherToolSignIn(ag.signedIn) };
 }

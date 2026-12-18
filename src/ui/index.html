@@ -150,7 +150,8 @@
   .lend-field{display:flex;align-items:center;gap:7px;margin-top:5px;font-size:.76rem;color:var(--ink)}
   .lend-field span{flex:0 0 auto;white-space:nowrap}
   .lend-field select{flex:1 1 auto;min-width:0;font:inherit;font-size:.78rem;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
-  .lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--accent)}
+  /* .lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--accent)} */
+  .lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--tone,var(--muted))}
   .lend-act{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:3px;align-self:center}
   .lend-act .btn{min-height:32px;padding:4px 9px}
   .lend-act small{color:var(--muted);font-size:.7rem;line-height:1.2}
@@ -364,7 +365,7 @@
   .signin-headline{display:flex;align-items:flex-start;gap:7px;min-width:0;flex:0 1 auto}
   .signin-status .status-dot{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--ok-fill));flex:0 0 auto;margin-top:.34em}
   .signin-status strong{color:var(--ink);font-size:.78rem;min-width:0}
-  .signin-status.warn strong,.signin-status.unknown strong{color:var(--tone)}
+  .signin-status.warn strong,.signin-status.unknown strong,.signin-status.off strong{color:var(--tone)}
   .signin-verified{color:var(--muted);font-size:.7rem}
   .signin-status .btn{min-height:32px;padding:4px 9px;flex:0 0 auto}
   .signin-actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto;flex:0 0 auto}
@@ -437,8 +438,10 @@
   .prov.tool-card .tool-status-text{flex:1 1 auto;min-width:0}
   .prov.tool-card .tool-status .tick{display:inline;color:var(--ok);font-weight:700;margin-right:5px}
   .prov.tool-card .tool-status .good{color:var(--ok);font-weight:600}
-  .prov.tool-card .tool-status .step{color:var(--accent)}
+  /* .prov.tool-card .tool-status .step{color:var(--accent)} */
   .prov.tool-card .tool-status .btn{flex:0 0 auto}
+  .prov.tool-card .tool-path-note{grid-column:2 / span 2;grid-row:3;color:var(--muted);font-size:.77rem;line-height:1.45}
+  .prov.tool-card .pm .chip.warn{background:var(--tone-bg);color:var(--tone)}
   .tool-shelf .prov.tool-card{margin:0}
   .tool-shelf .panelnote{margin-top:4px}
   /* The folded row: the "+ Add another tool" fold, with an arrow at its left that turns
@@ -1996,10 +1999,15 @@ function cardUsage(card) {
 }
 
 /** The sign-in half of a card. The buttons are the caller's own nodes, so it keeps them. */
-function cardSignIn(card, { signedIn, detail, level = 'ok', note = null, button = null, buttons = null }) {
+function cardSignIn(card, { signedIn, detail, level = 'ok', note = null, button = null, buttons = null, signInTone = null }) {
   const unknown = signedIn == null;
   const needsSignIn = signedIn === false || level === 'warn';
-  const tone = needsSignIn ? ' warn' : unknown ? ' unknown' : '';
+  // const tone = needsSignIn ? ' warn' : unknown ? ' unknown' : '';
+  // A card that brings core's tone for its sign-in (a tool whose accounts Switchboard does not
+  // switch, core/state-tones.js otherToolSignIn) is drawn in that tone: grey when it is not
+  // signed in, because nothing counts it as needing the person.
+  const given = signInTone == null ? null : statusTone(signInTone);
+  const tone = given !== null ? (given === 'ok' ? '' : ` ${given}`) : needsSignIn ? ' warn' : unknown ? ' unknown' : '';
   const { area } = cardArea(card, 'Sign-in', 'signin-area' + tone);
   const status = el('div', 'signin-status' + tone);
   // The dot and the sentence travel together. A sentence long enough to wrap (a refused
@@ -2473,8 +2481,14 @@ function accountCard(p, account, view) {
       // toast(result.detail);
       // A result core marked as holding a command (core/command-text.js) shows it on its own
       // line with Copy, in a message that stays; anything else is a passing toast.
-      if (result && result.command) actionNote(result.windowDetail || result.detail, { command: result.command });
-      else toast(result.detail);
+      // if (result && result.command) actionNote(result.windowDetail || result.detail, { command: result.command });
+      // else toast(result.detail);
+      // A sign-out that could not finish stays as a message with Open terminal on this same
+      // account (core/signout.js): a command copied into any other terminal would sign out
+      // the account that terminal uses.
+      if (result && result.openTerminal) {
+        actionNote(result.windowDetail || result.detail, { button: { label: 'Open terminal', run: () => sb.openTerminal(result.openTerminal.bin, a.id) } });
+      } else toast(result.detail);
     } catch (e) {
       toast('Sign-out failed: ' + (e.message || e));
     }
@@ -2878,9 +2892,13 @@ function antigravitySection(ag) {
     }
   }, { title: 'Launch Google Antigravity desktop app to refresh Google AI Ultra subscription status' });
 
+  // cardSignIn(card, {
+  //   signedIn: ag.signedIn,
+  //   detail: ag.signedIn ? 'Signed in' : 'Not signed in',
   cardSignIn(card, {
     signedIn: ag.signedIn,
-    detail: ag.signedIn ? 'Signed in' : 'Not signed in',
+    detail: ag.signIn?.text ?? (ag.signedIn ? 'Signed in' : 'Not signed in'),
+    signInTone: ag.signIn?.tone ?? (ag.signedIn ? 'ok' : 'off'),
     note: [ag.appInstalled ? 'app installed' : 'app not installed', ag.cliInstalled ? 'agy CLI installed' : 'agy CLI not installed'].join(' · '),
     buttons: [button, syncBtn].filter(Boolean),
   });
@@ -2951,9 +2969,13 @@ function presenceSection(tools) {
         }
       })
       : null;
+    // cardSignIn(card, {
+    //   signedIn: t.signedIn,
+    //   detail: t.signedIn ? 'Signed in' : 'Not signed in',
     cardSignIn(card, {
       signedIn: t.signedIn,
-      detail: t.signedIn ? 'Signed in' : 'Not signed in',
+      detail: t.signIn?.text ?? (t.signedIn ? 'Signed in' : 'Not signed in'),
+      signInTone: t.signIn?.tone ?? (t.signedIn ? 'ok' : 'off'),
       note: t.cliInstalled ? 'CLI installed' : 'CLI not installed',
       button,
     });
@@ -3705,7 +3727,10 @@ function toolStatusView(tool, update, accountCount) {
     // An update is a step on offer (its Update button), drawn in the accent like every
     // step, not amber: amber means something needs you, and the status sentence does not
     // count a tool's update (vendors ship them every few days).
-    return { state: 'update', tone: 'step', lead: update.latest ? `Installed, update available: ${update.latest}` : 'Installed, update available', parts: extra };
+    // return { state: 'update', tone: 'step', lead: update.latest ? `Installed, update available: ${update.latest}` : 'Installed, update available', parts: extra };
+    // Its tone is core's (toolUpdateTone): grey, because blue is for buttons and the lit tab,
+    // and the Update button beside it already carries the blue.
+    return { state: 'update', tone: update.tone ?? 'off', lead: update.latest ? `Installed, update available: ${update.latest}` : 'Installed, update available', parts: extra };
   }
   if (update && update.updateAvailable === false) return { state: 'current', tone: 'ok', lead: 'Installed, up to date', parts: extra };
   return { state: 'unknown', tone: 'muted', lead: 'Installed', parts: ['update status unknown', ...extra] };
@@ -3788,7 +3813,10 @@ function installedToolCard(t, chip) {
   card.lastChild.style.background = TOOL_COLORS[t.id] || '#5b6675';
   const pm = el('div', 'pm', `<b>${esc(t.name)}</b>`);
   if (t.severalAccounts === true) pm.appendChild(el('span', 'src-pill', 'Several accounts'));
-  if (t.bin && !t.onPath) pm.appendChild(el('span', 'chip', 'not on PATH'));
+  // if (t.bin && !t.onPath) pm.appendChild(el('span', 'chip', 'not on PATH'));
+  // Amber, because Open terminal and Sign in cannot start the tool; its health check counts
+  // it, and the line under the card (core's pathNote, offPathNote) says what to do.
+  if (t.pathNote) pm.appendChild(el('span', 'chip warn', 'not on PATH'));
   card.appendChild(pm);
 
   const actions = el('div', 'tool-actions');
@@ -3850,12 +3878,17 @@ function installedToolCard(t, chip) {
   const text = el('span', 'tool-status-text');
   status.appendChild(text);
   card.appendChild(status);
+  if (t.pathNote) card.appendChild(el('div', 'tool-path-note', esc(t.pathNote)));
   const count = chip && chip.accounts ? chip.accounts.length : 0;
   const setStatus = (update) => {
     const view = toolStatusView(t, update, count);
+    // const lead = view.tone === 'ok'
+    //   ? `<span class="tick">&#10003;</span><span class="good">${esc(view.lead)}</span>`
+    //   : view.tone === 'step' ? `<b class="step">${esc(view.lead)}</b>` : esc(view.lead);
+    // An update on offer is bold in the plain text colour; its Update button is the step.
     const lead = view.tone === 'ok'
       ? `<span class="tick">&#10003;</span><span class="good">${esc(view.lead)}</span>`
-      : view.tone === 'step' ? `<b class="step">${esc(view.lead)}</b>` : esc(view.lead);
+      : view.state === 'update' ? `<b>${esc(view.lead)}</b>` : esc(view.lead);
     text.innerHTML = [lead, ...view.parts.map(esc)].join(' &middot; ');
     status.querySelector('.btn')?.remove();
     if (view.state === 'update') {
@@ -5050,7 +5083,10 @@ function lendingStepRow(step) {
     field.appendChild(pick);
     body.appendChild(field);
   }
-  if (step.warn) body.appendChild(el('div', 'lend-warn', esc(step.warn)));
+  // if (step.warn) body.appendChild(el('div', 'lend-warn', esc(step.warn)));
+  // A caution inside a step is drawn in core's tone for it (grey: core/lending-steps.js),
+  // never in the link blue.
+  if (step.warn) body.appendChild(el('div', `lend-warn ${statusTone(step.warnTone)}`, esc(step.warn)));
   row.appendChild(body);
   if (step.switch) {
     const act = el('div', 'lend-act on-title');

@@ -13,7 +13,10 @@ import {
   planRulesSync,
   saveRulesSources,
   syncRules,
+  rulesNeeds,
+  stateAfterSync,
 } from '../core/rules-sync.js';
+import { skillsNeeds } from '../core/skills-sync.js';
 import { withoutComments } from '../test-support/code-only.js';
 
 // A fake machine: a home folder holding the rule sources and whichever tool
@@ -390,4 +393,19 @@ test('a rules file that cannot be read is listed as not known, never as new', ()
 test('Set up asks core for its plan, with the tools that are installed', () => {
   const main = withoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main.js'), 'utf8'));
   assert.match(main, /ipcMain\.handle\('sb:rulesSetupPlan', async \(\) => planRulesSetup\(\{ installedToolIds: await installedCustomizationToolIds\(\) \}\)\);/);
+});
+
+test('the status answer can be taken from a sync that just ran: what it wrote is in step, and what failed still counts', () => {
+  const t = (action) => ({ clientId: 'claude', file: `x-${action}`, action });
+  // A rules sync that wrote two copies and kept one.
+  const rules = { sources: ['a.md'], targets: [t('write'), t('create'), t('same'), t('skip')] };
+  assert.equal(rulesNeeds(rules).length, 1, 'a dry run before it found two out of step');
+  assert.deepEqual(rulesNeeds(stateAfterSync(rules)), [], 'after it, nothing is');
+  assert.deepEqual(rulesNeeds(stateAfterSync({ ...rules, outsideSharedFolder: ['a.md'] })).map((n) => n.id), ['rules-outside'], 'a source outside the shared AI folder still counts');
+  assert.deepEqual(rulesNeeds(stateAfterSync({ error: 'a source file is missing' })).map((n) => n.id), ['rules-error']);
+  // A skills sync with a copy it could not write: counted as that, in red.
+  const skills = { skills: ['s'], targets: [{ action: 'write', path: 'p1' }, { action: 'remove', path: 'p2' }, { action: 'failed', path: 'p3' }] };
+  assert.deepEqual(skillsNeeds(stateAfterSync(skills)).map((n) => [n.id, n.level]), [['skills-failed', 'bad']]);
+  assert.deepEqual(skillsNeeds(stateAfterSync({ skills: ['s'], targets: [{ action: 'adopt', path: 'p' }] })), []);
+  assert.equal(stateAfterSync(null), null);
 });

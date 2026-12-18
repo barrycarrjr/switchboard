@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attentionSummary, lendingAttention, oneRunAtATime, statusKeeper, statusSettingsKey, statusView, trayIconFile, STATUS_TRAY_MAX } from '../core/attention.js';
+import { attentionSummary, keptAnswers, lendingAttention, onceByAccount, oneRunAtATime, statusKeeper, statusSettingsKey, statusView, trayIconFile, STATUS_TRAY_MAX } from '../core/attention.js';
 import { trayWarningNeeds } from '../core/tray.js';
 import { switchingListNeeds } from '../core/switching-list.js';
 import { t3SignInNeeds } from '../core/t3env.js';
@@ -371,4 +371,67 @@ test('anything else a run reads is noticed under its own name, and only a change
   assert.equal(timers.count(), 0, 'the first value of each is only remembered, and the same one again starts nothing');
   keeper.notice('rules', '[{"id":"rules-out-of-step"}]');
   assert.equal(timers.count(), 1);
+});
+
+test('a run that finds a changed answer remembers it and starts no second run; a page showing another answer still does', async () => {
+  const timers = [];
+  let extrasRuns = 0;
+  let mcp = '[]';
+  let keeper = null;
+  keeper = statusKeeper({
+    check: async () => [],
+    // The run's own parts remember what they found, as statusExtras does.
+    extras: async () => { extrasRuns += 1; keeper.remember('mcp', mcp); return []; },
+    setTimer: (fn) => { timers.push(fn); return timers.length; },
+    clearTimer: () => {},
+  });
+  assert.equal(typeof keeper.remember, 'function', 'a run can remember what it found without starting another');
+  await keeper.run();
+  mcp = '[{"id":"mcp-needs-auth-x"}]';
+  await keeper.run();
+  assert.equal(timers.length, 0, 'the run that noticed the change already holds it');
+  // Remembered as the page will notice it, so the same answer from the page starts nothing.
+  keeper.remember('rules', 'a');
+  keeper.notice('rules', 'a');
+  assert.equal(timers.length, 0);
+  // The page then shows the same answer: nothing more.
+  keeper.notice('mcp', mcp);
+  assert.equal(timers.length, 0);
+  // A page that shows something else has the checks run again.
+  keeper.notice('mcp', '[]');
+  assert.equal(timers.length, 1);
+  assert.equal(extrasRuns, 2);
+});
+
+test('an answer kept between runs is worked out again only when what it was worked out from changed', () => {
+  const kept = keptAnswers();
+  let work = 0;
+  const get = (key) => kept.get('rules', key, () => { work += 1; return [`for ${key}`]; });
+  assert.deepEqual(get('a'), ['for a']);
+  assert.deepEqual(get('a'), ['for a']);
+  assert.equal(work, 1, 'the same key costs no work');
+  assert.deepEqual(get('b'), ['for b']);
+  assert.equal(work, 2);
+  kept.set('rules', 'b', ['from the sync that just ran']);
+  assert.deepEqual(get('b'), ['from the sync that just ran'], 'a sync or a page that worked it out is kept as it is');
+  assert.equal(work, 2);
+});
+
+test('a pay per use row with no spending limit that is also signed out, or needs a new sign-in, is counted once', () => {
+  const lane = { id: 'lane-pay', harness: 'claude', provider: 'anthropic', accountId: 'claude-pay', billing: 'metered' };
+  const pay = { id: 'claude-pay', provider: 'claude', label: 'Pay', home: 'x' };
+  // The accounts statusExtras hands in carry no sign-in, so the row's missing limit is found.
+  const others = switchingListNeeds({ settings: { lanes: [lane] }, accounts: [pay], registered: [pay] });
+  assert.deepEqual(others.map((o) => [o.id, o.accountId]), [['lane-budget-lane-pay', 'claude-pay']]);
+  for (const needs of ['Claude Code Pay is not signed in', 'Claude Code Pay needs a new sign-in']) {
+    const checks = [{ id: 'cred-claude-pay', level: 'warn', title: needs, needs, signInOf: 'claude-pay' }];
+    const view = statusView({ checks, others });
+    assert.equal(view.count, 1, view.text);
+    assert.equal(view.text, `1 thing needs you: ${needs}.`);
+  }
+  // Signed in: the row says only that it has no spending limit, and that is counted.
+  const fine = statusView({ checks: [{ id: 'cred-claude-pay', level: 'ok', title: 'Claude Code Pay is signed in' }], others });
+  assert.equal(fine.text, '1 thing needs you: Pay on the switching list has no spending limit.');
+  // Another account's sign-in drops nothing of this one.
+  assert.equal(onceByAccount([{ level: 'warn', signInOf: 'claude-other' }], others).length, 1);
 });

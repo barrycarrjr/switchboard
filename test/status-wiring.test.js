@@ -33,21 +33,28 @@ test('one keeper holds the answer, runs the checks with the extras, and redraws 
   // Every amber or red mark a run finds beside the checks, each part on its own.
   assert.match(extras, /return switchingListNeeds\(\{ settings, accounts: laneAccounts, registered: reg\.accounts \}\);/, 'switching list rows, the account list telling which have a health check');
   assert.match(extras, /part\('t3', async \(\) => t3SignInNeeds\(currentT3Status\(\{ settings, registry: reg \}\)\)\)/);
-  assert.match(extras, /const needs = mcpNeeds\(mcpWindowState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\), sync: \(\) => \{\} \}\)\);/, 'MCP servers, read without writing anything');
-  assert.match(extras, /const rules = rulesNeeds\(rulesState\(installedToolIds\)\);\n\s+const skills = skillsNeeds\(skillsState\(installedToolIds\)\);/);
+  // assert.match(extras, /const needs = mcpNeeds\(mcpWindowState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\), sync: \(\) => \{\} \}\)\);/, 'MCP servers, read without writing anything');
+  // assert.match(extras, /const rules = rulesNeeds\(rulesState\(installedToolIds\)\);\n\s+const skills = skillsNeeds\(skillsState\(installedToolIds\)\);/);
+  // The MCP, rules and skills parts are the kept answers while what they read is unchanged.
+  assert.match(extras, /const needs = sharedNeeds\.get\('mcp', await mcpKey\(clients\), \(\) => mcpNeeds\(mcpWindowState\(\{ registry: loadServers\(\), clients, sync: \(\) => \{\} \}\)\)\);/, 'MCP servers, read without writing anything');
+  assert.match(extras, /const rules = sharedNeeds\.get\('rules', rulesKey\(installedToolIds\), \(\) => rulesNeeds\(rulesState\(installedToolIds\)\)\);\n\s+const skills = sharedNeeds\.get\('skills', skillsKey\(installedToolIds\), \(\) => skillsNeeds\(skillsState\(installedToolIds\)\)\);/);
   assert.match(extras, /return \[\.\.\.rules, \.\.\.skills\];/);
   assert.match(extras, /return parts\.flat\(\);/);
   assert.match(extras, /lastExtras\[name\] = await find\(\);[^]*return lastExtras\[name\] \?\? \[\];/, 'a part that fails keeps its last answer');
 });
 
 test('a page that shows a different answer about MCP servers, rules or skills has the checks run again', () => {
-  assert.match(MAIN, /ipcMain\.handle\('sb:mcpState', async \(\) => \{\n\s+const state = mcpWindowState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\) \}\);\n\s+attention\.notice\('mcp', JSON\.stringify\(mcpNeeds\(state\)\)\);/);
-  assert.match(MAIN, /const state = rulesState\(await installedCustomizationToolIds\(\)\);\n\s+attention\.notice\('rules', JSON\.stringify\(rulesNeeds\(state\)\)\);/);
-  assert.match(MAIN, /const state = skillsState\(await installedCustomizationToolIds\(\)\);\n\s+attention\.notice\('skills', JSON\.stringify\(skillsNeeds\(state\)\)\);/);
+  // The page's answer is noticed (a different one runs the checks) and kept for the next run.
+  assert.match(MAIN, /const needs = mcpNeeds\(state\);\n\s+sharedNeeds\.set\('mcp', key, needs\);\n\s+attention\.notice\('mcp', JSON\.stringify\(needs\)\);/);
+  assert.match(MAIN, /const state = rulesState\(installedToolIds\);\n\s+const needs = rulesNeeds\(state\);\n\s+sharedNeeds\.set\('rules', rulesKey\(installedToolIds\), needs\);\n\s+attention\.notice\('rules', JSON\.stringify\(needs\)\);/);
+  assert.match(MAIN, /const state = skillsState\(installedToolIds\);\n\s+const needs = skillsNeeds\(state\);\n\s+sharedNeeds\.set\('skills', skillsKey\(installedToolIds\), needs\);\n\s+attention\.notice\('skills', JSON\.stringify\(needs\)\);/);
+  // The run itself only remembers what it found, so it never starts a second run.
   const extras = block('async function statusExtras(');
-  for (const name of ['mcp', 'rules', 'skills']) assert.match(extras, new RegExp(`attention\\.notice\\('${name}', JSON\\.stringify\\(`), `the run notes ${name} the way its page does`);
-  assert.match(block('function runRulesSync('), /attention\.notice\('rules-sync', syncOutcome\(lastRulesSync\)\);\n\s+return lastRulesSync;/);
-  assert.match(block('function runSkillsSync('), /attention\.notice\('skills-sync', syncOutcome\(lastSkillsSync\)\);\n\s+return lastSkillsSync;/);
+  for (const name of ['mcp', 'rules', 'skills']) assert.match(extras, new RegExp(`attention\\.remember\\('${name}', JSON\\.stringify\\(`), `the run remembers ${name} under the name its page notices it by`);
+  assert.doesNotMatch(extras, /attention\.notice\(/, 'a run that found a change starts no second run');
+  // A sync keeps its own result for the next run, so no dry run is needed to count it.
+  assert.match(block('function runRulesSync('), /sharedNeeds\.set\('rules', rulesKey\(installedToolIds\), rulesNeeds\(stateAfterSync\(lastRulesSync\)\)\);\n\s+attention\.notice\('rules-sync', syncOutcome\(lastRulesSync\)\);\n\s+return lastRulesSync;/);
+  assert.match(block('function runSkillsSync('), /sharedNeeds\.set\('skills', skillsKey\(installedToolIds\), skillsNeeds\(stateAfterSync\(lastSkillsSync\)\)\);[^]*attention\.notice\('skills-sync', syncOutcome\(lastSkillsSync\)\);\n\s+return lastSkillsSync;/);
 });
 
 test('the checks read the registry without blocking the main process', () => {

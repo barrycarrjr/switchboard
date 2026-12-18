@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TOOLS, holdsSeveralAccounts } from '../core/providers.js';
+import { TOOLS, holdsSeveralAccounts, offPathNote } from '../core/providers.js';
 import { loadPage, makeNode, textOf, buttonNamed } from '../test-support/fake-page.js';
 import { pageWithoutComments } from '../test-support/code-only.js';
 
@@ -83,7 +83,10 @@ test('a card is green and up to date only when the update check really answered 
   assert.equal(waiting.state, 'update');
   assert.equal(waiting.lead, 'Installed, update available: 2.1.400');
   // assert.equal(waiting.tone, 'warn');
-  assert.equal(waiting.tone, 'step', 'an update on offer is a step, drawn in the accent, never amber');
+  // assert.equal(waiting.tone, 'step', 'an update on offer is a step, drawn in the accent, never amber');
+  // Core's tone for it (toolUpdateTone): grey, never amber and never the button blue.
+  assert.equal(waiting.tone, 'off', 'an update with no tone from core is grey');
+  assert.equal(toolStatusView(claude, { updateAvailable: true, latest: '2.1.400', tone: 'off' }, 1).tone, 'off');
 
   const checking = toolStatusView(claude, undefined, 1);
   assert.equal(checking.state, 'checking', 'before the check answers nothing is claimed');
@@ -413,14 +416,21 @@ const CHIP = { toolId: 'claude', openAccountId: 'work', openLabel: 'Work', accou
 
 test('an installed card shows the tool\'s colour, name, "Several accounts" and a warning when it is not on PATH', () => {
   const { installedToolCard } = cardEnv();
-  const { card } = installedToolCard({ ...CLAUDE, onPath: false }, null);
+  // const { card } = installedToolCard({ ...CLAUDE, onPath: false }, null);
+  // The record as core sends it (detectTool): found in its install folder, not on PATH.
+  const off = { ...CLAUDE, onPath: false, path: 'C:\\tools\\claude.exe' };
+  const { card } = installedToolCard({ ...off, pathNote: offPathNote(off) }, null);
   assert.equal(card.querySelector('.pi').style.background, '#c96f4a', 'the tool\'s own colour');
   const pm = card.querySelector('.pm');
   assert.ok(pm, 'the name block is on the card');
   assert.ok(textOf(pm).includes('<b>Claude Code</b>'));
   assert.ok(textOf(pm).includes('Several accounts'));
   assert.ok(textOf(pm).includes('not on PATH'));
+  // Amber, because Open terminal and Sign in cannot start it, with core's words for what to do.
+  assert.equal(card.querySelector('.chip').className, 'chip warn');
+  assert.equal(card.querySelector('.tool-path-note').innerHTML, 'Open terminal and Sign in cannot start Claude Code, because it is not on PATH. Add C:\\tools to PATH, or install it again.');
   assert.ok(!textOf(installedToolCard(CLAUDE, null).card).includes('not on PATH'), 'and none when it is');
+  assert.equal(installedToolCard(CLAUDE, null).card.querySelector('.tool-path-note'), null);
   assert.ok(textOf(card.querySelector('.tool-status')).length > 0, 'the status line is filled in at once');
 });
 

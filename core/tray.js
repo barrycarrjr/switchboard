@@ -919,14 +919,17 @@ export function noteChipOf(note) {
  * switching list after it read "next", then "then", in `accounts`' order (the order
  * Switchboard would use them). Nothing is said unless "Switch automatically" is on and the
  * tool is on the switching list (`followsLanes`), and an account that is not on the list
- * gets no word, because Switchboard never moves to it. With no account in use (the folder
- * new terminals use is none of these), none is called the one new terminals use either.
+ * gets no word, because Switchboard never moves to it. Nothing is said for a tool with one
+ * account, and nothing when the folder new terminals use is none of these accounts: the
+ * watch then moves nothing (core/watch.js plans no switch without an account in use), and
+ * the Usage Monitor already says new terminals use a folder that is not one of them.
  *
  * Returns a Map from account id to its word, or null for no word.
  */
 export function orderWords({ accounts = [], listedIds = [], currentId = null, followsLanes = false } = {}) {
   const words = new Map((Array.isArray(accounts) ? accounts : []).map((a) => [a.id, null]));
-  if (!followsLanes) return words;
+  // if (!followsLanes) return words;
+  if (!followsLanes || words.size < 2 || !words.has(currentId)) return words;
   const listed = new Set(listedIds);
   const after = [...words.keys()].filter((id) => listed.has(id) && id !== currentId);
   after.forEach((id, i) => words.set(id, i === 0 ? 'next' : 'then'));

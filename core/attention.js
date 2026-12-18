@@ -7,15 +7,19 @@ import { stateTone } from './state-tones.js';
  * One answer, decided here, so every place that shows it agrees: the dot on the window's
  * Health tab, the status sentence under the tab strip, the same sentence in the Usage
  * Monitor and the tray hover text, and the amber dot on the tray icon. It is built only from
- * what Switchboard already knows, never from a guess: the health checks it runs, the "When
- * an account runs out" setting, whether lending is on, and every other thing the window and
- * the Usage Monitor draw in amber or red as needing the person: the Usage Monitor's
- * warnings, a switching list row that cannot be used until it is fixed, a sign-in T3 Code
- * still needs, an MCP server waiting for a sign-in or still on in a tool where it was
- * switched off, a tool whose MCP list cannot be read, and shared rules or skills out of step
- * (core/tray.js, core/switching-list.js, core/t3env.js, core/mcp.js, core/rules-sync.js,
- * core/skills-sync.js). `test/ui-tone-rules.test.js` lists every rule in the two stylesheets
- * that draws amber or red and what counts it, and fails on a new one.
+ * what Switchboard already knows, never from a guess: the health checks it runs (among them
+ * each of Switchboard's own accounts' sign-in, a tool that is not on PATH and each T3 Code
+ * environment, judged as Other places judges it), the "When an account runs out" setting,
+ * whether lending is on, and the other things the window and the Usage Monitor draw in amber
+ * or red: the Usage Monitor's warnings, a switching list row that cannot be used until it is
+ * fixed, a sign-in T3 Code still needs, an MCP server waiting for a sign-in or still on in a
+ * tool where it was switched off, a tool whose MCP list cannot be read, and shared rules or
+ * skills out of step (core/tray.js, core/switching-list.js, core/t3env.js, core/mcp.js,
+ * core/rules-sync.js, core/skills-sync.js). Whatever is none of these is drawn grey
+ * (core/state-tones.js), such as the sign-in of a tool whose accounts Switchboard does not
+ * switch. `test/ui-amber-counted.test.js` draws each card and row kind with the page's own
+ * code and checks that every amber or red mark on it is counted here, and
+ * `test/ui-tone-rules.test.js` lists every stylesheet rule that draws amber or red.
  *
  * Three kinds of amber and red are not counted, because nothing on this computer can be done
  * about them but wait: usage nearing or at a limit, or a usage reading that failed, which is
@@ -54,13 +58,16 @@ export function lendingAttention({ settings = {}, running = false } = {}) {
 /**
  * `others` are things that need the person found outside the health checks, already in the
  * same shape ({ id, level, title, place }): core/tray.js trayWarningNeeds,
- * core/switching-list.js switchingListNeeds and core/t3env.js t3SignInNeeds make them.
+ * core/switching-list.js switchingListNeeds, core/t3env.js t3SignInNeeds, core/mcp.js
+ * mcpNeeds, core/rules-sync.js rulesNeeds and core/skills-sync.js skillsNeeds make them. Each
+ * account is counted once (onceByAccount).
  *
  * @param {{ checks?: Array<{ id?: string, level?: string, title?: string }>, lending?: { on?: boolean, needsYou?: boolean } | null, others?: Array<{ id?: string, level?: string, title?: string, place?: string }> }} [known]
  * @returns {{ needed: boolean, count: number, items: Array<{ id: string, level: string, title: string, place: string }> }}
  */
 export function attentionSummary({ checks = [], lending = null, others = [] } = {}) {
   const list = Array.isArray(checks) ? checks : [];
+  const extra = onceByAccount(list, Array.isArray(others) ? others : []);
   // const items = list
   //   .filter((c) => c && NEEDS_PERSON.has(c.level))
   //   .map((c) => ({ id: String(c.id ?? ''), level: c.level, title: String(c.title ?? ''), place: PLACE_OF_CHECK }));
@@ -69,7 +76,8 @@ export function attentionSummary({ checks = [], lending = null, others = [] } = 
   const items = list
     .filter((c) => c && NEEDS_PERSON.has(c.level))
     .map((c) => ({ id: String(c.id ?? ''), level: c.level, title: String(c.needs ?? c.title ?? ''), place: PLACE_OF_CHECK }));
-  for (const o of Array.isArray(others) ? others : []) {
+  // for (const o of Array.isArray(others) ? others : []) {
+  for (const o of extra) {
     if (!o || !NEEDS_PERSON.has(o.level) || !o.place) continue;
     items.push({ id: String(o.id ?? ''), level: o.level, title: String(o.title ?? ''), place: String(o.place) });
   }
@@ -78,6 +86,18 @@ export function attentionSummary({ checks = [], lending = null, others = [] } = 
   // stable, so among warnings the checks keep their order and lending comes last.
   items.sort((a, b) => (a.level === b.level ? 0 : a.level === 'bad' ? -1 : 1));
   return { needed: items.length > 0, count: items.length, items };
+}
+
+/**
+ * The things found outside the health checks, each account counted once: when a health
+ * check says an account's sign-in needs the person (`signInOf`, core/doctor.js), anything
+ * else found for that account (`accountId`, such as its switching list row with no spending
+ * limit) is dropped, because that row shows the sign-in first and says nothing else
+ * (core/switching-list.js rowState). One thing to fix, one count.
+ */
+export function onceByAccount(checks = [], others = []) {
+  const signIns = new Set((Array.isArray(checks) ? checks : []).filter((c) => c && NEEDS_PERSON.has(c.level) && c.signInOf).map((c) => String(c.signInOf)));
+  return (Array.isArray(others) ? others : []).filter((o) => !(o && o.accountId && signIns.has(String(o.accountId))));
 }
 
 /** The "Switching:" word for each "When an account runs out" choice (core/everyday.js). */
@@ -174,7 +194,8 @@ export function statusKey(view) {
  * The parts of the settings file the status answer and the health checks read, and only
  * those fields: whether lending is on, which access keys exist (and whether each can be
  * read), the T3 Code environments, the switching list with its spending limits, and each
- * approval's account, setup token, state and the sign-in it was given under. A change to any
+ * approval's account, setup token, state and the sign-in it was given under, and the shared
+ * AI folder the shared rules and skills are read from. A change to any
  * of them, from the window or from `switchboard` in a terminal, runs the checks again; a
  * change to anything else does not: where a window was left, a colour scheme, and above all
  * the bookkeeping lending writes on every request it serves (a key's last use, where from,
@@ -196,6 +217,8 @@ export function statusSettingsKey(settings) {
     lanes: settings?.lanes ?? null,
     spendPolicies: eachOf(settings?.spendPolicies, ['budget']),
     laneTokens: eachOf(settings?.laneTokens, ['accountId', 'token', 'dead', 'unreadable', 'organizationUuid', 'accountUuid']),
+    // The shared AI folder, which the shared rules and skills parts read.
+    sharedAiFolder: settings?.sharedAiFolder ?? null,
   };
   return crypto.createHash('sha256').update(JSON.stringify(picked)).digest('hex');
 }
@@ -284,9 +307,36 @@ export function statusKeeper({ check, extras = async () => [], facts = () => ({}
     // Anything else a run reads that changes outside it (a rules or skills sync that wrote
     // or failed something), under its own name; the first value is only remembered.
     notice: (name, value) => notice(`other:${name}`, String(value ?? '')),
+    // What a run itself just found, under the same name, remembered without starting another
+    // run: the run that found it already holds it, so a page that later shows the same answer
+    // starts nothing, and one change costs one run, not two.
+    remember: (name, value) => { seen[`other:${name}`] = String(value ?? ''); },
     run: runs.run,
     recent: runs.recent,
     fresh: runs.fresh,
+  };
+}
+
+/**
+ * Answers kept between status runs, each with the key it was worked out for (src/main.js
+ * keeps the MCP, rules and skills parts this way). `get` hands back the kept answer while
+ * the key is the same and works it out again, once, when the key changed or nothing is kept;
+ * `set` keeps an answer worked out elsewhere (a sync that just ran, a page that just read
+ * the same state), so the next run needs no work of its own.
+ */
+export function keptAnswers() {
+  const kept = new Map();
+  return {
+    get(name, key, work) {
+      const k = kept.get(name);
+      if (k && k.key === key) return k.value;
+      const value = work();
+      kept.set(name, { key, value });
+      return value;
+    },
+    set(name, key, value) {
+      kept.set(name, { key, value });
+    },
   };
 }
 

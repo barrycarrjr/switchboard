@@ -162,7 +162,8 @@ test('the window asks core whether anything needs the person, over the bridge', 
   // The answer is built in core (statusKeeper) from the last run and the facts of the moment.
   const statusNow = main.slice(main.indexOf('function statusNow('));
   assert.match(statusNow.slice(0, 200), /return attention\.answer\(statusFacts\(inputs\)\);/);
-  assert.match(main, /import \{ statusKeeper, trayIconFile \} from '\.\.\/core\/attention\.js';/);
+  // assert.match(main, /import \{ statusKeeper, trayIconFile \} from '\.\.\/core\/attention\.js';/);
+  assert.match(main, /import \{ keptAnswers, statusKeeper, trayIconFile \} from '\.\.\/core\/attention\.js';/);
 });
 
 test('the checks run one at a time: Run checks again and the dot share a run that is still working', () => {
