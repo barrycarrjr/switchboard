@@ -52,8 +52,12 @@ test('index.html loads separate stylesheet and script files under a Content Secu
     '<link rel="stylesheet" href="window.css" title="Alt">',
     '<link rel="stylesheet" href="window.css" type="text/plain">',
     '<link rel="alternate stylesheet" href="window.css">',
+    '<link rel=stylesheet href=window.css/>',
+    '<script src="shell.js/"></script>',
+    '<script src=shell.js/></script>',
+    '<base href="elsewhere/"><script src="shell.js"></script>',
   ]) {
-    assert.throws(() => pageAssets('window', bad), /extra attribute|cannot inline|changes classic script/, bad);
+    assert.throws(() => pageAssets('window', bad), /extra attribute|cannot inline|changes classic script|ends in a slash/, bad);
   }
   assert.deepEqual(
     pageAssets('window', '<link rel="stylesheet" href="disabled-look.css"><script src="async-helpers.js"></script>'),
@@ -135,10 +139,14 @@ test('no top-level function, constant or variable name is declared in more than 
   // though V8 classic scripts allow redeclaring `function` names without a SyntaxError,
   // while a column-0 declaration inside a block comment is ignored.
   const sample = duplicateTopLevelBindings([
-    ['a.js', 'function toast(msg) { return msg; }\nconst ONE = 1;'],
+    ['a.js', 'function toast(msg) { return msg; }\nconst ONE = 1;\nasync function loadIt() {}\nlet count = 0;\nclass Box {}\nconst { a, b: two } = obj;'],
     ['b.js', '/*\nfunction ONE() {}\n*/\nfunction toast(other) { return other; }'],
   ]);
   assert.deepEqual(sample.dupes, ['toast (a.js and b.js)']);
+  assert.deepEqual(
+    topLevelBindings('function f() {}\nasync function g() {}\nclass C {}\nlet x = 1;\nconst y = 2;\nconst { a, b: z } = o;'),
+    ['f', 'g', 'C', 'x', 'y', 'a', 'z'],
+  );
 });
 
 test('the window scripts execute one by one in page order in a shared global scope without missing or duplicate bindings', () => {

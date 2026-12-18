@@ -16,15 +16,15 @@ export const PAGES = {
 
 /**
  * Parses an HTML start tag's attribute string into [{ name, value }] entries, supporting
- * double-quoted, single-quoted, unquoted and boolean attributes. Throws on leftover text or
- * repeated attribute names so unusual spellings cannot slip past the tag checks below.
+ * double-quoted, single-quoted, unquoted and boolean attributes. Throws on unparsed text
+ * or repeated attribute names.
  */
 function parseAttrs(raw) {
   const entries = [];
   const seen = new Set();
   const token = /\s*([a-zA-Z_:][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?\s*/gy;
   let pos = 0;
-  const trimmedEnd = raw.replace(/\s*\/\s*$/, '');
+  const trimmedEnd = raw.replace(/(^|[\s"'])\/\s*$/, '$1');
   while (pos < trimmedEnd.length) {
     token.lastIndex = pos;
     const m = token.exec(trimmedEnd);
@@ -50,10 +50,21 @@ function isLocalAsset(ref) {
 
 /**
  * Only plain `<link rel="stylesheet" href="...">` and `<script src="..."></script>` tags
- * behave identically to the <style> and classic <script> blocks that pageText() inlines.
- * Any other attribute (quoted or unquoted, such as type=module, async, defer, media=print
- * or integrity) is rejected so tests and Electron cannot disagree on how a file loads.
+ * behave like the <style> and classic <script> blocks that pageText() inlines. Extra
+ * attributes (quoted or unquoted), a path ending in a slash, or a `<base>` tag are refused.
  */
+function checkPlainAssetPath(ref, rawTag) {
+  if (/[\\/]$/.test(ref)) {
+    throw new Error(`${rawTag} path "${ref}" ends in a slash, which the browser cannot load as a file`);
+  }
+}
+
+function checkNoBaseTag(activeHtml) {
+  if (/<base\b/i.test(activeHtml)) {
+    throw new Error('<base> changes relative asset resolution, which pageText cannot inline');
+  }
+}
+
 function localStylesheetHref(rawAttrs) {
   const attrs = attrMap(rawAttrs);
   const rel = attrs.get('rel');
@@ -65,6 +76,7 @@ function localStylesheetHref(rawAttrs) {
   }
   const href = attrs.get('href') ?? null;
   if (!isLocalAsset(href)) return null;
+  checkPlainAssetPath(href, `<link${rawAttrs}>`);
   const extra = [...attrs.keys()].filter((k) => k !== 'rel' && k !== 'href');
   if (extra.length) {
     throw new Error(`<link${rawAttrs}> carries extra attribute (${extra.join(', ')}), which pageText cannot inline`);
@@ -77,6 +89,7 @@ function localScriptSrc(rawAttrs) {
   if (!attrs.has('src')) return null;
   const src = attrs.get('src');
   if (!isLocalAsset(src)) return null;
+  checkPlainAssetPath(src, `<script${rawAttrs}>`);
   const extra = [...attrs.keys()].filter((k) => k !== 'src');
   if (extra.length) {
     throw new Error(`<script${rawAttrs}> carries extra attribute (${extra.join(', ')}), which changes classic script loading`);
@@ -93,6 +106,7 @@ export function pageAssets(page, htmlOverride = null) {
   const dir = path.dirname(htmlFile);
   const raw = htmlOverride ?? fs.readFileSync(htmlFile, 'utf8');
   const active = raw.replace(/<!--[\s\S]*?-->/g, '');
+  checkNoBaseTag(active);
   const toRel = (ref) => path.relative(ROOT, path.resolve(dir, ref)).split(path.sep).join('/');
   const styles = [];
   for (const m of active.matchAll(/<link\b([^>]*)>/gi)) {
@@ -120,6 +134,7 @@ export function pageText(page) {
   const htmlFile = PAGES[page] ?? page;
   const dir = path.dirname(htmlFile);
   const raw = fs.readFileSync(htmlFile, 'utf8');
+  checkNoBaseTag(raw.replace(/<!--[\s\S]*?-->/g, ''));
   return raw.replace(
     /(<!--[\s\S]*?-->)|(<link\b([^>]*)>)|((?:[ \t]*<script\b[^>]*\bsrc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)[^>]*>\s*<\/script>[ \t]*\r?\n?)+)/gi,
     (whole, comment, linkTag, linkAttrs, scriptBlock) => {
