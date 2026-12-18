@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { accountsFile, mcpFile, samePath, writeJsonAtomic } from './paths.js';
 import { readUserEnv } from './env.js';
+import { findOnPath } from './path-lookup.js';
 
 const run = promisify(execFile);
 
@@ -943,13 +944,20 @@ export async function clientAvailable(clientId) {
       return false;
     }
   }
-  const finder = process.platform === 'win32' ? 'where' : 'which';
-  try {
-    await run(finder, [c.bin], { windowsHide: true, timeout: 4000 });
-    return true;
-  } catch {
-    return false;
-  }
+  // const finder = process.platform === 'win32' ? 'where' : 'which';
+  // try {
+  //   await run(finder, [c.bin], { windowsHide: true, timeout: 4000 });
+  //   return true;
+  // } catch {
+  //   return false;
+  // }
+  // From the PATH listing every lookup in this process shares (core/path-lookup.js): one
+  // `where` per tool was started for every client each time the list was read.
+  // return (await findOnPath(c.bin)) != null;
+  // Only this process's own PATH, the folders runMcpCli's `cmd.exe /c <tool> mcp ...` can start
+  // the tool from, as `where` searched: a tool found only on the persisted PATH (a folder an
+  // installer added after Switchboard started) would be offered and then fail to run.
+  return (await findOnPath(c.bin, { ownPathOnly: true })) != null;
 }
 
 /** Whether this definition is one Switchboard could register, without throwing to ask. */

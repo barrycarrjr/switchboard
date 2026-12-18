@@ -74,15 +74,17 @@ For deep-dives into architecture, guides, and full command references, see the *
   was (`claude-default`), and an account on a computer set up before is never renamed. Its
   card keeps Rename in view until it is named.
 - An account can have a color, so it is easy to tell at a glance which one you are using,
-  and so it can match the color T3 Code shows it in. Click the small square after an account's name
-  on the Accounts page (or Color in an account card's or a switching list row's "..." menu)
-  to pick one, type a hex value, or clear it. The card gets a
-  thin bar of that color along its top, and the same color appears as a small square beside
-  the account in the Desktop apps menus, the switching list, the Usage Monitor and the tray
-  menu. An account's color is always a square, so it is never read as one of the round state
-  dots. None of it moves a
-  name: the bar is drawn inside the card's edge, the square sits after the name, and in a list
-  where only some accounts have a color the others keep an empty space the same size.
+  and so it can match the color T3 Code shows it in. Choose Color in an account card's or a
+  switching list row's "..." menu (or click the square of an account that already has a
+  color) to pick one, type a hex value, or clear it. The color is shown once, as a small
+  filled square before the account's name, on its card, in the Desktop apps menus, the
+  switching list, the Usage Monitor and the tray menu; an account with no color shows no
+  mark. An account's color is always a square, so it is never read as one of the round state
+  dots. On the account cards, the Desktop apps menus and the Usage Monitor an account with
+  no color keeps the square's empty space only when another account in the same list (the
+  same tool's cards, one menu, the same tool's group) has a color, so the names line up;
+  where none has one, each name starts flush with the line under it. The Switching list
+  always keeps the space, because its rows are one line each in fixed columns.
   Where T3 Code has a color for an account folder Switchboard also knows, the tool's
   heading offers "Copy colors from T3 Code", and the chooser offers T3's color for that one
   account. The two are matched by config folder only, never by name, and a T3 entry with
@@ -106,7 +108,7 @@ For deep-dives into architecture, guides, and full command references, see the *
   Sign in takes its place). What a card says and offers is decided in
   `core/account-cards.js`; the page only draws it. Antigravity has a card on Accounts only
   when its app or its command-line tool is installed or it is signed in; otherwise it is a
-  row under "+ Add another tool" that keeps its "Install CLI" button.
+  row under "Add another tool" that keeps its "Install CLI" button.
 - Signing in and signing out both stay the vendor's own job. The card's Sign in again
   button opens a terminal already pointed at that account's folder, which is also how you
   move a folder to a different subscription or replace a login the vendor has stopped
@@ -253,9 +255,9 @@ Six tabs, each with one line under the strip that says what it is for:
   and, on the four tools marked
   "Several accounts" (Claude Code, Codex, Gemini CLI, Qwen Code), Add account, which opens
   the Accounts tab at that tool's add form (for a tool with no account yet, inside the
-  "+ Add another tool" fold, which it opens). The card's "..." button holds the rest:
+  "Add another tool" fold, which it opens). The card's "..." button holds the rest:
   Reinstall, Uninstall, Vendor site, and a terminal on any other account of that tool. A
-  card says "Installed, up to date" in green only when the update check answered for that
+  card says "Installed, up to date" (in plain words after a green dot) only when the update check answered for that
   tool; otherwise it says "update status unknown" in grey (also for a copy winget did not
   install, which winget cannot check), and with an update waiting it says so and offers
   Update. Every tool that is not installed waits in one folded row ("12 more tools you can
@@ -354,8 +356,9 @@ Six tabs, each with one line under the strip that says what it is for:
   what `switchboard doctor` prints in a terminal. The Ollama check is there only when
   Ollama is installed (or when Switchboard cannot tell what is installed), in the window
   and in `switchboard doctor` alike. Service status shows the services of the tools
-  installed here (and any whose install state could not be read), and "Show all 14" adds
-  the rest for as long as the window stays open. The tab shows a small
+  installed here (and any whose install state could not be read); the rest wait in a fold
+  under them ("12 more, for tools not on this computer"), which stays as it was left for as
+  long as the window stays open. The tab shows a small
   amber dot while a check is a warning or a failure; the tray's "Run health checks" and the
   notices that point at problems open Checks.
 - Settings: General, Alerts (Send to Slack and Run a command, folded behind one row),
@@ -380,9 +383,10 @@ Six tabs, each with one line under the strip that says what it is for:
 - Every page is drawn for the window's own size, 544 px inside a 560 px window: nothing
   scrolls sideways, no button leaves the window and no sentence is cut. A row of buttons
   wraps onto a second line rather than running past the edge of its card. A table (the
-  access keys, the T3 Code environments and Recent activity on Other places) turns into
-  stacked rows below about 700 px of room: the name and its state on the first line, each
-  detail under the short label from its column head, then the buttons. Every text box on a
+  access keys and the T3 Code environments on Other places) turns into stacked rows below
+  about 700 px of room: the name and its state on the first line, each detail beside the
+  short label from its column head, then the buttons. Recent activity is one row a request:
+  who asked and from where, what for and which account was lent, then its result and when. Every text box on a
   row with other boxes has a short label above it ("Who is it for?", "Address or command",
   "Prompt to run") and only a short example inside it.
 - One set of four states, the same in the window and the Usage Monitor, always a colour
@@ -397,6 +401,13 @@ Six tabs, each with one line under the strip that says what it is for:
   reads "Ready" with an amber "1 sign-in left". A maker's or a type's label (a Browse card's
   source, the place on a Recent activity row) is drawn plain, because a colour on the page
   means a state.
+- A usage meter is green while there is room, amber from your own warning level for that
+  window (Settings, General: 80% of the five-hour limit and 85% of the weekly limit unless
+  you change them; a meter with no level of its own, such as a model's own week, takes the
+  five-hour or the weekly one), because an account nearly at its limit still works, and red
+  only once the limit is reached. Core decides the colour (`core/hooks.js`, the same levels
+  the alerts use) and sends it with each meter, so the window and the Usage Monitor always
+  agree. The words of a meter that is fine stay in ink, as every OK state does.
 - One status sentence under the tab strip, at the top of the Usage Monitor and first in the
   tray hover text says whether anything needs you: "Nothing needs you. Switching: automatic.
   Lending: on." or "2 things need you: Claude Code Work is not signed in. Lending is off.
@@ -448,7 +459,7 @@ Six tabs, each with one line under the strip that says what it is for:
   to 90 characters so the accounts still fit in Windows' 127. Before the checks have run once
   it says "Not checked yet." rather than that nothing needs you. The checks run again soon
   after something they read changes: a sign-in lands, an account is added, removed or
-  renamed, lending is turned on or off, a key is made or cancelled, a T3 Code environment,
+  renamed from the window or the tray, lending is turned on or off, a key is made or cancelled, a T3 Code environment,
   the switching list, a spending limit or an approval changes in the settings file (from the
   window or from `switchboard` in a terminal), the Local models server address, its chosen
   fallback or a try at adding the models changes (from the window, from `switchboard t3
@@ -456,20 +467,40 @@ Six tabs, each with one line under the strip that says what it is for:
   sync writes or fails something, the shared AI folder changes, or Add-ons shows MCP
   servers, rules or skills differently from the last run. What lending writes on every request it serves (a key's last use and
   its count for the day) and the hourly approval check's time stamp start nothing. A burst
-  of these costs one run, and a run never starts beside another. Otherwise the tray, and the
-  window when it is shown, take an answer at most a minute old on demand and at most five
-  minutes old on the five-minute pass. The sentence, the Health dot, the tray icon and hover
+  of these costs one run, and a run never starts beside another. Otherwise the window, when
+  it is shown, takes the last answer at once while it is under a minute old and runs the
+  checks for an older one, which is how a change no event reports is caught (an account
+  added from `switchboard` in a terminal, a sign-out in a tool's own terminal); the tray
+  takes an answer at most five minutes old on its five-minute pass, which reads usage and
+  sign-ins first and runs the checks after, never two passes at once. The sentence, the Health dot, the tray icon and hover
   and the Usage Monitor are redrawn together from one answer, whichever of them is redrawn
   first, and the tray icon has a small amber dot while something needs you (`npm run icons`
   draws both pictures). The checks read the registry's environment in two processes that do
   not hold up the tray, the windows or lending while they run, shared by the whole run and
-  given ten seconds to answer. A run reads no MCP config and redoes no rules or skills dry
+  given ten seconds to answer. The tray and the windows read every environment variable
+  (which account new terminals use, the Claude Code sign-in variables, the persisted PATH)
+  from that same listing: a reading answers from the last listing at once and, when that one
+  is over 15 seconds old, starts a new one in the background; when the new one differs, every
+  screen is redrawn and the checks run again. A listing that cannot be read or takes longer
+  than ten seconds keeps the last good one, which is tried again 15 seconds later, and is
+  never taken as "nothing set"; with no good listing yet, each value is read by itself.
+  Which tools are installed, and where, is one answer for the whole app: one listing of the
+  PATH folders (this process's PATH, then the user's and the machine's from a registry
+  listing at most 15 seconds old), read without starting a program and kept at most a
+  minute from when it was read, so a tool installed in a terminal shows within a minute. It
+  is read again at once when a tool is installed, updated or removed through Switchboard,
+  and whenever a person asks to look: Run checks again, opening Command-line tools, and the
+  wait after Install CLI or an install, update or removal. Add-ons offers a tool for MCP
+  servers only when it is on Switchboard's own PATH, where its `mcp add` can start it.
+  `switchboard doctor` is a new process each time and keeps nothing. A run reads no MCP config and redoes no rules or skills dry
   run of its own: it takes the answer the last sync or Add-ons worked out (every sync, the
   watched one, the ten-minute one and Sync now, leaves its result for it), and the MCP part
   is read again only when one of the files it reads has changed (their size and time of
   change, read without blocking), each file once. A run that finds a changed answer starts
   no second run.
-- A message that carries something to act on stays under the tab strip until Dismiss,
+- A message that carries something to act on stays under the tab strip and the status
+  sentence, outside the part of the window that scrolls (so it is in view wherever you
+  pressed the button), until Dismiss,
   instead of fading from the bottom of the window after a few seconds: Sign in after an
   account is added from a folder (the sign-in for that account's own folder, as its card
   has), a key or an address that could not be put on the clipboard (on its own line, with
@@ -479,7 +510,20 @@ Six tabs, each with one line under the strip that says what it is for:
   the account that terminal uses), a rule file outside the shared AI folder, and a next step only you
   can take ("Check the terminal output", "Take it out from inside Codex"). Core marks the
   words that hold a command where it makes them, so the window never has to guess. Quick
-  confirmations still show briefly at the bottom.
+  confirmations still show briefly at the bottom, with a green edge for something done, a
+  red edge for something that failed, and a plain edge for anything else. A result that
+  reports any failure (a rules file or skill copy a sync could not write, a sync after
+  Restore that failed, a test alert or a sign-out that did not work) gets the red edge.
+- One look for one kind of control: every link-like action is a blue link, every field
+  label is the same small bold grey words without a colon, and every command the window
+  names in a sentence (`switchboard run`, `~/.local/bin/switchboard-lease`, a command in
+  brackets) is set in code type. A list is never narrower than its longest choice: in a
+  row it takes a line of its own rather than cutting that choice under its arrow.
+- One way to show and hide something: a label with a small arrow after it ("Details" on a
+  card, "Add another tool", "12 more tools you can add", "Choose tools", "How to connect",
+  "How this works"). The label stays the same open or closed and only the arrow turns, and
+  what it opens is set apart by a line at its left. A long explanation folds under "How
+  this works"; the one-line explanations the window promises stay in plain sight.
 - Accounts opens with the Getting started panel: one paragraph on what Switchboard does,
   then four steps that tick themselves from what Switchboard can read. "1. Your sign-ins"
   ticks when every account found is signed in ("Found and signed in: Claude Code (email,
@@ -498,15 +542,28 @@ Six tabs, each with one line under the strip that says what it is for:
   the note about accounts. A computer that used Switchboard before the panel existed starts
   with it hidden. What the person chose is saved (`gettingStarted` in settings.json).
 - Once the panel is shrunk or hidden, the top of Accounts has the same "When an account runs
-  out" choice as one row. The Usage Monitor shows the setting as a
-  link, "When an account runs out: Do nothing. Change", that opens Settings, General; the
-  Usage Monitor itself still changes nothing, and its footer says so: "Updated 11:47 AM. To
-  switch accounts, open Switchboard." A meter's reset time reads "Resets Sun 5:45 PM": the
+  out" choice as one compact row: the label with "One setting for all tools" under it at the
+  left, the three choices beside them. The note about accounts (what an account is, and what
+  NEW TERMINALS means) sits under the cards, so the page opens on the first card. Five more
+  pages draw their explanation the same way, whole and in plain sight just under the content
+  it explains rather than above it: what a tool is under the installed tools on Command-line
+  tools, what the page is for under the Ollama server section on Local models, what shared
+  rules are at the end of their section on Rules, what an MCP server is under the list on
+  MCP servers, and an empty Switching list's first words under its add button (other sections,
+  such as Browse and Service status, keep their line above). A heading
+  with a count and each tab's purpose line stay on top. Across the
+  window the gaps from the status sentence to the line under the tab strip, the sub-page
+  buttons and the first card are the small steps of the spacing scale. The Usage Monitor shows the setting as a
+  link, "When an account runs out: Do nothing. Change", on one line under its title bar, that
+  opens Settings, General; the Usage Monitor itself still changes nothing. Its footer says
+  when it was drawn ("Updated 11:47 AM.") beside Switching list and Open Switchboard, on one
+  row. A meter's reset time reads "Resets Sun 5:45 PM": the
   time alone today, the weekday and time up to seven days out (the date and time in the last
   of those days, when the weekday would read as today's), and the date alone further out.
-  The Switching list words its times the same way, from the same function. When the panel is taller than its
-  cards need, the cards grow, but their text grows only as far as every reset time still
-  fits beside its meter's name, and no label is cut or broken over two lines. While "Switch
+  The Switching list words its times the same way, from the same function. The panel opens
+  tall enough for every card it draws; when it is taller than that (maximised, or sized by
+  hand) the cards keep their natural height and their text its normal size, and the room left
+  over stays empty below the last card. No label is cut or broken over two lines. While "Switch
   automatically" is on and a tool is on the switching list, the right end of each of its
   account cards that has a row on the list says where the account stands ("next", "then");
   an account off the list, which Switchboard never moves to, shows nothing there, and
@@ -561,10 +618,10 @@ Six tabs, each with one line under the strip that says what it is for:
   holds it off). After a drawing the keyboard is put back on the same button of the same row
   where that button is still there, without scrolling, as it is on Accounts and on a usage
   card read again. Where several buttons in one place share a label (the "Add account" of
-  each tool under "+ Add another tool", the buttons of two sign-ins being waited for), it
+  each tool under "Add another tool", the buttons of two sign-ins being waited for), it
   goes back to the same one only when the new drawing has as many of them, and is otherwise
   not put back. Accounts does not wait for an open "+ Add ... account" form or an opened
-  "+ Add another tool" list: every drawing of it, whatever asks for one (its minute check, a
+  "Add another tool" list: every drawing of it, whatever asks for one (its minute check, a
   refresh the window gets, a sign-in wait ending), draws them again as they were left, with
   the name typed in the form and the keyboard back in its box if it was there. Its minute
   check skips a turn only while a "..." menu is open or someone is typing in a box. An
@@ -581,9 +638,11 @@ Six tabs, each with one line under the strip that says what it is for:
   Settings; three lines say what the list is used for: "New terminals:", "switchboard run:"
   and "Other places:" (lending on or off). "Put my accounts on the list" shows while a
   registered account has no subscription row and adds each such account as a row of its own;
-  "+ Add an account to the list" opens a form with the account and how it is billed. An
-  empty list starts with "You may not need this yet. ...", and its "New terminals:" line
-  carries the Change link while the setting is "Do nothing". The foot of the page says once
+  "+ Add an account to the list" opens a form with the account and how it is billed. Under
+  the add button, above the foot, the page says what the list is ("The accounts Switchboard
+  may move work between or lend, and how each is billed."), after "You may not need this
+  yet. ..." on an empty list, so the page opens on the rows. An empty list's "New
+  terminals:" line carries the Change link while the setting is "Do nothing". The foot of the page says once
   what the command line calls a row: "The command line calls each row a lane (switchboard
   lanes)." Every word and decision on the page comes from `core/switching-list.js`
   (switchingListView), from the same settings, sign-ins and readings the tray menu and
@@ -609,7 +668,8 @@ actions ("26 actions"). On Skills & plugins, a tool that several accounts share 
 "Claude Code (4 accounts)".
 
 - Adding a server to a tool goes through one piece of Switchboard: "Add to my tools", with
-  a small "Choose tools" beside it that opens a tick per tool. A tool that cannot take the
+  a small "Choose tools" beside it that opens a tick per tool (Add then says "Add to the
+  chosen tools"; closing Choose tools again goes back to every tool). A tool that cannot take the
   server is greyed out with the reason under its name. Afterwards a box at the top of MCP
   servers says what happened in each tool, one line each. "added" is said only once the
   server's name reads back from that tool's config: "Codex: added, sign-in not known."

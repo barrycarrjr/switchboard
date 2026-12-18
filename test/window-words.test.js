@@ -158,10 +158,12 @@ test('the switching list names the command line word once, in small type at its 
   assert.ok(!pageWithoutComments(read('src/ui/index.html')).includes(line), 'the page draws core\'s words');
   // Small type, and the last thing the switching list page adds, so it sits at the foot.
   const page = lift('switchingListPage');
-  const foot = "  section.appendChild(el('p', 'panelnote sl-foot', esc(view.foot)));\n";
+  // const foot = "  section.appendChild(el('p', 'panelnote sl-foot', esc(view.foot)));\n";
+  // Its command in code type, as every command the window names (commandHtml).
+  const foot = "  section.appendChild(el('p', 'panelnote sl-foot', commandHtml(view.foot)));\n";
   assert.ok(page.includes(foot), 'drawn as the foot line');
   assert.doesNotMatch(page.slice(page.indexOf(foot) + foot.length), /section\.appendChild\(/, 'and nothing is added to the page after it');
-  assert.ok(read('src/ui/index.html').includes('  .sl-foot{margin:14px 2px 2px;font-size:.72rem}\n'), 'in .72rem type');
+  assert.ok(read('src/ui/index.html').includes('  .sl-foot{margin:var(--sp-5) var(--sp-1) var(--sp-1);font-size:var(--fs-sm)}\n'), 'in the small grey type every secondary line uses');
 });
 
 /** A page-level helper out of index.html, by text: a function to its closing brace, or a const table. */
@@ -692,6 +694,72 @@ test('no page helper is left defined with nothing calling it, so dead code canno
   assert.deepEqual(uncalled.filter((n) => !OLDER.includes(n)), [], 'helpers nothing calls');
 });
 
+/**
+ * The texts the window folds under How this works: every explanation given to noteFold or
+ * cardNote that is longer than the fold's threshold (NOTE_FOLD_AT). Each argument is worked
+ * out from the page itself (a named text, esc of one, a quoted text, or a page function that
+ * builds one), so a new fold is read without being listed here.
+ */
+function foldedTexts(page) {
+  const top = (name) => {
+    const lines = page.split('\n');
+    const at = lines.findIndex((l) => l.startsWith(`const ${name} = `) || l.startsWith(`function ${name}(`));
+    if (at < 0) return null;
+    if (lines[at].startsWith('const ')) return lines[at];
+    const end = lines.findIndex((l, i) => i > at && l === '}');
+    return lines.slice(at, end + 1).join('\n');
+  };
+  const limit = Number(top('NOTE_FOLD_AT').match(/= (\d+);/)[1]);
+  /** The arguments of one call, split at its top-level commas. */
+  const argsAt = (from) => {
+    const parts = [];
+    let depth = 0;
+    let quote = null;
+    let cur = '';
+    for (let i = from; i < page.length; i += 1) {
+      const c = page[i];
+      if (quote) {
+        cur += c;
+        if (c === '\\') { cur += page[i + 1]; i += 1; } else if (c === quote) quote = null;
+        continue;
+      }
+      if (c === "'" || c === '"' || c === '`') { quote = c; cur += c; continue; }
+      if (c === '(' || c === '{' || c === '[') depth += 1;
+      if (c === ')' || c === '}' || c === ']') {
+        if (depth === 0) { parts.push(cur.trim()); return parts; }
+        depth -= 1;
+      }
+      if (c === ',' && depth === 0) { parts.push(cur.trim()); cur = ''; continue; }
+      cur += c;
+    }
+    return parts;
+  };
+  const texts = [];
+  for (const [call, index] of [['noteFold', 0], ['cardNote', 2]]) {
+    for (const m of page.matchAll(new RegExp(`(?<![\\w.])${call}\\(`, 'g'))) {
+      if (/function\s*$/.test(page.slice(Math.max(0, m.index - 12), m.index))) continue;
+      const expr = argsAt(m.index + m[0].length)[index];
+      if (!expr || expr === 'html') continue;
+      const names = [...new Set(expr.match(/\b[A-Za-z_]\w*\b/g) ?? [])].filter((n) => n !== 'esc' && top(n));
+      const values = [];
+      for (const arg of [true, false]) {
+        // A page function that builds the text is run both ways round on its one argument
+        // (toolsInstallNote, with and without the arrow it names).
+        const call = expr.match(/^([A-Za-z_]\w*)\(([\s\S]*)\)$/);
+        // const body = call && top(call[1])?.startsWith('function') ? `${call[1]}(__arg)` : expr;
+        // A function given words of its own (a quoted sentence or a named text, as
+        // commandHtml is) runs on those words as written.
+        const ownWords = call && /^(['"`]|[A-Z_][A-Z0-9_]*$)/.test(call[2].trim());
+        const body = call && !ownWords && top(call[1])?.startsWith('function') ? `${call[1]}(__arg)` : expr;
+        const run = new Function('esc', '__arg', `${names.map(top).join('\n')}\nreturn (${body});`);
+        values.push(String(run((t) => t, arg)));
+      }
+      for (const v of new Set(values)) if (v.length > limit) texts.push(v.replace(/&#8599;/g, '\u2197'));
+    }
+  }
+  return texts;
+}
+
 test('every one line in the words reference is in plain sight in the window, or says why not yet', () => {
   // The reference promises the line the window shows under each name; this keeps that true.
   // Only drawn text counts: a one line is never only hover text, and a line kept as a named
@@ -708,6 +776,12 @@ test('every one line in the words reference is in plain sight in the window, or 
     .join('\n');
   const rows = doc.split('\n').filter((l) => /^\| /.test(l) && !/^\| (Thing|---)/.test(l)).map((l) => l.split(' | '));
   assert.ok(rows.length >= 40, `read the tables (${rows.length} rows)`);
+  // A long explanation folds under How this works (noteFold, cardNote), which is not plain
+  // sight: a one line found only inside a folded text counts as not shown, so folding one
+  // later fails here instead of passing because its words are still in the page.
+  const folded = foldedTexts(pageWithoutComments(read('src/ui/index.html'))).map((t) => t.toLowerCase().replace(/\s+/g, ' '));
+  assert.ok(folded.length >= 4, `read the folded explanations (${folded.length})`);
+  const outsideFolds = folded.reduce((text, f) => text.split(f).join('\u0000'), shown);
   const missing = [];
   let later = 0;
   for (const cells of rows) {
@@ -715,6 +789,7 @@ test('every one line in the words reference is in plain sight in the window, or 
     if (/^Not shown/.test(line)) { later += 1; continue; }
     const wanted = line.toLowerCase().replace(/\.$/, '');
     if (!shown.includes(wanted)) missing.push(`${cells[0].replace(/^\| /, '')}: "${line}"`);
+    else if (!outsideFolds.includes(wanted)) missing.push(`${cells[0].replace(/^\| /, '')} (only inside a fold): "${line}"`);
   }
   assert.deepEqual(missing, [], `one lines the window does not show:\n${missing.join('\n')}`);
   // assert.ok(later <= 8, 'only the rows whose page is still to be rebuilt are marked not shown yet');

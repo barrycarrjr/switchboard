@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeRulesSetup } from '../core/rules-sync.js';
-import { loadPage, makeNode as pageNode, textOf, buttonNamed } from '../test-support/fake-page.js';
+import { loadPage, makeNode as pageNode, textOf, buttonNamed, buttonName, liftShared } from '../test-support/fake-page.js';
+import { pageText, rulesOf, styleOf } from '../test-support/stylesheet.js';
 import { pageWithoutComments } from '../test-support/code-only.js';
 
 /**
@@ -61,7 +62,7 @@ function load(names, exports, globals = {}) {
   const document = { createElement: makeNode, querySelector: () => null };
   const keys = ['document', 'Option', ...Object.keys(globals)];
   const Option = function Option(text, value) { return { text, value }; };
-  const src = [lift('el'), lift('esc'), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
+  const src = [lift('el'), lift('esc'), ...liftShared(names), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
   return new Function(...keys, src)(document, Option, ...Object.values(globals));
 }
 
@@ -534,12 +535,12 @@ test('Add to my tools cannot be pressed twice: it says "Adding..." while the too
   assert.deepEqual(calls.toasts, ['the window lost its connection']);
 });
 
-test('every empty Add-ons list carries the "i" mark, and a Browse search that finds nothing names its own list', () => {
+test('every empty Add-ons list is drawn as the one empty state, grey words with no mark, and a Browse search that finds nothing names its own list', () => {
   const { addonsEmptyRow, addonsEmptyText } = load(EMPTY, ['addonsEmptyRow', 'addonsEmptyText']);
   for (const kind of ['plugins', 'skills', 'mcp', 'agents', 'rules', 'scheduled', 'market', 'catalog']) {
     const row = addonsEmptyRow(kind, '', null);
-    assert.equal(row.className, 'hc info');
-    assert.equal(row.children[0].innerHTML, 'i', `${kind} has its mark`);
+    assert.equal(row.className, 'empty-state', `${kind} is the one empty state`);
+    assert.ok(!row.children.some((c) => /\bhi\b/.test(c.className)), `${kind} has no round letter mark`);
   }
   assert.equal(addonsEmptyText('market', 'x').title, 'No skills or plugins match');
   assert.equal(addonsEmptyText('catalog', 'x').title, 'No MCP servers match');
@@ -551,12 +552,13 @@ test('on Recent activity a result label never splits or runs off the card, a pla
   const css = HTML.slice(HTML.indexOf('<style>'), HTML.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
   const rulesFor = (selector) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter((m) => m[1].split(',').map((s) => s.trim()).includes(selector)).map((m) => m[2]).join(';');
-  // One rounded block: an inline pill that wraps breaks into two half-pills.
-  assert.match(rulesFor('.gw-feed-outcome'), /display:\s*inline-block/);
+  // One block: the status mark, a dot and the words, which wrap beside the dot rather than
+  // breaking a pill into two halves.
+  assert.match(rulesFor('.gw-feed-outcome'), /display:\s*inline-flex/);
   // Some results are whole sentences; held on one line they run past the card's edge.
   assert.doesNotMatch(rulesFor('.gw-feed-outcome'), /white-space:\s*nowrap/);
   assert.match(rulesFor('.gw-scope-badge'), /white-space:\s*nowrap/);
-  assert.match(rulesFor('.gw-table td > .color-dot'), /margin-right:\s*\d/);
+  assert.match(rulesFor('.gw-table td > .color-dot'), /margin-right:\s*var\(--sp-\d\)/);
 });
 
 // ---- MCP servers, Skills & plugins: every state a person can meet, drawn ----
@@ -595,7 +597,7 @@ test('MCP tools that are not on this computer wait in a fold while a tool is her
   await folded.renderMcp();
   const toggle = folded.tab.querySelector('.fold-row');
   assert.ok(toggle, 'one folded row');
-  assert.equal(textOf(toggle.querySelector('.fold-title')), '1 more tool that takes MCP servers', 'the verb follows the count');
+  assert.equal(textOf(toggle.querySelector('.fold-label')), '1 more tool that takes MCP servers', 'the verb follows the count');
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   const shelf = folded.tab.querySelector('.tool-shelf');
   assert.ok(!shelf.classList.contains('open'), 'folded');
@@ -607,7 +609,7 @@ test('MCP tools that are not on this computer wait in a fold while a tool is her
   const four = [...THREE, { id: 'vscode', name: 'VS Code', available: false, site: 'https://code.visualstudio.com/' }];
   const two = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers: [], local: [], clients: four }) } });
   await two.renderMcp();
-  assert.equal(textOf(two.tab.querySelector('.fold-title')), '2 more tools that take MCP servers', 'and with two, the plural verb');
+  assert.equal(textOf(two.tab.querySelector('.fold-label')), '2 more tools that take MCP servers', 'and with two, the plural verb');
 
   const none = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers: [], local: [], clients: [THREE[2]] }) } });
   await none.renderMcp();
@@ -777,12 +779,13 @@ test('Browse on All shows the search box, the Type list, skills and plugins with
   assert.equal(type.value, 'all');
   assert.ok(words.includes('Skills and plugins'), 'the first heading');
   const where = page.panel.querySelector('[aria-label="Where from"]');
-  assert.deepEqual(where.options.map((o) => o.text), ['All Trusted Sources', 'Google Antigravity', 'Anthropic Claude', 'OpenAI Codex', 'Official MCP Registry']);
+  assert.deepEqual(where.options.map((o) => o.text), ['All trusted sources', 'Google Antigravity', 'Anthropic Claude', 'OpenAI Codex', 'Official MCP Registry']);
   assert.ok(buttonNamed(page.panel, 'Install from GitHub'), 'with the GitHub box');
   assert.ok(all(page.panel).find((n) => n.tag === 'input' && n.placeholder === 'GitHub owner/repo or link'));
   assert.ok(words.includes('1 of 2 skills and plugins matches'), 'a search counts what matched out of all');
   assert.ok(words.includes('Code audit'), 'the card is drawn');
-  assert.ok(words.includes('trusted: Anthropic Claude'), 'naming the catalogue that vouches for it');
+  assert.ok(words.includes('Anthropic Claude'), 'naming the catalogue that vouches for it, once, as its pill');
+  assert.ok(!words.includes('trusted: Anthropic Claude'), 'and not a second time under the title');
   assert.deepEqual(page.panel.querySelectorAll('h2').map((h) => h.innerHTML), ['Skills and plugins', 'MCP servers'], 'one heading over each list');
   assert.deepEqual(page.panel.querySelector('[aria-label="Category"]').options.map((o) => o.text), ['All categories', 'Monitoring (1)']);
   assert.ok(words.includes('1 of 3 servers match'));
@@ -901,7 +904,7 @@ test('Install from GitHub asks for an address first, then installs it into every
   // as a field to type into rather than a second heading.
   const box = all(page.panel).find((n) => n.tag === 'input' && n.placeholder === 'GitHub owner/repo or link');
   assert.equal(box.parent, gh.parent, 'the box and its button share one bar');
-  assert.deepEqual({ ...gh.parent.style }, { flexWrap: 'wrap', gap: '6px', marginTop: '0', marginBottom: '8px' });
+  assert.deepEqual({ ...gh.parent.style }, { flexWrap: 'wrap', gap: 'var(--sp-3)', marginTop: '0', marginBottom: 'var(--sp-4)' });
   assert.equal(box.style.background, 'var(--card)');
   assert.equal(box.style.color, 'var(--ink)');
   await gh.click();
@@ -982,6 +985,7 @@ test('with no rule file known, Rules offers Set up at once, with its box when op
 
 test('with rule files chosen, Rules says whether every tool is in step and offers Sync now, which says how it went', async () => {
   const toasts = [];
+  const tones = [];
   let answer = { targets: [{ action: 'same' }] };
   const page = addonsPage({
     view: 'rules',
@@ -990,7 +994,8 @@ test('with rule files chosen, Rules says whether every tool is in step and offer
       rulesState: async () => ({ sources: ['global.md'], targets: [{ action: 'same' }, { action: 'same' }] }),
       rulesSync: async () => { if (answer instanceof Error) throw answer; return answer; },
     },
-    globals: { toast: (m) => toasts.push(m) },
+    // globals: { toast: (m) => toasts.push(m) },
+    globals: { toast: (m, tone) => { toasts.push(m); tones.push(tone); } },
   });
   await page.renderMcp();
   await settle();
@@ -1009,6 +1014,38 @@ test('with rule files chosen, Rules says whether every tool is in step and offer
   answer = new Error('Error invoking remote method: the disk is full');
   await sync.click();
   assert.equal(toasts.length, 3, 'a failure is said too');
+  answer = { error: 'A rule file is missing: X:/rules/global.md', targets: [] };
+  await sync.click();
+  assert.equal(toasts[3], 'A rule file is missing: X:/rules/global.md');
+  assert.deepEqual(tones, ['ok', 'bad', 'bad', 'bad'], 'files not written is drawn as not working, never with the green edge of something done');
+});
+
+test('Skills, Sync now: copies it could not write, or an error, are said with the not-working edge', async () => {
+  const said = [];
+  let answer = { targets: [{ action: 'same' }] };
+  const page = addonsPage({
+    view: 'skills',
+    sb: {
+      sharedFolderState: async () => ({ rulesSources: [] }),
+      skillsSyncState: async () => ({ skills: [{ name: 'one' }], targets: [{ action: 'same' }] }),
+      skillsSync: async () => answer,
+    },
+    globals: { toast: (m, tone) => said.push([m, tone]) },
+  });
+  await page.renderMcp();
+  await settle();
+  const sync = buttonNamed(page.tab, 'Sync now');
+  assert.ok(sync, 'Sync now is offered');
+  await sync.click();
+  answer = { targets: [{ action: 'failed', path: 'X:/one/skills/one' }, { action: 'failed', path: 'X:/two/skills/one' }] };
+  await sync.click();
+  answer = { error: 'The shared AI folder cannot be read.', targets: [] };
+  await sync.click();
+  assert.deepEqual(said, [
+    ['Skills synced to every tool.', 'ok'],
+    ['Could not write 2 skill copies: X:/one/skills/one, X:/two/skills/one', 'bad'],
+    ['The shared AI folder cannot be read.', 'bad'],
+  ]);
 });
 
 test('each tool\'s rules file is listed with Open file when it exists, and the empty list offers Open Tools', async () => {
@@ -1079,15 +1116,19 @@ test('custom agents are listed with their model and can be switched per tool, wh
 
 // ---- MCP servers and Skills & plugins: the parts of each page a person uses ----
 
-test('the fold of missing MCP tools names them, shows its arrow, says when it is open, and each row offers Get it', async () => {
+test('the fold of missing MCP tools names them, is the one fold control, says when it is open, and each row offers Get it', async () => {
   const opened = [];
   const page = addonsPage({ view: 'mcp', sb: { mcpState: async () => ({ servers: [], local: [], clients: THREE }), openExternal: (u) => opened.push(u) } });
   await page.renderMcp();
   const toggle = page.tab.querySelector('.fold-row');
-  assert.match(toggle.innerHTML, /fold-arrow/, 'the arrow that says it opens');
+  assert.equal(toggle.className, 'fold fold-row');
+  assert.equal(toggle.querySelector('.fold-label').innerHTML, '1 more tool that takes MCP servers');
+  assert.ok(toggle.querySelector('.fold-chevron'), 'the chevron that says it opens');
   assert.equal(toggle.querySelector('.fold-hint').innerHTML, 'Junie', 'the folded tools are named');
   await toggle.click();
   assert.equal(toggle.getAttribute('aria-expanded'), 'true', 'a screen reader hears that it opened');
+  assert.equal(toggle.querySelector('.fold-label').innerHTML, '1 more tool that takes MCP servers', 'the label is the same open');
+  assert.ok(page.tab.querySelector('.tool-shelf').className.includes('fold-body'), 'the opened list is set apart');
   const row = page.tab.querySelector('.tool-shelf').querySelector('.hc');
   assert.equal(row.firstChild.innerHTML, 'i', 'marked as information');
   await buttonNamed(page.tab.querySelector('.tool-shelf'), 'Get it').click();
@@ -1159,15 +1200,26 @@ test('the box after Add to my tools is read out, marks each line, and says when 
   assert.ok(textOf(none).includes('Nothing was added: no tool was chosen, or none of your tools takes MCP servers.'));
 });
 
-test('Choose tools opens real ticks and turns into "Use all my tools", and back', async () => {
+test('Choose tools is the one fold control: it opens real ticks, keeps its label, and Add says which tools it will use', async () => {
   const { mcpAddControl } = mcpEnv();
   const control = mcpAddControl({ name: 'sentry', cannot: {} }, TWO);
   const choose = buttonNamed(control, 'Choose tools');
+  assert.equal(choose.className, 'fold');
   await choose.click();
-  assert.equal(choose.innerHTML, 'Use all my tools');
+  assert.equal(buttonName(choose), 'Choose tools', 'the same label open');
+  assert.equal(choose.getAttribute('aria-expanded'), 'true');
+  assert.ok(buttonNamed(control, 'Add to the chosen tools'), 'Add says it uses the ticks');
   assert.ok(control.querySelectorAll('input').every((t) => t.type === 'checkbox'), 'each tool is a tick box');
   await choose.click();
-  assert.equal(choose.innerHTML, 'Choose tools');
+  assert.equal(choose.getAttribute('aria-expanded'), 'false');
+  assert.ok(buttonNamed(control, 'Add to my tools'), 'closed again, every tool');
+});
+
+test('in the Add your own form the ticks and the buttons take a line of their own under the boxes, ticks first', () => {
+  const rules = rulesOf(styleOf(pageText('window')));
+  const line = rules.find((r) => r.head === '.mcp-add-form > .mcp-add');
+  assert.equal(line?.decls.flex, '1 1 100%');
+  assert.equal(rules.find((r) => r.head === '.mcp-add-form > .mcp-add > .mcp-choose')?.decls.order, '-1');
 });
 
 test('Add to my tools with nothing chosen changes nothing; a failure says why and gives the button back; success says it went', async () => {
@@ -1357,83 +1409,72 @@ test('every page-level value the Tools and Add-ons pages keep is declared, with 
 // changed fails this, which a test that asks for one property at a time cannot promise.
 const SLICE_STYLE_RUNS = [
   [
-    '.panelnote.lead{margin:0 2px 2px}',
-    '.prov.tool-card{display:grid;grid-template-columns:26px minmax(0,1fr) auto;column-gap:10px;row-gap:3px;align-items:center;margin:8px 0}',
+    '.panelnote.lead{margin:0 var(--sp-1) var(--sp-1)}',
+    '.prov.tool-card{display:grid;grid-template-columns:26px minmax(0,1fr) auto;column-gap:var(--sp-5);row-gap:var(--sp-1);align-items:center;margin:var(--sp-4) 0}',
     '.prov.tool-card .pi{grid-column:1;grid-row:1}',
-    '.prov.tool-card .pm{grid-column:2;grid-row:1;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}',
+    '.prov.tool-card .pm{grid-column:2;grid-row:1;display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);min-width:0}',
     '.prov.tool-card .pm b{display:inline}',
-    '.prov.tool-card .pm .ext{margin-left:-4px}',
-    '.prov.tool-card .pm .src-pill{font-size:.68rem;color:var(--muted);white-space:nowrap}',
+    '.prov.tool-card .pm .ext{margin-left:calc(-1 * var(--sp-2))}',
+    '.prov.tool-card .pm .src-pill{font-size:var(--fs-xs);color:var(--muted);white-space:nowrap}',
     '.prov.tool-card .pm .chip{margin:0;white-space:nowrap}',
-    '.prov.tool-card .tool-actions{grid-column:3;grid-row:1;display:flex;flex-wrap:wrap;align-items:center;gap:5px}',
-    '.prov.tool-card .tool-actions .btn{min-height:32px;padding:4px 9px}',
-    '.prov.tool-card .tool-status{grid-column:2 / span 2;grid-row:2;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.77rem;line-height:1.45}',
+    '.prov.tool-card .tool-actions{grid-column:3;grid-row:1;display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}',
+    '.prov.tool-card .tool-status{grid-column:2 / span 2;grid-row:2;display:flex;align-items:center;gap:var(--sp-4);color:var(--muted);font-size:var(--fs-sm);line-height:1.45}',
     '.prov.tool-card .tool-status-text{flex:1 1 auto;min-width:0}',
     // Inline on purpose: the page's own `.tick` (a tick box with its label) is a flex row,
     // which would put this tick mark on a line of its own above the status words.
-    '.prov.tool-card .tool-status .tick{display:inline;color:var(--ok);font-weight:700;margin-right:5px}',
-    '.prov.tool-card .tool-status .good{color:var(--ok);font-weight:600}',
+    '.prov.tool-card .tool-status .tick{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok-fill);color:transparent;overflow:hidden;vertical-align:middle;font-size:var(--fs-xs);margin-right:var(--sp-3)}',
+    '.prov.tool-card .tool-status .good{color:var(--ink);font-weight:600}',
     // An update on offer is a step, in the accent; amber is kept for what needs the person.
     // '.prov.tool-card .tool-status .step{color:var(--accent)}',
     // Now bold in the plain colour beside its Update button: blue is for buttons, never a state.
     '.prov.tool-card .tool-status .btn{flex:0 0 auto}',
     // "not on PATH": the line saying what to do, and the chip in core's amber.
-    '.prov.tool-card .tool-path-note{grid-column:2 / span 2;grid-row:3;color:var(--muted);font-size:.77rem;line-height:1.45}',
+    '.prov.tool-card .tool-path-note{grid-column:2 / span 2;grid-row:3;color:var(--muted);font-size:var(--fs-sm);line-height:1.45}',
     '.prov.tool-card .pm .chip.warn{background:var(--tone-bg);color:var(--tone)}',
     '.tool-shelf .prov.tool-card{margin:0}',
-    '.tool-shelf .panelnote{margin-top:4px}',
-  ],
-  [
-    '.addbtn.fold-row{display:flex;align-items:center;gap:8px;text-align:left;padding:8px 12px;margin:8px 0 2px}',
-    '.addbtn.fold-row .fold-arrow{flex:0 0 auto;width:13px;height:13px;stroke:var(--muted);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}',
-    '.addbtn.fold-row[aria-expanded="true"] .fold-arrow{transform:rotate(90deg)}',
-    '.addbtn.fold-row .fold-title{flex:0 0 auto;color:var(--ink);font-weight:600}',
-    '.addbtn.fold-row .fold-hint{flex:1 1 auto;min-width:0;text-align:right;color:var(--muted);font-size:.76rem}',
+    '.tool-shelf .panelnote{margin-top:var(--sp-2)}',
   ],
   [
     '.phc-head .phc-title{white-space:normal;overflow:visible;overflow-wrap:anywhere}',
     '.phc-pill{white-space:nowrap}',
     '.phc-row{align-items:flex-start}',
     '.phc-row .phc-name{flex:1 1 auto;min-width:0}',
-    '.phc-row .dot{margin:.42em 2px 0 0}',
-    '.phc-more{margin:0 2px 12px}',
+    '.phc-row .dot{margin:.42em var(--sp-1) 0 0}',
     '.phc-foot span:first-child{white-space:nowrap}',
     '.phc-foot span:last-child{text-align:right}',
   ],
   [
-    '.mcp-add{display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin-left:auto;max-width:100%}',
-    '.mcp-add-buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}',
-    '.mcp-choose{display:flex;flex-direction:column;gap:4px;font-size:.8rem;max-width:100%}',
+    '.mcp-add{display:flex;flex-direction:column;align-items:flex-end;gap:var(--sp-3);margin-left:auto;max-width:100%}',
+    '.mcp-add-buttons{display:flex;align-items:center;gap:var(--sp-5);flex-wrap:wrap;justify-content:flex-end}',
+    '.mcp-choose{display:flex;flex-direction:column;gap:var(--sp-2);font-size:var(--fs-sm);max-width:100%}',
     '.mcp-choose[hidden]{display:none}',
-    '.mcp-choose-item{display:flex;align-items:flex-start;gap:7px;cursor:pointer}',
-    '.mcp-choose-item input{margin-top:2px}',
+    '.mcp-choose-item{display:flex;align-items:flex-start;gap:var(--sp-3);cursor:pointer}',
+    '.mcp-choose-item input{margin-top:var(--sp-1)}',
     '.mcp-choose-item.cannot{color:var(--muted);cursor:default}',
-    '.mcp-choose-item small{display:block;font-size:.74rem;color:var(--muted)}',
-    '.cust-pop-item small{display:block;font-size:.74rem;font-weight:400;color:var(--muted)}',
-    '.mcp-added{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:6px 0 10px;font-size:.82rem}',
-    '.mcp-added-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}',
-    '.mcp-added-line{display:flex;align-items:flex-start;gap:8px;margin:6px 0;line-height:1.4;overflow-wrap:anywhere}',
-    '.mcp-added-line.ok .hi,.mcp-added-line.warn .hi,.mcp-added-line.bad .hi,.mcp-added-line.info .hi{background:var(--tone-bg);color:var(--tone)}',
-    '.healthfoot.mcp-add-form{flex-wrap:wrap;gap:6px;align-items:flex-end}',
-    '.hm .linkbtn.mcp-details{display:inline-block;font-size:.74rem;padding:0;margin-top:2px}',
+    '.mcp-choose-item small{display:block;font-size:var(--fs-sm);color:var(--muted)}',
+    '.cust-pop-item small{display:block;font-size:var(--fs-sm);font-weight:400;color:var(--muted)}',
+    '.mcp-added{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-4) var(--sp-5);margin:var(--sp-3) 0 var(--sp-5);font-size:var(--fs-md)}',
+    '.mcp-added-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-4);margin-bottom:var(--sp-1)}',
+    '.mcp-added-line{display:flex;align-items:flex-start;gap:var(--sp-4);margin:var(--sp-3) 0;line-height:1.4;overflow-wrap:anywhere}',
+    '.healthfoot.mcp-add-form{flex-wrap:wrap;gap:var(--sp-3);align-items:flex-end}',
+    '.mcp-add-form > .mcp-add{flex:1 1 100%;align-items:stretch;margin-left:0}',
+    '.mcp-add-form > .mcp-add > .mcp-choose{order:-1}',
+    '.hm .linkbtn.mcp-details{display:inline-block;font-size:var(--fs-sm);padding:0;margin-top:var(--sp-1)}',
   ],
   [
-    '.rules-setup{background:var(--card);border:1px solid var(--accent);border-radius:8px;padding:10px 12px;margin:6px 0 10px;font-size:.82rem;line-height:1.45}',
-    '.rules-setup ul{margin:6px 0 8px 18px;padding:0}',
-    '.rules-setup li{margin:2px 0;overflow-wrap:anywhere}',
-    '.rules-setup .rules-setup-warn{font-weight:600;margin:8px 0 2px}',
-    '.rules-setup .rules-setup-actions{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}',
-    '.browse-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 2px 6px}',
+    '.rules-setup{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-5) var(--sp-5);margin:var(--sp-3) 0 var(--sp-5);font-size:var(--fs-md);line-height:1.45}',
+    '.rules-setup ul{margin:var(--sp-3) 0 var(--sp-4) var(--sp-6);padding:0}',
+    '.rules-setup li{margin:var(--sp-1) 0;overflow-wrap:anywhere}',
+    '.rules-setup .rules-setup-warn{font-weight:600;margin:var(--sp-4) 0 var(--sp-1)}',
+    '.rules-setup .rules-setup-actions{display:flex;gap:var(--sp-4);align-items:center;margin-top:var(--sp-5);flex-wrap:wrap}',
+    '.browse-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);flex-wrap:wrap;margin:var(--sp-5) var(--sp-1) var(--sp-3)}',
     '.browse-head .grouphead{margin:0}',
-    '.browse-head select{font:inherit;font-size:.78rem;padding:3px 6px;border:1px solid var(--line);border-radius:6px}',
+    '.browse-head select{font:inherit;font-size:var(--fs-sm);padding:var(--sp-1) var(--sp-3);border:1px solid var(--line);border-radius:6px}',
   ],
-  [
-    '.btn.btn-off[disabled]{opacity:.4;border-style:dashed}',
-  ],
+  // (.btn.btn-off[disabled]: its stronger disabled look is now every disabled button's, .btn[disabled].)
   [
     '.gw-scope-badge{white-space:nowrap}',
-    '.gw-feed-outcome{display:inline-block;line-height:1.35;border-radius:10px}',
-    '.gw-table td > .color-dot{margin-right:6px}',
+    '.gw-table td > .color-dot{margin-right:var(--sp-3)}',
   ],
 ];
 

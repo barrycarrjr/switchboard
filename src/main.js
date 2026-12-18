@@ -4,13 +4,13 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadRegistry, saveRegistry, addAccount, createAccount, removeAccount, renameAccount, setAccountColor, detectDefaults, detectCandidates, activeAccount, activeHome, setActive, normalizeHome, accountScopedEnv, configuredClaudeCredentialOverrides, PROVIDERS } from '../core/accounts.js';
-import { detectAll, detectInstalled, detectToolById, checkAllUpdates, uninstallCmdFor, installCmdFor, toolExecutable, toolName, toolNames, TOOLS } from '../core/providers.js';
+import { detectAll, detectInstalled, detectToolById, forgetInstalledTools, checkAllUpdates, uninstallCmdFor, installCmdFor, toolExecutable, toolName, toolNames, TOOLS } from '../core/providers.js';
 import { runChecks, runChecksWithoutBlocking, accountLoginState, verifiedAccountLoginState, claudePlanName, readClaudeRateLimitTier } from '../core/doctor.js';
 // import { lendingAttention, oneRunAtATime, statusView, trayIconFile } from '../core/attention.js';
-import { keptAnswers, statusKeeper, trayIconFile } from '../core/attention.js';
+import { keptAnswers, oneRunAtATime, passOneAtATime, sharedUntilWritten, statusKeeper, trayIconFile, TRAY_PASS_MS } from '../core/attention.js';
 import { isMarked, windowFailure } from '../core/command-text.js';
 import { accountBadge } from '../core/state-tones.js';
-import { readEnvironmentHives } from '../core/env.js';
+import { answerFromListings, readEnvironmentHives, READING_KEPT_MS } from '../core/env.js';
 import { DESKTOP_STALE_MS, heldReadingIsNewer, inheritResetTimes, providerQuota, readClaudeAccountIdentity, readDesktopUsage, fetchAntigravityQuota } from '../core/quota.js';
 import { lastSharedQuota, readSharedQuota, shareAntigravityQuota, sharedQuotaKey, writeSharedQuota } from '../core/quota-cache.js';
 import { createLoginRenewer } from '../core/claude-renew.js';
@@ -67,7 +67,7 @@ import { accountNote, colorDotBitmap, loginStatesFrom, noteSaysOut, trayFlyoutMo
 import { readUserEnv, readMachineEnv } from '../core/env.js';
 import { dataDir, samePath, writeJsonAtomic } from '../core/paths.js';
 import { CONFIG_SIZE_LIMIT, buildBackupConfig, configSummary, keepLocalEnv, parseSwitchboardConfig, settingsFromConfig } from '../core/config.js';
-import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
+import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, loadAlertMemory, saveAlertMemory, withMeterTones } from '../core/hooks.js';
 import { createGatewayServer, gatewayRecordFacts, makeAccessKeyForWindow, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
 import { createRulesWatcher, loadRulesSources, planRulesSetup, rulesNeeds, saveRulesSources, sourcesOutsideSharedFolder, stateAfterSync, syncRules } from '../core/rules-sync.js';
 import { createSkillsWatcher, setSkillState, skillsNeeds, syncSkills } from '../core/skills-sync.js';
@@ -91,6 +91,12 @@ import { answerListQuestionFromWindow, everydaySettingsFor, gettingStartedForAcc
 const here = path.dirname(fileURLToPath(import.meta.url));
 let win = null;
 let flyoutWin = null;
+// The window's drawing being worked out now, shared by every page that asks meanwhile (sb:state).
+// let stateInFlight = null;
+// Shared only with pages that asked since the last write of a config file or an environment
+// variable: a page that saves something (Getting started, a spending limit) and then redraws
+// itself must get a drawing that started after its save (core/attention.js, sharedUntilWritten).
+const stateDrawings = sharedUntilWritten(() => stateSnapshot(null));
 let trayHoverTimer = null;
 let tray = null;
 let quitting = false;
@@ -284,7 +290,11 @@ async function stateSnapshot(forceAuthAccountId = null) {
   // Whether each tool is actually on this machine. Through detectInstalled, which only
   // looks for the executable: asking each tool its version is what makes a full detect
   // take seconds, and the Accounts page has no use for the version.
-  const installed = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
+  // const installed = new Set((await detectInstalled()).filter((t) => t.installed).map((t) => t.id));
+  // Kept for the switching list part below (resolveAllAccounts), which asked for the same
+  // lookup a second time on every drawing.
+  const detected = await detectInstalled();
+  const installed = new Set(detected.filter((t) => t.installed).map((t) => t.id));
   // "When an account runs out", for the row at the top of Accounts and the line under each
   // tool's heading. Worded in core, as Settings, General words it.
   const runOut = runOutView({ mode: settings.quotaWatch, accounts: reg.accounts, lanes: settings.lanes, installed });
@@ -331,7 +341,11 @@ async function stateSnapshot(forceAuthAccountId = null) {
   // from (sb:antigravity). A copy kept from start-up went stale after the card's own Install
   // CLI or Sign in, and the row then said "Usage not reported" beside a card reading usage.
   const antigravity = await antigravityPresence().catch(() => null);
-  const allAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });
+  // const allAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });
+  // The single sign-in tools are read once for this drawing too, and handed to the page with
+  // the rest (presence below), which asked for both again as soon as it had this answer.
+  const presence = await detectPresence().catch(() => null);
+  const allAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity, presenceImpl: async () => presence ?? [], installedImpl: async () => detected });
   // Login state travels with each account so the Accounts page can say why its
   // sign-in link is there, rather than offering it identically in every state.
   const accounts = await Promise.all(reg.accounts.map(async (a) => ({
@@ -451,6 +465,10 @@ async function stateSnapshot(forceAuthAccountId = null) {
     theme: themeInfo.theme,
     effectiveTheme: themeInfo.effectiveTheme,
     version: app.getVersion(),
+    // What sb:antigravity and sb:presence answer, from the reads this drawing already made, so
+    // the page draws the Antigravity card and the single sign-in tools without asking again.
+    antigravityCard: antigravity ? antigravityForWindow(antigravity) : null,
+    presence,
   };
 }
 
@@ -540,7 +558,10 @@ function createWindow() {
   // win.on('show', () => { attention.recheckSoon(); });
   // An answer under a minute old is current enough to show; the page's own dot asks the same
   // way when it is shown, and the two share one run rather than running twice back to back.
-  win.on('show', () => { attention.recent(DOCTOR_REUSE_MS).catch(() => {}); });
+  // win.on('show', () => { attention.recent(DOCTOR_REUSE_MS).catch(() => {}); });
+  // An answer under a minute old is shown at once; only an older one, or none, runs the checks
+  // (core/attention.js, whenShown). The page's asks share it.
+  win.on('show', () => { attention.whenShown().catch(() => {}); });
   // Start with Windows may have been changed from the command line or in Windows' own
   // Startup apps page; the window reads it again whenever it is shown or brought forward,
   // and every screen is redrawn if it changed (startup's onChange).
@@ -1037,6 +1058,10 @@ function refreshTray() {
 }
 
 function refresh() {
+  // Something changed, so a drawing of the window already being worked out describes the time
+  // before it; the next ask starts a new one (sb:state).
+  // stateInFlight = null;
+  stateDrawings.drop();
   refreshTray();
   if (win && !win.isDestroyed()) win.webContents.send('sb:refresh');
   if (flyoutWin && !flyoutWin.isDestroyed()) flyoutWin.webContents.send('sb:refresh');
@@ -1102,8 +1127,20 @@ function configuredClaudeOverrides() {
  * ACTIVE one is spent, suggests (or performs) a switch of the machine default for
  * new processes. Running processes are never touched; unknown quota is never acted on.
  */
-async function runQuotaWatch() {
+// One pass of the watch at a time: a switch from the tray asks for one while the timer's may
+// still be working, and two side by side read every account twice and could both act on the
+// same reading. A pass asked for meanwhile runs once after it (oneRunAtATime, fresh).
+const quotaWatchRuns = oneRunAtATime(runQuotaWatchOnce);
+function runQuotaWatch() {
+  return quotaWatchRuns.fresh();
+}
+
+async function runQuotaWatchOnce() {
   try {
+    // Which account new terminals use is read from the registry listing, which answers from its
+    // last reading whatever its age; a pass after a quiet spell takes one at most 15 seconds
+    // old first (waiting on nothing), so it never judges from an account switched since.
+    await readEnvironmentHives({ freshFor: READING_KEPT_MS }).catch(() => {});
     const settings = loadSettings();
 
     // Lane tokens are checked on every tray pass, BEFORE the quota-watch mode gate:
@@ -1323,6 +1360,18 @@ async function runQuotaWatch() {
 }
 
 app.whenReady().then(async () => {
+  // Every variable the tray and the windows read (which account new terminals use, the Claude
+  // Code sign-in variables, the persisted PATH) is answered from one registry listing that
+  // does not block, renewed in the background, instead of a `reg` waited for per value; a
+  // listing that changed redraws every screen (core/env.js, answerFromListings). The first
+  // listing is taken here, before anything reads.
+  // answerFromListings({ onChange: () => refresh() });
+  // A changed listing can be a sign-in variable or a PATH folder set outside Switchboard, so the
+  // tool lookup is dropped and the checks run again soon, not only the screens redrawn; else the
+  // tray menu would warn while the sentence and the dot still said nothing needs you.
+  answerFromListings({ onChange: () => { forgetInstalledTools(); refresh(); attention.recheckSoon(); } });
+  await readEnvironmentHives().catch(() => {});
+
   // Read before anything below registers an account: whether this computer used
   // Switchboard before decides whether this start counts as the first (wasSetUpBefore).
   const startSettings = loadSettings();
@@ -1429,7 +1478,10 @@ app.whenReady().then(async () => {
   // the file (from the window or `switchboard` in a terminal) runs the checks again; the first
   // reading is only remembered.
   attention.noticeSettings(loadSettings());
-  settingsWatcher = createSettingsWatcher({ file: settingsFile(), onChange: () => { applyGatewaySettings(); watchMode.noticeFileChange(); attention.noticeSettings(loadSettings()); } });
+  // settingsWatcher = createSettingsWatcher({ file: settingsFile(), onChange: () => { applyGatewaySettings(); watchMode.noticeFileChange(); attention.noticeSettings(loadSettings()); } });
+  // A change from another process (the command line) is not one of this process's writes, so the
+  // window's shared drawing is dropped here too.
+  settingsWatcher = createSettingsWatcher({ file: settingsFile(), onChange: () => { stateDrawings.drop(); applyGatewaySettings(); watchMode.noticeFileChange(); attention.noticeSettings(loadSettings()); } });
 
   // Rules from one source: build every tool's instruction file now, again the moment a
   // source file is saved, and on a slow timer in case a folder cannot be watched. Files
@@ -1448,19 +1500,30 @@ app.whenReady().then(async () => {
 
   // Quota watch: first pass shortly after startup, then every five minutes. Each pass
   // ends by refreshing the menu, which is what keeps the account notes current.
-  setTimeout(runQuotaWatch, 20 * 1000);
-  setInterval(runQuotaWatch, 5 * 60 * 1000);
+  // setTimeout(runQuotaWatch, 20 * 1000);
+  // setInterval(runQuotaWatch, 5 * 60 * 1000);
   // The amber dot on the tray icon and the status sentence follow the health checks, which
   // otherwise run only when the window asks. So the tray takes an answer at most five
   // minutes old: shortly after start-up, then on the quota watch's timer. An answer the
   // window caused within the last minute is reused rather than run again.
-  // const checksForTray = () => { doctorRuns.recent(DOCTOR_REUSE_MS).catch(() => {}); };
-  const checksForTray = () => { attention.recent(DOCTOR_REUSE_MS).catch(() => {}); };
-  setTimeout(checksForTray, 25 * 1000);
-  setInterval(checksForTray, 5 * 60 * 1000);
+  // // const checksForTray = () => { doctorRuns.recent(DOCTOR_REUSE_MS).catch(() => {}); };
+  // const checksForTray = () => { attention.recent(DOCTOR_REUSE_MS).catch(() => {}); };
+  // setTimeout(checksForTray, 25 * 1000);
+  // setInterval(checksForTray, 5 * 60 * 1000);
   // The same pass reads Start with Windows again, as the tray did before it moved into the
   // window, so the tick is never more than five minutes behind a change made elsewhere.
-  setInterval(() => { startup.fresh({ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS }); }, 5 * 60 * 1000);
+  // setInterval(() => { startup.fresh({ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS }); }, 5 * 60 * 1000);
+  // The three as one pass, one step after another and never two passes at once
+  // (core/attention.js, passOneAtATime): the two timers fired at the same moment, so the
+  // checks started the same sign-in, usage and tool lookups beside the watch instead of
+  // finding them made. An answer the window caused within the last minute is reused.
+  const trayPass = passOneAtATime([
+    () => runQuotaWatch(),
+    () => attention.recent(DOCTOR_REUSE_MS),
+    () => startup.fresh({ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS }),
+  ]);
+  setTimeout(trayPass, 20 * 1000);
+  setInterval(trayPass, TRAY_PASS_MS);
 
   // Update check: shortly after startup, then twice a day. Renderer shows the button.
   const updateCheck = async () => {
@@ -1638,7 +1701,7 @@ ipcMain.handle('sb:trayFlyoutState', () => {
   const isMaximized = Boolean(flyoutWin && !flyoutWin.isDestroyed() && flyoutWin.isMaximized());
   const savedBounds = restorableFlyoutBounds();
   return {
-    ...trayFlyoutModel({ ...inputs, accounts, quotas, signedIn, notes }),
+    ...trayFlyoutModel({ ...inputs, accounts, quotas, signedIn, notes, thresholds: s.thresholds }),
     pinned: Boolean(s.flyoutPinned),
     maximized: isMaximized,
     userMoved: Boolean(savedBounds.userMoved),
@@ -1780,12 +1843,23 @@ ipcMain.handle('sb:flyoutAction', async (_e, action) => {
   return { ok: true };
 });
 
+// A drawing already being worked out is shared (stateDrawings): Accounts, the Switching list
+// and About ask together after a refresh, and each used to do the whole lookup again beside
+// the others. A request that forces a sign-in check gets its own.
 ipcMain.handle('sb:state', (_e, forceAuthAccountId = null) => {
   const force = typeof forceAuthAccountId === 'string'
     && registry().accounts.some((account) => account.id === forceAuthAccountId)
     ? forceAuthAccountId
     : null;
-  return stateSnapshot(force);
+  // return stateSnapshot(force);
+  if (force) return stateSnapshot(force);
+  // if (!stateInFlight) {
+  //   const job = stateSnapshot(null);
+  //   stateInFlight = job;
+  //   job.finally(() => { if (stateInFlight === job) stateInFlight = null; }).catch(() => {});
+  // }
+  // return stateInFlight;
+  return stateDrawings.ask();
 });
 
 ipcMain.handle('sb:configExport', async () => {
@@ -2063,7 +2137,9 @@ ipcMain.handle('sb:removeAccount', (_e, id) => {
   return { ok: true, removed };
 });
 
-ipcMain.handle('sb:providers', () => detectAll());
+// ipcMain.handle('sb:providers', () => detectAll());
+// Opening Command-line tools looks at PATH again: a person opens it to see what is there now.
+ipcMain.handle('sb:providers', () => detectAll({ fresh: true }));
 
 ipcMain.handle('sb:updates', async () => checkAllUpdates(await detectAll(), { agyUpdate: loadSettings().agyUpdate }));
 
@@ -2175,58 +2251,68 @@ ipcMain.handle('sb:signout', async (_e, accountId) => {
   return result;
 });
 
-let installedToolIdsCache = { at: 0, ids: null, inflight: null };
-let mcpClientAvailCache = { at: 0, map: null, inflight: null };
-const CLI_DETECT_CACHE_TTL_MS = 60_000;
+// let installedToolIdsCache = { at: 0, ids: null, inflight: null };
+// let mcpClientAvailCache = { at: 0, map: null, inflight: null };
+// const CLI_DETECT_CACHE_TTL_MS = 60_000;
 
 function invalidateCliDetectionCaches() {
-  installedToolIdsCache = { at: 0, ids: null, inflight: null };
-  mcpClientAvailCache = { at: 0, map: null, inflight: null };
+  // installedToolIdsCache = { at: 0, ids: null, inflight: null };
+  // The one answer about installed tools and the PATH listing behind it (core/providers.js).
+  forgetInstalledTools();
+  // mcpClientAvailCache = { at: 0, map: null, inflight: null };
 }
 
+// async function installedCustomizationToolIds() {
+//   const now = Date.now();
+//   if (installedToolIdsCache.ids && now - installedToolIdsCache.at < CLI_DETECT_CACHE_TTL_MS) {
+//     return installedToolIdsCache.ids;
+//   }
+//   if (!installedToolIdsCache.inflight) {
+//     installedToolIdsCache.inflight = detectInstalled()
+//       .then((detected) => {
+//         const ids = detected.filter((t) => t.installed).map((t) => t.id);
+//         installedToolIdsCache = { at: Date.now(), ids, inflight: null };
+//         return ids;
+//       })
+//       .catch((err) => {
+//         installedToolIdsCache.inflight = null;
+//         throw err;
+//       });
+//   }
+//   return installedToolIdsCache.inflight;
+// }
+// detectInstalled itself is now the one kept answer for every caller, for the same minute.
 async function installedCustomizationToolIds() {
-  const now = Date.now();
-  if (installedToolIdsCache.ids && now - installedToolIdsCache.at < CLI_DETECT_CACHE_TTL_MS) {
-    return installedToolIdsCache.ids;
-  }
-  if (!installedToolIdsCache.inflight) {
-    installedToolIdsCache.inflight = detectInstalled()
-      .then((detected) => {
-        const ids = detected.filter((t) => t.installed).map((t) => t.id);
-        installedToolIdsCache = { at: Date.now(), ids, inflight: null };
-        return ids;
-      })
-      .catch((err) => {
-        installedToolIdsCache.inflight = null;
-        throw err;
-      });
-  }
-  return installedToolIdsCache.inflight;
+  return (await detectInstalled()).filter((t) => t.installed).map((t) => t.id);
 }
 
 async function cachedMcpClients() {
-  const now = Date.now();
-  if (!mcpClientAvailCache.map || now - mcpClientAvailCache.at >= CLI_DETECT_CACHE_TTL_MS) {
-    if (!mcpClientAvailCache.inflight) {
-      mcpClientAvailCache.inflight = Promise.all(
-        Object.values(MCP_CLIENTS).map(async (c) => [c.id, await clientAvailable(c.id)]),
-      )
-        .then((pairs) => {
-          const map = Object.fromEntries(pairs);
-          mcpClientAvailCache = { at: Date.now(), map, inflight: null };
-          return map;
-        })
-        .catch((err) => {
-          mcpClientAvailCache.inflight = null;
-          throw err;
-        });
-    }
-    await mcpClientAvailCache.inflight;
-  }
+  // const now = Date.now();
+  // if (!mcpClientAvailCache.map || now - mcpClientAvailCache.at >= CLI_DETECT_CACHE_TTL_MS) {
+  //   if (!mcpClientAvailCache.inflight) {
+  //     mcpClientAvailCache.inflight = Promise.all(
+  //       Object.values(MCP_CLIENTS).map(async (c) => [c.id, await clientAvailable(c.id)]),
+  //     )
+  //       .then((pairs) => {
+  //         const map = Object.fromEntries(pairs);
+  //         mcpClientAvailCache = { at: Date.now(), map, inflight: null };
+  //         return map;
+  //       })
+  //       .catch((err) => {
+  //         mcpClientAvailCache.inflight = null;
+  //         throw err;
+  //       });
+  //   }
+  //   await mcpClientAvailCache.inflight;
+  // }
+  // Asked each time: clientAvailable answers from the shared PATH listing and starts nothing, so
+  // a minute kept here on top of the listing's own would only make the two disagree.
+  const map = Object.fromEntries(await Promise.all(Object.values(MCP_CLIENTS).map(async (c) => [c.id, await clientAvailable(c.id).catch(() => false)])));
   return Object.values(MCP_CLIENTS).map((c) => ({
     id: c.id,
     name: c.name,
-    available: Boolean(mcpClientAvailCache.map?.[c.id]),
+    // available: Boolean(mcpClientAvailCache.map?.[c.id]),
+    available: Boolean(map[c.id]),
     // File-edited clients can always undo; CLI-driven ones only if they ship a remove verb.
     canRemove: c.via === 'file' || Boolean(c.removeArgs),
     canList: Boolean(c.listArgs),
@@ -2411,7 +2497,14 @@ function statusNow(inputs) {
   return attention.answer(statusFacts(inputs));
 }
 
-ipcMain.handle('sb:doctor', (_e, opts) => (opts?.fresh ? doctorRuns.fresh() : doctorRuns.run()));
+// ipcMain.handle('sb:doctor', (_e, opts) => (opts?.fresh ? doctorRuns.fresh() : doctorRuns.run()));
+// Run checks again, and the redraw after a fix, look at PATH again rather than taking the kept
+// tool lookup: a folder just added to PATH must not be reported missing for another minute.
+ipcMain.handle('sb:doctor', (_e, opts) => {
+  if (!opts?.fresh) return doctorRuns.run();
+  forgetInstalledTools();
+  return doctorRuns.fresh();
+});
 
 // Whether the window is on screen, asked by the page before its first check at start-up.
 ipcMain.handle('sb:isWindowShown', () => Boolean(win && !win.isDestroyed() && win.isVisible()));
@@ -2419,8 +2512,15 @@ ipcMain.handle('sb:isWindowShown', () => Boolean(win && !win.isDestroyed() && wi
 // ipcMain.handle('sb:attention', async () => attentionSummary({ checks: await doctorRuns.recent(DOCTOR_REUSE_MS) }));
 // The answer is the status sentence too, which carries the same count and list, so the
 // Health dot and the sentence under the tab strip are drawn from one answer.
+// ipcMain.handle('sb:attention', async () => {
+//   await doctorRuns.recent(DOCTOR_REUSE_MS);
+//   return statusNow();
+// });
+// The page asks when the window is shown (and once at start-up when it opens on screen), so it
+// takes the same kept answer the window's show does (whenShown), and a run only when that
+// answer is over a minute old.
 ipcMain.handle('sb:attention', async () => {
-  await doctorRuns.recent(DOCTOR_REUSE_MS);
+  await doctorRuns.whenShown();
   return statusNow();
 });
 // The same sentence from the checks already run, for a redraw that must not start them.
@@ -2947,14 +3047,31 @@ ipcMain.handle('sb:removeCustomApp', (_e, appId) => {
 ipcMain.handle('sb:antigravityQuota', async (_e, force = false) => {
   const reading = await getAntigravityQuota(force);
   trayFacts.antigravityQuota = reading;
-  return reading;
+  return withMeterTones(reading, loadSettings().thresholds);
 });
 
 // ipcMain.handle('sb:antigravity', () => antigravityPresence());
 // With where Accounts shows it: a card only when it is installed or signed in.
-ipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));
+// ipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));
+// `fresh` from the Install CLI wait, which must see the CLI the moment the installer is done.
+// ipcMain.handle('sb:antigravity', async (_e, opts) => antigravityForWindow(await antigravityPresence({ fresh: opts?.fresh === true })));
+// The page asks for these two only while it waits for a change Switchboard does not make
+// itself (a sign-in landing in a vendor's keyring, a CLI an installer put on PATH, a plan
+// the desktop app read), and draws Accounts again the moment one shows. A drawing begun
+// before this read may have read the old state, and no write of Switchboard's ends its
+// sharing, so it is dropped here: the redraw that follows gets a drawing of its own.
+ipcMain.handle('sb:antigravity', async (_e, opts) => {
+  const presence = await antigravityPresence({ fresh: opts?.fresh === true });
+  stateDrawings.drop();
+  return antigravityForWindow(presence);
+});
 
-ipcMain.handle('sb:presence', () => detectPresence());
+// ipcMain.handle('sb:presence', () => detectPresence());
+ipcMain.handle('sb:presence', async () => {
+  const tools = await detectPresence();
+  stateDrawings.drop();
+  return tools;
+});
 
 ipcMain.handle('sb:terminals', async () => {
   const activeHomes = {};
@@ -3142,7 +3259,8 @@ ipcMain.handle('sb:quota', async (_e, accountId, force = false) => {
   // rather than waiting for the next cache-only tray pass or asking the provider again.
   trayFacts.quotas = { ...trayFacts.quotas, [account.id]: result };
   refreshTray();
-  return result;
+  // Each meter carries its colour from the person's warning levels (core/hooks.js).
+  return withMeterTones(result, loadSettings().thresholds);
 });
 
 ipcMain.handle('sb:setUsageSource', async (_e, accountId) => {

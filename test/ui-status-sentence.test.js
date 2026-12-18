@@ -117,7 +117,7 @@ test('Health puts its billing checks under "Billing" with the line that says wha
     { id: 'billing-override', level: 'ok', title: 'No API key is set that would bill Claude Code per use', detail: 'd' },
     { id: 'cred-claude-work', level: 'ok', title: 'Claude Code Work is signed in', detail: 'd' },
   ];
-  const p = loadPage(['MARK', 'healthCheckRow', 'classifyDoctorCheck', 'revealPendingCheck', 'renderHealth'], ['renderHealth'], {
+  const p = loadPage(['MARK', 'healthCheckRow', 'classifyDoctorCheck', 'revealPendingCheck', 'healthGroupPill', 'renderHealth'], ['renderHealth'], {
     roots: [panel],
     lets: { pendingCheck: null },
     globals: {
@@ -139,8 +139,15 @@ test('Health puts its billing checks under "Billing" with the line that says wha
   assert.match(card.children[1].children[1].children[1].innerHTML, /^No API key is set that would bill Claude Code per use/);
 });
 
-test('the status sentence sits between the tab strip and the messages, in the flow of the window', () => {
-  assert.match(HTML, /<\/div>\n {2}<div class="status-line" id="statusLine" role="status" hidden><\/div>\n {2}<div class="notices" id="notices"/);
+test('the status sentence sits between the tab strip and the scrolling page, in the flow of the window, with an edge a scrolled page slides under', () => {
+  assert.match(HTML, /<\/div>\n {2}<div class="status-line" id="statusLine" role="status" hidden><\/div>\n {2}<div class="notices" id="notices" aria-live="polite"><\/div>\n {2}<div class="page" id="page">/);
+  // The sentence is the one fixed line under the strip: drawn on the strip's own background
+  // with a bottom edge, so a page that scrolls is never cut off flush under loose text.
+  const rule = HTML.match(/\n  \.status-line\{([^}]*)\}/)[1];
+  assert.match(rule, /background:var\(--card\)/);
+  assert.match(rule, /border-bottom:1px solid var\(--line\)/);
+  assert.match(HTML, /\n  \.page\{[^}]*overflow-y:auto/, 'and everything under it scrolls as one page');
+  assert.doesNotMatch(HTML.match(/\n  \.panel\{([^}]*)\}/)[1], /overflow-y/, 'a page does not scroll on its own inside it');
   assert.ok(lift('drawStatusLine').includes("box.className = 'status-line ' + statusTone(view.tone);"));
 });
 

@@ -62,7 +62,7 @@ const CLIENTS = [
   { id: 'codex', name: 'Codex', canRemove: true },
 ];
 
-const rowParts = ['MARK', 'MCP_CHIP', 'mcpStillOn', 'mcpWhyNotAddable', 'mcpRemoveQuestion', 'mcpDisableQuestion', 'mcpClientNames', 'mcpError', 'mcpToggle', 'mcpChip', 'mcpProviderControl', 'mcpToolTicks', 'mcpAddControl', 'mcpWhere', 'mcpDetailsItem', 'mcpActionsLabel', 'mcpRowLevel', 'mcpRow'];
+const rowParts = ['MARK', 'CARD_CHEVRON', 'foldToggle', 'MCP_CHIP', 'mcpStillOn', 'mcpWhyNotAddable', 'mcpRemoveQuestion', 'mcpDisableQuestion', 'mcpClientNames', 'mcpError', 'mcpToggle', 'mcpChip', 'mcpProviderControl', 'mcpToolTicks', 'mcpAddControl', 'mcpWhere', 'mcpDetailsItem', 'mcpActionsLabel', 'mcpRowLevel', 'mcpRow'];
 // const loadRow = () => load(rowParts, ['mcpRow', 'mcpChip', 'mcpProviderControl', 'mcpWhyNotAddable', 'mcpToggle', 'mcpClientNames', 'mcpDisableQuestion', 'mcpRemoveQuestion']);
 // Core sends every row with its colour (core/mcp.js mcpRowState); the rows here are given it
 // the same way, so the page draws what core decided.
@@ -75,8 +75,10 @@ const loadRow = () => {
 /** The words a row shows, buttons included. */
 function readRow(row) {
   const text = row.children.map((c) => c.innerHTML || '').join(' ');
-  const buttons = row.children.filter((c) => c.tag === 'button');
-  return { text, buttons };
+  // The row's buttons stand on their own line under its words (mcp-row-actions).
+  const acts = row.children.find((c) => c.className === 'mcp-row-actions');
+  const buttons = [...row.children, ...(acts?.children ?? [])].filter((c) => c.tag === 'button');
+  return { text, buttons, acts };
 }
 
 test('a server found in a tool config says what it runs, not "undefined"', () => {
@@ -172,6 +174,16 @@ test('Remove is offered only for a server added by hand', () => {
   assert.ok(!theirs.buttons.some((b) => b.innerHTML === 'Remove'), 'nothing to remove for a catalogue entry');
 });
 
+test('an MCP row\'s buttons stand on a line of their own under its words, so the words have the row\'s whole width', () => {
+  const { mcpRow } = loadRow();
+  const row = mcpRow({ name: 'sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, cannot: {}, state: { claude: 'off', codex: 'off' } }, CLIENTS, () => {}, { forgettable: true });
+  assert.deepEqual(row.children.map((c) => c.className), ['hi', 'hm', 'mcp-row-actions'], 'the mark, the words, then the buttons, last');
+  const { acts } = readRow(row);
+  assert.deepEqual(acts.children.map((c) => c.className), ['mcp-add', 'btn ghost danger']);
+  const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+  assert.match(css, /\n  \.hc > \.mcp-row-actions\{flex:1 1 100%;/, 'a whole line of the row');
+});
+
 // Removing a server that Switchboard could not have added is a one-way door: it has no
 // address to register, so it exists only because the client itself was set up with it.
 test('removing a server that cannot be put back says so', () => {
@@ -195,8 +207,10 @@ test('the mark on an active row is a switch, and says which way it is set', () =
   const { mcpRow } = loadRow();
   const row = mcpRow({ name: 'MCP_DOCKER', command: 'docker', addable: false, state: { claude: 'on' } }, CLIENTS, () => {}, { togglable: true });
   const mark = row.children[0];
-  assert.equal(mark.tag, 'button');
-  assert.equal(mark.attrs['aria-pressed'], 'true');
+  assert.equal(mark.tag, 'input', 'the window\'s on/off switch, not the round mark a state is drawn with');
+  assert.equal(mark.className, 'sw');
+  assert.equal(mark.attrs.role, 'switch');
+  assert.equal(mark.checked, true);
   assert.ok(mark.title.includes('off in every tool'), 'so a click is not a surprise');
 });
 
@@ -211,8 +225,8 @@ test('a switched-off row can be switched back on, and says where it will go', ()
     state: {},
   }, CLIENTS, () => {}, { togglable: true });
   const mark = row.children[0];
-  assert.equal(mark.tag, 'button');
-  assert.equal(mark.attrs['aria-pressed'], 'false');
+  assert.equal(mark.tag, 'input');
+  assert.equal(mark.checked, false);
   assert.ok(mark.title.includes('back on'));
   assert.ok(row.className.includes('off'), 'and it does not look like a running server');
   const text = row.children.map((c) => c.innerHTML || '').join(' ');
@@ -237,7 +251,7 @@ test('a row switched off here but still on in a client says so instead of lookin
   const text = row.children.map((c) => c.innerHTML || '').join(' ');
   assert.ok(text.includes('Switched off here, but still on in Claude Code'), 'naming the client that still has it');
   const mark = row.children[0];
-  assert.equal(mark.tag, 'button');
+  assert.equal(mark.tag, 'input');
   assert.ok(mark.title.includes('back on in every tool'), 'and the mark says what pressing it will do');
 });
 
@@ -332,10 +346,10 @@ test('a server no tool has yet offers Add to my tools, with a small Choose tools
   const row = mcpRow({ name: 'sentry', url: 'https://mcp.sentry.dev/mcp', addable: true, cannot: {}, state: { claude: 'off', codex: 'off' } }, CLIENTS, () => {}, { showCategory: true });
   const buttons = findAll(row, (n) => n.tag === 'button');
   const add = buttons.find((b) => b.innerHTML === 'Add to my tools');
-  const choose = buttons.find((b) => b.innerHTML === 'Choose tools');
+  const choose = buttons.find((b) => b.children?.[0]?.innerHTML === 'Choose tools');
   assert.ok(add && choose, 'both are on the row');
   assert.equal(add.className, 'btn', 'outlined, because Browse repeats it on every row');
-  assert.equal(choose.className, 'linkbtn', 'the smaller one beside it');
+  assert.equal(choose.className, 'fold', 'the smaller one beside it, the one fold control');
   assert.ok(!buttons.some((b) => /primary/.test(b.className)), 'no filled blue on a row');
   assert.ok(!buttons.some((b) => /On in/.test(b.innerHTML)), 'the list of tools waits until a tool has it');
 });

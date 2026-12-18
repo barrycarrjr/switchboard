@@ -43,6 +43,9 @@ the window, the Usage Monitor, the tray or a notice. It checks:
   retired helper cannot keep a one line counted as drawn after nothing draws it. Three
   older ones that were already uncalled before the redesign (barClass, mcpChip and
   customizationClientChip) are named in the test and let stay.
+- That each one line in the tables below is in plain sight: one found only inside a long
+  explanation the window folds under "How this works" (or another fold title) counts as not
+  shown, so folding a promised line fails the check.
 
 It reads words between tags, the title, placeholder, aria-label and alt attributes, and
 string literals that read like words. It leaves alone ids, class names, function names,
@@ -138,7 +141,7 @@ It does not check:
 | The two usage windows | new terminals; five-hour limit; week (on a meter: Five-hour, Week (all models), Gemini (five-hour), Claude & GPT (week)) | Not shown: this row records a change of words rather than a thing to explain. Each of the three names is used where it applies, and the word session is used for neither. | 5h, wk (the tray's short hover text keeps these too, because Windows gives it about 127 characters) |
 | How much is used | usage limit, LIMIT REACHED, NEARLY AT LIMIT | Not shown: each card's meters say it with their own numbers and reset times. The line would be: How much of the plan's limit is used, and when it resets. | quota |
 | Billing by use | Pay per use (API key), Spending limit, Set spending limit (a switching list row says "Pay per use (API key) · Spending limit $5", or "No spending limit, so this row is skipped" with Set spending limit; the add form offers "Pay per use (API key, needs a spending limit)") | Not shown: each row says its own billing and spending limit. The line would be: Billed for what you use, not by a monthly plan. Switchboard skips the row until a spending limit above zero is set. | metered, budget |
-| The panel one tray click opens | Usage Monitor (footer: "Updated 11:47 AM. To switch accounts, open Switchboard."; a meter's reset reads "Resets Sun 5:45 PM"; at the right end of an account card on the switching list "next" or "then" after the account new terminals use, which alone is marked NEW TERMINALS whether or not it is on the list, only while Switch automatically is on and the tool is on the switching list; nothing for a tool with one account, and nothing while new terminals use a folder that is none of the accounts) | The small panel that one click on the tray icon opens. It shows usage and changes nothing. | |
+| The panel one tray click opens | Usage Monitor (footer: "Updated 11:47 AM." beside Switching list and Open Switchboard; a meter's reset reads "Resets Sun 5:45 PM"; at the right end of an account card on the switching list "next" or "then" after the account new terminals use, which alone is marked NEW TERMINALS whether or not it is on the list, only while Switch automatically is on and the tool is on the switching list; nothing for a tool with one account, and nothing while new terminals use a folder that is none of the accounts) | The small panel that one click on the tray icon opens. It shows usage and changes nothing. | |
 | Taking something off a list | Remove (and Cancel key for an access key) | Not shown: Remove sits in each card's and each switching list row's "..." menu, and each confirm box says what goes (below). The line would be: Takes it off Switchboard's list. Where something else goes with it, a confirm box says what. | unregister, forget |
 | Signing in once more | Sign in again (Sign in when it is not signed in); the card that waits for the sign-in says "Waiting for you to sign in to Work in the terminal that just opened.", and after five minutes "Not signed in to Work yet." when the account reads as signed out, "Switchboard has not seen a sign-in to Work yet." when its sign-in cannot be read, or "Switchboard has not seen a new sign-in to Work yet." after Sign in again on an account that was signed in (that one wins, whatever its sign-in reads now) | Not shown: it is a button on a card that needs it and in the "..." menu otherwise. The line would be: Opens the tool's own sign-in for this account. | |
 | More on a card | Show details, Hide details (for every card at once), Details (on each card) | Not shown: the Details button opens the card in place, which says it. The line would be: Opens a card to show its sign-in and extra usage. | |
@@ -180,6 +183,20 @@ list), Name, Address or command and Extra arguments (optional) (an MCP server of
 Short name and What it does (a new skill), Name, Prompt to run and How often (a scheduled
 prompt), Name and Text in its command line (a background program), Repository (where
 updates come from).
+
+On the pages named here, the one line that explains a section is drawn whole and in plain
+sight just under the content it explains, not above it, so the page opens on its first card
+or row: the note about
+accounts under the cards on Accounts; "A tool is an AI coding program ..." under the
+installed tools on Command-line tools, before the tools that are not installed; "Qwen coding
+models ..." under the Ollama server section on Local models; "The instructions each AI tool
+reads ..." at the end of the Shared rules section on Rules; "Connections that let an AI tool
+use another service ..." under the list on MCP servers; and on the Switching list "The
+accounts Switchboard may move work between or lend ..." (after "You may not need this yet.
+..." on an empty list) under the add button, above the foot. A heading that carries a count
+and each tab's purpose line stay above the content. Other sections (Browse, Service status,
+Skills, Background programs, and the later sections of Local models) still draw their one
+line above their content. `test/ui-calm-top.test.js` holds each named page to it.
 
 One status sentence sits under the tab strip, at the top of the Usage Monitor and first in
 the tray hover text, decided in one place so the three never disagree: "Nothing needs you.

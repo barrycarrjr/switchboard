@@ -86,7 +86,7 @@ function load() {
     setWatchMode: async (mode) => { calls.push(['setWatchMode', mode]); return { ok: true, mode }; },
     setNotifySettings: async (opts) => { calls.push(['setNotifySettings', opts]); return { ok: true }; },
   };
-  const names = ['el', 'esc', 'themeChoiceStep', 'everydayCard', 'warningLevel', 'chooseWatchMode', 'runOutRow', 'runOutChoiceGroup', 'foldRow', 'alertsFoldOpen'];
+  const names = ['el', 'esc', 'themeChoiceStep', 'everydayCard', 'warningLevel', 'chooseWatchMode', 'runOutRow', 'runOutChoiceGroup', 'CARD_CHEVRON', 'foldToggle', 'foldRow', 'alertsFoldOpen'];
   const src = `${names.map((n) => lift(n)).join('\n')}\nreturn { ${names.join(', ')} };`;
   const document = { createElement };
   const api = new Function('document', 'sb', 'toast', 'refreshEverydayCard', 'renderAccounts', src)(document, sb, (m) => toasts.push(m), () => {}, () => {});
@@ -189,17 +189,17 @@ test('on Alerts, Send to Slack and Run a command fold behind one row that opens 
   const { foldRow, alertsFoldOpen } = load();
   assert.equal(alertsFoldOpen({ webhookUrl: null, command: null }), false);
   assert.equal(alertsFoldOpen({ webhookUrl: null, command: 'node alert.js' }), true, 'a saved alert is never hidden');
-  const { toggle, list } = foldRow(false, { closedLabel: '+ Send to Slack or run a command', openLabel: 'Hide Send to Slack and Run a command' });
+  const { toggle, list } = foldRow(false, { label: 'Send to Slack or run a command' });
   assert.equal(list.classList.contains('open'), false);
-  assert.equal(toggle.textContent, '+ Send to Slack or run a command');
+  assert.equal(toggle.children[0].innerHTML, 'Send to Slack or run a command');
   toggle.click();
   assert.equal(list.classList.contains('open'), true);
   assert.equal(toggle.attrs['aria-expanded'], 'true');
-  assert.equal(toggle.textContent, 'Hide Send to Slack and Run a command');
+  assert.equal(toggle.children[0].innerHTML, 'Send to Slack or run a command', 'the same label open: the chevron turns');
   // The warning levels are not on Alerts any more: they moved to the Everyday settings card.
   const alerts = lift('renderAlerts');
   assert.doesNotMatch(alerts, /thresholds|warning \(%\)/i, 'Alerts neither shows nor saves the warning levels');
-  assert.match(alerts, /foldRow\(alertsFoldOpen\(notifyState\)/);
+  assert.match(alerts, /foldRow\(alertsFoldOpen\(notifyState\), \{ label: 'Send to Slack or run a command' \}\)/);
 });
 
 test('the Usage Monitor shows the setting as a link to Settings, General, and still changes nothing itself', () => {
@@ -210,14 +210,18 @@ test('the Usage Monitor shows the setting as a link to Settings, General, and st
   assert.doesNotMatch(MONITOR, /setWatchMode|setStartWithWindows/, 'the panel never writes either setting');
   assert.doesNotMatch(MONITOR, /flyout-mode|watchBadge/, 'the rounded label that did nothing is gone');
   // No test can draw the stylesheet, so its rules for the link are pinned whole: a link
-  // coloured and underlined as one, in two lines, with a focus ring. A line wraps only when
-  // the setting's name does not fit beside the window buttons, rather than pushing them past
-  // the edge.
-  const css = MONITOR.slice(MONITOR.indexOf('  .mode-link {'), MONITOR.indexOf('  .win-controls {'));
+  // coloured and underlined as one, on one line of its own under the title bar (beside the
+  // title and the window buttons it ran to three lines), with a focus ring.
+  assert.ok(MONITOR.indexOf('<div class="mode-row"><button type="button" class="mode-link" id="watchLink">') > MONITOR.indexOf('</div>', MONITOR.indexOf('<div class="head-right">')), 'under the title bar, not in it');
+  const css = MONITOR.slice(MONITOR.indexOf('  .mode-row {'), MONITOR.indexOf('  .win-controls {'));
   assert.equal(css, [
+    '  .mode-row {',
+    '    flex-shrink: 0;',
+    '    padding: var(--sp-4) var(--sp-6) 0;',
+    '  }',
     '  .mode-link {',
     '    font: inherit;',
-    '    font-size: 0.76rem;',
+    '    font-size: var(--fs-sm);',
     '    line-height: 1.4;',
     '    color: var(--accent);',
     '    background: none;',
@@ -226,18 +230,17 @@ test('the Usage Monitor shows the setting as a link to Settings, General, and st
     '    text-align: left;',
     '    white-space: normal;',
     '    min-width: 0;',
-    '    align-self: center;',
-    '    margin-right: 6px;',
     '    cursor: pointer;',
     '  }',
-    '  .mode-link .ml-line { display: block; }',
+    '  .mode-link .ml-line { display: inline; }',
+    '  .mode-link .ml-line + .ml-line { margin-left: var(--sp-2); }',
     '  .mode-link .ml-text { text-decoration: underline; text-underline-offset: 3px; }',
     '  .mode-link .ml-change { white-space: nowrap; }',
     '  .mode-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }',
     '  .mode-link svg {',
     '    width: 11px;',
     '    height: 11px;',
-    '    margin-left: 3px;',
+    '    margin-left: var(--sp-1);',
     '    vertical-align: -1.5px;',
     '    stroke: currentColor;',
     '    fill: none;',
@@ -255,7 +258,7 @@ test('the Usage Monitor shows the setting as a link to Settings, General, and st
  * remember sizes are stood in for; the ones that draw (renderMeter and what it uses) are
  * the page's own.
  */
-function paintMonitor(model) {
+function paintMonitor(model, { flyoutResize = null, shellRows = null, bodyHeight = 0 } = {}) {
   const make = (tag, id = '') => {
     const node = {
       tag,
@@ -286,9 +289,15 @@ function paintMonitor(model) {
     return node;
   };
   const byId = Object.fromEntries(['shell', 'watchLink', 'btnPin', 'btnMax', 'maxIcon', 'btnDock', 'footNote', 'body'].map((id) => [id, make(id === 'watchLink' ? 'button' : 'div', id)]));
+  if (shellRows) {
+    // The panel's fixed rows by height, with the body in its place among them.
+    byId.body.scrollHeight = bodyHeight;
+    byId.shell.children = shellRows.map((h) => (h === 'body' ? byId.body : Object.assign(make('div'), { offsetHeight: h })));
+  }
   const document = { createElement: (tag) => make(tag), createTextNode: (text) => Object.assign(make('#text'), { _html: String(text) }), getElementById: (id) => byId[id] ?? null, querySelector: () => null };
   const sb = { trayFlyoutState: async () => model, flyoutAction: (action) => { (paintMonitor.actions ||= []).push(action); } };
-  const names = ['esc', 'defaultRowWeight', 'barTone', 'formatResetInfo', 'renderMeter', 'toneClass', 'badgeNode', 'noteChipNode', 'footNoteText', 'statusLineNode', 'statusShown', 'keptStatusLine', 'paint'];
+  if (flyoutResize) sb.flyoutResize = flyoutResize;
+  const names = ['esc', 'defaultRowWeight', 'barTone', 'formatResetInfo', 'renderMeter', 'toneClass', 'badgeNode', 'noteChipNode', 'footNoteText', 'statusLineNode', 'statusShown', 'keptStatusLine', 'openingHeight', 'paint'];
   const src = `${names.map((n) => lift(n, MONITOR)).join('\n')}\nreturn paint();`;
   const standIns = {
     hideAccountHover: () => {},
@@ -314,7 +323,7 @@ const MONITOR_MODEL = {
   providers: [{ id: 'claude', name: 'Claude Code', summary: 'Two accounts', accounts: [{ label: 'Main', rank: 1, active: true, session: { usedPercent: 42 }, week: { usedPercent: 10 } }] }],
 };
 
-test('the Usage Monitor draws "When an account runs out" as a link in two lines naming the choice, then the usage', async () => {
+test('the Usage Monitor draws "When an account runs out" as one link naming the choice, then the usage', async () => {
   const page = await paintMonitor(MONITOR_MODEL);
   assert.equal(monitorOutline(page.watchLink), [
     'button#watchLink',
@@ -351,9 +360,10 @@ test('the Usage Monitor starts with the same status sentence, and Show opens Swi
   assert.notEqual(none.body.children[0].className.split(' ')[0], 'status-line', 'no sentence sent, none drawn');
 });
 
-test('the Usage Monitor footer says when it was drawn and where accounts are switched', async () => {
+test('the Usage Monitor footer says when it was drawn in one short line, beside the buttons that open the window', async () => {
   const page = await paintMonitor(MONITOR_MODEL);
-  assert.match(page.footNote.textContent, /^Updated \d{1,2}:\d{2}( [AP]M)?\. To switch accounts, open Switchboard\.$/);
+  assert.match(page.footNote.textContent, /^Updated \d{1,2}:\d{2}( [AP]M)?\.$/);
+  assert.match(MONITOR, /<button class="btn primary" id="btnOpen">Open Switchboard<\/button>/, 'Open Switchboard says where accounts are switched');
   assert.doesNotMatch(MONITOR, /Read-only/, 'the old wording is gone from the panel');
 });
 
@@ -400,20 +410,33 @@ test('a reset time is worded by core, the way the Switching list words it, and k
   assert.doesNotMatch(lift('formatResetInfo', MONITOR), /toLocale/, 'the panel words no time itself');
 });
 
-const monitorFit = () => new Function(`${lift('largestFittingScale', MONITOR)}\n${lift('labelsOnOneLine', MONITOR)}\nreturn { largestFittingScale, labelsOnOneLine };`)();
+test('the Usage Monitor keeps every card at its natural height and its text at its normal size, at its own size and maximised', () => {
+  // Every size in a card is a plain step of the scale: nothing multiplies a font size, a
+  // padding, a bar or a mark by a factor set while the panel runs.
+  const rules = rulesOf(styleOf(pageText('monitor')));
+  const scaled = rules.flatMap((r) => Object.entries(r.decls).filter(([, v]) => /var\(--(row|bar|pad|head)-scale/.test(v)).map(([k, v]) => `${r.head} {${k}:${v}}`));
+  assert.deepEqual(scaled, [], 'no size grows with the room the panel has');
+  const meters = rules.find((r) => r.head === '.meters');
+  assert.notEqual(meters.decls['justify-content'], 'space-evenly', 'the meters sit at the top of their card, not spread over a stretched one');
+  // And updateRowScales, run on a maximised panel with room to spare, stretches nothing.
+  const group = { dataset: { meters: '2' }, style: { setProperty(k, v) { this[k] = v; } }, clientWidth: 1200, clientHeight: 900, querySelector: () => ({ clientWidth: 1200, clientHeight: 860 }), querySelectorAll: () => [{ clientWidth: 600 }] };
+  const classes = new Set();
+  const body = { clientHeight: 900, classList: { add: (...c) => c.forEach((x) => classes.add(x)), remove: (...c) => c.forEach((x) => classes.delete(x)) } };
+  const shell = { classList: { contains: (c) => c === 'maximized' } };
+  const document = { getElementById: (id) => ({ body, shell })[id], querySelectorAll: () => [group] };
+  const src = ['naturalGroupMetrics', 'largestFittingScale', 'labelsOnOneLine', 'updateRowScales'].map((n) => lift(n, MONITOR)).join('\n');
+  new Function('document', `${src}\nupdateRowScales();`)(document);
+  assert.deepEqual([...classes], [], 'the panel does not fill its height or offer the row resizer');
+  for (const k of ['--row-scale', '--bar-scale', '--pad-scale', '--head-scale']) {
+    assert.ok(group.style[k] === undefined || Number(group.style[k]) === 1, `${k} stays at its normal size`);
+  }
+});
 
-test('the cards grow their text only as far as every reset time still fits beside its name', () => {
-  const { largestFittingScale, labelsOnOneLine } = monitorFit();
-  const got = largestFittingScale(1.9, (scale) => scale <= 1.3);
-  assert.ok(got <= 1.3 && got > 1.25, String(got));
-  assert.equal(largestFittingScale(1.9, () => false), 1, 'never smaller than the normal size');
-  assert.equal(largestFittingScale(0.5, () => true), 1);
-  assert.equal(largestFittingScale(1.4, () => true), 1.4, 'room enough: as large as the card asked for');
-  const top = (leftTop, rightTop) => ({ querySelector: (sel) => ({ offsetTop: sel === '.meter-left' ? leftTop : rightTop }) });
-  assert.equal(labelsOnOneLine({ querySelectorAll: () => [top(10, 10), top(40, 41)] }), true);
-  assert.equal(labelsOnOneLine({ querySelectorAll: () => [top(10, 10), top(40, 58)] }), false, 'a reset time pushed under its name');
-  // updateRowScales takes the text size from it, set on the group as it measures.
-  assert.ok(lift('updateRowScales', MONITOR).includes('const textScale = largestFittingScale(rowScale, (scale) => {'));
+test('the Usage Monitor asks for room for every fixed row it draws, the run-out link included, so the last card is never cut', async () => {
+  const asked = [];
+  // Title bar 40, the run-out link's row 28, the body, the footer 50; the cards need 632.
+  await paintMonitor({ ...MONITOR_MODEL, maximized: false }, { flyoutResize: (h) => asked.push(h), shellRows: [40, 28, 'body', 50], bodyHeight: 632 });
+  assert.deepEqual(asked, [40 + 28 + 50 + 632 + 4]);
 });
 
 test('a meter\'s labels are never cut and never broken inside, in the Usage Monitor', () => {
@@ -423,6 +446,36 @@ test('a meter\'s labels are never cut and never broken inside, in the Usage Moni
   assert.equal(rule('.meter-right').decls['white-space'], 'nowrap');
   assert.equal(rule('.meter-right').decls['text-overflow'], undefined, 'no three dots');
   assert.equal(rule('.meter-right').decls.overflow, undefined);
+});
+
+// test('the Usage Monitor draws an account\'s colour square first and keeps its space for an account with no colour, so the names line up', async () => {
+test('the Usage Monitor draws an account\'s colour square first and keeps its space for an account with no colour beside a coloured one, so the names line up', async () => {
+  const model = { ...MONITOR_MODEL, providers: [{ ...MONITOR_MODEL.providers[0], accounts: [
+    { label: 'Main', rank: 1, active: true, color: '#2563eb' },
+    { label: 'Spare', rank: 2 },
+  ] }] };
+  const page = await paintMonitor(model);
+  const ids = [];
+  const walk = (n) => { if (/\bacct-id\b/.test(n.className)) ids.push(n); n.children.forEach(walk); };
+  walk(page.body);
+  assert.equal(ids.length, 2);
+  const firstTwo = (n) => n.children.slice(0, 2).map((c) => c.className);
+  assert.deepEqual(firstTwo(ids[0]), ['dot', 'acct-label'], 'the square, then the name');
+  assert.deepEqual(firstTwo(ids[1]), ['dot no-color', 'acct-label'], 'the same space, drawn empty');
+  const rule = rulesOf(styleOf(pageText('monitor'))).find((r) => r.selectors.includes('.dot.no-color'));
+  assert.equal(rule?.decls.visibility, 'hidden');
+});
+
+test('the Usage Monitor keeps no empty square in a tool where no account has a colour, so each name starts flush with its meters', async () => {
+  const model = { ...MONITOR_MODEL, providers: [{ ...MONITOR_MODEL.providers[0], accounts: [
+    { label: 'Main', rank: 1, active: true },
+    { label: 'Spare', rank: 2 },
+  ] }] };
+  const page = await paintMonitor(model);
+  const ids = [];
+  const walk = (n) => { if (/\bacct-id\b/.test(n.className)) ids.push(n); n.children.forEach(walk); };
+  walk(page.body);
+  assert.deepEqual(ids.map((n) => n.children[0].className), ['acct-label', 'acct-label']);
 });
 
 test('the Usage Monitor draws core\'s badge and chip in core\'s tones: Not signed in amber, LIMIT REACHED red', async () => {

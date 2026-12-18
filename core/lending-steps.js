@@ -308,7 +308,9 @@ function lendingStep(place, { running, scope, rows, approve, t3Ready }) {
     id: 'lending',
     title: '3. Turn lending on',
     done: running && fits,
-    choose: { label: 'Who may connect:', value: scope, choices: WHO_ORDER.map((value) => ({ value, label: LENDING_SCOPE_WORDS[value] })) },
+    // choose: { label: 'Who may connect:', value: scope, choices: WHO_ORDER.map((value) => ({ value, label: LENDING_SCOPE_WORDS[value] })) },
+    // The label is drawn as every field label is, with no colon after it.
+    choose: { label: 'Who may connect', value: scope, choices: WHO_ORDER.map((value) => ({ value, label: LENDING_SCOPE_WORDS[value] })) },
   };
   const lines = [running ? 'Lending is on.' : 'Lending is off.'];
   const placeName = place === 'wsl' ? 'WSL' : 'Another computer';

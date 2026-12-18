@@ -260,7 +260,11 @@ test('Accounts draws the top and the tool lines from those helpers, and main.js 
   // The tool's line now comes inside core's summary (toolSummary), so the separate line is
   // drawn only for a tool with no summary.
   assert.match(render, /const runOutLine = summary \? null : runOutLineFor\(p\);\n\s+if \(runOutLine\) section\.appendChild\(runOutLine\);/);
-  assert.match(render, /if \(top\.accountsNote\) panel\.appendChild\(el\('p', 'panelnote', ACCOUNTS_NOTE\)\);/);
+  // Both of its sentences are one lines the words reference promises in plain sight, so the
+  // note is drawn whole and never folded; it sits under the cards (test/ui-calm-top.test.js).
+  // assert.match(render, /\n  if \(top\.accountsNote\) panel\.appendChild\(el\('p', 'panelnote', ACCOUNTS_NOTE\)\);/);
+  // assert.match(render, /\n  if \(top\.accountsNote\) panel\.appendChild\(el\('p', 'panelnote accounts-note', ACCOUNTS_NOTE\)\);/);
+  assert.match(render, /\n  if \(top\.accountsNote\) panel\.appendChild\(noteUnderContent\(ACCOUNTS_NOTE\)\);/);
   const main = readCode('src', 'main.js');
   const from = main.indexOf('async function stateSnapshot(');
   const snapshot = main.slice(from, main.indexOf('\n}\n', from));

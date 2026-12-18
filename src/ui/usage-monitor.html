@@ -31,6 +31,24 @@
     --bar-track: #e5e7eb;
     --btn-bg: #ffffff;
     --btn-border: #c9ced6;
+    /* A filled button and the text on it, as in the window. */
+    --accent-fill: #0067c0;
+    --on-accent: #ffffff;
+    /* The window's design scale, kept equal to its copy there (test/ui-scale.test.js). */
+    --fs-xs: 11px;
+    --fs-sm: 12px;
+    --fs-md: 13px;
+    --fs-lg: 14px;
+    --fs-xl: 15px;
+    --sp-1: 2px;
+    --sp-2: 4px;
+    --sp-3: 6px;
+    --sp-4: 8px;
+    --sp-5: 12px;
+    --sp-6: 16px;
+    --sp-7: 24px;
+    --btn-h: 32px;
+    --btn-h-sm: 26px;
   }
   @media (prefers-color-scheme: dark) {
     html:not([data-theme="light"]) {
@@ -58,6 +76,7 @@
       --bar-track: #323843;
       --btn-bg: #282c34;
       --btn-border: #3e4451;
+    --accent-fill: #1d5fc4;
     }
   }
   html[data-theme="dark"] {
@@ -85,6 +104,7 @@
     --bar-track: #323843;
     --btn-bg: #282c34;
     --btn-border: #3e4451;
+    --accent-fill: #1d5fc4;
   }
   * { box-sizing: border-box; }
   /* Which state a tone class names, as in the window: core's badge tones (current, warn,
@@ -99,7 +119,7 @@
     height: 100%;
     background: var(--bg2);
     color: var(--ink);
-    font: 14.5px/1.45 "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    font: var(--fs-lg)/1.45 "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
     user-select: none;
     overflow: hidden;
   }
@@ -121,32 +141,31 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 0 0 14px;
+    padding: 0 0 0 var(--sp-5);
     min-height: 40px;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
-    gap: 8px;
+    gap: var(--sp-4);
     flex-shrink: 0;
     -webkit-app-region: drag;
     cursor: grab;
   }
   .flyout-title {
     font-weight: 700;
-    font-size: 0.98rem;
+    font-size: var(--fs-xl);
     white-space: nowrap;
     flex-shrink: 0;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-4);
     min-width: 0;
-    padding: 8px 0;
+    padding: var(--sp-4) 0;
   }
-  /* The window buttons never shrink, but the link beside them may wrap its words, so a
-     long setting name cannot push the close button past the edge. */
+  /* The window buttons never shrink. */
   .head-right {
     display: flex;
     align-items: stretch;
-    gap: 2px;
+    gap: var(--sp-1);
     -webkit-app-region: no-drag;
     flex-shrink: 1;
     min-width: 0;
@@ -154,11 +173,15 @@
   }
   /* "When an account runs out" is a link that opens Settings, General, where it is changed.
      It used to be a rounded label that looked like a button and did nothing. The panel
-     itself still changes nothing. The sentence is too long for one line beside the title
-     and the five marks, so it breaks after the colon. */
+     itself still changes nothing. Beside the title and the window buttons it ran to three
+     lines and squeezed the title bar, so it is one line of its own under the title bar. */
+  .mode-row {
+    flex-shrink: 0;
+    padding: var(--sp-4) var(--sp-6) 0;
+  }
   .mode-link {
     font: inherit;
-    font-size: 0.76rem;
+    font-size: var(--fs-sm);
     line-height: 1.4;
     color: var(--accent);
     background: none;
@@ -167,18 +190,17 @@
     text-align: left;
     white-space: normal;
     min-width: 0;
-    align-self: center;
-    margin-right: 6px;
     cursor: pointer;
   }
-  .mode-link .ml-line { display: block; }
+  .mode-link .ml-line { display: inline; }
+  .mode-link .ml-line + .ml-line { margin-left: var(--sp-2); }
   .mode-link .ml-text { text-decoration: underline; text-underline-offset: 3px; }
   .mode-link .ml-change { white-space: nowrap; }
   .mode-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
   .mode-link svg {
     width: 11px;
     height: 11px;
-    margin-left: 3px;
+    margin-left: var(--sp-1);
     vertical-align: -1.5px;
     stroke: currentColor;
     fill: none;
@@ -236,15 +258,15 @@
     height: 18px;
     background: var(--line);
     align-self: center;
-    margin: 0 2px;
+    margin: 0 var(--sp-1);
   }
   .flyout-body {
     flex: 1;
-    padding: 12px 14px;
+    padding: var(--sp-5) var(--sp-5);
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-4);
     min-height: 0;
   }
   /* The one status sentence (core/attention.js, statusView), the same words as under the
@@ -252,11 +274,11 @@
   .status-line {
     display: flex;
     align-items: flex-start;
-    gap: 7px;
-    font-size: 0.8rem;
+    gap: var(--sp-3);
+    font-size: var(--fs-md);
     line-height: 1.45;
     color: var(--ink);
-    padding: 0 2px;
+    padding: 0 var(--sp-1);
     flex-shrink: 0;
   }
   .status-line i {
@@ -283,48 +305,40 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 8px 11px;
+    gap: var(--sp-4);
+    padding: var(--sp-4) var(--sp-5);
     border-radius: 6px;
     background: var(--warn-bg);
     border: 1px solid var(--warn);
     color: var(--warn);
-    font-size: 0.85rem;
+    font-size: var(--fs-md);
     cursor: pointer;
     flex-shrink: 0;
   }
   .prov-group {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-3);
     flex-shrink: 0;
-    --row-scale: 1;
-    --bar-scale: 1;
-    --pad-scale: 1;
-    --head-scale: 1;
-  }
-  .flyout-body.fill-height .prov-group {
-    flex: var(--prov-weight, 1) 0 var(--base-group-h, auto);
-    min-height: var(--base-group-h, auto);
   }
   .prov-head {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 10px;
-    padding: 0 2px;
+    gap: var(--sp-5);
+    padding: 0 var(--sp-1);
     flex-shrink: 0;
   }
   .prov-name {
     font-weight: 600;
-    font-size: calc(0.78rem * var(--head-scale, 1));
+    font-size: var(--fs-xs);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.055em;
     color: var(--sub);
   }
   .prov-how {
-    font-size: calc(0.74rem * var(--head-scale, 1));
+    font-size: var(--fs-sm);
     color: var(--sub);
     text-align: right;
   }
@@ -333,7 +347,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
     align-items: stretch;
-    gap: 8px;
+    gap: var(--sp-4);
   }
   .acct-row {
     background: var(--bg);
@@ -352,26 +366,26 @@
     box-shadow: inset 3px 0 0 var(--accent);
   }
   .acct-head {
-    padding: calc(10px * var(--pad-scale, 1)) calc(12px * var(--pad-scale, 1)) calc(9px * var(--pad-scale, 1));
+    padding: var(--sp-5) var(--sp-5) var(--sp-4);
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--sp-1);
     flex-shrink: 0;
   }
   .acct-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--sp-4);
     min-width: 0;
   }
   .acct-id {
     display: flex;
     align-items: center;
-    gap: calc(7px * var(--row-scale, 1));
+    gap: var(--sp-3);
     min-width: 0;
     font-weight: 700;
-    font-size: calc(0.94rem * var(--row-scale, 1));
+    font-size: var(--fs-lg);
     line-height: 1.3;
   }
   .acct-label {
@@ -394,8 +408,8 @@
     color: var(--ink);
     border: 1px solid var(--line);
     border-radius: 6px;
-    padding: 5px 9px;
-    font-size: 0.76rem;
+    padding: var(--sp-2) var(--sp-4);
+    font-size: var(--fs-sm);
     font-weight: 500;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
     pointer-events: none;
@@ -407,30 +421,35 @@
     display: block;
   }
   .acct-rank {
-    font-size: calc(0.74rem * var(--row-scale, 1));
+    font-size: var(--fs-sm);
     color: var(--sub);
     font-weight: 600;
     flex-shrink: 0;
   }
   .dot {
-    width: calc(12px * var(--row-scale, 1));
-    height: calc(12px * var(--row-scale, 1));
+    width: 10px;
+    height: 10px;
     border-radius: 2px;
     flex-shrink: 0;
     background: var(--sub);
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
   }
+  /* An account with no colour, in a list where another has one, keeps the square's room and
+     draws nothing in it. */
+  .dot.no-color {
+    visibility: hidden;
+  }
   .acct-badges {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-3);
     flex-shrink: 0;
   }
   .badge {
-    font-size: calc(0.72rem * var(--row-scale, 1));
+    font-size: var(--fs-sm);
     font-weight: 700;
-    padding: calc(2px * var(--pad-scale, 1)) calc(9px * var(--pad-scale, 1));
+    padding: var(--sp-1) var(--sp-4);
     border-radius: 99px;
     letter-spacing: 0.03em;
   }
@@ -462,17 +481,17 @@
     box-sizing: border-box;
     margin: 0;
     flex: 1 0 auto;
-    padding: calc(8px * var(--pad-scale, 1)) calc(12px * var(--pad-scale, 1));
+    padding: var(--sp-4) var(--sp-5);
     background: var(--subtle);
     border-top: 1px solid var(--line);
     border-radius: 0 0 7px 7px;
     display: flex;
     flex-direction: column;
-    justify-content: space-evenly;
+    justify-content: flex-start;
   }
   .meter + .meter {
-    margin-top: calc(8px * var(--pad-scale, 1));
-    padding-top: calc(6px * var(--pad-scale, 1));
+    margin-top: var(--sp-4);
+    padding-top: var(--sp-3);
     border-top: 1px dashed var(--line);
   }
   .meter-top {
@@ -480,52 +499,52 @@
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 8px;
-    font-size: calc(0.76rem * var(--row-scale, 1));
-    margin-bottom: calc(4px * var(--pad-scale, 1));
+    gap: var(--sp-4);
+    font-size: var(--fs-sm);
+    margin-bottom: var(--sp-2);
   }
   /* Each label stays on one line. When there is no room for both on one line, the reset
-     time moves under the name as a whole (the row wraps); the text is never enlarged that
-     far (updateRowScales), and the words are never cut. */
+     time moves under the name as a whole (the row wraps), and the words are never cut. */
   .meter-left {
     font-weight: 600;
     color: var(--ink);
     display: inline-flex;
     align-items: baseline;
-    gap: 4px;
+    gap: var(--sp-2);
     white-space: nowrap;
   }
-  .meter-left.good,
   .meter-left.warn,
-  .meter-left.hot { color: var(--tone); }
+  .meter-left.bad { color: var(--tone); }
   .meter-name {
     color: var(--ink);
     font-weight: 600;
   }
   .meter-right {
-    font-size: calc(0.72rem * var(--row-scale, 1));
+    font-size: var(--fs-sm);
     color: var(--sub);
     white-space: nowrap;
   }
   .bar {
     width: 100%;
-    height: calc(6px * var(--bar-scale, 1));
-    border-radius: calc(3px * var(--bar-scale, 1));
+    height: 6px;
+    border-radius: 3px;
     background: var(--bar-track);
     overflow: hidden;
   }
   .bar > i {
     display: block;
     height: 100%;
-    border-radius: calc(3px * var(--bar-scale, 1));
+    border-radius: 3px;
     background: var(--ok-fill);
     transition: width 0.25s ease;
   }
+  .bar.ok > i,
   .bar.warn > i,
-  .bar.hot > i { background: var(--tone-fill); }
+  .bar.bad > i,
+  .bar.off > i { background: var(--tone-fill); }
   .prov-resizer {
     height: 10px;
-    margin: 1px 0 -3px;
+    margin: var(--sp-1) 0 calc(-1 * var(--sp-1));
     cursor: ns-resize;
     display: none;
     align-items: center;
@@ -552,48 +571,62 @@
     background: var(--accent);
     opacity: 1;
   }
+  /* The note at the left and the buttons at the right, on one row: the note is one short
+     line, and the buttons keep to the right even if the row ever has to wrap. */
   .flyout-foot {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 14px;
+    padding: var(--sp-5) var(--sp-5);
     background: var(--bg);
     border-top: 1px solid var(--line);
-    gap: 8px;
+    gap: var(--sp-4);
     flex-shrink: 0;
   }
   .readonly-note {
-    font-size: 0.8rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: var(--fs-sm);
     color: var(--sub);
   }
   .foot-btns {
     display: flex;
     flex-wrap: wrap;
-    gap: 7px;
+    gap: var(--sp-3);
+    margin-left: auto;
   }
   .btn {
     font: inherit;
-    font-size: 0.8rem;
-    font-weight: 600;
-    padding: 5px 11px;
-    border-radius: 6px;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    line-height: 1.2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-3);
+    min-height: var(--btn-h);
+    box-sizing: border-box;
+    vertical-align: middle;
     border: 1px solid var(--btn-border);
+    border-radius: 6px;
     background: var(--btn-bg);
     color: var(--ink);
+    padding: 0 var(--sp-5);
     cursor: pointer;
+    white-space: nowrap;
   }
   .btn:hover {
     border-color: var(--accent);
     color: var(--accent);
   }
   .btn.primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
+    background: var(--accent-fill);
+    border-color: var(--accent-fill);
+    color: var(--on-accent);
   }
   .btn.primary:hover {
-    color: #fff;
+    color: var(--on-accent);
     filter: brightness(1.08);
   }
 </style>
@@ -605,7 +638,6 @@
       <span>Usage Monitor</span>
     </div>
     <div class="head-right">
-      <button type="button" class="mode-link" id="watchLink">When an account runs out</button>
       <div class="win-controls">
         <button class="win-btn" id="btnDock" title="Dock back above system tray" aria-label="Dock back above system tray" style="display:none">
           <svg viewBox="0 0 16 16"><path d="M8 3v7m0 0L5 7m3 3 3-3M3 13h10"/></svg>
@@ -629,10 +661,11 @@
       </div>
     </div>
   </div>
+  <div class="mode-row"><button type="button" class="mode-link" id="watchLink">When an account runs out</button></div>
   <div class="flyout-body" id="body"></div>
   <div class="flyout-foot">
     <!-- <div class="readonly-note" id="footNote">Read-only &middot; live auto-refresh</div> -->
-    <div class="readonly-note" id="footNote">To switch accounts, open Switchboard.</div>
+    <div class="readonly-note" id="footNote"></div>
     <div class="foot-btns">
       <button class="btn" id="btnLanes">Switching list</button>
       <button class="btn primary" id="btnOpen">Open Switchboard</button>
@@ -704,55 +737,70 @@ function naturalGroupMetrics(g) {
   return { metersCount, baseCardH, gridRows, baseListH, baseGroupH, listEl, firstCard: cards[0] };
 }
 
+/**
+ * The cards keep their natural height and their text its normal size at every panel size,
+ * the Usage Monitor's own and maximised, and the room left over stays empty below the last
+ * card. The panel used to stretch the cards and enlarge their text, bars and padding to fill
+ * spare height, so the calm panel (one account each) drew the largest text of either window
+ * and the same words shrank as soon as another account appeared. The row resizer only ever
+ * shared out that spare height, so it has nothing to do and stays hidden (no can-resize-rows).
+ */
 function updateRowScales() {
   const body = document.getElementById('body');
-  const shell = document.getElementById('shell');
-  const groups = Array.from(document.querySelectorAll('.prov-group'));
-  if (!body || !groups.length) return;
-
-  const metrics = groups.map((g) => ({ g, ...naturalGroupMetrics(g) }));
-  for (const { g, baseGroupH } of metrics) {
-    g.style.setProperty('--base-group-h', `${baseGroupH}px`);
-  }
-  const resizersH = groups.length * 8;
-  const totalNaturalH = metrics.reduce((sum, m) => sum + m.baseGroupH, 0) + Math.max(0, groups.length - 1) * 8 + resizersH + 24;
-  const isMax = Boolean(shell?.classList.contains('maximized'));
-  const hasSurplusSpace = isMax || (body.clientHeight > totalNaturalH + 20);
-
-  if (!hasSurplusSpace) {
-    body.classList.remove('fill-height', 'can-resize-rows');
-    for (const { g } of metrics) {
-      g.style.setProperty('--row-scale', '1');
-      g.style.setProperty('--bar-scale', '1');
-      g.style.setProperty('--pad-scale', '1');
-      g.style.setProperty('--head-scale', '1');
-    }
-    return;
-  }
-
-  body.classList.add('fill-height', 'can-resize-rows');
-  for (const { g, baseCardH, gridRows, listEl, firstCard } of metrics) {
-    const actualListH = listEl?.clientHeight || (g.clientHeight - 28);
-    const perRowCardH = Math.max(baseCardH, (actualListH - Math.max(0, gridRows - 1) * 8) / gridRows);
-    const cardW = firstCard?.clientWidth || g.clientWidth || 360;
-    const ratio = Math.max(1, perRowCardH / baseCardH);
-    const maxScaleByWidth = Math.max(1, Math.min(1.9, cardW / 305));
-    const rowScale = Math.max(1, Math.min(maxScaleByWidth, 1 + Math.max(0, ratio - 1) * 0.48));
-    const barScale = Math.max(1, Math.min(2.7, 1 + Math.max(0, ratio - 1) * 0.72));
-    const padScale = Math.max(1, Math.min(1.85, 1 + Math.max(0, ratio - 1) * 0.42));
-    const headScale = Math.max(1, Math.min(1.35, 1 + Math.max(0, ratio - 1) * 0.22));
-    // g.style.setProperty('--row-scale', rowScale.toFixed(3));
-    g.style.setProperty('--bar-scale', barScale.toFixed(3));
-    g.style.setProperty('--pad-scale', padScale.toFixed(3));
-    g.style.setProperty('--head-scale', headScale.toFixed(3));
-    // The text grows only as far as every reset time still fits beside its meter's name.
-    const textScale = largestFittingScale(rowScale, (scale) => {
-      g.style.setProperty('--row-scale', scale.toFixed(3));
-      return labelsOnOneLine(g);
-    });
-    g.style.setProperty('--row-scale', textScale.toFixed(3));
-  }
+  if (!body) return;
+  body.classList.remove('fill-height', 'can-resize-rows');
 }
+
+// The scaling it replaced, kept as the undo path:
+// function updateRowScalesToFill() {
+//   const body = document.getElementById('body');
+//   const shell = document.getElementById('shell');
+//   const groups = Array.from(document.querySelectorAll('.prov-group'));
+//   if (!body || !groups.length) return;
+//
+//   const metrics = groups.map((g) => ({ g, ...naturalGroupMetrics(g) }));
+//   for (const { g, baseGroupH } of metrics) {
+//     g.style.setProperty('--base-group-h', `${baseGroupH}px`);
+//   }
+//   const resizersH = groups.length * 8;
+//   const totalNaturalH = metrics.reduce((sum, m) => sum + m.baseGroupH, 0) + Math.max(0, groups.length - 1) * 8 + resizersH + 24;
+//   const isMax = Boolean(shell?.classList.contains('maximized'));
+//   const hasSurplusSpace = isMax || (body.clientHeight > totalNaturalH + 20);
+//
+//   if (!hasSurplusSpace) {
+//     body.classList.remove('fill-height', 'can-resize-rows');
+//     for (const { g } of metrics) {
+//       g.style.setProperty('--row-scale', '1');
+//       g.style.setProperty('--bar-scale', '1');
+//       g.style.setProperty('--pad-scale', '1');
+//       g.style.setProperty('--head-scale', '1');
+//     }
+//     return;
+//   }
+//
+//   body.classList.add('fill-height', 'can-resize-rows');
+//   for (const { g, baseCardH, gridRows, listEl, firstCard } of metrics) {
+//     const actualListH = listEl?.clientHeight || (g.clientHeight - 28);
+//     const perRowCardH = Math.max(baseCardH, (actualListH - Math.max(0, gridRows - 1) * 8) / gridRows);
+//     const cardW = firstCard?.clientWidth || g.clientWidth || 360;
+//     const ratio = Math.max(1, perRowCardH / baseCardH);
+//     const maxScaleByWidth = Math.max(1, Math.min(1.9, cardW / 305));
+//     const rowScale = Math.max(1, Math.min(maxScaleByWidth, 1 + Math.max(0, ratio - 1) * 0.48));
+//     const barScale = Math.max(1, Math.min(2.7, 1 + Math.max(0, ratio - 1) * 0.72));
+//     const padScale = Math.max(1, Math.min(1.85, 1 + Math.max(0, ratio - 1) * 0.42));
+//     const headScale = Math.max(1, Math.min(1.35, 1 + Math.max(0, ratio - 1) * 0.22));
+//     // g.style.setProperty('--row-scale', rowScale.toFixed(3));
+//     g.style.setProperty('--bar-scale', barScale.toFixed(3));
+//     g.style.setProperty('--pad-scale', padScale.toFixed(3));
+//     g.style.setProperty('--head-scale', headScale.toFixed(3));
+//     // The text grows only as far as every reset time still fits beside its meter's name.
+//     const textScale = largestFittingScale(rowScale, (scale) => {
+//       g.style.setProperty('--row-scale', scale.toFixed(3));
+//       return labelsOnOneLine(g);
+//     });
+//     g.style.setProperty('--row-scale', textScale.toFixed(3));
+//   }
+// }
 
 function attachRowResizer(group, getGroups) {
   const handle = document.createElement('div');
@@ -871,10 +919,17 @@ if (typeof sb !== 'undefined') {
   if (sb.onThemeChanged) sb.onThemeChanged(applyFlyoutTheme);
 }
 
-function barTone(pct) {
-  if (pct >= 90) return 'hot';
-  if (pct >= 70) return 'warn';
-  return 'good';
+// function barTone(pct) {
+//   if (pct >= 100) return 'hot';
+//   if (pct >= 80) return 'warn';
+//   return 'good';
+// }
+// The meter's colour is the one core sent with it (core/hooks.js meterTone, from the
+// person's own warning level for that window), the same as the window's meters. A meter
+// with no tone is grey, never a colour the panel guessed.
+function barTone(win) {
+  const tone = win?.tone;
+  return tone === 'ok' || tone === 'warn' || tone === 'bad' ? tone : 'off';
 }
 
 function formatResetInfo(win, now = Date.now()) {
@@ -946,8 +1001,11 @@ function noteChipNode(a) {
 }
 
 /** The footer line: when the panel was drawn, and where accounts are switched. */
+// The note is one short line, so it shares the footer row with the two buttons. The buttons
+// say where accounts are switched.
 function footNoteText(timeStr) {
-  return `Updated ${timeStr}. To switch accounts, open Switchboard.`;
+  // return `Updated ${timeStr}. To switch accounts, open Switchboard.`;
+  return `Updated ${timeStr}.`;
 }
 
 /**
@@ -1030,7 +1088,7 @@ function renderMeter(title, win, now = Date.now()) {
   const rawPct = Math.round(Number(win.usedPercent) || 0);
   const pct = Math.max(0, Math.min(100, rawPct));
   const leftPct = Math.max(0, 100 - rawPct);
-  const tone = barTone(pct);
+  const tone = barTone(win);
   const reached = rawPct >= 100 ? ' &middot; limit reached' : '';
   const resetInfo = formatResetInfo(win, now);
   wrap.innerHTML = `
@@ -1043,6 +1101,21 @@ function renderMeter(title, win, now = Date.now()) {
   return wrap;
 }
 
+/**
+ * The height the panel asks for when it opens at its own size: every fixed row it draws (the
+ * title bar, the run-out link under it, the footer, and any row added later) plus the body's
+ * natural height, so the last card is never cut off under the footer. Adding up named rows
+ * missed the run-out link once it moved to a row of its own, and the panel opened short.
+ */
+function openingHeight(shell, body, naturalBodyH) {
+  let fixed = 0;
+  for (const row of shell?.children ?? []) {
+    if (row !== body) fixed += row.offsetHeight || 0;
+  }
+  // The shell's own edge, top and bottom, and a little room so no scroll bar flickers on.
+  return fixed + naturalBodyH + 4;
+}
+
 async function paint() {
   if (typeof sb === 'undefined' || !sb?.trayFlyoutState) return;
   const model = await sb.trayFlyoutState();
@@ -1053,9 +1126,8 @@ async function paint() {
   if (shell) {
     shell.classList.toggle('maximized', Boolean(model.maximized));
   }
-  // Two lines, broken after the colon, so the title beside it keeps its one line at the
-  // panel's own width of 480 px. The second ends with "Change" and an arrow: the link opens
-  // Settings, General, where the setting is changed.
+  // One line under the title bar, in two parts: the setting's name, then its choice with
+  // "Change" and an arrow. The link opens Settings, General, where the setting is changed.
   const link = document.getElementById('watchLink');
   const lead = document.createElement('span');
   lead.className = 'ml-line';
@@ -1137,14 +1209,20 @@ async function paint() {
     const list = document.createElement('div');
     list.className = 'acct-list';
     let maxMeters = 1;
+    // An account with no colour keeps the square's room only when another account in this
+    // tool's list has a colour, so the names line up with each other then, and otherwise
+    // start flush with the meters under them.
+    const keepDotSpace = (p.accounts ?? []).some((a) => a.color);
     for (const a of (p.accounts ?? [])) {
       const row = document.createElement('div');
       row.className = 'acct-row' + (a.active ? ' active' : '');
-      if (a.color) {
-        row.style.boxShadow = a.active
-          ? `inset 3px 0 0 var(--accent), inset 0 3px 0 ${a.color}`
-          : `inset 0 3px 0 ${a.color}`;
-      }
+      // The account's colour is shown once, as the square before its name (as on the
+      // window's cards), so the card has no coloured top edge of its own.
+      // if (a.color) {
+      //   row.style.boxShadow = a.active
+      //     ? `inset 3px 0 0 var(--accent), inset 0 3px 0 ${a.color}`
+      //     : `inset 0 3px 0 ${a.color}`;
+      // }
 
       const acctHead = document.createElement('div');
       acctHead.className = 'acct-head';
@@ -1160,14 +1238,29 @@ async function paint() {
       if (a.person) {
         bindAccountHover(lbl, a.person);
       }
-      left.appendChild(lbl);
-
-      if (a.color) {
+      // The account's colour is one square before its name, as on the window's cards. An
+      // account with no colour keeps the square's empty space when another account in the
+      // tool's list has a colour (keepDotSpace), so every name in that list starts at the
+      // same place.
+      // if (a.color) {
+      //   const dot = document.createElement('span');
+      //   dot.className = 'dot';
+      //   dot.style.background = a.color;
+      //   left.appendChild(dot);
+      // }
+      // const dot = document.createElement('span');
+      // dot.className = a.color ? 'dot' : 'dot no-color';
+      // if (a.color) dot.style.background = a.color;
+      // else dot.setAttribute('aria-hidden', 'true');
+      // left.appendChild(dot);
+      if (a.color || keepDotSpace) {
         const dot = document.createElement('span');
-        dot.className = 'dot';
-        dot.style.background = a.color;
+        dot.className = a.color ? 'dot' : 'dot no-color';
+        if (a.color) dot.style.background = a.color;
+        else dot.setAttribute('aria-hidden', 'true');
         left.appendChild(dot);
       }
+      left.appendChild(lbl);
 
       // The words and their colour both come from core/tray.js, so a change of wording there
       // can never leave a card without its badge.
@@ -1294,12 +1387,9 @@ async function paint() {
   if (sb.flyoutResize && !model.maximized && !model.userSized && !model.userMoved) {
     body.classList.remove('fill-height', 'can-resize-rows');
     body.style.flex = '0 0 auto';
-    const headEl = document.querySelector('.flyout-head');
-    const footEl = document.querySelector('.flyout-foot');
     const naturalBodyH = body?.scrollHeight || 120;
     body.style.flex = '';
-    const desired = (headEl?.offsetHeight || 42) + naturalBodyH + (footEl?.offsetHeight || 42) + 4;
-    sb.flyoutResize(desired);
+    sb.flyoutResize(openingHeight(document.getElementById('shell'), body, naturalBodyH));
   }
   requestAnimationFrame(updateRowScales);
 }

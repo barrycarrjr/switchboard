@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withoutComments } from '../test-support/code-only.js';
+import { loadPage } from '../test-support/fake-page.js';
 
 /**
  * The window's six tabs: their order and names, the line under the strip that says what
@@ -158,23 +159,29 @@ test('the window asks core whether anything needs the person, over the bridge', 
   assert.match(preload, /attention: \(\) => ipcRenderer\.invoke\('sb:attention'\)/);
   // The answer is core's status sentence, which carries the count and the list as well.
   const handler = main.slice(main.indexOf("ipcMain.handle('sb:attention'"));
-  assert.match(handler.slice(0, 400), /await doctorRuns\.recent\(DOCTOR_REUSE_MS\);\n\s+return statusNow\(\);/);
+  // assert.match(handler.slice(0, 400), /await doctorRuns\.recent\(DOCTOR_REUSE_MS\);\n\s+return statusNow\(\);/);
+  assert.match(handler.slice(0, 400), /await doctorRuns\.whenShown\(\);\n\s+return statusNow\(\);/);
   // The answer is built in core (statusKeeper) from the last run and the facts of the moment.
   const statusNow = main.slice(main.indexOf('function statusNow('));
   assert.match(statusNow.slice(0, 200), /return attention\.answer\(statusFacts\(inputs\)\);/);
   // assert.match(main, /import \{ statusKeeper, trayIconFile \} from '\.\.\/core\/attention\.js';/);
-  assert.match(main, /import \{ keptAnswers, statusKeeper, trayIconFile \} from '\.\.\/core\/attention\.js';/);
+  // assert.match(main, /import \{ keptAnswers, statusKeeper, trayIconFile \} from '\.\.\/core\/attention\.js';/);
+  // assert.match(main, /import \{ keptAnswers, oneRunAtATime, passOneAtATime, statusKeeper, trayIconFile, TRAY_PASS_MS \} from '\.\.\/core\/attention\.js';/);
+  assert.match(main, /import \{ keptAnswers, oneRunAtATime, passOneAtATime, sharedUntilWritten, statusKeeper, trayIconFile, TRAY_PASS_MS \} from '\.\.\/core\/attention\.js';/);
 });
 
 test('the checks run one at a time: Run checks again and the dot share a run that is still working', () => {
   const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   // The keeper runs the checks one at a time (oneRunAtATime inside statusKeeper).
   assert.match(main, /const attention = statusKeeper\(\{ check: runDoctorChecks, extras: statusExtras, facts: \(\) => statusFacts\(\), redraw: \(\) => refresh\(\) \}\);\nconst doctorRuns = attention;/);
-  assert.match(main, /ipcMain\.handle\('sb:doctor', \(_e, opts\) => \(opts\?\.fresh \? doctorRuns\.fresh\(\) : doctorRuns\.run\(\)\)\);/);
+  // assert.match(main, /ipcMain\.handle\('sb:doctor', \(_e, opts\) => \(opts\?\.fresh \? doctorRuns\.fresh\(\) : doctorRuns\.run\(\)\)\);/);
+  // A fresh run also looks at PATH again (forgetInstalledTools) before it starts.
+  assert.match(main, /ipcMain\.handle\('sb:doctor', \(_e, opts\) => \{\n\s+if \(!opts\?\.fresh\) return doctorRuns\.run\(\);\n\s+forgetInstalledTools\(\);\n\s+return doctorRuns\.fresh\(\);\n\}\);/);
   // Run checks again and the redraw after a fix ask for a run that starts after any in progress.
   assert.match(HTML, /run\.addEventListener\('click', \(\) => renderHealth\(\{ fresh: true \}\)\);/);
-  assert.match(HTML, /toast\(r\.did \|\| 'Done\.'\);\n\s+renderHealth\(\{ fresh: true \}\);/);
-  assert.match(main, /ipcMain\.handle\('sb:attention', async \(\) => \{\n\s+await doctorRuns\.recent\(DOCTOR_REUSE_MS\);/);
+  assert.match(HTML, /toast\(r\.did \|\| 'Done\.', 'ok'\);\n\s+renderHealth\(\{ fresh: true \}\);/);
+  // assert.match(main, /ipcMain\.handle\('sb:attention', async \(\) => \{\n\s+await doctorRuns\.recent\(DOCTOR_REUSE_MS\);/);
+  assert.match(main, /ipcMain\.handle\('sb:attention', async \(\) => \{\n\s+await doctorRuns\.whenShown\(\);/);
   assert.equal(main.split('runDoctorChecks(').length - 1, 1, 'nothing but its own definition calls the checks; the shared run is handed the function');
   assert.equal(main.split('runDoctorChecks').length - 1, 2, 'its definition and the one keeper that runs it');
 });
@@ -295,4 +302,34 @@ test('an Appearance choice saves the setting through the bridge, and the arrow k
   assert.match(lift('appearanceCard'), /btn\.addEventListener\('click', \(\) => chooseTheme\(mode\)\);/);
   const step = new Function(`${lift('themeChoiceStep')}\nreturn themeChoiceStep;`)();
   assert.deepEqual(['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Tab', 'Enter'].map(step), [1, 1, -1, -1, 0, 0]);
+});
+
+test('a Health group\'s head says how many of its checks need the person, and nothing when all is fine', () => {
+  const { healthGroupPill } = loadPage(['healthGroupPill'], ['healthGroupPill']);
+  assert.equal(healthGroupPill([{ level: 'ok' }, { level: 'info' }]), null, 'no "All clear": each row already says it is fine');
+  assert.deepEqual(healthGroupPill([{ level: 'warn' }, { level: 'ok' }]), { text: '1 needs you', tone: 'warn' });
+  assert.deepEqual(healthGroupPill([{ level: 'warn' }, { level: 'warn' }]), { text: '2 need you', tone: 'warn' }, 'not "warning(s)"');
+  assert.deepEqual(healthGroupPill([{ level: 'warn' }, { level: 'bad' }]), { text: 'Action needed', tone: 'bad' });
+});
+
+test('Service status says how long ago it checked in minutes, then hours, then days', () => {
+  const realNow = Date.now;
+  const now = Date.UTC(2026, 11, 18, 12, 0);
+  Date.now = () => now;
+  try {
+    const { phRelTime } = loadPage(['phRelTime'], ['phRelTime']);
+    assert.equal(phRelTime(null), 'Not checked yet');
+    assert.equal(phRelTime(now - 20 * 1000), 'Updated just now');
+    assert.equal(phRelTime(now - 5 * 60000), 'Updated 5 min ago');
+    assert.equal(phRelTime(now - 60 * 60000), 'Updated 1 hour ago');
+    assert.equal(phRelTime(now - 5 * 3600000), 'Updated 5 hours ago', 'not "300 min ago"');
+    assert.equal(phRelTime(now - 3 * 86400000), 'Updated 3 days ago');
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('a page opened in place of another starts at its top, and the same page redrawn keeps its place', () => {
+  const open = lift('openTab');
+  assert.ok(open.includes("  if (page && (!wasOn || wasOn.id !== 'tab-' + dest.panel)) page.scrollTop = 0;\n"));
 });

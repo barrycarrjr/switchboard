@@ -4,6 +4,7 @@ import { accountUseOrder, defaultFollowsLanes, ranksByReset, tooFullForDefault }
 import { pct, readable, resetWhen, spentEvidence } from './lanes-util.js';
 import { accountBadge, stateTone } from './state-tones.js';
 import { reportsUsage } from './usage-reading.js';
+import { meterTone } from './hooks.js';
 
 /**
  * What the tray menu says, as data.
@@ -663,6 +664,7 @@ export function trayFlyoutModel({
   locale = undefined,
   antigravityQuota = null,
   status = null,
+  thresholds = undefined,
 } = {}) {
   const warnings = trayWarnings({ accounts, overrideBlocking, strandedProviders, update });
   const modeEntry = WATCH_MODES.find(([id]) => id === watchMode) ?? WATCH_MODES[0];
@@ -688,6 +690,7 @@ export function trayFlyoutModel({
       // The words the Usage Monitor shows after "Resets", from the function the Switching
       // list uses too (resetWhen), so the two never word one reset differently.
       resetText: resetsAt ? resetWhen(resetsAt, now, { locale }) : null,
+      tone: meterTone({ key: kind, usedPercent }, thresholds),
     };
   };
 
@@ -738,6 +741,9 @@ export function trayFlyoutModel({
             resetsAt,
             resetLabel: resetsAt ? whenBack(resetsAt, now, { locale }) : null,
             resetText: resetsAt ? resetWhen(resetsAt, now, { locale }) : null,
+            // The meter's colour from the person's warning level for this window, the rule
+            // the window's meters use too (core/hooks.js meterTone).
+            tone: meterTone({ key: w.key, label: fullLabel, usedPercent }, thresholds),
           };
         });
       if (!measured.length) return [];
@@ -839,6 +845,7 @@ export function trayFlyoutModel({
         resetsAt: w.resetsAt ?? null,
         resetLabel: w.resetsAt ? whenBack(w.resetsAt, now, { locale }) : null,
         resetText: w.resetsAt ? resetWhen(w.resetsAt, now, { locale }) : null,
+        tone: meterTone({ label: defaultFullLabel, usedPercent }, thresholds),
       };
     };
     const windows = parsed

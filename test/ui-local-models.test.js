@@ -344,7 +344,8 @@ test('with nothing ticked the Add button waits and says why', async () => {
 test('with no T3 Code environment at all, the section says where they are set up, with one button to Other places, and still takes a computer by its ssh host', async () => {
   const { renderLocalModels, panel, calls } = page({ settings: { ollamaEndpoint: ORIGIN }, check: await coreCheck() });
   await renderLocalModels();
-  assert.ok(textOf(panel).includes('No T3 Code environment found.<span>T3 Code environments are set up on Other places, under Connect T3 Code.'));
+  assert.ok(textOf(panel).includes('No T3 Code environment found. T3 Code environments are set up on Other places, under Connect T3 Code.'));
+  assert.ok(all(panel).some((n) => n.className === 'empty-state'), 'drawn as the one empty state');
   assert.equal(buttonNamed(panel, 'Add the models to T3 Code').disabled, true, 'nothing to send until a host is typed');
   assert.ok(hostInput(panel));
   await buttonNamed(panel, 'Open Other places').click();
@@ -475,7 +476,7 @@ test('a fallback model cannot be chosen until this computer has the models, and 
   const missing = page({ settings: { ollamaEndpoint: ORIGIN }, check: await coreCheck(), pi: null });
   await missing.renderLocalModels();
   assert.deepEqual(radios(missing.panel).map((r) => [r.value, r.disabled]), [['off', false], ['qwen-14b', true], ['qwen-7b', true]]);
-  assert.ok(textOf(missing.panel).includes('Not available yet: the fallback runs Pi on this computer, and this computer does not have the models. Tick This computer under Use in T3 Code and press Add the models to T3 Code (switchboard t3 setup local --ollama-only). That needs T3 Code on this computer.'));
+  assert.ok(textOf(missing.panel).includes('Not available yet: the fallback runs Pi on this computer, and this computer does not have the models. Tick This computer under Use in T3 Code and press Add the models to T3 Code (<code class="cmd">switchboard t3 setup local --ollama-only</code>). That needs T3 Code on this computer.'));
   const older = page({ settings: { ollamaEndpoint: ORIGIN, ollamaFallback: 'qwen-7b' }, check: await coreCheck(), pi: 'http://old-host:11434' });
   await older.renderLocalModels();
   assert.ok(textOf(older.panel).includes('Qwen2.5-Coder 7B is chosen, but cannot run on this computer now: this computer has the models for another server address.'));
@@ -568,30 +569,28 @@ test('every page-level value the Local models page keeps is declared, with its s
 // they sit in. A rule commented out, dropped or changed fails here.
 const STYLE_RUN = [
   '.hc.lm-server .hm b{display:block;font-weight:600;overflow-wrap:anywhere}',
-  '.hc.lm-server .lm-actions{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}',
-  '.hc.lm-server .lm-actions .btn{min-height:32px;padding:4px 9px}',
-  '.hc.lm-model .lm-tag{color:var(--muted);font-size:.72rem;margin-left:4px;overflow-wrap:anywhere}',
-  '.hc.lm-check .hi.ok,.hc.lm-check .hi.warn,.hc.lm-check .hi.bad{background:var(--tone-bg);color:var(--tone)}',
-  '.card-form.lm-form{margin:6px 0 2px}',
+  '.hc.lm-server .lm-actions{display:flex;gap:var(--sp-3);flex-wrap:wrap;margin-left:auto}',
+  '.hc.lm-model .lm-tag{color:var(--muted);font-size:var(--fs-sm);margin-left:var(--sp-2);overflow-wrap:anywhere}',
+  '.card-form.lm-form{margin:var(--sp-3) 0 var(--sp-1)}',
   '.card-form.lm-form input{flex:1 1 220px;min-width:0}',
-  '.lm-form-note{color:var(--warn);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}',
-  '.lm-box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:6px 0}',
-  '.lm-box .opt input[type=checkbox]{width:16px;height:16px;margin:1px 0 0;accent-color:var(--accent)}',
+  '.lm-form-note{color:var(--warn);font-size:var(--fs-sm);line-height:1.45;margin:var(--sp-2) var(--sp-1) 0;overflow-wrap:anywhere}',
+  '.lm-box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-5) var(--sp-5);margin:var(--sp-3) 0}',
+  '.lm-box .opt input[type=checkbox]{width:16px;height:16px;margin:var(--sp-1) 0 0;accent-color:var(--accent)}',
   '.lm-box .opt.off{opacity:.6}',
   '.lm-box .opt-text span{overflow-wrap:anywhere}',
-  '.lm-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 2px 6px}',
-  '.lm-foot .btn{flex:0 0 auto;min-height:32px;padding:4px 9px}',
-  '.lm-foot span{flex:1 1 200px;min-width:0;color:var(--muted);font-size:.76rem;line-height:1.45}',
-  '.lm-box .lm-host{margin:8px 0 0}',
+  '.lm-foot{display:flex;align-items:center;gap:var(--sp-5);flex-wrap:wrap;margin:var(--sp-4) var(--sp-1) var(--sp-3)}',
+  '.lm-foot .btn{flex:0 0 auto}',
+  '.lm-foot span{flex:1 1 200px;min-width:0;color:var(--muted);font-size:var(--fs-sm);line-height:1.45}',
+  '.lm-box .lm-host{margin:var(--sp-4) 0 0}',
   '.lm-box .lm-host.off{opacity:.6}',
-  '.lm-box .lm-host-note{color:var(--muted);font-size:.76rem;line-height:1.45;margin:4px 0 0;overflow-wrap:anywhere}',
-  '.lm-fallback-why{color:var(--muted);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}',
-  '.lm-box .lm-target{display:flex;align-items:flex-start;gap:8px}',
-  '.lm-box .lm-target + .lm-target{margin-top:8px}',
+  '.lm-box .lm-host-note{color:var(--muted);font-size:var(--fs-sm);line-height:1.45;margin:var(--sp-2) 0 0;overflow-wrap:anywhere}',
+  '.lm-fallback-why{color:var(--muted);font-size:var(--fs-sm);line-height:1.45;margin:var(--sp-2) var(--sp-1) 0;overflow-wrap:anywhere}',
+  '.lm-box .lm-target{display:flex;align-items:flex-start;gap:var(--sp-4)}',
+  '.lm-box .lm-target + .lm-target{margin-top:var(--sp-4)}',
   '.lm-box .lm-target .opt{flex:1 1 auto;min-width:0}',
-  '.lm-box .lm-target .btn{flex:0 0 auto;min-height:28px;padding:3px 8px}',
-  '.lm-box .opt-text .state{display:inline-flex;margin-top:3px}',
-  '.lm-fallback-why .state{margin-right:6px}',
+  '.lm-box .lm-target .btn{flex:0 0 auto}',
+  '.lm-box .opt-text .state{display:inline-flex;margin-top:var(--sp-1)}',
+  '.lm-fallback-why .state{margin-right:var(--sp-3)}',
 ];
 
 test('every stylesheet rule the Local models page added is in the page exactly as written', () => {

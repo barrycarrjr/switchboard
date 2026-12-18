@@ -363,7 +363,8 @@ test('the tray menu is given the start-up entry as last read, and the reading is
   assert.match(main, /startWithWindows: startup\.last\(\)\?\.on \?\? null,/, 'the tick follows the reading, unknown included');
   assert.match(main, /const startup = startupReader\(\{ onChange: \(\) => everydayChanged\(\) \}\);/, 'a changed reading redraws the tray and the window');
   assert.match(main, /tray\.on\('mouse-enter', \(\) => \{ startup\.fresh\(/, 'the pointer reaching the icon reads it again');
-  assert.match(main, /setInterval\(\(\) => \{ startup\.fresh\(\{ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS \}\); \}, 5 \* 60 \* 1000\);/, 'and so does the five-minute pass');
+  // assert.match(main, /setInterval\(\(\) => \{ startup\.fresh\(\{ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS \}\); \}, 5 \* 60 \* 1000\);/, 'and so does the five-minute pass');
+  assert.match(main, /const trayPass = passOneAtATime\(\[[^]*?\(\) => startup\.fresh\(\{ maxAgeMs: STARTUP_EVENT_MAX_AGE_MS \}\),\n\s+\]\);\n\s+setTimeout\(trayPass, 20 \* 1000\);\n\s+setInterval\(trayPass, TRAY_PASS_MS\);/, 'and so does the five-minute pass');
   assert.match(main, /win\.on\('focus', \(\) => \{ startup\.fresh\(/, 'the window brought forward reads it again');
   assert.match(main, /win\.on\('show', \(\) => \{ startup\.fresh\(/, 'and so does the window shown');
   assert.match(main, /gettingStarted: await gettingStartedForAccounts\(\{ settings, installed, accounts, reader: startup, maxAgeMs: STARTUP_PAGE_MAX_AGE_MS, unread: STARTUP_UNREAD \}\),/, 'Accounts reads it for a panel that can show (core/app-actions.js decides when)');
@@ -844,8 +845,9 @@ test('main window and Usage Monitor share Light / Dark / System theme and green/
   assert.match(usageMonitorHtml, /--ok-fill: #107c41;/);
   assert.match(usageMonitorHtml, /--warn-fill: #d99a00;/);
   assert.match(usageMonitorHtml, /--bad-fill: #d13438;/);
-  assert.match(usageMonitorHtml, /\.meter-left\.good,\s*\.meter-left\.warn,\s*\.meter-left\.hot \{ color: var\(--tone\); \}/);
-  assert.match(usageMonitorHtml, /\.bar\.warn > i,\s*\.bar\.hot > i \{ background: var\(--tone-fill\); \}/);
+  // Words of a meter that is fine stay in ink, as every OK state does; amber and red colour them.
+  assert.match(usageMonitorHtml, /\.meter-left\.warn,\s*\.meter-left\.bad \{ color: var\(--tone\); \}/);
+  assert.match(usageMonitorHtml, /\.bar\.ok > i,\s*\.bar\.warn > i,\s*\.bar\.bad > i,\s*\.bar\.off > i \{ background: var\(--tone-fill\); \}/);
   assert.match(usageMonitorHtml, /\.meter-name \{\s*color: var\(--ink\);/);
   assert.match(usageMonitorHtml, /grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 320px\), 1fr\)\)/);
   const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');

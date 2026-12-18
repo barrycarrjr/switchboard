@@ -74,9 +74,9 @@ test('the commands in a step are set in code type, and a name from a record is e
   const box = p.lendingSetupBox(coreSetup({ accounts: [{ ...main, label: '<b>x</b>' }] }));
   const note = all(stepRow(box, 'list')).find((n) => n.className === 'step-note');
   assert.ok(note.innerHTML.startsWith('&lt;b&gt;x&lt;/b&gt; (Claude Code)'), 'the name is escaped');
-  assert.ok(note.innerHTML.endsWith('for <code>switchboard run</code>.'));
+  assert.ok(note.innerHTML.endsWith('for <code class="cmd">switchboard run</code>.'));
   const connect = all(stepRow(box, 'connect')).find((n) => n.className === 'step-note');
-  assert.ok(connect.innerHTML.includes('<code>~/.local/bin/switchboard-lease</code>'));
+  assert.ok(connect.innerHTML.includes('<code class="cmd">~/.local/bin/switchboard-lease</code>'));
 });
 
 test('choosing another place draws that place\'s steps without a new reading, and keeps the keyboard on the choice', () => {

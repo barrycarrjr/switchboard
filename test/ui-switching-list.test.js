@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { pageWithoutComments, withoutComments } from '../test-support/code-only.js';
 import { button, byClass, lifter, lines, makeDocument, outline, walk } from '../test-support/fake-card-page.js';
 import { switchingListView } from '../core/switching-list.js';
+import { pageText, rulesOf, styleOf } from '../test-support/stylesheet.js';
 
 /**
  * Every line the Switching list work drew or wired in the window. The page helpers are
@@ -22,7 +23,7 @@ const RAW = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
 const HTML = pageWithoutComments(RAW);
 const lift = lifter(HTML);
 
-const HELPERS = ['el', 'esc', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
+const HELPERS = ['el', 'esc', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'LIST_ROOM_PX', 'fitsChoices', 'commandHtml', 'noteUnderContent', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
   'switchingRuleLine', 'switchingSettingLink', 'switchingUses', 'switchingRow', 'switchingAction', 'switchingDrag', 'putOnListButton',
   'switchingAddForm', 'switchingListPage', 'switchingWatch', 'switchingBusy', 'editingIn', 'keepFocus', 'shouldPollUsage', 'USAGE_POLL_MS'];
 
@@ -135,7 +136,7 @@ test('the three lines are a bold label and core\'s words, and a line core gives 
     div.sl-uses
       b "New terminals:"
       span "Switchboard picks between Work and Personal."
-      b "switchboard run:"
+      b "<code class=\\"cmd\\">switchboard run</code>:"
       span "a job moves to the next ready row, also from Claude Code to Codex."
       b "Other places:"
       span "lending is off. Only accounts on this list can be lent."
@@ -154,7 +155,7 @@ test('the three lines are a bold label and core\'s words, and a line core gives 
   assert.equal(odd.children[1].innerHTML, 'a &lt;i&gt;b&lt;/i&gt;');
 });
 
-test('a row is one line: grip, number, color, name, tool and billing, its state, lending with Approve, and the menu', async () => {
+test('a row is one line: grip, number, color, name, tool and billing, its state and lending, its buttons in one column at the right, and the menu', async () => {
   const page = load();
   const row = page.switchingRow(MOCKUP.rows[1], { reorderable: true, onAction: () => {} });
   assert.equal(outline(row), lines(`
@@ -170,9 +171,9 @@ test('a row is one line: grip, number, color, name, tool and billing, its state,
           span.state.ok
             i
             #text "Ready"
-          span.sl-lending
-            span.sl-lend "Not approved for lending"
-            button.btn.sl-btn type=button on:click "Approve"
+          span.sl-lend "Not approved for lending"
+      div.sl-actions
+        button.btn.sl-btn type=button on:click "Approve"
       span.menu-holder
         button.kebab title=More aria-haspopup=true aria-expanded=false aria-label=More for Personal on:click "&#8943;"
         div.menu
@@ -356,19 +357,19 @@ test('the add form offers core\'s accounts and billing choices, with Add and Can
   assert.equal(outline(form), lines(`
     div.sl-add.acct
       div.card-form
-        label.field
+        label.field style.flex=1 1 calc(18ch + 44px)
           span.field-label "Account"
           select
             option "Select account..."
             option value=claude-work "Work (Claude Code)"
             option value=codex-main "Main (Codex)"
-        label.field
+        label.field style.flex=1 1 calc(45ch + 44px)
           span.field-label "Billed as"
           select
             option value=subscription "Subscription (your plan)"
             option value=metered "Pay per use (API key, needs a spending limit)"
         button.btn.primary type=button on:click "Add"
-        button.btn.ghost type=button on:click "Cancel"
+        button.btn type=button on:click "Cancel"
   `));
   // Each list has its short label above it (fieldBox).
   const [account, billing] = form.children[0].children.slice(0, 2).map((field) => field.children[1]);
@@ -401,32 +402,44 @@ test('the mockup\'s page, drawn whole from core\'s view', () => {
   const drawn = page.switchingListPage(MOCKUP);
   const section = drawn.children[1];
   assert.equal(drawn.children[0].className, 'subtabs accounts-lanes');
-  assert.deepEqual(section.children.map((n) => n.className), ['provider-head sl-head', 'sl-lead', 'sl-rule', 'sl-uses', 'sl-list', 'addbtn', 'panelnote sl-foot']);
+  // assert.deepEqual(section.children.map((n) => n.className), ['provider-head sl-head', 'sl-lead', 'sl-rule', 'sl-uses', 'sl-list', 'addbtn', 'panelnote sl-foot']);
+  // What the list is comes under the rows and the add button, before the foot (noteUnderContent).
+  assert.deepEqual(section.children.map((n) => n.className), ['provider-head sl-head', 'sl-rule', 'sl-uses', 'sl-list', 'addbtn', 'panelnote under-content', 'panelnote sl-foot']);
   assert.equal(outline(section.children[0]), lines(`
     div.provider-head.sl-head
       h2.grouphead id=provider-lanes "Switching list"
       div.provider-summary "3 rows · drag to reorder"
   `));
   assert.equal(section.attrs['aria-labelledby'], 'provider-lanes');
-  assert.equal(section.children[1].textContent, 'The accounts Switchboard may move work between or lend, and how each is billed.');
-  const rows = section.children[4].children;
+  // assert.equal(section.children[1].textContent, 'The accounts Switchboard may move work between or lend, and how each is billed.');
+  // const rows = section.children[4].children;
+  assert.equal(section.children[5].textContent, 'The accounts Switchboard may move work between or lend, and how each is billed.');
+  const rows = section.children[3].children;
   assert.deepEqual(rows.map((r) => [r.draggable, byClass(r, 'sl-num')[0].textContent, byClass(r, 'sl-name')[0].textContent]), [[true, '1', 'Work'], [true, '2', 'Personal'], [true, '3', 'Main']]);
   assert.deepEqual(rows.map((r) => Object.keys(r.handlers).sort().join(',')), Array(3).fill('dragend,dragleave,dragover,dragstart,drop'), 'every row can be dragged');
-  assert.equal(outline(section.children[5]), 'button.addbtn type=button on:click "+ Add an account to the list"');
-  assert.equal(outline(section.children[6]), 'p.panelnote.sl-foot "The command line calls each row a lane (switchboard lanes)."');
+  // assert.equal(outline(section.children[5]), 'button.addbtn type=button on:click "+ Add an account to the list"');
+  assert.equal(outline(section.children[4]), 'button.addbtn type=button on:click "+ Add an account to the list"');
+  // assert.equal(outline(section.children[6]), 'p.panelnote.sl-foot "The command line calls each row a lane (switchboard lanes)."');
+  assert.equal(outline(section.children[6]), 'p.panelnote.sl-foot "The command line calls each row a lane (<code class=\\"cmd\\">switchboard lanes</code>)."');
 });
 
 test('an empty list draws its first words, no rows, Put my accounts on the list, and the add button opens the form', async () => {
   const page = load();
   const drawn = page.switchingListPage(EMPTY);
   const section = drawn.children[1];
-  assert.deepEqual(section.children.map((n) => n.className), ['provider-head sl-head', 'sl-lead', 'sl-lead', 'sl-uses', 'btn sl-put', 'addbtn', 'panelnote sl-foot']);
+  // assert.deepEqual(section.children.map((n) => n.className), ['provider-head sl-head', 'sl-lead', 'sl-lead', 'sl-uses', 'btn sl-put', 'addbtn', 'panelnote sl-foot']);
+  // The first words and what the list is come under the add button, before the foot.
+  assert.deepEqual(section.children.map((n) => n.className), ['provider-head sl-head', 'sl-uses', 'btn sl-put', 'addbtn', 'panelnote under-content', 'panelnote under-content', 'panelnote sl-foot']);
   assert.equal(section.children[0].children[1].textContent, 'Nothing on the list yet');
-  assert.equal(section.children[1].textContent, EMPTY.intro);
+  // assert.equal(section.children[1].textContent, EMPTY.intro);
+  assert.equal(section.children[4].textContent, EMPTY.intro);
+  assert.equal(section.children[5].textContent, EMPTY.lead);
   await button(section, 'Put my accounts on the list').click();
   assert.deepEqual(page.calls, [['putOnList', null], ['renderLanes']]);
-  await section.children[5].click();
-  assert.equal(section.children[5].className, 'sl-add acct', 'the add button gives way to the form');
+  // await section.children[5].click();
+  // assert.equal(section.children[5].className, 'sl-add acct', 'the add button gives way to the form');
+  await section.children[3].click();
+  assert.equal(section.children[3].className, 'sl-add acct', 'the add button gives way to the form');
   // One row: no grip, no drag.
   const one = switchingListView({ settings: { lanes: [lane('lane-1', 'claude-work', 'claude', 'anthropic')] }, accounts: [work], now: NOW });
   const row = page.switchingListPage(one).children[1].children.find((n) => n.className === 'sl-list').children[0];
@@ -783,11 +796,19 @@ test('main.js sends the summaries and the page from core, and the bridge has its
   // The Antigravity row takes Antigravity's presence from one read made for this drawing, the
   // same read its sign-in comes from and as fresh as the card's own (sb:antigravity), never a
   // copy kept from start-up, which went stale after the card's Install CLI or Sign in.
-  assert.ok(snapshot.includes('  const antigravity = await antigravityPresence().catch(() => null);\n  const allAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });\n'));
+  // assert.ok(snapshot.includes('  const antigravity = await antigravityPresence().catch(() => null);\n  const allAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });\n'));
+  // The same one read is handed to the Accounts card with the drawing (antigravityCard), and
+  // the tool lookup and the single sign-in tools are read once for it too.
+  assert.ok(snapshot.includes('  const antigravity = await antigravityPresence().catch(() => null);\n'));
+  assert.ok(snapshot.includes('  const allAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity, presenceImpl: async () => presence ?? [], installedImpl: async () => detected });\n'));
+  assert.ok(snapshot.includes('    antigravityCard: antigravity ? antigravityForWindow(antigravity) : null,\n'));
   assert.doesNotMatch(main, /trayFacts\.antigravity\b(?!Quota)/, 'no kept copy of the presence is read or written');
-  assert.ok(main.includes("ipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));\n"), 'the card reads it fresh too');
+  // assert.ok(main.includes("ipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));\n"), 'the card reads it fresh too');
+  // assert.ok(main.includes("ipcMain.handle('sb:antigravity', async (_e, opts) => antigravityForWindow(await antigravityPresence({ fresh: opts?.fresh === true })));\n"), 'the card reads it fresh too');
+  assert.ok(main.includes("ipcMain.handle('sb:antigravity', async (_e, opts) => {\n  const presence = await antigravityPresence({ fresh: opts?.fresh === true });\n"), 'the card reads it fresh too');
+  assert.ok(main.includes('  return antigravityForWindow(presence);\n});\n'));
   // And the card's own reading.
-  assert.ok(main.includes("ipcMain.handle('sb:antigravityQuota', async (_e, force = false) => {\n  const reading = await getAntigravityQuota(force);\n  trayFacts.antigravityQuota = reading;\n  return reading;\n});\n"));
+  assert.ok(main.includes("ipcMain.handle('sb:antigravityQuota', async (_e, force = false) => {\n  const reading = await getAntigravityQuota(force);\n  trayFacts.antigravityQuota = reading;\n  return withMeterTones(reading, loadSettings().thresholds);\n});\n"));
   // Whether a tool reports usage, and the words for one that does not, are one answer for the
   // cards, the list and the tray (usageReporting), and the Antigravity reading the list gets
   // is the one the tray menu shows.
@@ -813,31 +834,42 @@ test('the stylesheet rules the Switching list work added are pinned whole', () =
   assert.ok(start >= 0 && end > start, 'found the block');
   assert.equal(RAW.slice(start, end), [
     '  /* The Switching list: the rule in force, what the list is used for, one line per row. */',
-    '  .provider-head.sl-head{flex-direction:row;align-items:baseline;gap:10px;margin-top:4px}',
+    '  .provider-head.sl-head{flex-direction:row;align-items:baseline;gap:var(--sp-5);margin-top:var(--sp-2)}',
     '  .provider-head.sl-head .provider-summary{text-align:right;flex:0 0 auto}',
-    '  .sl-lead{font-size:.84rem;line-height:1.45;color:var(--ink);margin:0 2px 9px}',
-    '  .sl-rule{background:var(--subtle);border-radius:6px;padding:7px 9px;margin:0 0 10px;font-size:.8rem;line-height:1.5;color:var(--ink);text-wrap:pretty}',
+    '  /* The list\'s first words are grey notes under it now (noteUnderContent). */',
+    '  /* .sl-lead{font-size:var(--fs-md);line-height:1.45;color:var(--ink);margin:0 var(--sp-1) var(--sp-4)} */',
+    '  .sl-rule{background:var(--subtle);border-radius:6px;padding:var(--sp-3) var(--sp-4);margin:0 0 var(--sp-5);font-size:var(--fs-sm);line-height:1.5;color:var(--ink);text-wrap:pretty}',
     '  .sl-rule b{font-weight:600}',
     '  .sl-rule .linkbtn,.sl-uses .linkbtn,.linkbtn.in-sentence{font-size:inherit;text-decoration:underline;text-underline-offset:2px}',
-    '  .sl-uses{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;row-gap:3px;margin:0 2px 12px;color:var(--muted);font-size:.78rem;line-height:1.45}',
+    '  .sl-uses{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:var(--sp-4);row-gap:var(--sp-1);margin:0 var(--sp-1) var(--sp-5);color:var(--muted);font-size:var(--fs-sm);line-height:1.45}',
     '  .sl-uses b{color:var(--ink);font-weight:600;white-space:nowrap}',
-    '  .sl-list{display:grid;gap:6px;margin:0 0 8px}',
-    '  .acct.sl-row{display:flex;align-items:center;gap:9px;min-height:52px;margin:0;padding:5px 8px 5px 11px}',
-    '  .sl-num{flex:0 0 auto;width:12px;text-align:center;font-size:.86rem;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}',
-    '  .sl-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}',
-    '  .sl-line1{display:flex;align-items:center;flex-wrap:wrap;gap:2px 7px;min-width:0;line-height:1.3}',
+    '  .sl-list{display:grid;gap:var(--sp-3);margin:0 0 var(--sp-4)}',
+    '  .acct.sl-row{display:flex;align-items:center;gap:var(--sp-4);min-height:52px;margin:0;padding:var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-5)}',
+    '  .sl-num{flex:0 0 auto;width:12px;text-align:center;font-size:var(--fs-md);font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}',
+    '  .sl-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:var(--sp-1)}',
+    '  .sl-line1{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);min-width:0;line-height:1.3}',
     '  .sl-dot{display:inline-flex;align-items:center}',
-    '  .sl-name{font-size:.94rem;font-weight:700;white-space:nowrap}',
-    '  .sl-tool{color:var(--muted);font-size:.76rem;margin-left:2px}',
-    '  .sl-line2{display:flex;align-items:center;flex-wrap:wrap;gap:3px 10px;min-width:0;min-height:22px}',
+    '  .sl-name{font-size:var(--fs-lg);font-weight:700;white-space:nowrap}',
+    '  .sl-tool{color:var(--muted);font-size:var(--fs-sm);margin-left:var(--sp-1)}',
+    // Every row one height: the second line is as tall as a small button, and a row's
+    // buttons stand in one column at the right at that small height (.btn.sl-btn).
+    '  .sl-line2{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1) var(--sp-5);min-width:0;min-height:var(--btn-h-sm)}',
+    '  .sl-actions{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:var(--sp-2);margin-left:auto}',
+    '  .sl-actions + .menu-holder{margin-left:0}',
     '  .sl-line2 .state{min-width:150px;white-space:normal}',
-    '  .sl-lending{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}',
-    '  .sl-lend{color:var(--muted);font-size:.76rem;white-space:nowrap}',
-    '  .btn.sl-btn{font-size:.74rem;padding:1px 9px}',
+    '  .sl-lend{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}',
     '  .sl-row .menu-holder{flex:0 0 auto;margin-left:auto}',
-    '  .btn.sl-put{margin:0 0 6px}',
-    '  .sl-add{margin:4px 0 2px}',
-    '  .sl-foot{margin:14px 2px 2px;font-size:.72rem}',
+    '  .btn.sl-put{margin:0 0 var(--sp-3)}',
+    '  .sl-add{margin:var(--sp-2) 0 var(--sp-1)}',
+    '  .sl-foot{margin:var(--sp-5) var(--sp-1) var(--sp-1);font-size:var(--fs-sm)}',
     '',
   ].join('\n'));
+});
+
+test('every Switching list button is the small height, so a row with a button is no taller than one without', () => {
+  const rules = rulesOf(styleOf(pageText('window')));
+  const small = rules.find((r) => r.selectors.includes('.btn.sl-btn'));
+  assert.equal(small?.decls['min-height'], 'var(--btn-h-sm)', 'the compact button rule names the row buttons');
+  const line = rules.find((r) => r.head === '.sl-line2');
+  assert.equal(line.decls['min-height'], 'var(--btn-h-sm)', 'and the line beside them is that tall with or without one');
 });

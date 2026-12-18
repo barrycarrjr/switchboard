@@ -40,11 +40,23 @@ export function automationsFile() {
 }
 
 /**
+ * How many config files this process has written so far (every settings, accounts and MCP write
+ * goes through writeJsonAtomic). A shared answer worked out from those files is handed only to
+ * a caller that asked before the next write (core/attention.js, sharedUntilWritten).
+ */
+export function configWrites() {
+  return writeJsonAtomic.writes ?? 0;
+}
+
+/**
  * Write-then-rename so a process killed mid-write (the installer force-closes the
  * running app during an upgrade) can never leave a torn file behind: either the old
  * content survives or the new content lands whole.
  */
 export function writeJsonAtomic(file, value) {
+  // Counted on the function itself, not in a variable beside it: core/ollama.js sends this
+  // function's own text to another Node process, where only what is inside it exists.
+  writeJsonAtomic.writes = (writeJsonAtomic.writes ?? 0) + 1;
   ensureDir(path.dirname(file));
   const tmp = `${file}.tmp-${process.pid}`;
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n');

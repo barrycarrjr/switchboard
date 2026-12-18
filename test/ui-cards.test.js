@@ -4,6 +4,7 @@ import { accountBadge as coreBadge } from '../core/state-tones.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rulesOf, styleOf } from '../test-support/stylesheet.js';
 
 /**
  * The interface lives in one HTML file, so there is nothing to import. These tests lift
@@ -60,7 +61,7 @@ const accountsOpen = { shelf: null, forms: new Map() };
 
 function load(names, exports) {
   const { document } = makeDom();
-  const src = [lift('el'), lift('esc'), lift('safeColor'), lift('colorDot'), lift('accountDot'), lift('cardStartsFolded'), lift('setCardFolded'), lift('detailsCardShell'), lift('STATUS_TONES'), lift('statusTone'), lift('statusMark'), lift('accountBadgeMark'), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
+  const src = [lift('el'), lift('esc'), lift('CARD_CHEVRON'), lift('NOTE_FOLD_AT'), lift('noteFold'), lift('safeColor'), lift('colorDot'), lift('accountDot'), lift('cardStartsFolded'), lift('setCardFolded'), lift('detailsCardShell'), lift('STATUS_TONES'), lift('statusTone'), lift('statusMark'), lift('accountBadgeMark'), ...names.map(lift), `return { ${exports.join(', ')} };`].join('\n');
   return new Function('document', 'accountsOpen', src)(document, accountsOpen);
 }
 
@@ -168,14 +169,16 @@ test('a folder not on the list yet is offered as the same card, with Add on it',
   assert.equal(usage.children[1].children[0].className, 'usage-state');
 });
 
-test('the shelf lists only the tools you do not have, and the button opens it', () => {
-  const { shelfSection } = load(['cardButton', 'shelfNote', 'foldRow', 'shelfSection'], ['shelfSection']);
+test('the shelf lists only the tools you do not have, and the one fold control opens it, its label unchanged', () => {
+  const { shelfSection } = load(['cardButton', 'shelfNote', 'foldToggle', 'foldRow', 'shelfSection'], ['shelfSection']);
   const section = shelfSection([{ id: 'qwen', name: 'Qwen Code', note: 'Signs in with Qwen OAuth.' }], false);
   const [toggle, list] = section.children;
 
-  assert.equal(toggle.innerHTML, '+ Add another tool');
+  assert.equal(toggle.className, 'fold fold-row', 'the one fold control, not a dashed button');
+  assert.deepEqual(toggle.children.map((c) => c.className), ['fold-label', 'fold-chevron'], 'a label, then the chevron');
+  assert.equal(toggle.children[0].innerHTML, 'Add another tool');
   assert.equal(toggle.attrs['aria-expanded'], 'false');
-  assert.equal(list.className, 'tool-shelf', 'closed until asked for');
+  assert.equal(list.className, 'tool-shelf fold-body', 'closed until asked for, and set apart when open');
   assert.deepEqual(list.children.map((row) => row.children[0].children[0].innerHTML), ['Qwen Code']);
   assert.equal(list.children[0].children[0].children[1].innerHTML, 'Signs in with Qwen OAuth.');
 
@@ -183,7 +186,7 @@ test('the shelf lists only the tools you do not have, and the button opens it', 
   toggle.click();
   assert.equal(list.classList.contains('open'), true);
   assert.equal(toggle.attrs['aria-expanded'], 'true');
-  assert.equal(toggle.textContent, 'Hide other tools');
+  assert.equal(toggle.children[0].innerHTML, 'Add another tool', 'the label says the same open: only the chevron turns');
   assert.equal(accountsOpen.shelf, true, 'the page remembers it was opened, so the next drawing draws it open');
   toggle.click();
   assert.equal(list.classList.contains('open'), false);
@@ -192,10 +195,10 @@ test('the shelf lists only the tools you do not have, and the button opens it', 
 });
 
 test('with nothing registered the shelf opens itself, because it is the whole page', () => {
-  const { shelfSection } = load(['cardButton', 'shelfNote', 'foldRow', 'shelfSection'], ['shelfSection']);
+  const { shelfSection } = load(['cardButton', 'shelfNote', 'foldToggle', 'foldRow', 'shelfSection'], ['shelfSection']);
   const [toggle, list] = shelfSection([{ id: 'claude', name: 'Claude Code', note: null }], true).children;
   assert.equal(list.classList.contains('open'), true);
-  assert.equal(toggle.innerHTML, 'Hide other tools');
+  assert.equal(toggle.children[0].innerHTML, 'Add another tool');
   assert.equal(toggle.attrs['aria-expanded'], 'true');
 });
 
@@ -439,7 +442,7 @@ test('adding an account asks for a name, makes the account, and opens its sign-i
   assert.deepEqual(calls.slice(-1), [['pick']]);
   assert.equal(accountsOpen.forms.has('claude'), false, 'and the form is forgotten, so the next drawing does not open it again');
 });
-test('a colored account gets the top bar and a dot after its name, and nothing moves', () => {
+test('a colored account shows its color once, as a filled square before its name', () => {
   const { cardShell } = load(['cardArea', 'cardShell'], ['cardShell']);
   const plain = cardShell({ titleId: 'a', title: 'Plain' });
   const colored = cardShell({ titleId: 'b', title: 'Work', color: '#2563EB', badge: 'CURRENT' });
@@ -448,21 +451,33 @@ test('a colored account gets the top bar and a dot after its name, and nothing m
   assert.ok(!plain.card.className.includes('has-color'));
   const titleRow = (card) => card.children[0].children[0].children[0];
   assert.deepEqual(titleRow(colored.card).children.map((c) => c.className.split(' ')[0]),
-    ['account-name', 'account-dot', 'badge', 'account-head-toggle'],
-    'the dot comes after the name, so the name starts where it always did');
+    ['account-dot', 'account-name', 'badge', 'account-head-toggle'],
+    'the square comes before the name, as on the Switching list and in the Usage Monitor');
   assert.ok(!titleRow(plain.card).children.some((c) => c.className.includes('account-dot')),
-    'a card that cannot be colored and is not shows no dot at all');
+    'a card with no color shows no mark at all');
+  assert.doesNotMatch(HTML, /^  \.account-card\.has-color\{/m, 'and the card has no colored edge, so the color is shown once');
 });
 
-test('where the color can be changed, an uncolored account offers an empty dot that opens the chooser', () => {
+// test('an uncolored account shows no mark but keeps the square\'s space, so names line up, and a colored one opens the chooser from its square', () => {
+test('an uncolored account shows no mark, and keeps the square\'s space only when another account in its list has a color; a colored one opens the chooser from its square', () => {
   const { cardShell } = load(['cardArea', 'cardShell'], ['cardShell']);
   let opened = null;
-  const { card } = cardShell({ titleId: 'a', title: 'Spare', onColor: (anchor) => { opened = anchor; } });
-  const dot = card.children[0].children[0].children[0].children.find((c) => c.className.includes('account-dot'));
+  const alone = cardShell({ titleId: 'a', title: 'Spare', onColor: () => {} });
+  assert.equal(alone.card.children[0].children[0].children[0].children[0].className, 'account-name',
+    'no account in the list has a color: the name starts first, flush with the lines under it');
+  // const spare = cardShell({ titleId: 'a', title: 'Spare', onColor: (anchor) => { opened = anchor; } });
+  const spare = cardShell({ titleId: 'a', title: 'Spare', onColor: (anchor) => { opened = anchor; }, keepDotSpace: true });
+  const space = spare.card.children[0].children[0].children[0].children[0];
+  assert.equal(space.className, 'account-dot no-color', 'beside a colored account the square\'s room is kept, first in the row as a colored square is');
+  assert.equal(space.tag, 'span', 'not a control: there is nothing to press');
+  assert.equal(space.getAttribute('aria-hidden'), 'true');
+  const rule = rulesOf(styleOf(HTML)).find((r) => r.selectors.includes('.account-dot.no-color'));
+  assert.equal(rule?.decls.visibility, 'hidden', 'and draws nothing: an empty outline after the name read as an unticked tick box');
+  const work = cardShell({ titleId: 'b', title: 'Work', color: '#2563eb', onColor: (anchor) => { opened = anchor; } });
+  const dot = work.card.children[0].children[0].children[0].children.find((c) => c.className.includes('account-dot'));
   assert.equal(dot.tag, 'button');
-  assert.ok(dot.className.includes('unset'), 'not "empty", which the page already uses for its empty-state text');
   dot.handlers.click[0]({ stopPropagation() {} });
-  assert.equal(opened, dot, 'the chooser opens beside the dot that was clicked');
+  assert.equal(opened, dot, 'the chooser opens beside the square that was clicked');
 });
 
 test('a hand-edited color is never written into the page as anything but a hex value', () => {

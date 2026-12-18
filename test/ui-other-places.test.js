@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { lendingSetup, keyConnectViews, KEY_FOR_ANOTHER, KEY_ALSO_IN_WSL, KEY_THIS_COMPUTER, KEY_THIS_COMPUTER_IN_WSL, KEY_WAITING } from '../core/lending-steps.js';
 import { LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { environmentStateView } from '../core/t3env.js';
-import { loadPage, makeNode, all, textOf, buttonsOf, buttonNamed } from '../test-support/fake-page.js';
+import { loadPage, makeNode, all, textOf, buttonsOf, buttonNamed, buttonName } from '../test-support/fake-page.js';
 
 /**
  * What Other places draws under its setup box, by the page's own code, from what core worked
@@ -105,7 +105,7 @@ test('after a key is put into WSL, the box says what to type there and keeps Put
   const box = p.newAccessKeyBox({ id: 'k1', label: 'WSL on this computer', scope: 'localhost-wsl', wslDistros: ['Ubuntu'] }, state([wslKey]));
   const text = textOf(box);
   assert.ok(text.includes('New access key: WSL on this computer'));
-  assert.ok(text.includes('The key was put into WSL for you. In WSL, start Claude Code with <code>~/.local/bin/switchboard-lease</code> where you would type claude.'));
+  assert.ok(text.includes('The key was put into WSL for you. In WSL, start Claude Code with <code class="cmd">~/.local/bin/switchboard-lease</code> where you would type claude.'));
   assert.deepEqual(buttonsOf(box).map((b) => b.innerHTML), ['Put this key into WSL again', 'Dismiss']);
   await buttonNamed(box, 'Put this key into WSL again').click();
   assert.deepEqual(p.calls, [['gatewayInstallClient', 'k1']]);
@@ -205,7 +205,7 @@ test('a key for this computer only is said to be refused in WSL, and nothing tel
 
 const PAGE_NAMES = [
   'renderSeqs', 'beginRender', 'isCurrentRender', 'safeColor', 'colorDot', 'cardButton', 'cardArea', 'stepMark', 'themeChoiceStep',
-  'STATUS_TONES', 'statusTone', 'statusMark', 'fitTable', 'fitRow', 'fieldBox', 't3EnvStateMarks',
+  'STATUS_TONES', 'statusTone', 'statusMark', 'fitTable', 'fitRow', 'fieldBox', 'LIST_ROOM_PX', 'fitsChoices', 't3EnvStateMarks',
   'gatewayScopeLabel', 'formatGatewayTimeAgo', 'GATEWAY_REFUSALS', 'GATEWAY_ASKED', 'GATEWAY_REPORTS', 'ownWords', 'gatewayEventView', 'passThroughResult',
   't3EnvStateText', 't3SetupSummary', 'LENDING_SETUP_WORDS', 'lendingNoteHtml', 'chooseLendingPlace', 'runLendingAction', 'lendingStepRow', 'lendingSetupBox',
   'DETAILS_ARROW', 'lendingFoldCard', 'lendingStatusRow', 'goToNextLendingStep', 'copyConnectLine', 'putKeyIntoWsl', 'madeKeyFrom', 'newAccessKeyBox',
@@ -443,7 +443,10 @@ test('an access key row leads with who it is for, then Who may connect and Last 
   const row = all(keysCard).find((n) => n.tag === 'tr' && n.parent?.tag === 'tbody');
   assert.deepEqual(row.children.map((td) => td.className), ['cell-lead', '', '', 'gw-key-actions cell-actions']);
   assert.deepEqual(row.children.map((td) => td.getAttribute('data-label')), [null, 'Who may connect', 'Last lent', null]);
-  assert.deepEqual(buttonsOf(row.children[3]).map((b) => b.innerHTML), ['How to connect \u25be', 'Cancel key']);
+  assert.deepEqual(buttonsOf(row.children[3]).map(buttonName), ['How to connect', 'Cancel key']);
+  const fold = buttonNamed(row.children[3], 'How to connect');
+  assert.equal(fold.className, 'fold', 'the one fold control, with its chevron, not a button with an arrow in its words');
+  assert.equal(fold.getAttribute('aria-expanded'), 'false');
 });
 
 test('the Access keys card\'s Make access key puts nothing on the clipboard and keeps no key in the page', async () => {
@@ -468,4 +471,33 @@ test('the Access keys card\'s Make access key puts nothing on the clipboard and 
   const grid = p.tab.children[0];
   assert.ok(grid.children[1].className.split(' ').includes('lend-made'), 'the new key box sits under the setup box');
   assert.ok(textOf(grid.children[1]).includes('The key was put into WSL for you.'));
+});
+
+test('Recent activity draws each request as one row: who asked and what was lent in one sentence, its result, and when', async () => {
+  const events = [
+    { time: Date.now() - 60000, keyId: 'k1', keyLabel: 'Laptop <x>', scope: 'wsl', kind: 'lease', path: '/v1/lease', status: 200, outcome: 'leased', accountLabel: 'Work', toolName: 'Claude Code', resultTone: 'ok' },
+    { time: Date.now() - 120000, keyId: null, keyLabel: 'unverified', scope: 'lan', kind: 'lease', path: '/v1/lease', status: 401, outcome: 'bad-key', resultTone: 'bad' },
+  ];
+  const st = { ...pageState(), events };
+  const p = wholePage([st]);
+  await p.renderGateway();
+  const feedCard = p.tab.children[0].children.find((c) => c.querySelector('h3')?.id === 'gw-feed');
+  const rows = all(feedCard).filter((n) => n.className === 'gw-feed-row');
+  assert.equal(rows.length, 2, 'one row a request');
+  assert.deepEqual(rows[0].children.map((c) => c.className), ['gw-feed-what', 'gw-feed-end']);
+  assert.deepEqual(rows[0].children[1].children.map((c) => c.className), ['gw-feed-outcome ok', 'gw-feed-when'], 'the result and when it was, kept together');
+  const what = rows[0].children[0].innerHTML;
+  assert.match(what, /^<b>Laptop &lt;x&gt;<\/b> <span class="gw-feed-place wsl">WSL<\/span> · /, 'who asked, escaped, and from where');
+  assert.ok(what.includes('<b>Claude Code · Work</b>'), 'and the account lent, in the same sentence');
+  assert.equal(rows[1].children[1].children[0].className, 'gw-feed-outcome bad', 'a refused request in core\'s red');
+  assert.equal(all(feedCard).filter((n) => n.tag === 'table').length, 0, 'no stacked table of five labelled lines');
+});
+
+test('How to connect opens set apart like every opened fold, not as a tinted box around the command\'s own box', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
+  const rule = html.match(/\n  \.gw-drawer-row td\{([^}]*)\}/)[1];
+  assert.match(rule, /background:none/);
+  assert.match(rule, /box-shadow:inset 2px 0 0 var\(--line\)/, 'the line at its left');
+  assert.match(html, /\n  \.gw-snippet\{background:var\(--subtle\);/, 'the command keeps the one box');
 });
