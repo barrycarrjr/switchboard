@@ -76,9 +76,10 @@ For deep-dives into architecture, guides, and full command references, see the *
 - An account can have a color, so it is easy to tell at a glance which one you are using,
   and so it can match the color T3 Code shows it in. Choose Color in an account card's or a
   switching list row's "..." menu (or click the square of an account that already has a
-  color) to pick one, type a hex value, or clear it. The color is shown once, as a small
+  color) to pick one, type a hex value, or clear it. The color is shown as a small
   filled square before the account's name, on its card, in the Desktop apps menus, the
-  switching list, the Usage Monitor and the tray menu; an account with no color shows no
+  switching list, the Usage Monitor and the tray menu (plus a 3 px top stripe across the
+  Usage Monitor's card for reading from across a room); an account with no color shows no
   mark. An account's color is always a square, so it is never read as one of the round state
   dots. On the account cards, the Desktop apps menus and the Usage Monitor an account with
   no color keeps the square's empty space only when another account in the same list (the
@@ -368,7 +369,9 @@ Six tabs, each with one line under the strip that says what it is for:
   note on what it cannot do on this computer, such as Codex switching only once its
   accounts are on the switching list) and the two warning levels ("Warn me at 80% of the
   five-hour limit and 85% of the weekly limit"). Below it: the tray icon clicks, Appearance
-  (Light, Dark or Match Windows) and "Quit Switchboard". Both settings used to be only in
+  (Light, Dark or Match Windows; the top bar of both the main window and the Usage Monitor
+  also has a one-click Appearance button that steps through those three choices and updates
+  both windows at once) and "Quit Switchboard". Both settings used to be only in
   the tray menu, which keeps them as shortcuts; the window, the tray menu and the command
   line (`switchboard settings watch`, `switchboard settings start-with-windows`) read and
   write them the same way. A change made in the window or the tray menu shows in both at
@@ -404,10 +407,10 @@ Six tabs, each with one line under the strip that says what it is for:
 - A usage meter is green while there is room, amber from your own warning level for that
   window (Settings, General: 80% of the five-hour limit and 85% of the weekly limit unless
   you change them; a meter with no level of its own, such as a model's own week, takes the
-  five-hour or the weekly one), because an account nearly at its limit still works, and red
-  only once the limit is reached. Core decides the colour (`core/hooks.js`, the same levels
-  the alerts use) and sends it with each meter, so the window and the Usage Monitor always
-  agree. The words of a meter that is fine stay in ink, as every OK state does.
+  five-hour or the weekly one), and red from 90% (or at 100% if you set that window's
+  warning level to 90% or higher). Core decides the colour (`core/hooks.js`, from the same
+  levels the alerts use) and sends it with each meter, so the window and the Usage Monitor
+  always agree, and each meter's percentage text takes the same green, amber or red colour.
 - One status sentence under the tab strip, at the top of the Usage Monitor and first in the
   tray hover text says whether anything needs you: "Nothing needs you. Switching: automatic.
   Lending: on." or "2 things need you: Claude Code Work is not signed in. Lending is off.

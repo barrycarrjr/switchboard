@@ -18,7 +18,7 @@ import { fetchAllProviderStatus, loadServiceStatus } from '../core/provider-stat
 import { applyFix } from '../core/fixes.js';
 import { signinTerminal, laneTokenTerminal } from '../core/signin.js';
 import { signOutAccount, signoutSupported } from '../core/signout.js';
-import { loadSettings, saveSettings, saveSettingsOrSay, settingsFile, THEME_MODES } from '../core/settings.js';
+import { loadSettings, saveSettings, saveSettingsOrSay, settingsFile, THEME_MODES, themeToggleInfo } from '../core/settings.js';
 // import { registerVaultDriver } from '../core/vault.js';
 import { validateLaneTokens, mergeLaneTokenResults } from '../core/lane-tokens.js';
 import { maybeUpdateAgy } from '../core/agy-updates.js';
@@ -464,6 +464,8 @@ async function stateSnapshot(forceAuthAccountId = null) {
     switchingList: switchingListView({ settings, accounts: reg.accounts, laneAccounts, quotas: usageReadings({ quotas: trayFacts.quotas, antigravityQuota: trayFacts.antigravityQuota }), activeIds: Object.fromEntries(Object.values(providers).map((p) => [p.id, p.activeAccountId])), toolNames: toolNames(), vendorNames: VENDOR_NAMES, checkedAt, antigravity }),
     theme: themeInfo.theme,
     effectiveTheme: themeInfo.effectiveTheme,
+    nextTheme: themeInfo.nextTheme,
+    themeTitle: themeInfo.title,
     version: app.getVersion(),
     // What sb:antigravity and sb:presence answer, from the reads this drawing already made, so
     // the page draws the Antigravity card and the single sign-in tools without asking again.
@@ -483,11 +485,15 @@ function applyThemeSetting(mode) {
 }
 
 function currentThemeInfo(mode = loadSettings().theme) {
-  const valid = THEME_MODES.includes(mode) ? mode : 'system';
-  const effectiveTheme = valid === 'dark' ? 'dark'
-    : valid === 'light' ? 'light'
-    : (nativeTheme?.shouldUseDarkColors ? 'dark' : 'light');
-  return { theme: valid, effectiveTheme };
+  // const valid = THEME_MODES.includes(mode) ? mode : 'system';
+  // const effectiveTheme = valid === 'dark' ? 'dark'
+  //   : valid === 'light' ? 'light'
+  //   : (nativeTheme?.shouldUseDarkColors ? 'dark' : 'light');
+  // return { theme: valid, effectiveTheme };
+  return themeToggleInfo({
+    theme: mode,
+    systemTheme: nativeTheme?.shouldUseDarkColors ? 'dark' : 'light',
+  });
 }
 
 function broadcastTheme() {
@@ -1644,6 +1650,16 @@ ipcMain.handle('sb:setTheme', (_e, mode) => {
   return { ok: true, ...info };
 });
 
+ipcMain.handle('sb:cycleTheme', () => {
+  const s = loadSettings();
+  const { nextTheme } = currentThemeInfo(s.theme);
+  s.theme = nextTheme;
+  saveSettings(s);
+  const info = applyThemeSetting(nextTheme);
+  broadcastTheme();
+  return { ok: true, ...info };
+});
+
 function localAccountPerson(account, login) {
   let email = login?.email ?? null;
   let plan = login?.plan ?? null;
@@ -1708,6 +1724,8 @@ ipcMain.handle('sb:trayFlyoutState', () => {
     userSized: Boolean(savedBounds.userSized),
     theme: themeInfo.theme,
     effectiveTheme: themeInfo.effectiveTheme,
+    nextTheme: themeInfo.nextTheme,
+    themeTitle: themeInfo.title,
   };
 });
 

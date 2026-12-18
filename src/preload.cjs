@@ -132,6 +132,7 @@ contextBridge.exposeInMainWorld('sb', {
   flyoutResize: (height) => ipcRenderer.invoke('sb:flyoutResize', height),
   getTheme: () => ipcRenderer.invoke('sb:getTheme'),
   setTheme: (mode) => ipcRenderer.invoke('sb:setTheme', mode),
+  cycleTheme: () => ipcRenderer.invoke('sb:cycleTheme'),
   onThemeChanged: (cb) => ipcRenderer.on('sb:themeChanged', (_e, info) => cb(info)),
   onUpdateAvailable: (cb) => ipcRenderer.on('sb:updateAvailable', (_e, info) => cb(info)),
   onUpdateProgress: (cb) => ipcRenderer.on('sb:updateProgress', (_e, p) => cb(p)),

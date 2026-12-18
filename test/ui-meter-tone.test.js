@@ -23,13 +23,19 @@ function lift(name, html) {
 
 const DEFAULTS = { session: 80, week: 85 };
 
-test('a meter is green below the person\'s warning level for its window, amber from it and red only at the limit', () => {
+test('a meter is green below the person\'s warning level for its window, amber from it and red from 90% (or at 100% when the warning level itself is 90% or above)', () => {
   const five = (usedPercent, th = DEFAULTS) => meterTone({ key: 'session', label: 'Five-hour', usedPercent }, th);
   const week = (usedPercent, th = DEFAULTS) => meterTone({ key: 'week', label: 'Week (all models)', usedPercent }, th);
-  assert.deepEqual([five(0), five(79), five(80), five(99), five(100)], ['ok', 'ok', 'warn', 'warn', 'bad']);
-  assert.deepEqual([week(84), week(85), week(100)], ['ok', 'warn', 'bad'], 'the weekly level is 85% by default');
+  // assert.deepEqual([five(0), five(79), five(80), five(99), five(100)], ['ok', 'ok', 'warn', 'warn', 'bad']);
+  // assert.deepEqual([week(84), week(85), week(100)], ['ok', 'warn', 'bad'], 'the weekly level is 85% by default');
+  assert.deepEqual([five(0), five(79), five(80), five(89), five(90), five(99), five(100)], ['ok', 'ok', 'warn', 'warn', 'bad', 'bad', 'bad']);
+  assert.deepEqual([week(84), week(85), week(89), week(90), week(100)], ['ok', 'warn', 'warn', 'bad', 'bad'], 'the weekly level is 85% by default and red from 90%');
   assert.equal(five(60, { session: 60, week: 85 }), 'warn', 'the person\'s own level');
-  assert.equal(week(90, { session: 60, week: 95 }), 'ok');
+  assert.equal(five(90, { session: 60, week: 85 }), 'bad', 'red from 90% when the warning level is under 90%');
+  assert.equal(week(90, { session: 60, week: 95 }), 'ok', 'still green below a 95% warning level');
+  assert.equal(week(95, { session: 60, week: 95 }), 'warn', 'amber from 95% to 99% when the warning level is 95%');
+  assert.equal(week(100, { session: 60, week: 95 }), 'bad');
+  assert.deepEqual([five(89, { session: 90, week: 90 }), five(90, { session: 90, week: 90 }), five(99, { session: 90, week: 90 }), five(100, { session: 90, week: 90 })], ['ok', 'warn', 'warn', 'bad']);
   assert.equal(five(79, undefined), 'ok', 'no saved levels: the defaults');
   assert.equal(meterTone({ key: 'session', usedPercent: null }, DEFAULTS), null, 'no percentage, no colour');
 });

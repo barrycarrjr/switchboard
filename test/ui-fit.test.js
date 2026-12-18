@@ -38,7 +38,7 @@ const TEXT_SHRINKS = 'a mark or a few buttons beside text that wraps inside its 
 const OVERLAY = 'a box laid over the page, centred or opened as a column by another rule';
 const FITS = {
   window: {
-    '.appicon': ONE_CONTROL, '.choice': ONE_CONTROL, '.helpbtn': ONE_CONTROL, '.step-mark': ONE_CONTROL, '.details-btn': ONE_CONTROL,
+    '.appicon': ONE_CONTROL, '.choice': ONE_CONTROL, '.themebtn': ONE_CONTROL, '.helpbtn': ONE_CONTROL, '.step-mark': ONE_CONTROL, '.details-btn': ONE_CONTROL,
     '.btn.term': ONE_CONTROL, '.caret': ONE_CONTROL, '.prov .pi': ONE_CONTROL, '.hi': ONE_CONTROL, '.phc-head .pi': ONE_CONTROL,
     '.account-head-toggle': ONE_CONTROL, '.state': ONE_CONTROL, '.menu-holder': ONE_CONTROL, '.sl-dot': ONE_CONTROL, '.cust-badge': ONE_CONTROL,
     '.cust-pop-wrap': ONE_CONTROL, '.cust-pop-check': ONE_CONTROL, '.mkt-icon': ONE_CONTROL, '.gw-status-pill': ONE_CONTROL, '.gw-url': ONE_CONTROL,

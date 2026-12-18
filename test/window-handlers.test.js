@@ -7,6 +7,7 @@ import { withoutComments } from '../test-support/code-only.js';
 import { sharedUntilWritten } from '../core/attention.js';
 import { withMeterTones } from '../core/hooks.js';
 import { antigravityForWindow } from '../core/account-cards.js';
+import { nextThemeMode, themeToggleInfo } from '../core/settings.js';
 
 /**
  * A few handlers of src/main.js run here as they are written, each lifted out of the file
@@ -76,6 +77,46 @@ test('Antigravity\'s usage answer carries the same colours, from the same levels
   const answer = await handler(null, true);
   assert.deepEqual(answer.windows.map((w) => w.tone), ['warn', 'bad']);
   assert.equal(trayFacts.antigravityQuota.windows[0].tone, undefined, 'the Switching list\'s copy is the reading as it came');
+});
+
+test('sb:cycleTheme steps through all three appearance modes and flips the visible theme on the first click from Match Windows', () => {
+  assert.deepEqual(
+    ['system', 'dark', 'light'].map((m) => nextThemeMode(m, 'light')),
+    ['dark', 'light', 'system'],
+    'on Light Windows: Match Windows flips straight to Dark, then Light, then Match Windows',
+  );
+  assert.deepEqual(
+    ['system', 'light', 'dark'].map((m) => nextThemeMode(m, 'dark')),
+    ['light', 'dark', 'system'],
+    'on Dark Windows: Match Windows flips straight to Light, then Dark, then Match Windows',
+  );
+  let saved = { theme: 'system' };
+  let systemTheme = 'dark';
+  let broadcasts = 0;
+  const currentThemeInfo = (mode = saved.theme) => themeToggleInfo({ theme: mode, systemTheme });
+  const handler = handlerOf('sb:cycleTheme', {
+    loadSettings: () => ({ ...saved }),
+    saveSettings: (next) => { saved = { ...next }; },
+    currentThemeInfo,
+    applyThemeSetting: (mode) => currentThemeInfo(mode),
+    broadcastTheme: () => { broadcasts += 1; },
+  });
+  const first = handler();
+  assert.equal(first.theme, 'light');
+  assert.equal(first.effectiveTheme, 'light');
+  assert.equal(first.title, 'Appearance: Light (click for Dark)');
+  assert.equal(saved.theme, 'light');
+  const second = handler();
+  assert.equal(second.theme, 'dark');
+  assert.equal(second.title, 'Appearance: Dark (click for Match Windows)');
+  const third = handler();
+  assert.equal(third.theme, 'system');
+  assert.equal(third.effectiveTheme, 'dark');
+  assert.equal(third.title, 'Appearance: Match Windows (click for Light)');
+  assert.equal(broadcasts, 3);
+  systemTheme = 'light';
+  const fourth = handler();
+  assert.equal(fourth.theme, 'dark', 'when Windows is light, Match Windows flips to Dark on the first click');
 });
 
 // ---- a redraw after a change Switchboard did not make itself

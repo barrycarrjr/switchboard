@@ -219,7 +219,8 @@
     border: none;
     background: transparent;
     color: var(--sub);
-    width: 38px;
+    /* width: 38px; */
+    width: 32px;
     min-height: 40px;
     padding: 0;
     cursor: pointer;
@@ -320,6 +321,14 @@
     flex-direction: column;
     gap: var(--sp-3);
     flex-shrink: 0;
+    --row-scale: 1;
+    --bar-scale: 1;
+    --pad-scale: 1;
+    --head-scale: 1;
+  }
+  .flyout-body.fill-height .prov-group {
+    flex: var(--prov-weight, 1) 0 var(--base-group-h, auto);
+    min-height: var(--base-group-h, auto);
   }
   .prov-head {
     display: flex;
@@ -332,13 +341,13 @@
   }
   .prov-name {
     font-weight: 600;
-    font-size: var(--fs-xs);
+    font-size: calc(var(--fs-xs) * var(--head-scale, 1));
     text-transform: uppercase;
     letter-spacing: 0.055em;
     color: var(--sub);
   }
   .prov-how {
-    font-size: var(--fs-sm);
+    font-size: calc(var(--fs-sm) * var(--head-scale, 1));
     color: var(--sub);
     text-align: right;
   }
@@ -366,7 +375,7 @@
     box-shadow: inset 3px 0 0 var(--accent);
   }
   .acct-head {
-    padding: var(--sp-5) var(--sp-5) var(--sp-4);
+    padding: calc(var(--sp-5) * var(--pad-scale, 1)) calc(var(--sp-5) * var(--pad-scale, 1)) calc(var(--sp-4) * var(--pad-scale, 1));
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
@@ -382,10 +391,10 @@
   .acct-id {
     display: flex;
     align-items: center;
-    gap: var(--sp-3);
+    gap: calc(var(--sp-3) * var(--row-scale, 1));
     min-width: 0;
     font-weight: 700;
-    font-size: var(--fs-lg);
+    font-size: calc(var(--fs-lg) * var(--row-scale, 1));
     line-height: 1.3;
   }
   .acct-label {
@@ -421,14 +430,14 @@
     display: block;
   }
   .acct-rank {
-    font-size: var(--fs-sm);
+    font-size: calc(var(--fs-sm) * var(--row-scale, 1));
     color: var(--sub);
     font-weight: 600;
     flex-shrink: 0;
   }
   .dot {
-    width: 10px;
-    height: 10px;
+    width: calc(10px * var(--row-scale, 1));
+    height: calc(10px * var(--row-scale, 1));
     border-radius: 2px;
     flex-shrink: 0;
     background: var(--sub);
@@ -447,9 +456,9 @@
     flex-shrink: 0;
   }
   .badge {
-    font-size: var(--fs-sm);
+    font-size: calc(var(--fs-sm) * var(--row-scale, 1));
     font-weight: 700;
-    padding: var(--sp-1) var(--sp-4);
+    padding: calc(var(--sp-1) * var(--pad-scale, 1)) calc(var(--sp-4) * var(--pad-scale, 1));
     border-radius: 99px;
     letter-spacing: 0.03em;
   }
@@ -481,17 +490,18 @@
     box-sizing: border-box;
     margin: 0;
     flex: 1 0 auto;
-    padding: var(--sp-4) var(--sp-5);
+    padding: calc(var(--sp-4) * var(--pad-scale, 1)) calc(var(--sp-5) * var(--pad-scale, 1));
     background: var(--subtle);
     border-top: 1px solid var(--line);
     border-radius: 0 0 7px 7px;
     display: flex;
     flex-direction: column;
-    justify-content: flex-start;
+    /* justify-content: flex-start; */
+    justify-content: space-evenly;
   }
   .meter + .meter {
-    margin-top: var(--sp-4);
-    padding-top: var(--sp-3);
+    margin-top: calc(var(--sp-4) * var(--pad-scale, 1));
+    padding-top: calc(var(--sp-3) * var(--pad-scale, 1));
     border-top: 1px dashed var(--line);
   }
   .meter-top {
@@ -500,8 +510,8 @@
     align-items: baseline;
     justify-content: space-between;
     gap: var(--sp-4);
-    font-size: var(--fs-sm);
-    margin-bottom: var(--sp-2);
+    font-size: calc(var(--fs-sm) * var(--row-scale, 1));
+    margin-bottom: calc(var(--sp-2) * var(--pad-scale, 1));
   }
   /* Each label stays on one line. When there is no room for both on one line, the reset
      time moves under the name as a whole (the row wraps), and the words are never cut. */
@@ -513,6 +523,9 @@
     gap: var(--sp-2);
     white-space: nowrap;
   }
+  /* .meter-left.warn,
+  .meter-left.bad { color: var(--tone); } */
+  .meter-left.ok,
   .meter-left.warn,
   .meter-left.bad { color: var(--tone); }
   .meter-name {
@@ -520,21 +533,21 @@
     font-weight: 600;
   }
   .meter-right {
-    font-size: var(--fs-sm);
+    font-size: calc(var(--fs-sm) * var(--row-scale, 1));
     color: var(--sub);
     white-space: nowrap;
   }
   .bar {
     width: 100%;
-    height: 6px;
-    border-radius: 3px;
+    height: calc(6px * var(--bar-scale, 1));
+    border-radius: calc(3px * var(--bar-scale, 1));
     background: var(--bar-track);
     overflow: hidden;
   }
   .bar > i {
     display: block;
     height: 100%;
-    border-radius: 3px;
+    border-radius: calc(3px * var(--bar-scale, 1));
     background: var(--ok-fill);
     transition: width 0.25s ease;
   }
@@ -642,6 +655,9 @@
         <button class="win-btn" id="btnDock" title="Dock back above system tray" aria-label="Dock back above system tray" style="display:none">
           <svg viewBox="0 0 16 16"><path d="M8 3v7m0 0L5 7m3 3 3-3M3 13h10"/></svg>
         </button>
+        <button class="win-btn" id="btnTheme" title="Appearance: Match Windows" aria-label="Appearance: Match Windows">
+          <svg id="themeIcon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        </button>
         <button class="win-btn" id="btnRefresh" title="Refresh usage now" aria-label="Refresh usage now">
           <svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.66M13.5 2.5v2.6h-2.6"/></svg>
         </button>
@@ -737,70 +753,73 @@ function naturalGroupMetrics(g) {
   return { metersCount, baseCardH, gridRows, baseListH, baseGroupH, listEl, firstCard: cards[0] };
 }
 
+// function updateRowScales() {
+//   const body = document.getElementById('body');
+//   if (!body) return;
+//   body.classList.remove('fill-height', 'can-resize-rows');
+// }
+
 /**
- * The cards keep their natural height and their text its normal size at every panel size,
- * the Usage Monitor's own and maximised, and the room left over stays empty below the last
- * card. The panel used to stretch the cards and enlarge their text, bars and padding to fill
- * spare height, so the calm panel (one account each) drew the largest text of either window
- * and the same words shrank as soon as another account appeared. The row resizer only ever
- * shared out that spare height, so it has nothing to do and stays hidden (no can-resize-rows).
+ * When the Usage Monitor is maximised or stretched taller than its natural compact height,
+ * each tool's row shares out the spare height according to its saved weight (with a drag bar
+ * under each row to adjust that share) and scales up its cards, text, bars and padding to fit
+ * the larger display without wrapping a meter's reset time onto a second line unless needed.
+ * At its compact docked height, every row stays at scale 1 and the drag bars stay hidden.
  */
 function updateRowScales() {
   const body = document.getElementById('body');
-  if (!body) return;
-  body.classList.remove('fill-height', 'can-resize-rows');
-}
+  const shell = document.getElementById('shell');
+  const groups = Array.from(document.querySelectorAll('.prov-group'));
+  if (!body || !groups.length) return;
 
-// The scaling it replaced, kept as the undo path:
-// function updateRowScalesToFill() {
-//   const body = document.getElementById('body');
-//   const shell = document.getElementById('shell');
-//   const groups = Array.from(document.querySelectorAll('.prov-group'));
-//   if (!body || !groups.length) return;
-//
-//   const metrics = groups.map((g) => ({ g, ...naturalGroupMetrics(g) }));
-//   for (const { g, baseGroupH } of metrics) {
-//     g.style.setProperty('--base-group-h', `${baseGroupH}px`);
-//   }
-//   const resizersH = groups.length * 8;
-//   const totalNaturalH = metrics.reduce((sum, m) => sum + m.baseGroupH, 0) + Math.max(0, groups.length - 1) * 8 + resizersH + 24;
-//   const isMax = Boolean(shell?.classList.contains('maximized'));
-//   const hasSurplusSpace = isMax || (body.clientHeight > totalNaturalH + 20);
-//
-//   if (!hasSurplusSpace) {
-//     body.classList.remove('fill-height', 'can-resize-rows');
-//     for (const { g } of metrics) {
-//       g.style.setProperty('--row-scale', '1');
-//       g.style.setProperty('--bar-scale', '1');
-//       g.style.setProperty('--pad-scale', '1');
-//       g.style.setProperty('--head-scale', '1');
-//     }
-//     return;
-//   }
-//
-//   body.classList.add('fill-height', 'can-resize-rows');
-//   for (const { g, baseCardH, gridRows, listEl, firstCard } of metrics) {
-//     const actualListH = listEl?.clientHeight || (g.clientHeight - 28);
-//     const perRowCardH = Math.max(baseCardH, (actualListH - Math.max(0, gridRows - 1) * 8) / gridRows);
-//     const cardW = firstCard?.clientWidth || g.clientWidth || 360;
-//     const ratio = Math.max(1, perRowCardH / baseCardH);
-//     const maxScaleByWidth = Math.max(1, Math.min(1.9, cardW / 305));
-//     const rowScale = Math.max(1, Math.min(maxScaleByWidth, 1 + Math.max(0, ratio - 1) * 0.48));
-//     const barScale = Math.max(1, Math.min(2.7, 1 + Math.max(0, ratio - 1) * 0.72));
-//     const padScale = Math.max(1, Math.min(1.85, 1 + Math.max(0, ratio - 1) * 0.42));
-//     const headScale = Math.max(1, Math.min(1.35, 1 + Math.max(0, ratio - 1) * 0.22));
-//     // g.style.setProperty('--row-scale', rowScale.toFixed(3));
-//     g.style.setProperty('--bar-scale', barScale.toFixed(3));
-//     g.style.setProperty('--pad-scale', padScale.toFixed(3));
-//     g.style.setProperty('--head-scale', headScale.toFixed(3));
-//     // The text grows only as far as every reset time still fits beside its meter's name.
-//     const textScale = largestFittingScale(rowScale, (scale) => {
-//       g.style.setProperty('--row-scale', scale.toFixed(3));
-//       return labelsOnOneLine(g);
-//     });
-//     g.style.setProperty('--row-scale', textScale.toFixed(3));
-//   }
-// }
+  const metrics = groups.map((g) => ({ g, ...naturalGroupMetrics(g) }));
+  for (const { g, baseGroupH } of metrics) {
+    g.style.setProperty('--base-group-h', `${baseGroupH}px`);
+  }
+  let otherChildrenH = 0;
+  for (const child of Array.from(body.children || [])) {
+    if (!child.classList?.contains('prov-group')) {
+      otherChildrenH += (child.offsetHeight || 0) + 8;
+    }
+  }
+  const resizersH = groups.length * 8;
+  const totalNaturalH = otherChildrenH + metrics.reduce((sum, m) => sum + m.baseGroupH, 0) + Math.max(0, groups.length - 1) * 8 + resizersH + 24;
+  const isMax = Boolean(shell?.classList.contains('maximized'));
+  const hasSurplusSpace = isMax || (body.clientHeight > totalNaturalH + 20);
+
+  if (!hasSurplusSpace) {
+    body.classList.remove('fill-height', 'can-resize-rows');
+    for (const { g } of metrics) {
+      g.style.setProperty('--row-scale', '1');
+      g.style.setProperty('--bar-scale', '1');
+      g.style.setProperty('--pad-scale', '1');
+      g.style.setProperty('--head-scale', '1');
+    }
+    return;
+  }
+
+  body.classList.add('fill-height', 'can-resize-rows');
+  for (const { g, baseCardH, gridRows, listEl, firstCard } of metrics) {
+    const actualListH = listEl?.clientHeight || (g.clientHeight - 28);
+    const perRowCardH = Math.max(baseCardH, (actualListH - Math.max(0, gridRows - 1) * 8) / gridRows);
+    const cardW = firstCard?.clientWidth || g.clientWidth || 360;
+    const ratio = Math.max(1, perRowCardH / baseCardH);
+    const maxScaleByWidth = Math.max(1, Math.min(1.9, cardW / 305));
+    const rowScale = Math.max(1, Math.min(maxScaleByWidth, 1 + Math.max(0, ratio - 1) * 0.48));
+    const barScale = Math.max(1, Math.min(2.7, 1 + Math.max(0, ratio - 1) * 0.72));
+    const padScale = Math.max(1, Math.min(1.85, 1 + Math.max(0, ratio - 1) * 0.42));
+    const headScale = Math.max(1, Math.min(1.35, 1 + Math.max(0, ratio - 1) * 0.22));
+    g.style.setProperty('--bar-scale', barScale.toFixed(3));
+    g.style.setProperty('--pad-scale', padScale.toFixed(3));
+    g.style.setProperty('--head-scale', headScale.toFixed(3));
+    // The text grows only as far as every reset time still fits beside its meter's name.
+    const textScale = largestFittingScale(rowScale, (scale) => {
+      g.style.setProperty('--row-scale', scale.toFixed(3));
+      return labelsOnOneLine(g);
+    });
+    g.style.setProperty('--row-scale', textScale.toFixed(3));
+  }
+}
 
 function attachRowResizer(group, getGroups) {
   const handle = document.createElement('div');
@@ -907,10 +926,43 @@ function bindAccountHover(el, text) {
   el.addEventListener('mouseleave', hideAccountHover);
 }
 
+const FLYOUT_THEME_ICONS = { light: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>', dark: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>', system: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>' };
+
+function safeHexColor(c) {
+  const s = String(c ?? '').trim();
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s : null;
+}
+
 function applyFlyoutTheme(info) {
   if (!info || typeof info !== 'object') return;
   if (info.effectiveTheme === 'dark' || info.effectiveTheme === 'light') {
     document.documentElement.setAttribute('data-theme', info.effectiveTheme);
+  }
+  const mode = ['light', 'dark', 'system'].includes(info.theme) ? info.theme : 'system';
+  document.documentElement.setAttribute('data-theme-mode', mode);
+  const btn = document.getElementById('btnTheme');
+  const icon = document.getElementById('themeIcon');
+  if (icon) icon.innerHTML = FLYOUT_THEME_ICONS[mode];
+  if (btn) {
+    const label = mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark' : 'Match Windows';
+    const title = info.title || info.themeTitle || `Appearance: ${label}`;
+    btn.dataset.themeMode = mode;
+    btn.title = title;
+    btn.setAttribute('aria-label', title);
+  }
+}
+
+async function cycleFlyoutTheme() {
+  if (typeof sb === 'undefined') return;
+  if (sb.cycleTheme) {
+    const res = await sb.cycleTheme();
+    applyFlyoutTheme(res);
+  } else if (sb.setTheme) {
+    const cur = document.documentElement.getAttribute('data-theme-mode') || 'system';
+    const eff = document.documentElement.getAttribute('data-theme') || 'light';
+    const next = cur === 'system' ? (eff === 'dark' ? 'light' : 'dark') : cur === 'light' ? 'dark' : 'system';
+    const res = await sb.setTheme(next);
+    applyFlyoutTheme(res);
   }
 }
 
@@ -1212,17 +1264,18 @@ async function paint() {
     // An account with no colour keeps the square's room only when another account in this
     // tool's list has a colour, so the names line up with each other then, and otherwise
     // start flush with the meters under them.
-    const keepDotSpace = (p.accounts ?? []).some((a) => a.color);
+    const keepDotSpace = (p.accounts ?? []).some((a) => safeHexColor(a.color));
     for (const a of (p.accounts ?? [])) {
+      const shade = safeHexColor(a.color);
       const row = document.createElement('div');
       row.className = 'acct-row' + (a.active ? ' active' : '');
-      // The account's colour is shown once, as the square before its name (as on the
-      // window's cards), so the card has no coloured top edge of its own.
-      // if (a.color) {
-      //   row.style.boxShadow = a.active
-      //     ? `inset 3px 0 0 var(--accent), inset 0 3px 0 ${a.color}`
-      //     : `inset 0 3px 0 ${a.color}`;
-      // }
+      // Each coloured account draws both the small square beside its name (lining up with the
+      // window's cards) and a bold 3 px top stripe across the card for across-the-room reading.
+      if (shade) {
+        row.style.boxShadow = a.active
+          ? `inset 3px 0 0 var(--accent), inset 0 3px 0 ${shade}`
+          : `inset 0 3px 0 ${shade}`;
+      }
 
       const acctHead = document.createElement('div');
       acctHead.className = 'acct-head';
@@ -1253,10 +1306,10 @@ async function paint() {
       // if (a.color) dot.style.background = a.color;
       // else dot.setAttribute('aria-hidden', 'true');
       // left.appendChild(dot);
-      if (a.color || keepDotSpace) {
+      if (shade || keepDotSpace) {
         const dot = document.createElement('span');
-        dot.className = a.color ? 'dot' : 'dot no-color';
-        if (a.color) dot.style.background = a.color;
+        dot.className = shade ? 'dot' : 'dot no-color';
+        if (shade) dot.style.background = shade;
         else dot.setAttribute('aria-hidden', 'true');
         left.appendChild(dot);
       }
@@ -1285,14 +1338,21 @@ async function paint() {
       // }
       const chip = noteChipNode(a);
       if (chip) badges.appendChild(chip);
-      // const rank = document.createElement('span');
-      // rank.className = 'acct-rank';
-      // rank.textContent = `#${a.rank}`;
-      // rank.title = `Number ${a.rank} in the order Switchboard would use these accounts`;
-      // badges.appendChild(rank);
-      // Where the account stands in the order, in words, only while that order is used
-      // (core/tray.js, orderWords); nothing for a tool with one account.
-      if (a.order) {
+      // if (a.order) {
+      //   const rank = document.createElement('span');
+      //   rank.className = 'acct-rank';
+      //   rank.textContent = a.order;
+      //   badges.appendChild(rank);
+      // }
+      // Every account card shows its #1, #2, #3 place at the top right, plus core's "next" or
+      // "then" word beside it while automatic switching follows the switching list.
+      if (a.rank != null) {
+        const rank = document.createElement('span');
+        rank.className = 'acct-rank';
+        rank.textContent = a.order ? `#${a.rank} \u00b7 ${a.order}` : `#${a.rank}`;
+        rank.title = `Number ${a.rank} in the order Switchboard lists these accounts`;
+        badges.appendChild(rank);
+      } else if (a.order) {
         const rank = document.createElement('span');
         rank.className = 'acct-rank';
         rank.textContent = a.order;
@@ -1404,6 +1464,7 @@ window.addEventListener('resize', () => updateRowScales());
 document.getElementById('btnOpen').addEventListener('click', () => sb?.flyoutAction('open:accounts'));
 document.getElementById('watchLink').addEventListener('click', () => sb?.flyoutAction('open:settings'));
 document.getElementById('btnLanes').addEventListener('click', () => sb?.flyoutAction('open:lanes'));
+document.getElementById('btnTheme').addEventListener('click', () => cycleFlyoutTheme());
 document.getElementById('btnPin').addEventListener('click', () => sb?.flyoutAction('toggle-pin'));
 document.getElementById('btnMin').addEventListener('click', () => sb?.flyoutAction('minimize'));
 document.getElementById('btnMax').addEventListener('click', () => sb?.flyoutAction('toggle-maximize'));

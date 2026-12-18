@@ -288,7 +288,7 @@ function paintMonitor(model, { flyoutResize = null, shellRows = null, bodyHeight
     };
     return node;
   };
-  const byId = Object.fromEntries(['shell', 'watchLink', 'btnPin', 'btnMax', 'maxIcon', 'btnDock', 'footNote', 'body'].map((id) => [id, make(id === 'watchLink' ? 'button' : 'div', id)]));
+  const byId = Object.fromEntries(['shell', 'watchLink', 'btnTheme', 'themeIcon', 'btnPin', 'btnMax', 'maxIcon', 'btnDock', 'footNote', 'body'].map((id) => [id, make(id === 'watchLink' || id === 'btnTheme' ? 'button' : 'div', id)]));
   if (shellRows) {
     // The panel's fixed rows by height, with the body in its place among them.
     byId.body.scrollHeight = bodyHeight;
@@ -297,7 +297,7 @@ function paintMonitor(model, { flyoutResize = null, shellRows = null, bodyHeight
   const document = { createElement: (tag) => make(tag), createTextNode: (text) => Object.assign(make('#text'), { _html: String(text) }), getElementById: (id) => byId[id] ?? null, querySelector: () => null };
   const sb = { trayFlyoutState: async () => model, flyoutAction: (action) => { (paintMonitor.actions ||= []).push(action); } };
   if (flyoutResize) sb.flyoutResize = flyoutResize;
-  const names = ['esc', 'defaultRowWeight', 'barTone', 'formatResetInfo', 'renderMeter', 'toneClass', 'badgeNode', 'noteChipNode', 'footNoteText', 'statusLineNode', 'statusShown', 'keptStatusLine', 'openingHeight', 'paint'];
+  const names = ['esc', 'safeHexColor', 'defaultRowWeight', 'barTone', 'formatResetInfo', 'renderMeter', 'toneClass', 'badgeNode', 'noteChipNode', 'footNoteText', 'statusLineNode', 'statusShown', 'keptStatusLine', 'openingHeight', 'paint'];
   const src = `${names.map((n) => lift(n, MONITOR)).join('\n')}\nreturn paint();`;
   const standIns = {
     hideAccountHover: () => {},
@@ -367,17 +367,34 @@ test('the Usage Monitor footer says when it was drawn in one short line, beside 
   assert.doesNotMatch(MONITOR, /Read-only/, 'the old wording is gone from the panel');
 });
 
-test('an account card shows its place in words when core sends one, and no number', async () => {
+// test('an account card shows its place in words when core sends one, and no number', async () => {
+//   const one = await paintMonitor(MONITOR_MODEL);
+//   assert.doesNotMatch(one.body.children[1].textContent, /#1/, 'one account: nothing at the right end');
+//   const ordered = { ...MONITOR_MODEL, providers: [{ ...MONITOR_MODEL.providers[0], accounts: [
+//     { label: 'Main', rank: 1, active: true, badge: 'NEW TERMINALS', badgeTone: 'current', order: null },
+//     { label: 'Work', rank: 2, order: 'next' },
+//     { label: 'Spare', rank: 3, order: 'then' },
+//   ] }] };
+//   const page = await paintMonitor(ordered);
+//   const ranks = (node) => (node.className === 'acct-rank' ? [node.textContent] : node.children.flatMap(ranks));
+//   assert.deepEqual(ranks(page.body), ['next', 'then']);
+// });
+test('an account card shows its #1, #2, #3 place at the top right, plus core\'s next or then word while automatic switching follows the list', async () => {
   const one = await paintMonitor(MONITOR_MODEL);
-  assert.doesNotMatch(one.body.children[1].textContent, /#1/, 'one account: nothing at the right end');
+  const ranks = (node) => (node.className === 'acct-rank' ? [node.textContent] : node.children.flatMap(ranks));
+  assert.deepEqual(ranks(one.body), ['#1']);
   const ordered = { ...MONITOR_MODEL, providers: [{ ...MONITOR_MODEL.providers[0], accounts: [
     { label: 'Main', rank: 1, active: true, badge: 'NEW TERMINALS', badgeTone: 'current', order: null },
     { label: 'Work', rank: 2, order: 'next' },
     { label: 'Spare', rank: 3, order: 'then' },
   ] }] };
   const page = await paintMonitor(ordered);
-  const ranks = (node) => (node.className === 'acct-rank' ? [node.textContent] : node.children.flatMap(ranks));
-  assert.deepEqual(ranks(page.body), ['next', 'then']);
+  assert.deepEqual(ranks(page.body), ['#1', '#2 \u00b7 next', '#3 \u00b7 then']);
+  const manual = { ...MONITOR_MODEL, providers: [{ ...MONITOR_MODEL.providers[0], accounts: [
+    { label: 'Main', rank: 1, active: true, badge: 'NEW TERMINALS', badgeTone: 'current', order: null },
+    { label: 'Work', rank: 2, order: null },
+  ] }] };
+  assert.deepEqual(ranks((await paintMonitor(manual)).body), ['#1', '#2']);
 });
 
 // Lifted inside each test, so a helper missing from the page fails that test alone.
@@ -410,26 +427,196 @@ test('a reset time is worded by core, the way the Switching list words it, and k
   assert.doesNotMatch(lift('formatResetInfo', MONITOR), /toLocale/, 'the panel words no time itself');
 });
 
-test('the Usage Monitor keeps every card at its natural height and its text at its normal size, at its own size and maximised', () => {
-  // Every size in a card is a plain step of the scale: nothing multiplies a font size, a
-  // padding, a bar or a mark by a factor set while the panel runs.
+// test('the Usage Monitor keeps every card at its natural height and its text at its normal size, at its own size and maximised', () => {
+//   const rules = rulesOf(styleOf(pageText('monitor')));
+//   const scaled = rules.flatMap((r) => Object.entries(r.decls).filter(([, v]) => /var\(--(row|bar|pad|head)-scale/.test(v)).map(([k, v]) => `${r.head} {${k}:${v}}`));
+//   assert.deepEqual(scaled, [], 'no size grows with the room the panel has');
+//   const meters = rules.find((r) => r.head === '.meters');
+//   assert.notEqual(meters.decls['justify-content'], 'space-evenly', 'the meters sit at the top of their card, not spread over a stretched one');
+// });
+test('the Usage Monitor keeps scale 1 when docked at compact height and enables row dividers and scaling when stretched or maximised', () => {
   const rules = rulesOf(styleOf(pageText('monitor')));
-  const scaled = rules.flatMap((r) => Object.entries(r.decls).filter(([, v]) => /var\(--(row|bar|pad|head)-scale/.test(v)).map(([k, v]) => `${r.head} {${k}:${v}}`));
-  assert.deepEqual(scaled, [], 'no size grows with the room the panel has');
   const meters = rules.find((r) => r.head === '.meters');
-  assert.notEqual(meters.decls['justify-content'], 'space-evenly', 'the meters sit at the top of their card, not spread over a stretched one');
-  // And updateRowScales, run on a maximised panel with room to spare, stretches nothing.
-  const group = { dataset: { meters: '2' }, style: { setProperty(k, v) { this[k] = v; } }, clientWidth: 1200, clientHeight: 900, querySelector: () => ({ clientWidth: 1200, clientHeight: 860 }), querySelectorAll: () => [{ clientWidth: 600 }] };
-  const classes = new Set();
-  const body = { clientHeight: 900, classList: { add: (...c) => c.forEach((x) => classes.add(x)), remove: (...c) => c.forEach((x) => classes.delete(x)) } };
-  const shell = { classList: { contains: (c) => c === 'maximized' } };
-  const document = { getElementById: (id) => ({ body, shell })[id], querySelectorAll: () => [group] };
+  assert.equal(meters.decls['justify-content'], 'space-evenly', 'meters distribute evenly across stretched cards');
+  const fillRule = rules.find((r) => r.head === '.flyout-body.fill-height .prov-group');
+  assert.ok(fillRule && /--prov-weight/.test(fillRule.decls.flex ?? ''), 'fill-height shares surplus height by row weight');
+
+  const mkGroup = (listHeight) => ({
+    dataset: { meters: '2', provKey: 'claude', defaultWeight: '1.28' },
+    classList: { contains: (c) => c === 'prov-group' },
+    style: { setProperty(k, v) { this[k] = v; } },
+    clientWidth: 640,
+    clientHeight: listHeight + 28,
+    querySelector: () => ({ clientWidth: 640, clientHeight: listHeight }),
+    querySelectorAll: (sel) => (sel === '.acct-row' ? [{ clientWidth: 620 }] : []),
+  });
+
+  // Compact docked height with a 28 px status sentence above the group: must NOT falsely enter fill-height.
+  const statusChild = { offsetHeight: 28, classList: { contains: () => false } };
+  const compactGroup = mkGroup(136);
+  const compactClasses = new Set();
+  const compactBody = {
+    clientHeight: 28 + 8 + (26 + 128) + 8 + 24,
+    children: [statusChild, compactGroup],
+    classList: { add: (...c) => c.forEach((x) => compactClasses.add(x)), remove: (...c) => c.forEach((x) => compactClasses.delete(x)) },
+  };
   const src = ['naturalGroupMetrics', 'largestFittingScale', 'labelsOnOneLine', 'updateRowScales'].map((n) => lift(n, MONITOR)).join('\n');
-  new Function('document', `${src}\nupdateRowScales();`)(document);
-  assert.deepEqual([...classes], [], 'the panel does not fill its height or offer the row resizer');
+  new Function('document', `${src}\nupdateRowScales();`)({
+    getElementById: (id) => ({ body: compactBody, shell: { classList: { contains: () => false } } })[id],
+    querySelectorAll: () => [compactGroup],
+  });
+  assert.deepEqual([...compactClasses], [], 'compact docked panel stays unscaled with no resizer bars');
+  assert.equal(compactGroup.style['--row-scale'], '1');
+
+  // Maximised / large display: enables fill-height + can-resize-rows and scales text, bars, padding and heading.
+  const tallGroup = mkGroup(360);
+  const tallClasses = new Set();
+  const tallBody = {
+    clientHeight: 900,
+    children: [statusChild, tallGroup],
+    classList: { add: (...c) => c.forEach((x) => tallClasses.add(x)), remove: (...c) => c.forEach((x) => tallClasses.delete(x)) },
+  };
+  new Function('document', `${src}\nupdateRowScales();`)({
+    getElementById: (id) => ({ body: tallBody, shell: { classList: { contains: (c) => c === 'maximized' } } })[id],
+    querySelectorAll: () => [tallGroup],
+  });
+  assert.deepEqual([...tallClasses].sort(), ['can-resize-rows', 'fill-height']);
   for (const k of ['--row-scale', '--bar-scale', '--pad-scale', '--head-scale']) {
-    assert.ok(group.style[k] === undefined || Number(group.style[k]) === 1, `${k} stays at its normal size`);
+    assert.ok(Number(tallGroup.style[k]) > 1, `${k} grows above 1 on a larger screen (${tallGroup.style[k]})`);
   }
+});
+
+test('dragging a Usage Monitor tool row divider adjusts row weights and double-clicking resets them', () => {
+  const winListeners = {};
+  const window = {
+    addEventListener: (ev, fn) => { winListeners[ev] = fn; },
+    removeEventListener: (ev) => { delete winListeners[ev]; },
+  };
+  const store = new Map();
+  const localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, v),
+    removeItem: (k) => store.delete(k),
+  };
+  const mkRowGroup = (key, height) => {
+    const g = {
+      dataset: { provKey: key, meters: '2', defaultWeight: '1.28' },
+      style: { setProperty(k, v) { this[k] = v; } },
+      children: [],
+      clientWidth: 480,
+      getBoundingClientRect: () => ({ height }),
+      querySelector: () => ({ clientWidth: 480 }),
+      querySelectorAll: () => [{ clientWidth: 460 }],
+      appendChild(c) { this.children.push(c); return c; },
+    };
+    return g;
+  };
+  const g1 = mkRowGroup('claude', 320);
+  const g2 = mkRowGroup('codex', 320);
+  const handles = [];
+  const document = {
+    createElement: () => {
+      const h = {
+        className: '',
+        title: '',
+        handlers: {},
+        classList: { add: () => {}, remove: () => {} },
+        addEventListener(ev, fn) { (this.handlers[ev] ||= []).push(fn); },
+      };
+      handles.push(h);
+      return h;
+    },
+    querySelectorAll: () => [g1, g2],
+  };
+  const src = ['ROW_WEIGHTS_KEY', 'loadRowWeights', 'saveRowWeights', 'resetRowWeights', 'naturalGroupMetrics', 'attachRowResizer'].map((n) => lift(n, MONITOR)).join('\n');
+  const run = new Function('document', 'window', 'localStorage', 'requestAnimationFrame', 'updateRowScales', `let memoryRowWeights = {};\n${src}\nreturn { attachRowResizer, loadRowWeights };`)(
+    document, window, localStorage, (fn) => fn(), () => {},
+  );
+  run.attachRowResizer(g1, () => [g1, g2]);
+  run.attachRowResizer(g2, () => [g1, g2]);
+  handles[0].handlers.mousedown[0]({ button: 0, clientY: 300, preventDefault() {} });
+  winListeners.mousemove({ clientY: 360 });
+  winListeners.mouseup();
+  assert.ok(Number(g1.style['--prov-weight']) > Number(g2.style['--prov-weight']), 'dragging down gives the top tool row a larger weight');
+  const saved = JSON.parse(store.get('sb:flyoutRowWeights'));
+  assert.ok(saved.claude > saved.codex, 'persisted to localStorage');
+  handles[0].handlers.dblclick[0]({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(store.has('sb:flyoutRowWeights'), false, 'double-clicking clears saved weights');
+  assert.equal(g1.style['--prov-weight'], '1.28');
+  assert.equal(g2.style['--prov-weight'], '1.28');
+});
+
+test('the Usage Monitor draws a 3 px coloured top stripe only for valid hex colours, and both windows cycle themes from their top bar', async () => {
+  const model = { ...MONITOR_MODEL, providers: [{ ...MONITOR_MODEL.providers[0], accounts: [
+    { label: 'Main', rank: 1, active: true, color: '#2563eb' },
+    { label: 'Work', rank: 2, active: false, color: '#16a34a' },
+    { label: 'Bad', rank: 3, active: false, color: 'red; position:fixed' },
+  ] }] };
+  const page = await paintMonitor(model);
+  const rows = [];
+  const walkRows = (n) => { if (/\bacct-row\b/.test(n.className)) rows.push(n); n.children.forEach(walkRows); };
+  walkRows(page.body);
+  assert.equal(rows[0].style.boxShadow, 'inset 3px 0 0 var(--accent), inset 0 3px 0 #2563eb');
+  assert.equal(rows[1].style.boxShadow, 'inset 0 3px 0 #16a34a');
+  assert.equal(rows[2].style.boxShadow, undefined, 'an invalid colour string never reaches inline boxShadow');
+
+  // Top-bar theme button in the main window updates its icon, label and the Settings radio group together.
+  const { createElement } = makeDom();
+  const rootEl = createElement('html');
+  const topBtn = createElement('button');
+  topBtn.id = 'themeBtn';
+  const darkRadio = createElement('button');
+  darkRadio.className = 'choice';
+  darkRadio.dataset.themeMode = 'dark';
+  const lightRadio = createElement('button');
+  lightRadio.className = 'choice on';
+  lightRadio.dataset.themeMode = 'light';
+  let cycled = 0;
+  const winDoc = {
+    documentElement: rootEl,
+    querySelector: (s) => (s === '#themeBtn' ? topBtn : null),
+    querySelectorAll: (s) => (s === '.choice[data-theme-mode]' ? [lightRadio, darkRadio] : []),
+  };
+  const winThemeSrc = ['$', 'THEME_ICONS', 'applyThemeInfo', 'cycleThemeChoice'].map((n) => lift(n, HTML)).join('\n');
+  const winTheme = new Function('document', 'sb', `${winThemeSrc}\nreturn { applyThemeInfo, cycleThemeChoice };`)(winDoc, {
+    cycleTheme: async () => {
+      cycled += 1;
+      return { theme: 'dark', effectiveTheme: 'dark', title: 'Appearance: Dark (click for Match Windows)' };
+    },
+  });
+  await winTheme.cycleThemeChoice();
+  assert.equal(cycled, 1);
+  assert.equal(rootEl.getAttribute('data-theme'), 'dark');
+  assert.equal(rootEl.getAttribute('data-theme-mode'), 'dark');
+  assert.equal(topBtn.title, 'Appearance: Dark (click for Match Windows)');
+  assert.equal(topBtn.getAttribute('aria-label'), 'Appearance: Dark (click for Match Windows)');
+  assert.equal(darkRadio.getAttribute('aria-checked'), 'true', 'Settings, General Appearance stays in sync');
+  assert.equal(lightRadio.getAttribute('aria-checked'), 'false');
+
+  // Top-bar theme button in the Usage Monitor cycles through the same bridge call.
+  const flyRoot = createElement('html');
+  const flyBtn = createElement('button');
+  flyBtn.id = 'btnTheme';
+  const flyIcon = createElement('svg');
+  flyIcon.id = 'themeIcon';
+  let flyCycled = 0;
+  const flyDoc = {
+    documentElement: flyRoot,
+    getElementById: (id) => ({ btnTheme: flyBtn, themeIcon: flyIcon })[id] ?? null,
+  };
+  const flyThemeSrc = ['FLYOUT_THEME_ICONS', 'applyFlyoutTheme', 'cycleFlyoutTheme'].map((n) => lift(n, MONITOR)).join('\n');
+  const flyTheme = new Function('document', 'sb', `${flyThemeSrc}\nreturn { applyFlyoutTheme, cycleFlyoutTheme };`)(flyDoc, {
+    cycleTheme: async () => {
+      flyCycled += 1;
+      return { theme: 'light', effectiveTheme: 'light', title: 'Appearance: Light (click for Dark)' };
+    },
+  });
+  await flyTheme.cycleFlyoutTheme();
+  assert.equal(flyCycled, 1);
+  assert.equal(flyRoot.getAttribute('data-theme'), 'light');
+  assert.equal(flyRoot.getAttribute('data-theme-mode'), 'light');
+  assert.equal(flyBtn.title, 'Appearance: Light (click for Dark)');
+  assert.match(flyIcon.innerHTML, /<circle cx="12" cy="12" r="4"\/>/);
 });
 
 test('the Usage Monitor asks for room for every fixed row it draws, the run-out link included, so the last card is never cut', async () => {

@@ -18,12 +18,23 @@ function toast(msg, tone = '') {
   toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
 }
 
+const THEME_ICONS = { light: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>', dark: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>', system: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>' };
+
 function applyThemeInfo(info) {
   if (!info || typeof info !== 'object') return;
   const effective = info.effectiveTheme === 'dark' ? 'dark' : 'light';
   const mode = ['light', 'dark', 'system'].includes(info.theme) ? info.theme : 'system';
   document.documentElement.setAttribute('data-theme', effective);
   document.documentElement.setAttribute('data-theme-mode', mode);
+  const topBtn = $('#themeBtn');
+  if (topBtn) {
+    const label = mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark' : 'Match Windows';
+    const title = info.title || info.themeTitle || `Appearance: ${label}`;
+    topBtn.dataset.themeMode = mode;
+    topBtn.title = title;
+    topBtn.setAttribute('aria-label', title);
+    topBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${THEME_ICONS[mode]}</svg>`;
+  }
   // The Appearance row on Settings, General, when it is on the page.
   document.querySelectorAll('.choice[data-theme-mode]').forEach((btn) => {
     const on = btn.dataset.themeMode === mode;
@@ -43,6 +54,20 @@ function themeChoiceStep(key) {
 async function chooseTheme(mode) {
   if (typeof sb !== 'undefined' && sb.setTheme) {
     const res = await sb.setTheme(mode);
+    applyThemeInfo(res);
+  }
+}
+
+async function cycleThemeChoice() {
+  if (typeof sb === 'undefined') return;
+  if (sb.cycleTheme) {
+    const res = await sb.cycleTheme();
+    applyThemeInfo(res);
+  } else if (sb.setTheme) {
+    const cur = document.documentElement.getAttribute('data-theme-mode') || 'system';
+    const eff = document.documentElement.getAttribute('data-theme') || 'light';
+    const next = cur === 'system' ? (eff === 'dark' ? 'light' : 'dark') : cur === 'light' ? 'dark' : 'system';
+    const res = await sb.setTheme(next);
     applyThemeInfo(res);
   }
 }
