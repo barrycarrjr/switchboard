@@ -57,6 +57,11 @@
   .appicon{width:24px;height:24px;border-radius:6px;background:var(--accent-fill);color:var(--on-accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:var(--fs-md)}
   .titlebar .name{font-weight:600;font-size:var(--fs-xl)}
   .titlebar-spacer{flex:1}
+  /* The appearance switch beside ?: steps through Light, Dark and Match Windows. */
+  .themebtn{flex:0 0 auto;width:22px;height:22px;border-radius:5px;border:1px solid var(--btn-border);background:var(--btn-bg);color:var(--muted);font:inherit;font-size:var(--fs-sm);line-height:1;padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+  .themebtn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+  .themebtn:hover{border-color:var(--accent);color:var(--accent)}
+  .themebtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   /* Pick one of a few, side by side (Settings, General, Appearance). */
   .choices{display:inline-flex;align-items:center;gap:var(--sp-1);padding:var(--sp-1);background:var(--seg-bg);border:1px solid var(--btn-border);border-radius:7px;flex-wrap:wrap}
   .choice{font:inherit;font-size:var(--fs-sm);font-weight:500;line-height:1.3;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--muted);padding:var(--sp-2) var(--sp-5);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:var(--sp-2)}
@@ -690,7 +695,8 @@
   .account-meter-row + .account-meter-row{margin-top:var(--sp-4);padding-top:var(--sp-3);border-top:1px dashed var(--line)}
   .account-meter-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:var(--sp-4);font-size:var(--fs-sm);margin-bottom:var(--sp-2)}
   .account-meter-left{font-weight:600;color:var(--ink);display:inline-flex;align-items:baseline;gap:var(--sp-2)}
-  .account-meter-left.warn,.account-meter-left.bad{color:var(--tone)}
+  /* .account-meter-left.warn,.account-meter-left.bad{color:var(--tone)} */
+  .account-meter-left.ok,.account-meter-left.warn,.account-meter-left.bad{color:var(--tone)}
   .account-meter-name{font-weight:600;color:var(--ink)}
   .account-meter-used{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
   .account-meter .quota-bar{width:100%;height:6px;margin-top:0;background:var(--bar-track);border-radius:3px}

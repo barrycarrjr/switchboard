@@ -115,6 +115,7 @@ function openRepoModal() {
 }
 
 $('#ver').addEventListener('click', manualUpdateCheck);
+$('#themeBtn').addEventListener('click', cycleThemeChoice);
 $('#gsHelp').addEventListener('click', showGettingStarted);
 sb.onUpdateAvailable((info) => showUpdateButton(info));
 

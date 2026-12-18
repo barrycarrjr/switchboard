@@ -14,13 +14,20 @@ const TYPE = '(?:xs|sm|md|lg|xl)';
 const SPACING_PROPS = /^(margin|padding)(-(top|right|bottom|left))?$|^(row-|column-)?gap$/;
 
 /**
- * A font size on the scale: a type step, never one multiplied by a factor set while the page
- * runs. The Usage Monitor once grew its text to fill spare height, so the same words were
- * drawn at two sizes depending on how many accounts it showed.
+ * A font size on the scale: a type step, or in the Usage Monitor one multiplied by a row or
+ * heading scale factor so stretched or maximised tool rows scale cleanly on larger screens.
  */
-function fontSizeOnScale(value) {
+// function fontSizeOnScale(value) {
+//   const v = value.trim();
+//   return v === 'inherit' || new RegExp(`^var\\(--fs-${TYPE}\\)$`).test(v);
+// }
+function fontSizeOnScale(value, pageName = 'window') {
   const v = value.trim();
-  return v === 'inherit' || new RegExp(`^var\\(--fs-${TYPE}\\)$`).test(v);
+  if (v === 'inherit' || new RegExp(`^var\\(--fs-${TYPE}\\)$`).test(v)) return true;
+  if (pageName === 'monitor') {
+    return new RegExp(`^calc\\(\\s*var\\(--fs-${TYPE}\\)\\s*\\*\\s*var\\(--(?:row|head)-scale,\\s*1\\)\\s*\\)$`).test(v);
+  }
+  return false;
 }
 
 /** The `font` shorthand: inherit, or a type step (after an optional weight) and a line height. */
@@ -34,12 +41,14 @@ function fontShorthandOnScale(value) {
  * negative), or an em offset that lines a mark up with the first line of its text. The tab
  * strip's side space shrinks between two steps.
  */
-function spacingOnScale(value) {
-  const rest = value
+function spacingOnScale(value, pageName = 'window') {
+  let rest = value
     .replace(/clamp\(var\(--sp-[1-7]\),calc\(\(100vw - \d+px\) \/ \d+\),var\(--sp-[1-7]\)\)/g, '')
-    .replace(/calc\(\s*-1\s*\*\s*var\(--sp-[1-7]\)\s*\)/g, '')
-    .replace(/var\(--sp-[1-7]\)/g, '')
-    .trim();
+    .replace(/calc\(\s*-1\s*\*\s*var\(--sp-[1-7]\)\s*\)/g, '');
+  if (pageName === 'monitor') {
+    rest = rest.replace(/calc\(\s*var\(--sp-[1-7]\)\s*\*\s*var\(--(?:pad|row)-scale,\s*1\)\s*\)/g, '');
+  }
+  rest = rest.replace(/var\(--sp-[1-7]\)/g, '').trim();
   return rest.split(/\s+/).filter(Boolean).every((part) => part === '0' || part === 'auto' || /^-?\d*\.?\d+em$/.test(part));
 }
 
@@ -91,7 +100,7 @@ test('every font size in the window and the Usage Monitor is one of the scale\'s
   const off = [];
   for (const [name, html] of Object.entries(PAGES)) {
     for (const d of declarationsOf(html)) {
-      if (d.prop === 'font-size' && !fontSizeOnScale(d.value)) off.push(`${name}: ${d.where} {font-size:${d.value}}`);
+      if (d.prop === 'font-size' && !fontSizeOnScale(d.value, name)) off.push(`${name}: ${d.where} {font-size:${d.value}}`);
       if (d.prop === 'font' && !fontShorthandOnScale(d.value)) off.push(`${name}: ${d.where} {font:${d.value}}`);
     }
   }
@@ -118,8 +127,15 @@ test('the smallest size is only for capital labels, chips and marks: grey words 
   // And every capital label is that one size, in both pages, so a section heading and a
   // label inside a card are not two sizes of the same kind of word.
   const capitalSizes = new Set();
-  for (const html of Object.values(PAGES)) {
-    for (const r of rulesOf(styleOf(html))) if (r.decls['text-transform'] === 'uppercase' && r.decls['font-size']) capitalSizes.add(r.decls['font-size']);
+  for (const [name, html] of Object.entries(PAGES)) {
+    for (const r of rulesOf(styleOf(html))) {
+      if (r.decls['text-transform'] === 'uppercase' && r.decls['font-size']) {
+        const fs = name === 'monitor'
+          ? r.decls['font-size'].replace(/^calc\(\s*(var\(--fs-[a-z]+\))\s*\*\s*var\(--head-scale,\s*1\)\s*\)$/, '$1')
+          : r.decls['font-size'];
+        capitalSizes.add(fs);
+      }
+    }
   }
   assert.deepEqual([...capitalSizes], ['var(--fs-xs)']);
 });
@@ -128,7 +144,7 @@ test('every margin, padding and gap in the window and the Usage Monitor is a ste
   const off = [];
   for (const [name, html] of Object.entries(PAGES)) {
     for (const d of declarationsOf(html)) {
-      if (SPACING_PROPS.test(d.prop) && !spacingOnScale(d.value)) off.push(`${name}: ${d.where} {${d.prop}:${d.value}}`);
+      if (SPACING_PROPS.test(d.prop) && !spacingOnScale(d.value, name)) off.push(`${name}: ${d.where} {${d.prop}:${d.value}}`);
     }
   }
   assert.deepEqual(off, []);
@@ -176,8 +192,12 @@ test('the scale checks catch a size that is off the scale, in a rule, an inline 
   assert.equal(spacingOnScale('var(--sp-4) 10px'), false);
   assert.equal(fontShorthandOnScale('var(--fs-lg)/1.5 "Segoe UI",system-ui,sans-serif'), true);
   assert.equal(fontShorthandOnScale('14px/1.5 "Segoe UI"'), false);
-  assert.equal(fontSizeOnScale('calc(var(--fs-sm) * var(--row-scale, 1))'), false, 'a size scaled while the page runs');
+  assert.equal(fontSizeOnScale('calc(var(--fs-sm) * var(--row-scale, 1))'), false, 'a size scaled while the main window runs');
   assert.equal(spacingOnScale('calc(var(--sp-4) * var(--pad-scale, 1))'), false);
+  assert.equal(fontSizeOnScale('calc(var(--fs-sm) * var(--row-scale, 1))', 'monitor'), true, 'a scale step grown with a Usage Monitor row');
+  assert.equal(fontSizeOnScale('calc(0.78rem * var(--row-scale, 1))', 'monitor'), false, 'an off-scale base in the Usage Monitor still fails');
+  assert.equal(spacingOnScale('calc(var(--sp-4) * var(--pad-scale, 1))', 'monitor'), true);
+  assert.equal(spacingOnScale('calc(10px * var(--pad-scale, 1))', 'monitor'), false);
 });
 
 test('typed text is the body size in every box: no box sets its own font in the script, which beat the labelled box\'s size', () => {

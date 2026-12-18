@@ -7,6 +7,63 @@ import { DEFAULT_BACKUP_FOLDERS, DEFAULT_SHARED_AI_FOLDER, backupFolderSetting }
 
 export const WATCH_MODES = ['off', 'notify', 'auto'];
 export const THEME_MODES = ['system', 'light', 'dark'];
+export const THEME_LABELS = {
+  light: 'Light',
+  dark: 'Dark',
+  system: 'Match Windows',
+};
+
+/**
+ * The next appearance mode when pressing the title-bar Appearance button in the window or the
+ * Usage Monitor. Starting from Match Windows, the first press always flips the visible theme
+ * right away (Light when Windows is dark, Dark when Windows is light), the second press flips
+ * to the opposite fixed theme, and the third press returns to Match Windows.
+ */
+export function nextThemeMode(mode, systemTheme = 'light') {
+  const valid = THEME_MODES.includes(mode) ? mode : 'system';
+  const sys = systemTheme === 'dark' ? 'dark' : 'light';
+  if (sys === 'dark') {
+    return valid === 'system' ? 'light' : valid === 'light' ? 'dark' : 'system';
+  }
+  return valid === 'system' ? 'dark' : valid === 'dark' ? 'light' : 'system';
+}
+
+/**
+ * Electron's nativeTheme.shouldUseDarkColors reports the forced theme once themeSource is set
+ * to 'light' or 'dark', rather than Windows' own setting. Record Windows' setting while
+ * themeSource is still 'system' (before forcing a fixed theme at startup, and whenever Match
+ * Windows is active) so the title-bar Appearance button reaches all three choices.
+ */
+export function readSystemTheme(nativeTheme, remembered = null) {
+  const source = nativeTheme?.themeSource || 'system';
+  if (source === 'system' && typeof nativeTheme?.shouldUseDarkColors === 'boolean') {
+    return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  }
+  if (remembered === 'dark' || remembered === 'light') return remembered;
+  return nativeTheme?.shouldUseDarkColors ? 'dark' : 'light';
+}
+
+/**
+ * Everything a window needs to apply the current appearance and label its title-bar Appearance
+ * button, decided once in core so both windows and Settings, General agree.
+ */
+export function themeToggleInfo({ theme = 'system', systemTheme = 'light' } = {}) {
+  const valid = THEME_MODES.includes(theme) ? theme : 'system';
+  const sys = systemTheme === 'dark' ? 'dark' : 'light';
+  const effectiveTheme = valid === 'dark' ? 'dark' : valid === 'light' ? 'light' : sys;
+  const nextTheme = nextThemeMode(valid, sys);
+  const label = THEME_LABELS[valid];
+  const nextLabel = THEME_LABELS[nextTheme];
+  return {
+    theme: valid,
+    effectiveTheme,
+    systemTheme: sys,
+    nextTheme,
+    label,
+    nextLabel,
+    title: `Appearance: ${label} (click for ${nextLabel})`,
+  };
+}
 
 const DEFAULTS = {
   theme: 'system',            // system | light | dark

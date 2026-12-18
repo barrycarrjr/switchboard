@@ -27,8 +27,10 @@ export const STATE_TONES = Object.freeze({
   'nearly-at-limit': 'warn',
   'limit-reached': 'bad',
   // A usage meter below the person's warning level for its window (core/hooks.js meterTone);
-  // from that level it is nearly at its limit, and at 100% the limit is reached.
+  // from that level it is nearly at its limit, from 90% it is nearly out of room, and at 100%
+  // the limit is reached.
   'usage-has-room': 'ok',
+  'usage-nearly-out': 'bad',
   'usage-unknown': 'off',
   'usage-not-reported': 'off',
   // A switching list row beyond its account's own state.

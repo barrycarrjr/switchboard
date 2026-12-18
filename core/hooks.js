@@ -48,15 +48,19 @@ export function warningLevel(win, thresholds) {
 
 /**
  * The colour of a usage meter, the one rule the window's meters and the Usage Monitor's both
- * draw: green below the person's warning level for that window, amber from it, because an
- * account nearly at its limit still works, and red only once the limit is reached, when it
- * does not. A meter with no percentage has no tone (null) and is drawn grey.
+ * draw: green below the person's warning level for that window, amber from it, and red from
+ * 90% (or only at 100% when the person set their own warning level to 90% or above, so a
+ * warning level of 95% still leaves room for amber before the limit). A meter with no
+ * percentage has no tone (null) and is drawn grey.
  */
 export function meterTone(win, thresholds) {
   const used = Number(win?.usedPercent);
   if (win?.usedPercent == null || !Number.isFinite(used)) return null;
+  const warn = warningLevel(win, thresholds);
+  // Earlier behaviour kept 90% to 99% amber (stateTone('nearly-at-limit')) up to 100%.
   if (used >= 100) return stateTone('limit-reached');
-  if (used >= warningLevel(win, thresholds)) return stateTone('nearly-at-limit');
+  if (warn < 90 && used >= 90) return stateTone('usage-nearly-out');
+  if (used >= warn) return stateTone('nearly-at-limit');
   return stateTone('usage-has-room');
 }
 

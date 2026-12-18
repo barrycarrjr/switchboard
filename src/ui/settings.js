@@ -300,8 +300,8 @@ function trayIconCard(flyoutSettings) {
 }
 
 /**
- * Light, Dark or Match Windows. It was a switch in the title bar; the saved setting and
- * its three values (light, dark, system) are the same as before.
+ * Light, Dark or Match Windows, shared with the Appearance button in both title bars; the
+ * saved setting and its three values (light, dark, system) are the same as before.
  */
 function appearanceCard() {
   const card = el('article', 'acct account-card');
@@ -315,9 +315,9 @@ function appearanceCard() {
   group.setAttribute('aria-labelledby', 'settings-appearance');
   const current = document.documentElement.getAttribute('data-theme-mode') || 'system';
   for (const [mode, label, icon] of [
-    ['light', 'Light', '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>'],
-    ['dark', 'Dark', '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'],
-    ['system', 'Match Windows', '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>'],
+    ['light', 'Light', THEME_ICONS.light],
+    ['dark', 'Dark', THEME_ICONS.dark],
+    ['system', 'Match Windows', THEME_ICONS.system],
   ]) {
     const on = mode === current;
     const btn = el('button', 'choice' + (on ? ' on' : ''), `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${label}`);

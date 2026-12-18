@@ -132,7 +132,7 @@ test('updateAccountBar renders stacked dual bars for session (5h) and weekly usa
   assert.equal(bar1.children[0].style.width, '10%');
 });
 
-test('updateAccountBar draws each meter in the tone core sent: amber from the person\'s own warning level for that window, red only at the limit', () => {
+test('updateAccountBar draws each meter in the tone core sent: amber from the person\'s own warning level for that window, red from 90% (or at the limit when the warning level is 90% or higher)', () => {
   const { updateAccountBar, createElement } = load(['updateAccountBar'], ['updateAccountBar']);
   const barEl = createElement('div');
   const drawn = (key, label, usedPercent, thresholds) => {
@@ -144,11 +144,15 @@ test('updateAccountBar draws each meter in the tone core sent: amber from the pe
   const defaults = { session: 80, week: 85 };
   assert.equal(drawn('session', 'Five-hour', 79, defaults), 'ok');
   assert.equal(drawn('session', 'Five-hour', 80, defaults), 'warn', 'the five-hour warning level');
-  assert.equal(drawn('session', 'Five-hour', 99, defaults), 'warn', 'nearly at the limit still works: amber, not red');
+  // assert.equal(drawn('session', 'Five-hour', 99, defaults), 'warn', 'nearly at the limit still works: amber, not red');
+  assert.equal(drawn('session', 'Five-hour', 89, defaults), 'warn', 'amber up to 89%');
+  assert.equal(drawn('session', 'Five-hour', 90, defaults), 'bad', 'red from 90%');
   assert.equal(drawn('session', 'Five-hour', 100, defaults), 'bad', 'the limit reached');
   assert.equal(drawn('week', 'Week (all models)', 84, defaults), 'ok', 'the weekly level is its own, 85% by default');
   assert.equal(drawn('week', 'Week (all models)', 85, defaults), 'warn');
+  assert.equal(drawn('week', 'Week (all models)', 90, defaults), 'bad');
   assert.equal(drawn('session', 'Five-hour', 60, { session: 60, week: 85 }), 'warn', 'a person who set 60% sees amber at 60%');
+  assert.equal(drawn('session', 'Five-hour', 99, { session: 95, week: 95 }), 'warn', 'a 95% warning level stays amber up to 99%');
   assert.equal(drawn('week_sonnet', 'Week (Sonnet)', 84, defaults), 'ok', 'a meter with no level of its own takes the weekly one');
 
   updateAccountBar(barEl, withMeterTones({ windows: [{ key: 'session', label: 'Five-hour', usedPercent: 100 }] }, defaults));

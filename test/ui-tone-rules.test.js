@@ -126,7 +126,8 @@ const WINDOW_RULES = [
   // counted by its health check.
   ['.signin-wait.late{border-color:var(--warn)}', 'just-done'],
   ['.signin-wait-warn{color:var(--warn);font-size:var(--fs-sm);margin-top:var(--sp-2)}', 'just-done'],
-  ['.account-meter-left.warn,.account-meter-left.bad{color:var(--tone)}', 'usage'],
+  // ['.account-meter-left.warn,.account-meter-left.bad{color:var(--tone)}', 'usage'],
+  ['.account-meter-left.ok,.account-meter-left.warn,.account-meter-left.bad{color:var(--tone)}', 'usage'],
   // Why a typed Ollama server address was not saved, under the box it was typed in: the
   // answer to Check and save just pressed.
   ['.lm-form-note{color:var(--warn);font-size:var(--fs-sm);line-height:1.45;margin:var(--sp-2) var(--sp-1) 0;overflow-wrap:anywhere}', 'just-done'],
@@ -164,8 +165,10 @@ const MONITOR_RULES = [
   ['.badge.warn,.badge.bad,.badge.err{background:var(--tone-bg);color:var(--tone)}', 'usage'],
   // The chip beside an account: Not signed in (its health check) in amber; a limit is usage.
   ['.badge.note.warn,.badge.note.bad{background:var(--tone-bg);color:var(--tone);border-color:transparent}', 'counted', ['doctor.js:runChecks']],
-  ['.meter-left.warn,.meter-left.bad{color:var(--tone)}', 'usage'],
-  ['.bar>i{display:block;height:100%;border-radius:3px;background:var(--ok-fill);transition:width 0.25s ease}', 'green'],
+  // ['.meter-left.warn,.meter-left.bad{color:var(--tone)}', 'usage'],
+  ['.meter-left.ok,.meter-left.warn,.meter-left.bad{color:var(--tone)}', 'usage'],
+  // ['.bar>i{display:block;height:100%;border-radius:3px;background:var(--ok-fill);transition:width 0.25s ease}', 'green'],
+  ['.bar>i{display:block;height:100%;border-radius:calc(3px * var(--bar-scale,1));background:var(--ok-fill);transition:width 0.25s ease}', 'green'],
   ['.bar.ok>i,.bar.warn>i,.bar.bad>i,.bar.off>i{background:var(--tone-fill)}', 'usage'],
 ];
 
@@ -373,6 +376,7 @@ const BLUE_KINDS = {
 };
 const BLUE_RULES = {
   window: [
+    ['.themebtn:hover{border-color:var(--accent);color:var(--accent)}', 'button'],
     ['.helpbtn:hover{border-color:var(--accent);color:var(--accent)}', 'button'],
     ['.tab.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}', 'chosen'],
     ['.btn:hover{border-color:var(--accent);color:var(--accent)}', 'button'],
