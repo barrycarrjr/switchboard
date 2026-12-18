@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { pageText } from '../test-support/stylesheet.js';
 
 /**
  * The row menu lives in the single-file UI, so there is nothing to import. These
@@ -10,7 +8,7 @@ import { fileURLToPath } from 'node:url';
  * to read: enough of createElement, classList, append and querySelectorAll for the
  * split Launch control, and nothing more.
  */
-const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+const HTML = pageText('window');
 
 /** Pull one top-level `const x = ...` line or `function x() { ... }` block out of the page. */
 function lift(name) {

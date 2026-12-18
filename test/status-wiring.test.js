@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { withoutComments } from '../test-support/code-only.js';
+import { pageWithoutComments, withoutComments } from '../test-support/code-only.js';
+import { pageText } from '../test-support/stylesheet.js';
 
 /**
  * The main process hands core's status answer to every screen, and runs the checks again on
@@ -155,6 +156,6 @@ test('each account\'s badge reaches the window with its colour from core', () =>
 test('the window draws the answer the tray was redrawn from, over the bridge', () => {
   const preload = withoutComments(fs.readFileSync(path.join(root, 'src', 'preload.cjs'), 'utf8'));
   assert.match(preload, /onStatus: \(cb\) => ipcRenderer\.on\('sb:statusChanged', \(_e, status\) => cb\(status\)\),/);
-  const page = withoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
+  const page = pageWithoutComments(pageText('window'));
   assert.match(page, /\nif \(sb\.onStatus\) sb\.onStatus\(\(r\) => drawStatus\(r\)\);\n/);
 });

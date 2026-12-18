@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withoutComments } from '../test-support/code-only.js';
 import { loadPage } from '../test-support/fake-page.js';
+import { pageText } from '../test-support/stylesheet.js';
 
 /**
  * The window's six tabs: their order and names, the line under the strip that says what
@@ -12,7 +13,7 @@ import { loadPage } from '../test-support/fake-page.js';
  * The tab table and the two decisions are lifted out of index.html by text and run here.
  */
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const HTML = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
+const HTML = pageText('window');
 
 function lift(name) {
   const lines = HTML.split('\n');

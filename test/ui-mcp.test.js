@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pageWithoutComments } from '../test-support/code-only.js';
+import { pageText } from '../test-support/stylesheet.js';
 import { mcpRowState } from '../core/mcp.js';
 
 /**
@@ -13,7 +14,7 @@ import { mcpRowState } from '../core/mcp.js';
  * server actually is, and a button is offered only when pressing it can work.
  */
 // Read as code, with comments out, so a commented-out line cannot pass (test-support/code-only.js).
-const HTML = pageWithoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8'));
+const HTML = pageWithoutComments(pageText('window'));
 
 /** Pull one top-level const (single line or block) or function out of the page. */
 function lift(name) {
@@ -180,7 +181,7 @@ test('an MCP row\'s buttons stand on a line of their own under its words, so the
   assert.deepEqual(row.children.map((c) => c.className), ['hi', 'hm', 'mcp-row-actions'], 'the mark, the words, then the buttons, last');
   const { acts } = readRow(row);
   assert.deepEqual(acts.children.map((c) => c.className), ['mcp-add', 'btn ghost danger']);
-  const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+  const css = pageText('window');
   assert.match(css, /\n  \.hc > \.mcp-row-actions\{flex:1 1 100%;/, 'a whole line of the row');
 });
 

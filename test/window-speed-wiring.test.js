@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withoutComments } from '../test-support/code-only.js';
+import { pageText } from '../test-support/stylesheet.js';
 
 /**
  * The main process takes the shared answers core keeps (the registry listing, the one tool
@@ -15,7 +16,7 @@ import { withoutComments } from '../test-support/code-only.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAIN = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
-const HTML = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
+const HTML = pageText('window');
 
 /** The text of one top-level function or handler, to its closing line at column 0. */
 function block(start) {

@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from '../test-support/tempdir.js';
-import { withoutComments } from '../test-support/code-only.js';
+import { pageWithoutComments, withoutComments } from '../test-support/code-only.js';
+import { pageText } from '../test-support/stylesheet.js';
 import { loadPage, all } from '../test-support/fake-page.js';
 import { commandError, isMarked, windowFailure } from '../core/command-text.js';
 import { signOutAccount } from '../core/signout.js';
@@ -97,7 +98,7 @@ test('the window\'s message for a sign-out that could not finish opens a termina
   const terminals = [];
   const result = { ok: false, detail: 'x', windowDetail: 'Claude Code could not finish signing out Work.', openTerminal: { bin: 'claude', accountId: 'acct-1' } };
   // The card's own sign-out, lifted from the page as it runs inside accountCard.
-  const page = withoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
+  const page = pageWithoutComments(pageText('window'));
   const from = page.indexOf('  const signOutAccount = async () => {');
   const body = page.slice(from, page.indexOf('\n  };\n', from) + 5);
   const signOut = new Function('confirm', 'sb', 'actionNote', 'toast', 'renderAccounts', 'isDefault', 'a', 'p', `${body}\nreturn signOutAccount;`)(
@@ -171,7 +172,7 @@ test('Restore, and every shared-folder action, says a sync that failed after it 
 });
 
 test('the window sends every result and failure core marks through the message that stays', () => {
-  const page = withoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
+  const page = pageWithoutComments(pageText('window'));
   // assert.match(page, /if \(result && result\.command\) actionNote\(result\.windowDetail \|\| result\.detail, \{ command: result\.command \}\);\n\s+else toast\(result\.detail\);/, 'sign-out');
   // assert.match(page, /if \(result && result\.openTerminal\) \{\n\s+actionNote\(result\.windowDetail \|\| result\.detail, \{ button: \{ label: 'Open terminal', run: \(\) => sb\.openTerminal\(result\.openTerminal\.bin, a\.id\) \} \}\);\n\s+\} else toast\(result\.detail\);/, 'sign-out');
   assert.match(page, /if \(result && result\.openTerminal\) \{\n\s+actionNote\(result\.windowDetail \|\| result\.detail, \{ button: \{ label: 'Open terminal', run: \(\) => sb\.openTerminal\(result\.openTerminal\.bin, a\.id\) \} \}\);\n\s+\} else toast\(result\.detail, result && result\.ok === false \? 'bad' : 'ok'\);/, 'sign-out');

@@ -14,8 +14,76 @@ export const PAGES = {
   monitor: path.join(ROOT, 'src', 'ui', 'usage-monitor.html'),
 };
 
+function attrValue(attrs, name) {
+  const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(attrs);
+  return m ? (m[1] ?? m[2]) : null;
+}
+
+function isLocalAsset(ref) {
+  return Boolean(ref) && !/^(?:https?:|data:|blob:|about:)/i.test(ref);
+}
+
+/**
+ * The local stylesheets and scripts an HTML page loads, in the order its active markup
+ * names them. Commented-out tags are ignored, as the browser ignores them.
+ */
+export function pageAssets(page, htmlOverride = null) {
+  const htmlFile = PAGES[page] ?? page;
+  const dir = path.dirname(htmlFile);
+  const raw = htmlOverride ?? fs.readFileSync(htmlFile, 'utf8');
+  const active = raw.replace(/<!--[\s\S]*?-->/g, '');
+  const toRel = (ref) => path.relative(ROOT, path.resolve(dir, ref)).split(path.sep).join('/');
+  const styles = [];
+  for (const m of active.matchAll(/<link\b([^>]*)>/gi)) {
+    const rel = attrValue(m[1], 'rel');
+    const href = attrValue(m[1], 'href');
+    if (rel && rel.toLowerCase() === 'stylesheet' && isLocalAsset(href)) styles.push(toRel(href));
+  }
+  const scripts = [];
+  for (const m of active.matchAll(/<script\b([^>]*)>\s*<\/script>/gi)) {
+    const src = attrValue(m[1], 'src');
+    if (isLocalAsset(src)) scripts.push(toRel(src));
+  }
+  return {
+    html: path.relative(ROOT, htmlFile).split(path.sep).join('/'),
+    styles,
+    scripts,
+  };
+}
+
+/**
+ * The whole page as the browser assembles it: active local <link rel="stylesheet"> tags
+ * expanded to <style> blocks and consecutive active local <script src> tags combined into
+ * one <script> block, with all comments inside the files preserved.
+ */
 export function pageText(page) {
-  return fs.readFileSync(PAGES[page] ?? page, 'utf8');
+  const htmlFile = PAGES[page] ?? page;
+  const dir = path.dirname(htmlFile);
+  const raw = fs.readFileSync(htmlFile, 'utf8');
+  return raw.replace(
+    /(<!--[\s\S]*?-->)|(<link\b([^>]*)>)|((?:[ \t]*<script\b[^>]*\bsrc\s*=\s*(?:"[^"]*"|'[^']*')[^>]*>\s*<\/script>[ \t]*\r?\n?)+)/gi,
+    (whole, comment, linkTag, linkAttrs, scriptBlock) => {
+      if (comment) return comment;
+      if (linkTag) {
+        const rel = attrValue(linkAttrs, 'rel');
+        const href = attrValue(linkAttrs, 'href');
+        if (!rel || rel.toLowerCase() !== 'stylesheet' || !isLocalAsset(href)) return whole;
+        const css = fs.readFileSync(path.resolve(dir, href), 'utf8').replace(/\n$/, '');
+        return `<style>\n${css}\n</style>`;
+      }
+      if (scriptBlock) {
+        const parts = [];
+        for (const sm of scriptBlock.matchAll(/<script\b([^>]*)>\s*<\/script>/gi)) {
+          const src = attrValue(sm[1], 'src');
+          if (!isLocalAsset(src)) return whole;
+          parts.push(fs.readFileSync(path.resolve(dir, src), 'utf8').replace(/\n$/, ''));
+        }
+        const trailingNewline = /\n$/.test(scriptBlock) ? '\n' : '';
+        return `<script>\n${parts.join('\n\n')}\n</script>${trailingNewline}`;
+      }
+      return whole;
+    },
+  );
 }
 
 /** The text of the page's one <style> block, with its comments taken out. */

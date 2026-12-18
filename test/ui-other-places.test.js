@@ -4,6 +4,7 @@ import { lendingSetup, keyConnectViews, KEY_FOR_ANOTHER, KEY_ALSO_IN_WSL, KEY_TH
 import { LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { environmentStateView } from '../core/t3env.js';
 import { loadPage, makeNode, all, textOf, buttonsOf, buttonNamed, buttonName } from '../test-support/fake-page.js';
+import { pageText } from '../test-support/stylesheet.js';
 
 /**
  * What Other places draws under its setup box, by the page's own code, from what core worked
@@ -493,9 +494,8 @@ test('Recent activity draws each request as one row: who asked and what was lent
   assert.equal(all(feedCard).filter((n) => n.tag === 'table').length, 0, 'no stacked table of five labelled lines');
 });
 
-test('How to connect opens set apart like every opened fold, not as a tinted box around the command\'s own box', async () => {
-  const fs = await import('node:fs');
-  const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
+test('How to connect opens set apart like every opened fold, not as a tinted box around the command\'s own box', () => {
+  const html = pageText('window');
   const rule = html.match(/\n  \.gw-drawer-row td\{([^}]*)\}/)[1];
   assert.match(rule, /background:none/);
   assert.match(rule, /box-shadow:inset 2px 0 0 var\(--line\)/, 'the line at its left');

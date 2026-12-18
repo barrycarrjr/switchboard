@@ -1,15 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { pageText } from '../test-support/stylesheet.js';
 
 /**
  * The Apps panel lives in the single-file UI, so there is nothing to import. These
  * tests lift the one decision the row makes out of index.html: which account the
  * Launch button opens on, and what the arrow beside it offers.
  */
-const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+const HTML = pageText('window');
 
 function lift(name) {
   const lines = HTML.split('\n');

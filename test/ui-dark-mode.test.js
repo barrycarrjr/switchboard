@@ -1,10 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { pageText } from '../test-support/stylesheet.js';
 
-const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+const HTML = pageText('window');
 
 // Light surface colours that only make sense on the light theme. A control or highlight painted
 // with one of these stays bright in dark mode, which is how the gateway scope dropdown ended up

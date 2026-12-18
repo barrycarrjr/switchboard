@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runOutView } from '../core/everyday.js';
 import { pageWithoutComments } from '../test-support/code-only.js';
+import { pageText } from '../test-support/stylesheet.js';
 import { gettingStartedView } from '../core/getting-started.js';
 import { startWithWindowsNote } from '../core/startup.js';
 
@@ -19,7 +20,7 @@ import { startWithWindowsNote } from '../core/startup.js';
  */
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Read with its comments taken out, so a pinned line that is commented out fails here.
-const HTML = pageWithoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
+const HTML = pageWithoutComments(pageText('window'));
 
 function lift(name) {
   const lines = HTML.split('\n');
@@ -560,7 +561,7 @@ test('the stylesheet rules the first-minutes work added to the window are pinned
   // card, the on/off switch, the choices, the run-out row, the ? button, the Quit row and the
   // Getting started panel) are compared as one block of text. Read with comments left in, so
   // a rule that is commented out changes the block and fails here.
-  const raw = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
+  const raw = pageText('window');
   const start = raw.indexOf('  .everyday-card .account-area{');
   const end = raw.indexOf('\n', raw.indexOf('  .gs-line span{')) + 1;
   assert.ok(start >= 0 && end > start, 'found the block');

@@ -40,8 +40,9 @@ sweeps stale temp dirs; run it through npm rather than bare `node --test` when y
 - `src/preload.cjs` is the only bridge to the renderer. A new feature usually means: a
   function in `core/`, an `ipcMain.handle('sb:x', ...)` in `src/main.js`, an `sb.x` entry in
   `preload.cjs`, then the UI.
-- `src/ui/index.html` is the entire interface in one file (markup, styles, script). There is
-  no build step and no framework.
+- `src/ui/index.html` and the stylesheet and scripts it loads under `src/ui/` are the main
+  window (markup in `index.html`, styles in `window.css`, plain scripts loaded in order).
+  There is no build step and no framework.
 - `core/paths.js` owns every app-data location; `dataDir()` derives from `%APPDATA%`, which
   is how tests redirect it.
 
@@ -59,10 +60,11 @@ sweeps stale temp dirs; run it through npm rather than bare `node --test` when y
   test process, and `test/isolation.test.js` fails if that line leaves the script. Still set
   `APPDATA` (or pass an explicit file) in any suite that writes through `dataDir()`, so a
   bare `node --test` of that one file is safe too.
-- UI tests (`test/ui-*.test.js`) lift functions out of `index.html` by text: `lift()` finds a
-  line starting `const name = ` or `function name(` and, for a function, reads to the next
-  line that is exactly `}`. So keep page-level helpers at column 0 with their closing brace
-  at column 0, or the tests stop finding them.
+- UI tests (`test/ui-*.test.js`) lift functions out of the window page (assembled from
+  `index.html` by `test-support/stylesheet.js`) by text: `lift()` finds a line starting
+  `const name = ` or `function name(` and, for a function, reads to the next line that is
+  exactly `}`. So keep page-level helpers at column 0 with their closing brace at column 0,
+  or the tests stop finding them.
 - Tests never reach the network or a real vendor CLI; they inject fakes.
 
 ## Hard constraints

@@ -1,12 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { pageText } from '../test-support/stylesheet.js';
 
 // The Gateway tab's T3 Code Environments card: what a state is called and what the card
 // shows after a setup. Lifted out of index.html by text, like the other UI suites.
-const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+const HTML = pageText('window');
 
 function lift(name) {
   const lines = HTML.split('\n');

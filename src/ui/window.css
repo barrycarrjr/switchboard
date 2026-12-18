@@ -1,0 +1,927 @@
+  :root{
+    --accent:#0067c0; --accent-soft:#e3f0fb;
+    --ink:#1b1b1b; --muted:#616a75; --line:#e2e5e9;
+    --winbg:#f3f3f3; --card:#ffffff; --subtle:#f8fafc;
+    /* The four states, the same in the window and the Usage Monitor (test/ui-status.test.js
+       keeps the two copies equal): green OK, amber Needs you, red Not working, grey Off.
+       Each has a text colour, a soft background and a fill for dots and meters. Blue (the
+       accent) is never a state: it is for buttons and the lit tab. */
+    --ok:#107c41; --ok-bg:#e2f3e9; --ok-fill:#107c41;
+    --warn:#9a6700; --warn-bg:#fff1cc; --warn-fill:#d99a00;
+    --bad:#b42318; --bad-bg:#fde8e6; --bad-fill:#d13438;
+    --off:#616a75; --off-bg:#eceef1; --off-fill:#8a939e;
+    --bar-track:#e5e7eb;
+    --btn-bg:#ffffff; --btn-border:#c9ced6;
+    --seg-bg:#e4e8ef; --seg-active:#ffffff;
+    --hover-soft:#dde3ec;
+    /* A filled button: its fill and the text on it, a pair that reads at 4.5 to 1 or better
+       in both themes. The accent itself stays for links, edges and the lit tab. */
+    --accent-fill:#0067c0; --on-accent:#ffffff;
+    /* The design scale. Every font size, every gap, margin and padding, and every button
+       height in this file is one of these (test/ui-scale.test.js), so a page cannot drift
+       into sizes of its own. The Usage Monitor keeps the same values (the same test keeps
+       the two copies equal). Five type sizes: labels in capitals and chips, grey secondary
+       lines, controls and row text, body and card titles, page and dialog titles. */
+    --fs-xs:11px; --fs-sm:12px; --fs-md:13px; --fs-lg:14px; --fs-xl:15px;
+    --sp-1:2px; --sp-2:4px; --sp-3:6px; --sp-4:8px; --sp-5:12px; --sp-6:16px; --sp-7:24px;
+    /* One button height, and one compact height for a button inside a sentence or a step. */
+    --btn-h:32px; --btn-h-sm:26px;
+  }
+  html[data-theme="dark"]{
+    color-scheme:dark;
+    --accent:#4da3ff; --accent-soft:rgba(77,163,255,.16);
+    --ink:#f3f4f6; --muted:#9ca3af; --line:#333842;
+    --winbg:#181a1f; --card:#21252b; --subtle:#282c34;
+    --ok:#22c55e; --ok-bg:rgba(34,197,94,.16); --ok-fill:#22c55e;
+    --warn:#f59e0b; --warn-bg:rgba(245,158,11,.16); --warn-fill:#f59e0b;
+    --bad:#ef4444; --bad-bg:rgba(239,68,68,.18); --bad-fill:#ef4444;
+    --off:#9ca3af; --off-bg:rgba(156,163,175,.14); --off-fill:#6b7280;
+    --bar-track:#323843;
+    --btn-bg:#282c34; --btn-border:#3e4451;
+    --seg-bg:#12151a; --seg-active:#2c323d;
+    --hover-soft:#252a33;
+    /* White on the light accent (#4da3ff) is about 2.6 to 1; a deeper blue carries white. */
+    --accent-fill:#1d5fc4; --on-accent:#ffffff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;max-width:100vw;overflow-x:hidden}
+  /* Which state a tone class names. Core and the pages use a few older tone names as well
+     (good, hot, err, failed, info, unknown); each one maps onto one of the four states here,
+     so a component colours itself with --tone and never picks a state colour of its own. */
+  .ok,.good{--tone:var(--ok);--tone-bg:var(--ok-bg);--tone-fill:var(--ok-fill)}
+  .warn{--tone:var(--warn);--tone-bg:var(--warn-bg);--tone-fill:var(--warn-fill)}
+  .bad,.err,.hot,.failed{--tone:var(--bad);--tone-bg:var(--bad-bg);--tone-fill:var(--bad-fill)}
+  .off,.info,.unknown{--tone:var(--off);--tone-bg:var(--off-bg);--tone-fill:var(--off-fill)}
+  body{background:var(--winbg);color:var(--ink);font:var(--fs-lg)/1.5 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column}
+  .titlebar{display:flex;align-items:center;gap:var(--sp-4);padding:var(--sp-5) var(--sp-5) var(--sp-3);background:var(--card)}
+  .appicon{width:24px;height:24px;border-radius:6px;background:var(--accent-fill);color:var(--on-accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:var(--fs-md)}
+  .titlebar .name{font-weight:600;font-size:var(--fs-xl)}
+  .titlebar-spacer{flex:1}
+  /* Pick one of a few, side by side (Settings, General, Appearance). */
+  .choices{display:inline-flex;align-items:center;gap:var(--sp-1);padding:var(--sp-1);background:var(--seg-bg);border:1px solid var(--btn-border);border-radius:7px;flex-wrap:wrap}
+  .choice{font:inherit;font-size:var(--fs-sm);font-weight:500;line-height:1.3;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--muted);padding:var(--sp-2) var(--sp-5);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:var(--sp-2)}
+  .choice:hover{color:var(--ink)}
+  .choice.on{background:var(--seg-active);border-color:var(--btn-border);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .choice svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .setting-row{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-5);padding:var(--sp-3) var(--sp-5);flex-wrap:wrap}
+  /* Settings, General: the Everyday settings card. A control at the left, a bold name and
+     its one line at the right; the line wraps rather than being cut. */
+  .everyday-card .account-area{padding-top:var(--sp-3);padding-bottom:var(--sp-3)}
+  .opt{display:grid;grid-template-columns:32px minmax(0,1fr);column-gap:var(--sp-5);align-items:start;cursor:pointer}
+  .opt + .opt{margin-top:var(--sp-4)}
+  .opt input[type=radio]{width:16px;height:16px;margin:var(--sp-1) 0 0;accent-color:var(--accent)}
+  .opt-text b{display:block;font-size:var(--fs-md);line-height:1.4;font-weight:600;color:var(--ink)}
+  .opt-text span{display:block;color:var(--muted);font-size:var(--fs-sm);line-height:1.4;margin-top:var(--sp-1)}
+  .opt.lead .opt-text b{font-size:var(--fs-md);font-weight:700}
+  .opt.off{cursor:default}
+  /* An on/off switch: a tick box drawn as a track and a knob, so it keeps the tick box's
+     keyboard and screen reader behaviour. */
+  .sw{appearance:none;-webkit-appearance:none;width:32px;height:18px;margin:var(--sp-1) 0 0;border-radius:99px;background:var(--bar-track);border:1px solid var(--btn-border);position:relative;cursor:pointer;flex:0 0 auto}
+  .sw::before{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--muted);transition:left .12s ease,background .12s ease}
+  .sw:checked{background:var(--accent);border-color:var(--accent)}
+  .sw:checked::before{left:16px;background:var(--card)}
+  .sw:disabled{opacity:.55;cursor:default}
+  .sw:focus-visible,.opt input[type=radio]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .runout-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-5);margin-bottom:var(--sp-3);flex-wrap:wrap}
+  .runout-head h4{margin:0;font-size:var(--fs-md);line-height:1.4;font-weight:700;color:var(--ink)}
+  .runout-head span{color:var(--muted);font-size:var(--fs-sm)}
+  .runout-note{margin-top:var(--sp-4)}
+  .warn-levels{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;font-size:var(--fs-sm)}
+  .warn-levels input{font:inherit;font-size:var(--fs-sm);width:42px;padding:var(--sp-1) var(--sp-3);text-align:center;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+  .tick{display:flex;align-items:center;gap:var(--sp-4);cursor:pointer;font-size:var(--fs-md)}
+  .tick input{margin:0;accent-color:var(--accent)}
+  .quit-row{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-5);margin:var(--sp-4) var(--sp-1) 0;flex-wrap:wrap}
+  .quit-row span{color:var(--muted);font-size:var(--fs-sm);line-height:1.4}
+  .quit-row .btn{flex:0 0 auto}
+  /* Accounts: the same setting as one row at the top, and its result under each tool heading. */
+  /* .runout-row{display:flex;align-items:center;gap:var(--sp-3) var(--sp-5);flex-wrap:wrap;margin:0 0 var(--sp-2);padding:var(--sp-4) var(--sp-5);background:var(--card);border:1px solid var(--line);border-radius:8px} */
+  /* .runout-row .runout-label{font-weight:600;font-size:var(--fs-md)} */
+  /* .runout-row .runout-hint{flex-basis:100%;color:var(--muted);font-size:var(--fs-sm)} */
+  /* The row is kept to one line of controls: the label sits over its one line at the left and
+     the three choices beside both, so the row is no taller than the choices and the first
+     account card is not pushed down by a second line. A narrow window puts the choices under. */
+  .runout-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 var(--sp-5);margin:0 0 var(--sp-4);padding:var(--sp-2) var(--sp-4);background:var(--card);border:1px solid var(--line);border-radius:8px}
+  .runout-row .runout-label{grid-column:1;grid-row:1;font-weight:600;font-size:var(--fs-md);line-height:1.3}
+  .runout-row .choices{grid-column:2;grid-row:1 / span 2}
+  .runout-row .runout-hint{grid-column:1;grid-row:2;color:var(--muted);font-size:var(--fs-sm);line-height:1.3}
+  @media (max-width:480px){
+    .runout-row{grid-template-columns:minmax(0,1fr)}
+    .runout-row .choices{grid-column:1;grid-row:3;justify-self:start;margin-top:var(--sp-2)}
+  }
+  .runout-line{color:var(--muted);font-size:var(--fs-sm);line-height:1.4;margin:calc(-1 * var(--sp-1)) var(--sp-1) var(--sp-3)}
+  .titlebar .ver{color:var(--muted);font-size:var(--fs-sm);background:var(--card);border:1px solid var(--line);padding:var(--sp-1) var(--sp-3);border-radius:5px}
+  /* The round ? beside the version: brings the Getting started panel back. */
+  .helpbtn{flex:0 0 auto;width:22px;height:22px;border-radius:50%;border:1px solid var(--btn-border);background:var(--btn-bg);color:var(--muted);font:inherit;font-size:var(--fs-sm);font-weight:700;line-height:1;padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+  .helpbtn:hover{border-color:var(--accent);color:var(--accent)}
+  .helpbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  /* Accounts: the sub-page buttons at the left and Show details at the right, on one row. */
+  /* .subrow{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);margin:var(--sp-1) 0 var(--sp-5);flex-wrap:wrap} */
+  .subrow{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);margin:0 0 var(--sp-4);flex-wrap:wrap}
+  .subrow .subtabs{margin:0}
+  .subrow .accounts-toolbar{margin:0;padding:0}
+  /* The Getting started panel at the top of Accounts. Its gaps are kept small so that, on a
+     new install at the window's real size, the whole panel and the top of the first account
+     card fit without scrolling. */
+  .gs{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:0 0 var(--sp-1)}
+  .gs-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-5);padding:var(--sp-4) var(--sp-5) 0}
+  .gs-top h2{font-size:var(--fs-xl);line-height:1.3;font-weight:700;margin:0;flex:1}
+  .gs-count{color:var(--muted);font-size:var(--fs-sm)}
+  .gs-top .linkbtn{font-size:var(--fs-md);text-decoration:underline;text-underline-offset:2px}
+  .gs-lead{font-size:var(--fs-lg);line-height:1.42;margin:var(--sp-1) var(--sp-5) var(--sp-3)}
+  .step{display:flex;align-items:flex-start;gap:var(--sp-5);border-top:1px solid var(--line);padding:var(--sp-2) var(--sp-5) var(--sp-3)}
+  .step-mark{flex:0 0 18px;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-top:var(--sp-1)}
+  .step-mark.todo{border:1.5px solid var(--muted)}
+  .step-mark.done{background:var(--ok-bg);color:var(--ok)}
+  .step-mark.done svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  .step-body{flex:1;min-width:0}
+  .step-row{display:flex;align-items:center;gap:var(--sp-4);flex-wrap:wrap}
+  .step-title{font-size:var(--fs-md);font-weight:600;line-height:1.35}
+  .step-opt{color:var(--muted);font-size:var(--fs-sm)}
+  .step-right{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-3);flex:0 0 auto}
+  .step-note{color:var(--muted);font-size:var(--fs-sm);line-height:1.42}
+  .step-note .linkbtn{font-size:var(--fs-sm);margin-left:var(--sp-2)}
+  .step-pick{display:flex;margin:var(--sp-1) 0}
+  .step-switch{display:inline-flex;align-items:center;gap:var(--sp-4);font-size:var(--fs-sm);white-space:nowrap;cursor:pointer}
+  .step-ask{display:flex;align-items:center;gap:var(--sp-3) var(--sp-5);flex-wrap:wrap;margin-top:var(--sp-1);font-size:var(--fs-sm);line-height:1.42}
+  .gs-later{border-top:1px solid var(--line);background:var(--subtle);padding:var(--sp-2) var(--sp-5) var(--sp-3);color:var(--muted);font-size:var(--fs-sm);line-height:1.42}
+  .gs-later h3{font-size:var(--fs-sm);line-height:1.42;font-weight:600;margin:0 0 var(--sp-1);color:var(--muted)}
+  .gs-later b{font-weight:600}
+  /* The one line the panel shrinks to once steps 1, 3 and 4 are ticked. */
+  .gs-line{display:flex;align-items:center;gap:var(--sp-5);padding:var(--sp-4) var(--sp-5)}
+  .gs-line span{flex:1;font-size:var(--fs-md);line-height:1.42}
+  /* The setup box at the top of Other places: who it is for, where the accounts are to be
+     used, and five steps, each with one control at the right. The rings, titles and grey
+     lines are the Getting started panel's own, so a step looks the same on both pages. */
+  .lend-head{padding:var(--sp-5) var(--sp-5) var(--sp-5)}
+  .lend-top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--sp-5)}
+  .lend-top .account-name{white-space:normal}
+  .lend-count{flex:0 0 auto;color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
+  .lend-text{font-size:var(--fs-md);line-height:1.45;margin:var(--sp-2) 0 0}
+  .lend-grey{color:var(--muted);font-size:var(--fs-sm);line-height:1.45;margin:var(--sp-2) 0 0}
+  .lend-q{font-size:var(--fs-md);font-weight:600;margin:var(--sp-5) 0 var(--sp-3)}
+  .lend-pick{display:flex}
+  .account-area.lend-step{display:flex;align-items:flex-start;gap:var(--sp-5);padding:var(--sp-4) var(--sp-5)}
+  .lend-step .step-title{display:block}
+  .lend-step .step-note{margin-top:var(--sp-1)}
+  /* .lend-step .step-note code{font-family:Consolas,ui-monospace,monospace;font-size:var(--fs-sm);color:var(--ink);white-space:nowrap} */
+  /* A command named inside a sentence, drawn one way wherever it is (commandHtml). */
+  code.cmd{font-family:Consolas,ui-monospace,monospace;font-size:var(--fs-sm);font-weight:400;color:var(--ink);white-space:nowrap}
+  .lend-field{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-3);margin-top:var(--sp-2);font-size:var(--fs-sm);color:var(--ink)}
+  .lend-field span{flex:0 0 auto;white-space:nowrap}
+  /* The list takes a line of its own when its longest choice does not fit beside the label,
+     rather than running under its own arrow: its width comes from that choice (fitsChoices). */
+  /* .lend-field select{flex:1 1 250px;min-width:0;font:inherit;font-size:var(--fs-sm);padding:var(--sp-2) var(--sp-4);border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)} */
+  .lend-field select{min-width:0;font:inherit;font-size:var(--fs-sm);padding:var(--sp-2) var(--sp-4);border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+  /* .lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--accent)} */
+  .lend-warn{margin-top:var(--sp-2);font-size:var(--fs-sm);line-height:1.42;color:var(--tone,var(--muted))}
+  .lend-act{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);align-self:center}
+  .lend-act small{color:var(--muted);font-size:var(--fs-sm);line-height:1.2}
+  /* The switch is as tall as the title, so it sits on the title's line. */
+  .lend-act.on-title{align-self:flex-start}
+  /* Under the setup box: the status line, then three folded cards, each one row with a bold
+     title, one grey status and Details at the right. A status wraps rather than being cut
+     short, because it is all a folded card says. */
+  .lend-row .account-head{align-items:center;flex-wrap:nowrap;gap:var(--sp-5)}
+  .lend-row .account-name{flex:0 0 auto}
+  .fold-status{flex:1 1 auto;min-width:0;color:var(--muted);font-size:var(--fs-sm);line-height:1.4}
+  .lend-row .details-btn{flex:0 0 auto;margin-left:auto;min-height:0}
+  .lend-fold:not(.compact) .details-btn svg{transform:rotate(180deg)}
+  .lend-status-text{flex:1 1 auto;min-width:0;font-size:var(--fs-md);line-height:1.4}
+  .lend-status-text b{font-weight:600}
+  .lend-status-text span{color:var(--muted);font-size:var(--fs-sm)}
+  .lend-status .btn{flex:0 0 auto}
+  /* What to do after a key is made, shown until Dismiss. */
+  .lend-made-line{font-size:var(--fs-sm);line-height:1.45}
+  /* .lend-made-line code{font-family:Consolas,ui-monospace,monospace;font-size:var(--fs-sm);white-space:nowrap} */
+  .lend-made .gw-code{overflow-wrap:anywhere}
+  .lend-made-actions{display:flex;gap:var(--sp-3);flex-wrap:wrap}
+  .lend-address{display:flex;align-items:center;gap:var(--sp-4);flex-wrap:wrap}
+  .lend-made{margin-bottom:0}
+  .lend-status .account-head{padding-top:var(--sp-3);padding-bottom:var(--sp-3)}
+  /* The access keys table fits the window: the who-may-connect list shrinks, the two row
+     buttons stack, and How to connect wraps its long line inside the card. */
+  .gw-key-hint{margin-top:var(--sp-1)}
+  .gw-keys-table{table-layout:fixed}
+  .gw-keys-table th:nth-child(1){width:25%}
+  .gw-keys-table th:nth-child(2){width:31%}
+  .gw-keys-table th:nth-child(3){width:17%}
+  .gw-keys-table th:nth-child(4){width:27%}
+  .gw-keys-table td{overflow-wrap:anywhere}
+  .gw-table .gw-scope-select{max-width:100%;width:100%}
+  .gw-key-actions{text-align:right}
+  .gw-key-actions .btn{display:flex;width:fit-content;margin:0 0 var(--sp-2) auto}
+  .gw-key-actions .btn:last-child{margin-bottom:0}
+  .gw-drawer-box .gw-snippet{flex-wrap:wrap}
+  .gw-drawer-box .muted{overflow-wrap:anywhere}
+  /* The strip never scrolls. Six labels need about 510 px of the 544 px the window has, so
+     they sit on one line at the real size. A narrower window first takes the side space
+     off every tab (the clamp below: 12 px at full size, down to 4 px), and only past that
+     do the tabs wrap onto a second line. The 370 px is the labels, gaps and strip ends
+     added up, and 12 is the number of tab sides sharing what is left. */
+  .tabs{display:flex;flex-wrap:wrap;gap:var(--sp-2);padding:0 var(--sp-5);background:var(--card);border-bottom:1px solid var(--line);overflow:hidden;flex:0 0 auto}
+  .tab{border:none;background:none;font:inherit;font-size:var(--fs-md);padding:var(--sp-4) clamp(var(--sp-2),calc((100vw - 370px) / 12),var(--sp-5));cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;flex:0 0 auto;white-space:nowrap}
+  .tab:hover{color:var(--ink)}
+  .tab.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+  /* Lit while a health check needs the person; the count is in its label. */
+  .tab-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn-fill);margin-left:var(--sp-2);vertical-align:middle;position:relative;top:-1px}
+  .tab-dot[hidden]{display:none}
+  /* The one status sentence under the strip (core/attention.js, statusView): a dot in the
+     state's colour and the words, which wrap rather than being cut. "Show" ends the sentence. */
+  .status-line{flex:0 0 auto;display:flex;align-items:flex-start;gap:var(--sp-3);padding:var(--sp-3) var(--sp-5);font-size:var(--fs-md);line-height:1.45;color:var(--ink);background:var(--card);border-bottom:1px solid var(--line);text-wrap:pretty}
+  .status-line[hidden]{display:none}
+  .status-line i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto;margin-top:.42em}
+  .status-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+  .status-text .linkbtn{font-size:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px}
+  .hc.hc-shown{outline:2px solid var(--warn-fill);outline-offset:2px;border-radius:6px}
+  /* Everything under the tab strip and the status sentence scrolls as one page: any message,
+     the line that says what the tab is for, and the page itself. Only the strip and the
+     sentence stay put, and the sentence's bottom edge is the line a scrolled page slides
+     under, so a page is never cut off flush under loose text. */
+  .page{flex:1 1 auto;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden}
+  /* The line that says what the tab is for: the first line of every page, the same place on
+     every tab, and it scrolls away with the page. */
+  /* The gaps from the status sentence to the purpose line, the sub-page buttons and the
+     first content are the scale's small steps, so a calm page shows its first card high. */
+  .purpose{color:var(--ink);font-size:var(--fs-md);line-height:1.45;margin:0;padding:var(--sp-4) var(--sp-5) 0;text-wrap:pretty}
+  .panel{display:none;padding:var(--sp-5);min-width:0;max-width:100%;box-sizing:border-box}
+  .purpose:not([hidden]) ~ .panel.on{padding-top:var(--sp-3)}
+  .panel.on{display:block}
+  /* A section heading has clear room above it and sits close to its own content, so it never
+     reads as the last line of the grey text before it. */
+  .grouphead{font-size:var(--fs-xs);font-weight:600;letter-spacing:.055em;color:var(--muted);text-transform:uppercase;margin:var(--sp-6) var(--sp-1) var(--sp-3)}
+  .grouphead:first-child{margin-top:var(--sp-1)}
+  /* A heading that opens a section after other content (a grey line, a box) keeps its room
+     above, even when it is the first thing in its own section. */
+  .panel * + div > .grouphead:first-child{margin-top:var(--sp-6)}
+  /* The first heading right under a page's opening controls (the sub-page buttons, the
+     Accounts run-out row) sits close to them: the controls already set the page apart. */
+  .panel .subtabs + * > .grouphead:first-child,.panel .subtabs + .grouphead,.panel .subtabs + * > .provider-head:first-child,.panel .subtabs + .provider-head,.panel .subrow + * > .grouphead:first-child,.panel .subrow + .grouphead,.panel .subrow + * > .provider-head:first-child,.panel .subrow + .provider-head,.panel .runout-row + * > .grouphead:first-child,.panel .runout-row + .grouphead,.panel .runout-row + * > .provider-head:first-child,.panel .runout-row + .provider-head{margin-top:var(--sp-2)}
+  /* A grey line right under a heading belongs to it: the heading's own 6 px below, no more. */
+  .grouphead + .panelnote,.grouphead + .note-fold,.provider-head + .panelnote,.provider-head + .note-fold,.cust-sec-head + .panelnote,.cust-sec-head + .note-fold{margin-top:0}
+  .acct{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-5) var(--sp-5);margin:var(--sp-3) 0}
+  .badge{font-size:var(--fs-xs);font-weight:700;border-radius:99px;padding:var(--sp-1) var(--sp-4);background:var(--ok-bg);color:var(--ok)}
+  /* Every button is one height (--btn-h) whatever its padding or the line it sits on, and a
+     button inside a sentence or a step row is the one compact height (--btn-h-sm). The
+     Usage Monitor draws its buttons with these same rules (test/ui-scale.test.js). */
+  .btn{font:inherit;font-size:var(--fs-sm);font-weight:500;line-height:1.2;display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-3);min-height:var(--btn-h);box-sizing:border-box;vertical-align:middle;border:1px solid var(--btn-border);border-radius:6px;background:var(--btn-bg);color:var(--ink);padding:0 var(--sp-5);cursor:pointer;white-space:nowrap}
+  .btn.small,.step-right .btn,.step-ask .btn,.quota-source .btn,.lm-box .lm-target .btn,.color-foot .btn,.btn.sl-btn{min-height:var(--btn-h-sm);padding:0 var(--sp-4)}
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn:focus-visible,.account-path:focus-visible,.usage-content:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .btn.primary{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+  .btn.primary:hover{color:var(--on-accent);filter:brightness(1.08)}
+  /* A button that cannot be pressed yet: faint and dashed, so on the dark theme it cannot pass
+     for a live one, and it does not light up under the pointer. */
+  .btn[disabled]{opacity:.45;border-style:dashed;cursor:default;filter:none}
+  .btn[disabled]:hover{border-color:var(--btn-border);color:var(--ink)}
+  .btn.primary[disabled]:hover{color:var(--on-accent);border-color:var(--accent-fill)}
+  /* Quiet: Cancel, No, Up, Down. Red is kept for a button that removes something (danger). */
+  .btn.ghost{border-color:transparent;background:none;color:var(--muted);padding:0 var(--sp-3)}
+  .btn.ghost:hover{border-color:transparent;color:var(--ink)}
+  .btn.danger:hover,.btn.ghost.danger:hover{color:var(--bad)}
+  /* Takes you to where something is decided, rather than doing it. Quiet like ghost,
+     but it turns the accent colour on hover, the colour of something that can be pressed. */
+  /* .btn.link{border-color:transparent;background:none;color:var(--muted);padding:0 var(--sp-3);text-decoration:underline dotted;text-underline-offset:3px} */
+  /* .btn.link:hover{color:var(--accent)} */
+  /* A link-like action is drawn one way, as a .linkbtn (cardButton with `link`): a grey dotted
+     link beside the blue ones read as a third kind of control. */
+  /* Registered, but the client says it has no sign-in for it yet. */
+  .btn.pending{border-color:var(--warn);color:var(--warn);background:var(--warn-bg)}
+  .subtabs{display:inline-flex;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-4);padding:var(--sp-1);background:var(--seg-bg);border:1px solid var(--btn-border);border-radius:8px;box-shadow:inset 0 1px 2px rgba(0,0,0,.06);flex-wrap:wrap}
+  .subtab{font:inherit;font-size:var(--fs-md);font-weight:500;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);padding:var(--sp-2) var(--sp-5);cursor:pointer;transition:background .12s ease,color .12s ease,border-color .12s ease,box-shadow .12s ease}
+  .subtab:hover{color:var(--ink);background:var(--hover-soft)}
+  .subtab.on{background:var(--seg-active);color:var(--accent);border-color:var(--btn-border);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .mcpfilters{display:flex;gap:var(--sp-3);margin-bottom:var(--sp-4);flex-wrap:wrap}
+  .mcpfilters input,.mcpfilters select,input,select{background:var(--card);color:var(--ink)}
+  .mcpfilters input,.mcpfilters select{font:inherit;font-size:var(--fs-md);padding:var(--sp-2) var(--sp-4);border:1px solid var(--line);border-radius:6px}
+  .mcpfilters input{flex:1;min-width:180px}
+  .mcpcount{font-size:var(--fs-sm);color:var(--muted);padding:var(--sp-1) var(--sp-1) var(--sp-4)}
+  .bar{height:6px;border-radius:4px;background:var(--bar-track);margin-top:var(--sp-1);overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+  .bar.ok i,.bar.warn i,.bar.bad i,.bar.off i{background:var(--tone-fill)}
+  .qnote{color:var(--muted);font-size:var(--fs-sm);margin-top:var(--sp-3)}
+  /* .qnote a{color:var(--accent);cursor:pointer;text-decoration:underline} */
+  /* A link inside a sentence, drawn as .linkbtn.in-sentence is: blue and underlined. */
+  .qnote a{color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+  /* The login state leads the row; the action follows it and stays quiet when nothing is wrong. */
+  .qnote .loginstate{font-weight:600;color:var(--ink)}
+  .qnote small{margin-left:var(--sp-3)}
+  .qnote.needsauth{color:var(--warn);background:var(--warn-bg);border-radius:6px;padding:var(--sp-2) var(--sp-4);margin-top:var(--sp-4)}
+  .qnote.needsauth .loginstate{color:var(--warn)}
+  .provider-section{margin:0 0 var(--sp-5)}
+  .provider-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--sp-5);margin:var(--sp-6) var(--sp-1) var(--sp-3)}
+  .provider-section:first-child .provider-head{margin-top:var(--sp-1)}
+  .provider-head .grouphead{margin:0}
+  /* .provider-summary{color:var(--muted);font-size:var(--fs-sm);text-align:right} */
+  /* Balanced lines, so a link at the end of the sentence ("Add both accounts") never stands
+     alone on a line of its own. */
+  .provider-summary{color:var(--muted);font-size:var(--fs-sm);text-align:right;text-wrap:pretty}
+  .account-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:var(--sp-4);margin-bottom:var(--sp-1)}
+  .account-grid + .account-grid{margin-top:var(--sp-4)}
+  .account-grid.one-column{grid-template-columns:minmax(0,1fr)}
+  .account-card{display:flex;flex-direction:column;min-width:0;height:100%;padding:0;margin:0;overflow:hidden}
+  .account-card.is-default{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+  .account-head{display:flex;align-items:flex-start;gap:var(--sp-5);padding:var(--sp-5) var(--sp-5) var(--sp-4);flex-wrap:wrap}
+  .account-identity{flex:1 1 150px;min-width:0}
+  .account-title{display:flex;align-items:center;gap:var(--sp-3);min-width:0}
+  .account-name{font-size:var(--fs-lg);line-height:1.3;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .account-name-input{font:inherit;font-size:var(--fs-lg);font-weight:600;border:1px solid var(--accent);border-radius:5px;padding:var(--sp-1) var(--sp-3);width:min(14em,100%)}
+  /* An account's own color, matching the one T3 Code shows it in: one filled square before
+     the name, the same mark the Switching list and the Usage Monitor draw, and nothing at
+     all when the account has no color. The color is shown once, so the card has no colored
+     edge of its own. */
+  /* .account-card.has-color{box-shadow:inset 0 3px 0 var(--acct-color)} */
+  /* .account-card.has-color.is-default{box-shadow:inset 3px 0 0 var(--accent),inset 0 3px 0 var(--acct-color)} */
+  .account-dot{flex:0 0 auto;width:10px;height:10px;border-radius:2px;border:0;padding:0;background:var(--acct-color);box-shadow:0 0 0 1px rgba(0,0,0,.2)}
+  button.account-dot{cursor:pointer}
+  /* An account with no color, among accounts where another has one, keeps the square's room
+     and draws nothing in it. */
+  .account-dot.no-color{visibility:hidden}
+  button.account-dot:hover,button.account-dot:focus-visible{outline:none;box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--accent)}
+  /* .account-dot.unset{background:none;box-shadow:none;border:1.5px dashed var(--muted)} */
+  .color-dot{display:inline-block;width:10px;height:10px;border-radius:2px;flex:0 0 auto;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
+  .btn em .color-dot{margin-right:var(--sp-2)}
+  .btn.term i.color-dot{padding:0;border-radius:2px}
+  .btn.primary .color-dot{box-shadow:0 0 0 1.5px #fff}
+  .menu button.has-dot{display:flex;align-items:flex-start;gap:var(--sp-4)}
+  .menu button.has-dot .color-dot{margin-top:.45em}
+  .color-picker{position:fixed;z-index:50;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 22px rgba(20,30,50,.18);padding:var(--sp-5);width:226px}
+  .color-swatches{display:grid;grid-template-columns:repeat(8,1fr);gap:var(--sp-3);margin-bottom:var(--sp-4)}
+  .color-swatches button{width:18px;height:18px;border-radius:3px;border:0;padding:0;cursor:pointer;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+  .color-swatches button.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+  .color-hex{display:flex;gap:var(--sp-3);align-items:center;margin-bottom:var(--sp-4)}
+  .color-hex input[type=text]{flex:1;min-width:0;font:inherit;font-size:var(--fs-sm);border:1px solid var(--btn-border);border-radius:5px;padding:var(--sp-1) var(--sp-3)}
+  .color-hex input[type=color]{flex:0 0 auto;width:30px;height:26px;border:1px solid var(--btn-border);border-radius:5px;padding:var(--sp-1);background:none;cursor:pointer}
+  .color-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--sp-4);border-top:1px solid var(--line);padding-top:var(--sp-3)}
+  /* .color-foot .btn.link{padding:0} */
+  .default-badge{flex:0 0 auto;background:var(--accent-soft);color:var(--accent)}
+  .default-badge.out-badge{background:var(--bad-bg);color:var(--bad)}
+  .default-badge.ok,.default-badge.warn,.default-badge.bad,.default-badge.off{background:var(--tone-bg);color:var(--tone)}
+  .account-path{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:none;color:var(--muted);font:inherit;font-size:var(--fs-sm);text-align:left;padding:0;margin:var(--sp-1) 0 0;cursor:pointer}
+  .account-path:hover{color:var(--accent);text-decoration:underline}
+  .account-person{color:var(--ink);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:var(--sp-1)}
+  .account-person.wrap{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4}
+  .account-actions{display:flex;align-items:center;justify-content:flex-end;gap:var(--sp-2);flex:0 1 auto;flex-wrap:wrap;margin-left:auto}
+  .account-area{border-top:1px solid var(--line);padding:var(--sp-4) var(--sp-5)}
+  .account-area.note-area .qnote{margin:0}
+  .qnote.area-line{margin:calc(-1 * var(--sp-1)) 0 var(--sp-3)}
+  .account-area.warn{background:var(--warn-bg)}
+  .account-area.note-area .qnote + .qnote{margin-top:var(--sp-3)}
+  .account-card > .account-area:first-child{border-top:0}
+  .account-card[draggable="true"]{cursor:grab}
+  .account-card.dragging{opacity:.45}
+  .account-card.dragover{box-shadow:0 -3px 0 0 var(--accent)}
+  /* The grip on anything that can be dragged into a new order. A grab cursor alone only
+     appeared on hover, so a reorderable list read as fixed. Two columns of three dots,
+     drawn here so it needs no icon font. */
+  .drag-handle{flex:0 0 auto;align-self:center;width:10px;height:18px;color:var(--muted);opacity:.85;cursor:grab;background-image:radial-gradient(circle,currentColor 1.4px,transparent 1.7px);background-size:5px 6px;background-position:0 0}
+  [draggable="true"]:hover .drag-handle{opacity:1;color:var(--accent)}
+  .dragging .drag-handle{cursor:grabbing}
+  .about-lead{font-size:var(--fs-lg);line-height:1.5;margin:0 0 var(--sp-3)}
+  .lane-billing{display:flex;align-items:center;gap:var(--sp-4);flex-wrap:wrap;font-size:var(--fs-sm);margin-bottom:var(--sp-2)}
+  .lane-billing .chip{margin-left:0}
+  .chip.bad{background:var(--bad-bg);color:var(--bad)}
+  .card-form{display:flex;align-items:flex-end;gap:var(--sp-4);flex-wrap:wrap;margin-top:var(--sp-1)}
+  .card-form select,.card-form input{font:inherit;font-size:var(--fs-md);padding:var(--sp-2) var(--sp-4);border:1px solid var(--btn-border);border-radius:6px;background:var(--card);color:var(--ink)}
+  .card-form > select{flex:1 1 150px;min-width:0}
+  .card-form .btn{flex:0 0 auto}
+  .card-links{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-2)}
+  .linkbtn{border:0;background:none;padding:0;font:inherit;font-size:var(--fs-sm);color:var(--accent);cursor:pointer;text-align:left}
+  .linkbtn:hover{text-decoration:underline}
+  .linkbtn[disabled]{opacity:.45;cursor:default;text-decoration:none}
+  .account-area.signin-area{margin-top:auto;background:var(--subtle)}
+  .account-area.signin-area.warn{background:var(--warn-bg)}
+  .account-area.signin-area.unknown{background:var(--off-bg)}
+  .area-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--sp-4);margin-bottom:var(--sp-2)}
+  .area-title{font-size:var(--fs-xs);line-height:1.2;letter-spacing:.055em;text-transform:uppercase;color:var(--muted);margin:0}
+  .usage-summary{font-size:var(--fs-sm);font-weight:600;color:var(--muted);text-align:right}
+  .usage-summary.warn,.usage-summary.bad{color:var(--tone)}
+  .usage-content[aria-busy="true"]{opacity:.8}
+  .usage-state{border-radius:6px;background:var(--subtle);padding:var(--sp-3) var(--sp-4);color:var(--muted);font-size:var(--fs-sm);line-height:1.4}
+  .usage-state strong{display:block;color:var(--ink);font-size:var(--fs-sm);margin-bottom:var(--sp-1)}
+  .usage-state.warn,.usage-state.bad{background:var(--tone-bg)}
+  .usage-state.warn strong,.usage-state.bad strong{color:var(--tone)}
+  .usage-state-actions{display:flex;gap:var(--sp-3);flex-wrap:wrap;margin-top:var(--sp-3)}
+  .usage-state-actions .btn{background:var(--btn-bg)}
+  .usage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4) var(--sp-5)}
+  .usage-metric{min-width:0}
+  .quota-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--sp-4);color:var(--muted);font-size:var(--fs-sm)}
+  .quota-head strong{color:var(--ink);font-size:var(--fs-sm);white-space:nowrap}
+  .quota-bar{height:7px;margin-top:var(--sp-1)}
+  .quota-detail,.quota-reset,.quota-value-note{color:var(--muted);font-size:var(--fs-sm);line-height:1.35;margin-top:var(--sp-1)}
+  .quota-reset.past{color:var(--warn)}
+  .quota-value{border-left:3px solid var(--line);padding-left:var(--sp-3);margin-top:var(--sp-1)}
+  .quota-value strong{display:block;font-size:var(--fs-md);color:var(--ink)}
+  .quota-source{display:flex;align-items:baseline;gap:var(--sp-3);border:1px solid var(--line);border-radius:6px;background:var(--subtle);color:var(--muted);font-size:var(--fs-sm);line-height:1.4;margin-top:var(--sp-3);padding:var(--sp-2) var(--sp-3)}
+  .quota-source strong{flex:0 0 auto;color:var(--ink)}
+  .quota-source .btn{flex:0 0 auto;align-self:center;margin-left:auto}
+  .quota-source.warn{background:var(--warn-bg);border-color:var(--warn)}
+  .quota-source.warn strong{color:var(--warn)}
+  .signin-status{display:flex;align-items:center;gap:var(--sp-3);min-width:0;color:var(--muted);font-size:var(--fs-sm);line-height:1.4;flex-wrap:wrap}
+  .signin-headline{display:flex;align-items:flex-start;gap:var(--sp-3);min-width:0;flex:0 1 auto}
+  .signin-status .status-dot{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--ok-fill));flex:0 0 auto;margin-top:.34em}
+  .signin-status strong{color:var(--ink);font-size:var(--fs-sm);min-width:0}
+  .signin-status.warn strong,.signin-status.unknown strong,.signin-status.off strong{color:var(--tone)}
+  .signin-verified{color:var(--muted);font-size:var(--fs-sm)}
+  .signin-status .btn{flex:0 0 auto}
+  .signin-actions{display:flex;flex-wrap:wrap;gap:var(--sp-3);margin-left:auto;flex:0 0 auto}
+  .addbtn{width:100%;font:inherit;font-size:var(--fs-md);padding:var(--sp-3);border:1px dashed var(--btn-border);border-radius:8px;background:none;color:var(--muted);cursor:pointer;margin:var(--sp-2) 0 var(--sp-1)}
+  .addbtn:hover{color:var(--accent);border-color:var(--accent)}
+  .add-account-form{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;padding:var(--sp-3);border:1px solid var(--line);background:var(--card);border-radius:8px;margin:var(--sp-2) 0 var(--sp-1)}
+  .add-account-form .account-name-input{font-weight:400;padding:var(--sp-2) var(--sp-4)}
+  .tool-shelf{display:none}
+  .tool-shelf.open{display:grid;gap:var(--sp-3);margin:var(--sp-3) 0 var(--sp-1)}
+  .tool-row{display:flex;align-items:center;gap:var(--sp-5);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-4) var(--sp-5)}
+  .tool-row-text{flex:1;min-width:0}
+  .tool-row-text b{font-size:var(--fs-lg);display:block}
+  .tool-row-text span{display:block;color:var(--muted);font-size:var(--fs-sm);line-height:1.45;margin-top:var(--sp-1)}
+  .tool-row .btn{flex:0 0 auto}
+  .panelnote{color:var(--muted);font-size:var(--fs-sm);margin:var(--sp-5) var(--sp-1) var(--sp-1);line-height:1.45}
+  .prov{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-4) var(--sp-5);margin:var(--sp-3) 0;display:flex;align-items:center;gap:var(--sp-5);position:relative;flex-wrap:wrap;min-width:0;max-width:100%}
+  .kebab{border:none;background:none;font:inherit;font-size:var(--fs-xl);color:var(--muted);cursor:pointer;padding:var(--sp-1) var(--sp-4);border-radius:6px;line-height:1}
+  .kebab:hover{background:var(--hover-soft);color:var(--ink)}
+  .chips{display:flex;flex-wrap:wrap;gap:var(--sp-3);margin:var(--sp-1) 0 var(--sp-2)}
+  .chips > *{flex:0 0 auto}
+  .btn.term{gap:var(--sp-3)}
+  .btn.term i{font-style:normal;font-family:Consolas,ui-monospace,monospace;font-size:var(--fs-xs);color:var(--ink);background:var(--subtle);border:1px solid var(--line);border-radius:4px;padding:0 var(--sp-2)}
+  .btn.term em{font-style:normal;color:var(--muted);font-size:var(--fs-sm)}
+  .btn em{font-style:normal;color:var(--muted);font-size:var(--fs-sm);margin-left:var(--sp-3)}
+  .btn.primary em{color:var(--on-accent);opacity:.8}
+  .split{position:relative;display:flex;align-items:stretch;flex:0 0 auto}
+  .split .btn{border-top-right-radius:0;border-bottom-right-radius:0}
+  .caret{font:inherit;font-size:var(--fs-xs);line-height:1;display:flex;align-items:center;cursor:pointer;padding:0 var(--sp-3);border:1px solid var(--btn-border);border-left:none;border-radius:0 6px 6px 0;background:var(--btn-bg);color:var(--muted)}
+  .caret:hover{border-color:var(--accent);color:var(--accent)}
+  .btn + .caret{border-left:1px solid var(--line)}
+  .btn.primary + .caret{background:var(--accent-fill);border-color:var(--accent-fill);border-left:1px solid rgba(255,255,255,.4);color:var(--on-accent)}
+  .btn.primary + .caret:hover{color:var(--on-accent);filter:brightness(1.08)}
+  .menu{position:absolute;right:8px;top:calc(100% - 6px);background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 22px rgba(20,30,50,.22);z-index:20;min-width:150px;max-width:320px;padding:var(--sp-2);display:none}
+  .split .menu{right:0;top:calc(100% + 5px)}
+  .menu button span{display:block;color:var(--muted);font-size:var(--fs-sm);margin-top:var(--sp-1);word-break:break-all}
+  .menu.open{display:block}
+  .menu button{display:block;width:100%;text-align:left;font:inherit;font-size:var(--fs-md);border:none;background:none;color:var(--ink);padding:var(--sp-3) var(--sp-5);border-radius:6px;cursor:pointer}
+  .menu button:hover{background:var(--hover-soft)}
+  .menu button.danger{color:var(--bad)}
+  .spin{display:inline-block;width:11px;height:11px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;vertical-align:-2px;margin-right:var(--sp-3);animation:sbspin .8s linear infinite}
+  @keyframes sbspin{to{transform:rotate(360deg)}}
+  .prov[draggable="true"]{cursor:grab}
+  .prov.dragging{opacity:.45}
+  .prov.dragover{box-shadow:0 -2px 0 0 var(--accent)}
+  .prov .pi{width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:var(--fs-md);color:#fff;flex:0 0 auto;position:relative}
+  /* The JetBrains-style corner dot: green means a process of this app is running right now. */
+  .prov.running .pi::after{content:"";position:absolute;right:-4px;bottom:-4px;width:9px;height:9px;border-radius:50%;background:var(--ok);border:2px solid var(--card)}
+  .prov .runstate{color:var(--ok);font-weight:600}
+  .prov .runstate.off{color:var(--muted);font-weight:400}
+  .prov .pm{flex:1 1 180px;min-width:0;overflow-wrap:anywhere;word-break:break-word}
+  .prov .pm b{font-size:var(--fs-lg);display:block}
+  .prov .pm .ext{color:var(--muted);cursor:pointer;font-size:var(--fs-md);margin-left:var(--sp-2)}
+  .prov .pm .ext:hover{color:var(--accent)}
+  .prov .pm span{color:var(--muted);font-size:var(--fs-sm);overflow-wrap:anywhere;word-break:break-word}
+  .chip{font-size:var(--fs-xs);font-weight:600;border-radius:99px;padding:var(--sp-1) var(--sp-4);margin:var(--sp-1) 0 var(--sp-1) var(--sp-2);background:var(--off-bg);color:var(--off);flex-shrink:0}
+  /* Command-line tools. An installed tool is one full-width card: the buttons on the name's
+     line, the status line under the name. A tool that is not installed uses the same card
+     inside the folded row. */
+  .panelnote.lead{margin:0 var(--sp-1) var(--sp-1)}
+  .prov.tool-card{display:grid;grid-template-columns:26px minmax(0,1fr) auto;column-gap:var(--sp-5);row-gap:var(--sp-1);align-items:center;margin:var(--sp-4) 0}
+  .prov.tool-card .pi{grid-column:1;grid-row:1}
+  .prov.tool-card .pm{grid-column:2;grid-row:1;display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);min-width:0}
+  .prov.tool-card .pm b{display:inline}
+  .prov.tool-card .pm .ext{margin-left:calc(-1 * var(--sp-2))}
+  .prov.tool-card .pm .src-pill{font-size:var(--fs-xs);color:var(--muted);white-space:nowrap}
+  .prov.tool-card .pm .chip{margin:0;white-space:nowrap}
+  .prov.tool-card .tool-actions{grid-column:3;grid-row:1;display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
+  .prov.tool-card .tool-status{grid-column:2 / span 2;grid-row:2;display:flex;align-items:center;gap:var(--sp-4);color:var(--muted);font-size:var(--fs-sm);line-height:1.45}
+  .prov.tool-card .tool-status-text{flex:1 1 auto;min-width:0}
+  /* Installed and up to date: the one status mark (a green dot), words in ink. */
+  .prov.tool-card .tool-status .tick{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok-fill);color:transparent;overflow:hidden;vertical-align:middle;font-size:var(--fs-xs);margin-right:var(--sp-3)}
+  .prov.tool-card .tool-status .good{color:var(--ink);font-weight:600}
+  /* .prov.tool-card .tool-status .step{color:var(--accent)} */
+  .prov.tool-card .tool-status .btn{flex:0 0 auto}
+  .prov.tool-card .tool-path-note{grid-column:2 / span 2;grid-row:3;color:var(--muted);font-size:var(--fs-sm);line-height:1.45}
+  .prov.tool-card .pm .chip.warn{background:var(--tone-bg);color:var(--tone)}
+  .tool-shelf .prov.tool-card{margin:0}
+  .tool-shelf .panelnote{margin-top:var(--sp-2)}
+  /* Tools, Local models. The server row carries its two buttons, which wrap under the address
+     in a narrow window; each list of choices sits in one box; the address box takes the
+     row's spare width. The server and model rows (.lm-check) are the answer of a check the
+     page just made (only the page asks the server), so their mark is drawn as the result of
+     something just done and is not counted: the tone sits on the mark, never on the row, so
+     no counted rule paints it. A grey row also carries .off, for its quiet words. */
+  .hc.lm-server .hm b{display:block;font-weight:600;overflow-wrap:anywhere}
+  .hc.lm-server .lm-actions{display:flex;gap:var(--sp-3);flex-wrap:wrap;margin-left:auto}
+  .hc.lm-model .lm-tag{color:var(--muted);font-size:var(--fs-sm);margin-left:var(--sp-2);overflow-wrap:anywhere}
+  .card-form.lm-form{margin:var(--sp-3) 0 var(--sp-1)}
+  .card-form.lm-form input{flex:1 1 220px;min-width:0}
+  .lm-form-note{color:var(--warn);font-size:var(--fs-sm);line-height:1.45;margin:var(--sp-2) var(--sp-1) 0;overflow-wrap:anywhere}
+  .lm-box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-5) var(--sp-5);margin:var(--sp-3) 0}
+  .lm-box .opt input[type=checkbox]{width:16px;height:16px;margin:var(--sp-1) 0 0;accent-color:var(--accent)}
+  .lm-box .opt.off{opacity:.6}
+  .lm-box .opt-text span{overflow-wrap:anywhere}
+  .lm-foot{display:flex;align-items:center;gap:var(--sp-5);flex-wrap:wrap;margin:var(--sp-4) var(--sp-1) var(--sp-3)}
+  .lm-foot .btn{flex:0 0 auto}
+  .lm-foot span{flex:1 1 200px;min-width:0;color:var(--muted);font-size:var(--fs-sm);line-height:1.45}
+  .lm-box .lm-host{margin:var(--sp-4) 0 0}
+  /* .lm-box .lm-host input{flex:1 1 200px;min-width:0} */
+  .lm-box .lm-host.off{opacity:.6}
+  /* .lm-box .lm-host-label{flex:0 0 auto;font-weight:600;font-size:.82rem} */
+  .lm-box .lm-host-note{color:var(--muted);font-size:var(--fs-sm);line-height:1.45;margin:var(--sp-2) 0 0;overflow-wrap:anywhere}
+  .lm-fallback-why{color:var(--muted);font-size:var(--fs-sm);line-height:1.45;margin:var(--sp-2) var(--sp-1) 0;overflow-wrap:anywhere}
+  .lm-box .lm-target{display:flex;align-items:flex-start;gap:var(--sp-4)}
+  .lm-box .lm-target + .lm-target{margin-top:var(--sp-4)}
+  .lm-box .lm-target .opt{flex:1 1 auto;min-width:0}
+  .lm-box .lm-target .btn{flex:0 0 auto}
+  /* A state mark (statusMark) on a row or under the fallback choices: a mark beside words,
+     never stretched into a block by the rule for the row's own words. */
+  .lm-box .opt-text .state{display:inline-flex;margin-top:var(--sp-1)}
+  .lm-fallback-why .state{margin-right:var(--sp-3)}
+  .hc > .sw{align-self:flex-start;margin-top:var(--sp-1)}
+  .hc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-4) var(--sp-5);margin:var(--sp-3) 0;display:flex;align-items:center;gap:var(--sp-4);font-size:var(--fs-md);flex-wrap:wrap;min-width:0;max-width:100%}
+  /* A row's state is the one round dot statusMark draws, in the state colour of the row or of
+     the mark itself. The letter inside (a tick, "!", "?") is not drawn: the row's own words
+     say what it is. A note or a state not known (info) is the grey dot, as "Sign-in not known"
+     is on the Switching list. A row with no state draws no dot but keeps its room, so its
+     words start where the words of the rows beside it start. */
+  .hi{flex:0 0 auto;width:8px;height:8px;border-radius:50%;font-size:var(--fs-xs);color:transparent;overflow:hidden;align-self:flex-start;margin-top:.55em;background:var(--tone-fill,var(--off-fill))}
+  .hc:not(.ok):not(.warn):not(.bad):not(.off):not(.good):not(.info) > div.hi:not(.ok):not(.warn):not(.bad):not(.off):not(.info){visibility:hidden}
+  /* A server switched off from here: still listed, visibly not running. */
+  .hc.off .hm{color:var(--muted)}
+  .hc .hm{flex:1 1 180px;min-width:0;overflow-wrap:anywhere;word-break:break-word}
+  /* An MCP row's buttons: a line of their own under the words, starting where the words
+     start: after the 8 px mark and the row's 8 px gap (16 px), or after the 32 px switch and
+     that gap (40 px, the margin and the padding together). */
+  .hc > .mcp-row-actions{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--sp-3) var(--sp-5);padding-left:var(--sp-6)}
+  .hc > .sw ~ .mcp-row-actions{margin-left:var(--sp-7)}
+  .mcp-row-actions .mcp-add{margin-left:0;align-items:flex-start}
+  .mcp-row-actions .mcp-add-buttons{justify-content:flex-start}
+  .hc .hm span{display:block;color:var(--muted);font-size:var(--fs-sm);overflow-wrap:anywhere;word-break:break-word}
+  .healthfoot{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-5);margin-top:var(--sp-5)}
+  .healthfoot:has(> .field){align-items:flex-end}
+  .healthfoot .last{color:var(--muted);font-size:var(--fs-sm)}
+  .phc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:var(--sp-4);margin:var(--sp-3) 0 var(--sp-5)}
+  .healthdivider{border:none;border-top:1px solid var(--line);margin:var(--sp-7) var(--sp-1)}
+  .phc-summary{display:flex;flex-wrap:wrap;gap:var(--sp-3);margin:0 0 var(--sp-5)}
+  .phc-filter{font:inherit;font-size:var(--fs-sm);color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:var(--sp-2) var(--sp-5);cursor:pointer;transition:all .12s}
+  .phc-filter:hover{border-color:var(--accent);color:var(--accent)}
+  .phc-filter.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+  .phc-filter b{color:var(--ink)}
+  .phc-filter.on b{color:var(--accent)}
+  .phc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-5) var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-4)}
+  .phc[hidden]{display:none}
+  .phc-head{display:flex;align-items:center;gap:var(--sp-4)}
+  .phc-head .pi{width:26px;height:26px;border-radius:6px;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:var(--fs-md);flex:0 0 auto}
+  /* Some brand colours (Grok, Ollama, Copilot, Cursor) are near black, so on a dark card the
+     tile has no visible edge. A faint inner ring gives it one without changing the brand colour. */
+  html[data-theme="dark"] .pi{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+  .phc-title{flex:1;min-width:0;font-size:var(--fs-lg);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* A service's state: the one status mark, a dot and the word, OK in ink. */
+  .phc-pill{flex:0 0 auto;display:inline-flex;align-items:center;gap:var(--sp-3);font-size:var(--fs-sm);font-weight:600;color:var(--ink)}
+  .phc-pill::before{content:"";flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill))}
+  .phc-pill.warn,.phc-pill.bad,.phc-pill.info{color:var(--tone)}
+  .phc-components{display:flex;flex-direction:column;gap:var(--sp-2)}
+  .phc-row{display:flex;align-items:center;gap:var(--sp-3);font-size:var(--fs-sm)}
+  .phc-row b{margin-left:auto;font-weight:400;color:var(--muted);white-space:nowrap}
+  /* A long tool name wraps rather than being cut short, each status label stays on one line,
+     and a component's dot keeps clear of its name, sitting on the name's first line. */
+  .phc-head .phc-title{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+  .phc-pill{white-space:nowrap}
+  .phc-row{align-items:flex-start}
+  .phc-row .phc-name{flex:1 1 auto;min-width:0}
+  .phc-row .dot{margin:.42em var(--sp-1) 0 0}
+  .phc-foot span:first-child{white-space:nowrap}
+  .phc-foot span:last-child{text-align:right}
+  .phc .dot,.phc-summary .dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;display:inline-block;margin-right:var(--sp-2)}
+  .phc .dot,.phc-summary .dot{background:var(--tone-fill,var(--off-fill))}
+  /* The note inside a service card is plain text in its state colour, not a box in a box. */
+  .phc-issue{font-size:var(--fs-sm);line-height:1.45}
+  .phc-issue.warn,.phc-issue.bad,.phc-issue.info{color:var(--tone)}
+  .phc-issue a{display:inline-block;margin-top:var(--sp-2);color:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+  .phc-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--sp-4);color:var(--muted);font-size:var(--fs-sm);border-top:1px solid var(--line);padding-top:var(--sp-3);margin-top:auto}
+  .toast{position:fixed;left:12px;right:12px;bottom:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:3px solid var(--btn-border);border-radius:8px;box-shadow:0 8px 22px rgba(0,0,0,.28);padding:var(--sp-4) var(--sp-5);font-size:var(--fs-md);opacity:0;transition:opacity .25s;pointer-events:none}
+  /* Its edge says what it reports: done in the OK colour, failed in the Not working colour. */
+  .toast.ok,.toast.bad{border-left-color:var(--tone-fill)}
+  .toast.show{opacity:1}
+  /* "Nothing here yet": grey words, no icon and no box, at most one button after them
+     (emptyState). The loading lines use the same look. */
+  .empty,.empty-state{color:var(--muted);font-size:var(--fs-sm);line-height:1.45;padding:var(--sp-3) var(--sp-1)}
+  .empty-state{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-3) var(--sp-5);margin:var(--sp-1) 0}
+  .empty-state > span{flex:1 1 200px;min-width:0}
+  /* Text the page marks as quiet. It had no style of its own, so it printed full size in ink. */
+  .muted{color:var(--muted);font-size:var(--fs-sm)}
+  /* One way to show and hide something, everywhere: a label and a chevron after it, in quiet
+     words (foldRow and foldToggle for a list, noteFold for a long explanation, Details on a
+     card). The label is the same open or closed and only the chevron turns, so one control
+     never reads as two buttons; a list or a note it opens is set apart by an indent and a
+     line at its left (.fold-body). Dashed rows, arrows before the words and blue links that
+     swapped their words used to do this six ways. */
+  .fold,.details-btn,.account-head-toggle,.note-fold > summary{font:inherit;font-size:var(--fs-sm);font-weight:600;color:var(--muted);background:none;border:0;padding:0;min-height:var(--btn-h);cursor:pointer;display:inline-flex;align-items:center;gap:var(--sp-2);white-space:nowrap;list-style:none}
+  .fold:hover,.details-btn:hover,.account-head-toggle:hover,.note-fold > summary:hover{color:var(--accent)}
+  .fold svg,.details-btn svg,.account-head-toggle svg,.note-fold > summary svg{flex:0 0 auto;width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}
+  .fold[aria-expanded="true"] svg,.details-btn[aria-expanded="true"] svg,.account-head-toggle[aria-expanded="true"] svg,.note-fold[open] > summary svg{transform:rotate(180deg)}
+  .note-fold > summary::-webkit-details-marker{display:none}
+  /* A fold over a list is a row of its own, with a taste of what is inside at its right. */
+  .fold.fold-row{display:flex;width:100%;text-align:left;margin:var(--sp-4) 0 0}
+  .fold .fold-hint{flex:1 1 auto;min-width:0;margin-left:var(--sp-4);text-align:right;font-weight:400;white-space:normal;line-height:1.35}
+  .fold-body,.note-fold > .note-fold-text,.note-fold > .qnote{margin:var(--sp-2) 0 var(--sp-4) var(--sp-1);padding-left:var(--sp-5);border-left:2px solid var(--line)}
+  .note-fold-text{color:var(--muted);font-size:var(--fs-sm);line-height:1.45}
+  .accounts-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--sp-4);margin:calc(-1 * var(--sp-1)) 0 var(--sp-5);padding:0 var(--sp-1)}
+  .account-card.compact .account-area{display:none}
+  .account-card.compact .account-path{display:none}
+  .account-person + .account-path{display:none}
+  .account-card.compact .account-head{min-height:unset;padding-top:var(--sp-3);padding-bottom:var(--sp-3)}
+  .account-head{cursor:pointer}
+  .account-head-toggle{margin-left:auto;vertical-align:middle;line-height:1}
+  /* Accounts: the card head with Details. The name and its buttons share one row, and the
+     lines under it say who the account is and what state its sign-in is in, so a folded
+     card still shows whether it needs anything. */
+  .account-head.stacked{display:block}
+  .head-row{display:flex;align-items:center;gap:var(--sp-4);min-width:0;flex-wrap:wrap}
+  .head-row .account-title{flex:1 1 auto;min-width:0}
+  /* The buttons share the name's row while they fit, drop under it when they do not, and
+     wrap onto a second line when even a row of their own is too narrow, because the card
+     hides whatever spills past its edge. */
+  .head-row .account-actions{width:auto;margin-left:auto;justify-content:flex-end;flex-wrap:wrap;flex:0 1 auto;max-width:100%}
+  .head-line{display:flex;align-items:center;gap:var(--sp-5);flex-wrap:wrap;margin-top:var(--sp-1);font-size:var(--fs-sm);line-height:1.4;min-width:0}
+  .head-line .account-person{margin-top:0;min-width:0}
+  .head-line.quiet{color:var(--muted)}
+  /* The one status mark every page uses (statusMark): a round dot in the state's colour and
+     the words. Green OK keeps the ink colour so a page full of good rows stays calm; the
+     other three colour their words as well. An account's own colour is a square
+     (.account-dot, .color-dot), so it cannot be read as one of these. */
+  .state{display:inline-flex;align-items:center;gap:var(--sp-3);font-size:var(--fs-sm);font-weight:600;color:var(--ink);white-space:nowrap}
+  .state i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto}
+  .state.warn,.state.bad,.state.off,.state.unknown{color:var(--tone)}
+  .state + .state{margin-left:var(--sp-4)}
+  .menu-holder{display:inline-flex}
+  .menu.floating{position:fixed;left:auto}
+  /* A sign-in being waited for, and what to do once it lands. */
+  .signin-wait{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-4) var(--sp-5);margin:var(--sp-4) 0 var(--sp-1);font-size:var(--fs-md);line-height:1.42}
+  .signin-wait.late{border-color:var(--warn)}
+  .signin-wait.landed{border-style:solid}
+  .signin-wait-actions{display:flex;flex-wrap:wrap;gap:var(--sp-3);margin-top:var(--sp-3)}
+  .signin-wait-warn{color:var(--warn);font-size:var(--fs-sm);margin-top:var(--sp-2)}
+  .signin-wait-ask{display:flex;align-items:center;gap:var(--sp-3) var(--sp-5);flex-wrap:wrap;margin-top:var(--sp-4);font-size:var(--fs-sm)}
+  .add-account-note{flex-basis:100%;color:var(--muted);font-size:var(--fs-sm);line-height:1.42;margin:var(--sp-1) var(--sp-1) 0}
+  /* The Switching list: the rule in force, what the list is used for, one line per row. */
+  .provider-head.sl-head{flex-direction:row;align-items:baseline;gap:var(--sp-5);margin-top:var(--sp-2)}
+  .provider-head.sl-head .provider-summary{text-align:right;flex:0 0 auto}
+  /* The list's first words are grey notes under it now (noteUnderContent). */
+  /* .sl-lead{font-size:var(--fs-md);line-height:1.45;color:var(--ink);margin:0 var(--sp-1) var(--sp-4)} */
+  .sl-rule{background:var(--subtle);border-radius:6px;padding:var(--sp-3) var(--sp-4);margin:0 0 var(--sp-5);font-size:var(--fs-sm);line-height:1.5;color:var(--ink);text-wrap:pretty}
+  .sl-rule b{font-weight:600}
+  .sl-rule .linkbtn,.sl-uses .linkbtn,.linkbtn.in-sentence{font-size:inherit;text-decoration:underline;text-underline-offset:2px}
+  .sl-uses{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:var(--sp-4);row-gap:var(--sp-1);margin:0 var(--sp-1) var(--sp-5);color:var(--muted);font-size:var(--fs-sm);line-height:1.45}
+  .sl-uses b{color:var(--ink);font-weight:600;white-space:nowrap}
+  .sl-list{display:grid;gap:var(--sp-3);margin:0 0 var(--sp-4)}
+  .acct.sl-row{display:flex;align-items:center;gap:var(--sp-4);min-height:52px;margin:0;padding:var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-5)}
+  .sl-num{flex:0 0 auto;width:12px;text-align:center;font-size:var(--fs-md);font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+  .sl-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:var(--sp-1)}
+  .sl-line1{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);min-width:0;line-height:1.3}
+  .sl-dot{display:inline-flex;align-items:center}
+  .sl-name{font-size:var(--fs-lg);font-weight:700;white-space:nowrap}
+  .sl-tool{color:var(--muted);font-size:var(--fs-sm);margin-left:var(--sp-1)}
+  .sl-line2{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1) var(--sp-5);min-width:0;min-height:var(--btn-h-sm)}
+  .sl-actions{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:var(--sp-2);margin-left:auto}
+  .sl-actions + .menu-holder{margin-left:0}
+  .sl-line2 .state{min-width:150px;white-space:normal}
+  .sl-lend{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
+  .sl-row .menu-holder{flex:0 0 auto;margin-left:auto}
+  .btn.sl-put{margin:0 0 var(--sp-3)}
+  .sl-add{margin:var(--sp-2) 0 var(--sp-1)}
+  .sl-foot{margin:var(--sp-5) var(--sp-1) var(--sp-1);font-size:var(--fs-sm)}
+  .account-meter{display:none;width:100%;box-sizing:border-box;margin:0;margin-top:auto;padding:var(--sp-4) var(--sp-5);background:var(--subtle);border-top:1px solid var(--line)}
+  .account-meter-row + .account-meter-row{margin-top:var(--sp-4);padding-top:var(--sp-3);border-top:1px dashed var(--line)}
+  .account-meter-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:var(--sp-4);font-size:var(--fs-sm);margin-bottom:var(--sp-2)}
+  .account-meter-left{font-weight:600;color:var(--ink);display:inline-flex;align-items:baseline;gap:var(--sp-2)}
+  .account-meter-left.warn,.account-meter-left.bad{color:var(--tone)}
+  .account-meter-name{font-weight:600;color:var(--ink)}
+  .account-meter-used{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
+  .account-meter .quota-bar{width:100%;height:6px;margin-top:0;background:var(--bar-track);border-radius:3px}
+  .account-meter .quota-bar i{border-radius:3px}
+  .cust-toolbar{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);flex-wrap:wrap;margin:var(--sp-3) 0 var(--sp-5)}
+  .cust-pills{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center}
+  .cust-pill{font:inherit;font-size:var(--fs-sm);color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:var(--sp-2) var(--sp-5);cursor:pointer;transition:all .12s}
+  .cust-pill:hover{border-color:var(--accent);color:var(--accent)}
+  .cust-pill.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+  .cust-search{font:inherit;font-size:var(--fs-md);padding:var(--sp-2) var(--sp-5);border:1px solid var(--line);border-radius:6px;min-width:210px;background:var(--card);color:var(--ink);flex:1 1 210px}
+  .cust-targets{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin-left:auto;position:relative}
+  .cust-badge{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);font-weight:600;border-radius:99px;padding:var(--sp-1) var(--sp-4);background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent);cursor:pointer;white-space:nowrap}
+  .cust-badge:hover{filter:brightness(1.06)}
+  .cust-badge.muted{background:var(--subtle);color:var(--muted);border-color:var(--line);cursor:default}
+  .cust-pop-wrap{position:relative;display:inline-flex}
+  .cust-pop{position:absolute;right:0;top:calc(100% + 5px);background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 28px rgba(15,25,40,.24);z-index:40;min-width:235px;padding:var(--sp-4);display:none;flex-direction:column;gap:var(--sp-2)}
+  .cust-pop.open{display:flex}
+  .cust-pop-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-4);padding:var(--sp-1) var(--sp-2) var(--sp-3);border-bottom:1px solid var(--line);font-size:var(--fs-sm);font-weight:600;color:var(--muted)}
+  .cust-pop-actions{display:flex;flex-wrap:wrap;gap:var(--sp-3)}
+  /* Adding an MCP server: "Add to my tools" with "Choose tools" beside it, the ticks it
+     opens, and the box of one line per tool that follows. */
+  .mcp-add{display:flex;flex-direction:column;align-items:flex-end;gap:var(--sp-3);margin-left:auto;max-width:100%}
+  .mcp-add-buttons{display:flex;align-items:center;gap:var(--sp-5);flex-wrap:wrap;justify-content:flex-end}
+  .mcp-choose{display:flex;flex-direction:column;gap:var(--sp-2);font-size:var(--fs-sm);max-width:100%}
+  .mcp-choose[hidden]{display:none}
+  .mcp-choose-item{display:flex;align-items:flex-start;gap:var(--sp-3);cursor:pointer}
+  .mcp-choose-item input{margin-top:var(--sp-1)}
+  .mcp-choose-item.cannot{color:var(--muted);cursor:default}
+  .mcp-choose-item small{display:block;font-size:var(--fs-sm);color:var(--muted)}
+  .cust-pop-item small{display:block;font-size:var(--fs-sm);font-weight:400;color:var(--muted)}
+  .mcp-added{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-4) var(--sp-5);margin:var(--sp-3) 0 var(--sp-5);font-size:var(--fs-md)}
+  .mcp-added-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-4);margin-bottom:var(--sp-1)}
+  .mcp-added-line{display:flex;align-items:flex-start;gap:var(--sp-4);margin:var(--sp-3) 0;line-height:1.4;overflow-wrap:anywhere}
+  .healthfoot.mcp-add-form{flex-wrap:wrap;gap:var(--sp-3);align-items:flex-end}
+  /* In the Add your own form the add control takes a line of its own under the boxes, the
+     ticks Choose tools opens first and the buttons after them, so nothing floats beside a
+     box or hangs under another. */
+  .mcp-add-form > .mcp-add{flex:1 1 100%;align-items:stretch;margin-left:0}
+  .mcp-add-form > .mcp-add > .mcp-choose{order:-1}
+  .hm .linkbtn.mcp-details{display:inline-block;font-size:var(--fs-sm);padding:0;margin-top:var(--sp-1)}
+  /* Shared rules, Set up: what will change, before anything does. */
+  .rules-setup{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-5) var(--sp-5);margin:var(--sp-3) 0 var(--sp-5);font-size:var(--fs-md);line-height:1.45}
+  .rules-setup ul{margin:var(--sp-3) 0 var(--sp-4) var(--sp-6);padding:0}
+  .rules-setup li{margin:var(--sp-1) 0;overflow-wrap:anywhere}
+  .rules-setup .rules-setup-warn{font-weight:600;margin:var(--sp-4) 0 var(--sp-1)}
+  .rules-setup .rules-setup-actions{display:flex;gap:var(--sp-4);align-items:center;margin-top:var(--sp-5);flex-wrap:wrap}
+  .browse-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);flex-wrap:wrap;margin:var(--sp-5) var(--sp-1) var(--sp-3)}
+  .browse-head .grouphead{margin:0}
+  .browse-head select{font:inherit;font-size:var(--fs-sm);padding:var(--sp-1) var(--sp-3);border:1px solid var(--line);border-radius:6px}
+  /* A button that is shown so its place is known but cannot be pressed yet. The shared
+     disabled look is too close to a live button on the dark theme. */
+  /* .btn.btn-off[disabled]{opacity:.4;border-style:dashed} (now the look of every disabled button) */
+  .cust-pop-item{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);width:100%;text-align:left;font:inherit;font-size:var(--fs-sm);border:none;background:none;padding:var(--sp-2) var(--sp-4);border-radius:6px;cursor:pointer;color:var(--ink)}
+  .cust-pop-item:hover{background:var(--hover-soft)}
+  .cust-pop-item:disabled{opacity:.48;cursor:not-allowed}
+  .cust-pop-item.on{font-weight:600;color:var(--accent)}
+  .cust-pop-check{width:16px;height:16px;border-radius:4px;border:1px solid var(--btn-border);display:inline-flex;align-items:center;justify-content:center;font-size:var(--fs-sm);flex:0 0 auto;background:var(--card);color:transparent}
+  .cust-pop-item.on .cust-pop-check{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+  .mkt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:var(--sp-5);margin:var(--sp-3) 0 var(--sp-5)}
+  .mkt-card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-5) var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-4);transition:border-color .14s,box-shadow .14s}
+  .mkt-card:hover{border-color:var(--btn-border)}
+  /* .mkt-card.featured{border-color:var(--accent)} (blue is for buttons; a featured card is not one) */
+  .mkt-card-head{display:flex;align-items:flex-start;gap:var(--sp-5)}
+  .mkt-icon{width:34px;height:34px;border-radius:8px;background:var(--subtle);color:var(--ink);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:var(--fs-md);flex:0 0 auto;border:1px solid var(--line)}
+  /* A type or a maker is a label, not a state, so these marks are drawn plain: colour on the
+     page means one of the four states and nothing else. */
+  .mkt-icon.mcp,.mkt-icon.skill{background:var(--subtle);color:var(--ink);border-color:var(--line)}
+  .mkt-title-wrap{flex:1;min-width:0}
+  .mkt-title{font-weight:600;font-size:var(--fs-lg);color:var(--ink);display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap}
+  .mkt-sub{font-size:var(--fs-sm);color:var(--muted);margin-top:var(--sp-1)}
+  .mkt-desc{font-size:var(--fs-sm);color:var(--muted);line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+  .mkt-badges{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:auto;padding-top:var(--sp-1)}
+  .src-pill{font-size:var(--fs-xs);font-weight:600;border-radius:99px;padding:var(--sp-1) var(--sp-3);background:var(--subtle);color:var(--muted);border:1px solid var(--line)}
+  .src-pill.google,.src-pill.anthropic,.src-pill.openai,.src-pill.mcp-registry{background:var(--subtle);color:var(--ink);border-color:var(--line)}
+  .mkt-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-4);border-top:1px solid var(--line);padding-top:var(--sp-4);margin-top:var(--sp-1)}
+  /* Every dialog: one backdrop that dims a dark page too, and one box with an edge, a shadow, a
+     title, quiet text and a button row at the right. The older dialogs (.dlg) and the Browse
+     details box (.cust-modal) share it. */
+  .dlg-backdrop{position:fixed;inset:0;background:rgba(10,14,22,.6);z-index:60;overflow-y:auto;padding:var(--sp-7) var(--sp-6)}
+  .dlg{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 44px rgba(0,0,0,.4);max-width:440px;margin:var(--sp-7) auto;padding:var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-4)}
+  .dlg-title{font-size:var(--fs-xl);font-weight:600;line-height:1.3}
+  .dlg-text{font-size:var(--fs-md);color:var(--muted);line-height:1.45}
+  .dlg-actions{display:flex;flex-wrap:wrap;gap:var(--sp-4);justify-content:flex-end}
+  .dlg input,.dlg-input{font:inherit;font-size:var(--fs-md);min-height:var(--btn-h);padding:0 var(--sp-4);border:1px solid var(--btn-border);border-radius:6px;background:var(--card);color:var(--ink)}
+  .dlg-center{max-width:330px;text-align:center;align-items:center}
+  .dlg-icon{width:34px;height:34px;font-size:var(--fs-xl)}
+  .dlg-bar{width:100%;height:8px}
+  .dlg-list{max-width:360px;max-height:70vh}
+  .dlg-scroll{overflow-y:auto;flex:1 1 auto;min-height:0}
+  .dlg-match{position:relative}
+  .dlg-match-row{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+  .dlg-match-row input{flex:1 1 200px;min-width:0}
+  .dlg-match-row .btn{padding:0 var(--sp-4)}
+  .dlg-match-row .btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  .dlg-dropdown{position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--card);border:1px solid var(--line);border-radius:6px;max-height:190px;overflow-y:auto;z-index:20;box-shadow:0 4px 12px rgba(0,0,0,.24);font-size:var(--fs-md);color:var(--ink)}
+  .cust-modal-backdrop{position:fixed;inset:0;background:rgba(10,14,22,.6);z-index:60;display:flex;align-items:center;justify-content:center;padding:var(--sp-6)}
+  .cust-modal{background:var(--card);border-radius:12px;border:1px solid var(--line);box-shadow:0 18px 44px rgba(15,23,42,.34);max-width:640px;width:100%;max-height:84vh;display:flex;flex-direction:column;overflow:hidden}
+  .cust-modal-head{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--sp-5);padding:var(--sp-6) var(--sp-6) var(--sp-5);border-bottom:1px solid var(--line)}
+  .cust-modal-body{padding:var(--sp-5) var(--sp-6);overflow-y:auto;display:flex;flex-direction:column;gap:var(--sp-5);font-size:var(--fs-md);line-height:1.55}
+  .cust-modal-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-5);padding:var(--sp-5) var(--sp-6);border-top:1px solid var(--line);background:var(--subtle)}
+  .cust-sec-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-4);margin:var(--sp-5) var(--sp-1) var(--sp-3);cursor:pointer;user-select:none}
+  .cust-sec-head .grouphead{margin:0;display:inline-flex;align-items:center;gap:var(--sp-3)}
+  .gw-bar{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-5) var(--sp-5);display:flex;align-items:center;justify-content:space-between;gap:var(--sp-5);flex-wrap:wrap;margin-bottom:var(--sp-5)}
+  .gw-bar-left{display:flex;align-items:center;gap:var(--sp-5);flex-wrap:wrap}
+  .gw-status-pill{display:inline-flex;align-items:center;gap:var(--sp-3);font-size:var(--fs-sm);font-weight:600;padding:var(--sp-1) var(--sp-5);border-radius:99px;background:var(--ok-bg);color:var(--ok);border:1px solid var(--line)}
+  .gw-status-pill.off{background:var(--tone-bg);color:var(--tone);border-color:var(--line)}
+  .gw-status-pill i{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+  .gw-url{font-family:Consolas,monospace;font-size:var(--fs-md);background:var(--subtle);border:1px solid var(--line);padding:var(--sp-2) var(--sp-4);border-radius:6px;color:var(--ink);display:inline-flex;align-items:center;gap:var(--sp-4)}
+  .gw-route-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:var(--sp-4);margin-bottom:var(--sp-5)}
+  .gw-route-chip{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-4) var(--sp-5);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-3) var(--sp-5)}
+  .gw-route-left{display:flex;align-items:center;gap:var(--sp-4);min-width:0;flex:1 1 150px}
+  .gw-route-text{min-width:0}
+  .gw-route-dot{width:10px;height:10px;border-radius:2px;flex:0 0 auto}
+  .gw-route-title{font-size:var(--fs-md);font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+  .gw-route-sub{font-size:var(--fs-sm);color:var(--muted)}
+  .gw-route-meta{font-size:var(--fs-sm);font-weight:600;color:var(--accent);background:var(--accent-soft);border:1px solid var(--line);padding:var(--sp-1) var(--sp-4);border-radius:99px;white-space:nowrap;margin-left:auto}
+  .gw-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+  .gw-table th{text-align:left;font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:var(--sp-3) var(--sp-4);border-bottom:1px solid var(--line)}
+  .gw-table td{padding:var(--sp-4);border-bottom:1px solid var(--line);vertical-align:middle}
+  .gw-table tr:last-child td{border-bottom:none}
+  .gw-code{font-family:Consolas,monospace;font-size:var(--fs-sm);background:var(--subtle);border:1px solid var(--line);border-radius:5px;padding:var(--sp-1) var(--sp-3);color:var(--ink)}
+  .gw-key-label{font-weight:600;color:var(--ink);cursor:pointer;padding:var(--sp-1) var(--sp-3);margin:calc(-1 * var(--sp-1)) calc(-1 * var(--sp-3));border-radius:5px;border:1px dashed transparent;display:inline-flex;align-items:center;gap:var(--sp-2);transition:background .12s,border-color .12s}
+  .gw-key-label:hover{background:var(--hover-soft);border-color:var(--line)}
+  .gw-key-label .gw-edit-hint{font-size:var(--fs-sm);color:var(--muted);opacity:0;transition:opacity .12s;font-weight:400}
+  .gw-key-label:hover .gw-edit-hint{opacity:1}
+  .gw-key-label-input{font:inherit;font-size:var(--fs-sm);font-weight:600;padding:var(--sp-1) var(--sp-3);border:1px solid var(--accent);border-radius:5px;outline:none;min-width:160px;background:var(--card);color:var(--ink)}
+  .gw-scope-select{font:inherit;font-size:var(--fs-sm);padding:var(--sp-1) var(--sp-3);border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+  .gw-scope-select:hover{border-color:var(--accent)}
+  .gw-snippet{background:var(--subtle);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:var(--sp-5) var(--sp-5);font-family:Consolas,monospace;font-size:var(--fs-sm);line-height:1.5;overflow-wrap:anywhere;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-5)}
+  .gw-secret-banner{background:var(--ok-bg);border:1px solid var(--ok);border-radius:8px;padding:var(--sp-5) var(--sp-5);margin-bottom:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-3)}
+  /* A request's result: the one status mark, a dot and the words, OK in ink. A request lent
+     another account than the one first asked for still worked, so it is OK, not amber:
+     amber means the person has something to do. */
+  .gw-feed-outcome{display:inline-flex;align-items:flex-start;gap:var(--sp-3);font-size:var(--fs-sm);font-weight:600;line-height:1.35;color:var(--ink)}
+  .gw-feed-outcome::before{content:"";flex:0 0 auto;width:8px;height:8px;border-radius:50%;margin-top:.35em;background:var(--tone-fill,var(--ok-fill))}
+  .gw-feed-outcome.ok,.gw-feed-outcome.warn,.gw-feed-outcome.bad,.gw-feed-outcome.off{color:var(--tone)}
+  .gw-feed-outcome.ok{color:var(--ink)}
+  /* Recent activity, one row a request: the sentence of who asked and what was lent takes
+     the room, its result and when it was sit at the right and drop under it when the
+     sentence needs the line. Rows are divided by a hairline, not boxed. */
+  .gw-feed{display:flex;flex-direction:column}
+  .gw-feed-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-5);padding:var(--sp-3) 0;border-top:1px solid var(--line);font-size:var(--fs-md);line-height:1.4}
+  .gw-feed-row:first-child{border-top:0;padding-top:0}
+  .gw-feed-what{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+  .gw-feed-place{color:var(--muted)}
+  .gw-feed-end{flex:0 1 auto;margin-left:auto;display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--sp-5);min-width:0}
+  .gw-feed-when{flex:0 0 auto;color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
+  /* Recent activity: a place label stays on one line, and an account's dot keeps clear of
+     the name after it. A result label is one rounded block: a short one stays on one line,
+     and a long one (some are whole sentences, such as why a request was refused) wraps
+     inside its own block. Forcing those onto one line pushed the end of the sentence past
+     the edge of the card in a window of normal width, where nobody could read it. */
+  .gw-scope-badge{white-space:nowrap}
+  .gw-table td > .color-dot{margin-right:var(--sp-3)}
+  .prov-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:var(--sp-4);margin:var(--sp-3) 0}
+  .prov-grid .prov{margin:0;align-items:flex-start}
+  /* How to connect opens under its key's row set apart as every opened fold is (a line at its
+     left and an indent), not as a tinted box around the tinted box of the command in it. */
+  .gw-drawer-row td{background:none;padding:var(--sp-3) 0 var(--sp-5) var(--sp-5);border-bottom:1px solid var(--line);box-shadow:inset 2px 0 0 var(--line)}
+  .gw-drawer-box{display:flex;flex-direction:column;gap:var(--sp-4)}
+  .gw-drawer-actions{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap}
+  .gw-scope-badge{display:inline-block;font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:var(--sp-1) var(--sp-3);border-radius:4px;background:var(--subtle);color:var(--muted);border:1px solid var(--line);margin-right:var(--sp-2)}
+  .gw-scope-badge.wsl,.gw-scope-badge.lan{background:var(--subtle);color:var(--ink);border-color:var(--line)}
+  .health-groups-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:var(--sp-5);margin:var(--sp-3) 0}
+  .health-group-card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:var(--sp-5) var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-3)}
+  .health-group-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-4);padding-bottom:var(--sp-2);border-bottom:1px solid var(--line)}
+  .health-group-title{font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  .health-group-card .hc{margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:var(--sp-4) 0 var(--sp-2)}
+  .health-group-body > .hc:first-child{border-top:0}
+  .about-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:var(--sp-5);align-items:start}
+  /* A labelled box: a short label above every text box and list, and only a short example
+     inside it (fieldBox). A long hint inside the box was cut off at the window's size. */
+  .field{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0;max-width:100%;font-size:var(--fs-sm);line-height:1.3;color:var(--muted)}
+  .card-form > .field,.healthfoot > .field{flex:1 1 180px}
+  /* .field > .field-label{font-weight:600} */
+  /* A field's label, drawn one way wherever a box or a list has one: above it in a form,
+     beside it in a filter row, a step or a stacked table row. */
+  .field-label{font-size:var(--fs-sm);font-weight:600;line-height:1.3;color:var(--muted)}
+  .field > input,.field > select{width:100%;min-width:0;max-width:100%;min-height:var(--btn-h);font-size:var(--fs-md)}
+  /* The one text box and list: typed text at the body size, whether or not a label is above it. */
+  .input{font:inherit;font-size:var(--fs-md);min-height:var(--btn-h);padding:0 var(--sp-4);border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);min-width:0;max-width:100%;box-sizing:border-box}
+  .card-form > .field.narrow,.healthfoot > .field.narrow{flex:0 1 auto}
+  /* A table is drawn as stacked rows below about 700 px of room, which includes the
+     window's own 544 px: the name and its state on the first line, each detail under the
+     short label from its column head, then the buttons, wrapping inside the card. fitTable
+     and fitRow give the cells their parts. The rule is written for every table, so a new
+     one follows it without a rule of its own (test/ui-fit.test.js). */
+  @media (max-width:760px){
+    table,tbody{display:block;width:100%}
+    thead{display:none}
+    tr{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--sp-4);padding:var(--sp-4) 0;border-bottom:1px solid var(--line)}
+    tr:last-child{border-bottom:none}
+    td,.gw-table td{display:block;flex:1 1 100%;min-width:0;padding:var(--sp-1) 0;border-bottom:none;overflow-wrap:anywhere;text-align:left;white-space:normal}
+    /* A detail's label sits at the left of its value on the same line, in a column of its
+       own, so a stacked row takes about half the height a label above each value did. */
+    /* td[data-label]::before{content:attr(data-label);display:inline-block;width:112px;margin-right:var(--sp-4);vertical-align:baseline;font-size:var(--fs-xs);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)} */
+    /* The label in the look of every field label (.field-label), not in capitals. */
+    td[data-label]::before{content:attr(data-label);display:inline-block;width:112px;margin-right:var(--sp-4);vertical-align:baseline;font-size:var(--fs-sm);font-weight:600;line-height:1.3;color:var(--muted)}
+    /* A list in a stacked row sits beside its label, as every other value does: the label
+       is 112 px and its gap 8 px, and the list takes only the width its words need. */
+    td[data-label] .gw-scope-select{width:auto;max-width:calc(100% - 120px)}
+    td.cell-lead{order:-2;flex:0 1 auto;font-weight:600}
+    td.cell-state{order:-1;flex:0 1 auto;margin-left:auto;text-align:right}
+    td.cell-actions,.gw-key-actions{order:1;display:flex;flex-wrap:wrap;gap:var(--sp-3);padding-top:var(--sp-3)}
+    td.cell-actions .btn,.gw-key-actions .btn{display:inline-flex;margin:0}
+    .gw-drawer-row td{padding:var(--sp-3) 0 var(--sp-5) var(--sp-5);border-radius:0}
+  }
+  /* A message that carries something to act on (a sign-in command, text that could not be
+     copied) sits under the tab strip and stays until Dismiss (actionNote). It is outside the
+     box the page scrolls in, on the strip's background with the same bottom edge, so it is in
+     view whatever part of the page the person pressed the button on; a page scrolled down
+     would otherwise get its message far above the part on screen. Several messages at once
+     scroll inside their own band rather than pushing the page off the window. The amber edge
+     is the Needs you colour. Quick confirmations still use the toast, which fades by itself. */
+  .notices{flex:0 0 auto;display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-4) var(--sp-5);background:var(--card);border-bottom:1px solid var(--line);max-height:45vh;overflow-y:auto}
+  .notices:empty{display:none}
+  .notice{display:flex;align-items:flex-start;flex-wrap:wrap;gap:var(--sp-3) var(--sp-5);background:var(--card);border:1px solid var(--line);border-left:3px solid var(--warn-fill);border-radius:8px;padding:var(--sp-4) var(--sp-5);font-size:var(--fs-md);line-height:1.45}
+  .notice-text{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+  .notice-text code{display:block;font-family:Consolas,ui-monospace,monospace;font-size:var(--fs-sm);background:var(--subtle);border:1px solid var(--line);border-radius:5px;padding:var(--sp-2) var(--sp-3);margin-top:var(--sp-2);overflow-wrap:anywhere;user-select:all}
+  .notice-actions{display:flex;flex-wrap:wrap;gap:var(--sp-3);margin-left:auto}
+  @media (min-width:760px){
+    /* Lanes and the settings cards read top to bottom, so they never go two-up. */
+    .account-grid.one-column{grid-template-columns:minmax(0,1fr)}
+  }
+  @media (max-width:600px){
+    .provider-head{align-items:flex-start;flex-direction:column;gap:var(--sp-1)}
+    .provider-summary{text-align:left}
+    .account-actions{width:100%;justify-content:flex-start;margin-left:0}
+    .signin-status{align-items:flex-start;flex-wrap:wrap}
+    .signin-actions{margin-left:var(--sp-6)}
+  }
+  @media (max-width:500px){
+    .usage-grid{grid-template-columns:minmax(0,1fr)}
+  }

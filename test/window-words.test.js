@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { visibleText } from '../test-support/visible-text.js';
+import { styleClasses, visibleText } from '../test-support/visible-text.js';
+import { pageAssets, pageText, styleOf } from '../test-support/stylesheet.js';
 import { retiredIn, withoutLogLines } from '../test-support/retired-words.js';
 import { ALLOWED, COMMAND_LINE_ONLY } from '../test-support/window-words-allowed.js';
 import { trayModel, trayTooltip, trayFlyoutModel } from '../core/tray.js';
@@ -51,25 +52,35 @@ function loadedByMain() {
 const LOADED = loadedByMain();
 const CORE = fs.readdirSync(path.join(ROOT, 'core')).filter((f) => f.endsWith('.js')).sort().map((f) => `core/${f}`);
 
+const WINDOW_ASSETS = pageAssets('window');
+const WINDOW_FILES = new Set([WINDOW_ASSETS.html, ...WINDOW_ASSETS.scripts]);
+const WINDOW_CLASSES = styleClasses(styleOf(pageText('window')));
+
 /**
  * The files whose text can reach a person through the window, the Usage Monitor, the tray
- * or a notice: the two pages, the bridge, the main process, and every core/ file the main
- * process loads. A new core/ file is read as soon as the main process imports it.
+ * or a notice: the two pages (and every script index.html loads), the bridge, the main
+ * process, and every core/ file the main process loads. A new core/ file is read as soon as
+ * the main process imports it, and a new window script as soon as index.html loads it.
  */
 const SCANNED = [
-  'src/ui/index.html',
+  WINDOW_ASSETS.html,
+  ...WINDOW_ASSETS.scripts,
   'src/ui/usage-monitor.html',
   'src/preload.cjs',
   'src/main.js',
   ...CORE.filter((f) => LOADED.has(f)),
 ];
 
+function visibleOptions(rel) {
+  return { html: rel.endsWith('.html'), classes: WINDOW_FILES.has(rel) ? WINDOW_CLASSES : null };
+}
+
 function offences(rel) {
   const found = [];
   const mine = ALLOWED.filter((a) => a.file === rel);
   const strips = mine.filter((a) => a.strip).map((a) => a.strip);
   const texts = new Set(mine.flatMap((a) => a.texts ?? []));
-  for (const { text, line } of visibleText(withoutLogLines(read(rel)), { html: rel.endsWith('.html') })) {
+  for (const { text, line } of visibleText(withoutLogLines(read(rel)), visibleOptions(rel))) {
     if (texts.has(text)) continue;
     const kept = strips.reduce((t, re) => t.replace(re, ''), text);
     for (const now of retiredIn(kept)) found.push(`${rel}:${line}: "${text.slice(0, 120)}" (use: ${now})`);
@@ -95,7 +106,7 @@ test('every allowance still matches something, so the list says exactly what is 
   const stale = [];
   for (const a of ALLOWED) {
     assert.ok(SCANNED.includes(a.file), `${a.file} is a scanned file`);
-    const texts = visibleText(withoutLogLines(read(a.file)), { html: a.file.endsWith('.html') }).map((t) => t.text);
+    const texts = visibleText(withoutLogLines(read(a.file)), visibleOptions(a.file)).map((t) => t.text);
     for (const t of a.texts ?? []) if (!texts.includes(t)) stale.push(`${a.file}: "${t}"`);
     if (a.strip && !texts.some((t) => t.replace(a.strip, '') !== t && retiredIn(t).length)) stale.push(`${a.file}: ${a.strip}`);
   }
@@ -155,7 +166,7 @@ test('the switching list names the command line word once, in small type at its 
   // no live copy of its own (the old page stays only as commented-out code).
   assert.equal(SWITCHING_LIST_FOOT, line);
   assert.equal(read('core/switching-list.js').split(line).length - 1, 1, 'said exactly once');
-  assert.ok(!pageWithoutComments(read('src/ui/index.html')).includes(line), 'the page draws core\'s words');
+  assert.ok(!pageWithoutComments(pageText('window')).includes(line), 'the page draws core\'s words');
   // Small type, and the last thing the switching list page adds, so it sits at the foot.
   const page = lift('switchingListPage');
   // const foot = "  section.appendChild(el('p', 'panelnote sl-foot', esc(view.foot)));\n";
@@ -163,12 +174,12 @@ test('the switching list names the command line word once, in small type at its 
   const foot = "  section.appendChild(el('p', 'panelnote sl-foot', commandHtml(view.foot)));\n";
   assert.ok(page.includes(foot), 'drawn as the foot line');
   assert.doesNotMatch(page.slice(page.indexOf(foot) + foot.length), /section\.appendChild\(/, 'and nothing is added to the page after it');
-  assert.ok(read('src/ui/index.html').includes('  .sl-foot{margin:var(--sp-5) var(--sp-1) var(--sp-1);font-size:var(--fs-sm)}\n'), 'in the small grey type every secondary line uses');
+  assert.ok(pageText('window').includes('  .sl-foot{margin:var(--sp-5) var(--sp-1) var(--sp-1);font-size:var(--fs-sm)}\n'), 'in the small grey type every secondary line uses');
 });
 
-/** A page-level helper out of index.html, by text: a function to its closing brace, or a const table. */
+/** A page-level helper out of the window scripts, by text: a function to its closing brace, or a const table. */
 function lift(name) {
-  const lines = read('src/ui/index.html').split('\n');
+  const lines = pageText('window').split('\n');
   const fn = lines.findIndex((l) => l.startsWith(`function ${name}(`) || l.startsWith(`async function ${name}(`));
   if (fn >= 0) return lines.slice(fn, lines.findIndex((l, i) => i > fn && l === '}') + 1).join('\n');
   const start = lines.findIndex((l) => l.startsWith(`const ${name} = {`));
@@ -589,8 +600,8 @@ const ID_SPOTS = [
   ['core/account-cards.js', '${account.provider}-default', 'the short name used in commands, compared, never shown'],
   ['src/main.js', 'unknown tool: ${provider}', 'an id no tool has: there is no name to give'],
   ["src/main.js", "${account?.provider ?? ''}:${path.resolve", 'a lookup key'],
-  ['src/ui/index.html', '${q.vendor} usage', "the maker's name the reading carries (Anthropic), not an id"],
-  ['src/ui/index.html', 'candidate-${c.provider}', 'an element id'],
+  ['src/ui/shell.js', '${q.vendor} usage', "the maker's name the reading carries (Anthropic), not an id"],
+  ['src/ui/accounts.js', 'candidate-${c.provider}', 'an element id'],
   ['core/accounts.js', 'unknown provider: ${provider}', 'an id no tool has, reached only from the command line'],
   ['core/accounts.js', '${provider}-${slug(label)}', 'a new account id'],
   ['core/config.js', 'does not know: ${provider}', 'an id no tool has: there is no name to give'],
@@ -638,7 +649,7 @@ test('a tool is named in text a person reads, never shown by its id', () => {
 });
 
 test('the names the page shows for tools, makers and Who may connect come from core', () => {
-  const html = read('src/ui/index.html');
+  const html = pageText('window');
   // The page keeps no list of its own: no maker table, no scope words, no tool names by id.
   assert.doesNotMatch(html, /VENDOR_NAMES|'Only this computer'|'This computer and WSL'|vendor === 'claude' \? 'Claude Code'/);
   const main = read('src/main.js');
@@ -686,7 +697,7 @@ test('no page helper is left defined with nothing calling it, so dead code canno
   // out instead, the project's undo path, which the check skips. These three were already
   // uncalled before the window redesign and belong to pages it has not rebuilt yet.
   const OLDER = ['barClass', 'mcpChip', 'customizationClientChip'];
-  const page = pageWithoutComments(read('src/ui/index.html'));
+  const page = pageWithoutComments(pageText('window'));
   const names = [...page.matchAll(/^(?:async function|function|const|let) ([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
   assert.ok(names.length > 200, `read the helpers (${names.length})`);
   // A name used anywhere but its own definition, a spread such as `...name(` included.
@@ -770,8 +781,8 @@ test('every one line in the words reference is in plain sight in the window, or 
   const doc = read('docs/references/window-words.md');
   const list = switchingListView({ settings: { lanes: [{ id: 'l', harness: 'claude', provider: 'anthropic', accountId: 'a' }], quotaWatch: 'auto' }, identityOf: () => null });
   const fromCore = [list.lead, list.foot, list.rule.parts.map((p) => p.text).join(''), switchingListView({ settings: { lanes: [] } }).intro];
-  const shown = ['src/ui/index.html', 'src/ui/usage-monitor.html']
-    .flatMap((rel) => visibleText(pageWithoutComments(read(rel)), { html: true, drawnOnly: true }).map((t) => t.text.toLowerCase()))
+  const shown = [pageText('window'), read('src/ui/usage-monitor.html')]
+    .flatMap((src) => visibleText(pageWithoutComments(src), { html: true, drawnOnly: true }).map((t) => t.text.toLowerCase()))
     .concat(fromCore.map((t) => t.toLowerCase()))
     .join('\n');
   const rows = doc.split('\n').filter((l) => /^\| /.test(l) && !/^\| (Thing|---)/.test(l)).map((l) => l.split(' | '));
@@ -779,7 +790,7 @@ test('every one line in the words reference is in plain sight in the window, or 
   // A long explanation folds under How this works (noteFold, cardNote), which is not plain
   // sight: a one line found only inside a folded text counts as not shown, so folding one
   // later fails here instead of passing because its words are still in the page.
-  const folded = foldedTexts(pageWithoutComments(read('src/ui/index.html'))).map((t) => t.toLowerCase().replace(/\s+/g, ' '));
+  const folded = foldedTexts(pageWithoutComments(pageText('window'))).map((t) => t.toLowerCase().replace(/\s+/g, ' '));
   assert.ok(folded.length >= 4, `read the folded explanations (${folded.length})`);
   const outsideFolds = folded.reduce((text, f) => text.split(f).join('\u0000'), shown);
   const missing = [];

@@ -4,7 +4,7 @@ import { accountBadge as coreBadge } from '../core/state-tones.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rulesOf, styleOf } from '../test-support/stylesheet.js';
+import { pageText, rulesOf, styleOf } from '../test-support/stylesheet.js';
 
 /**
  * The interface lives in one HTML file, so there is nothing to import. These tests lift
@@ -12,7 +12,7 @@ import { rulesOf, styleOf } from '../test-support/stylesheet.js';
  * What they protect is the promise the pages make together: one card shape for every
  * account, lane and settings block, and a section only for the tools this machine has.
  */
-const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+const HTML = pageText('window');
 
 /** Pull one top-level `const x = ...` line or `function x() { ... }` block out of the page. */
 function lift(name) {

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { button, byClass, lifter, makeDocument } from '../test-support/fake-card-page.js';
+import { pageText } from '../test-support/stylesheet.js';
 
 /**
  * The usage cards live in the single-file UI, so there is nothing to import. These
@@ -17,7 +18,7 @@ import { button, byClass, lifter, makeDocument } from '../test-support/fake-card
  * had already passed, with nothing admitting either. Both accounts were affected and
  * the background watch held the correct figures the whole time.
  */
-const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+const HTML = pageText('window');
 
 /** Pull one top-level `const x = ...` line or `function x() { ... }` block out of the page. */
 function lift(name) {

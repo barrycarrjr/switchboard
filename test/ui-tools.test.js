@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rulesOf, styleOf } from '../test-support/stylesheet.js';
+import { pageText, rulesOf, styleOf } from '../test-support/stylesheet.js';
 import { TOOLS, holdsSeveralAccounts, offPathNote } from '../core/providers.js';
 import { loadPage, makeNode, textOf, buttonNamed } from '../test-support/fake-page.js';
 import { pageWithoutComments } from '../test-support/code-only.js';
@@ -15,7 +15,7 @@ import { pageWithoutComments } from '../test-support/code-only.js';
  * which of the three update states a card is in, and which service cards are shown.
  */
 // Read as code, with comments out, so a commented-out line cannot pass (test-support/code-only.js).
-const HTML = pageWithoutComments(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8'));
+const HTML = pageWithoutComments(pageText('window'));
 
 function lift(name) {
   const lines = HTML.split('\n');
@@ -626,7 +626,7 @@ test('a Service status card says its state once: a part in the same state is onl
 });
 
 test('Service status cards stand in one column at the window\'s width, so no name is squeezed and no short card sits beside a tall one', () => {
-  const grid = rulesOf(styleOf(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8'))).find((r) => r.head === '.phc-grid');
+  const grid = rulesOf(styleOf(pageText('window'))).find((r) => r.head === '.phc-grid');
   const min = Number(grid.decls['grid-template-columns'].match(/(\d+)px/)[1]);
   // 544 px inside, less the page's own padding on both sides: two columns need twice the
   // minimum and the gap, which must not fit.

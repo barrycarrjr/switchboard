@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from '../test-support/tempdir.js';
+import { pageText } from '../test-support/stylesheet.js';
 import { appRunning, bridgeProblem, bridgeRunning, candidateBridgeProcesses, parseProcessList, renameBridgeProblem, suggestBridgeDetails } from '../core/running.js';
 import { loadSettings } from '../core/settings.js';
 
@@ -150,7 +151,7 @@ test('settings default bridges to an empty list and drop malformed entries', () 
 });
 
 // The bridge row's wording lives in the single-file UI; lift it the way ui-apps.test.js does.
-const HTML = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'index.html'), 'utf8');
+const HTML = pageText('window');
 function lift(name) {
   const lines = HTML.split('\n');
   const start = lines.findIndex((l) => l.startsWith(`function ${name}(`));
