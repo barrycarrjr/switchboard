@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expandEnvString, readMachineEnv, readUserEnv } from './env.js';
+// import { expandEnvString, readMachineEnv, readUserEnv } from './env.js';
+import { expandEnvString, readEnvironmentHives, READING_KEPT_MS } from './env.js';
 
 /**
  * Where a command is on PATH, found by reading each PATH folder once and answering every
@@ -14,10 +15,13 @@ import { expandEnvString, readMachineEnv, readUserEnv } from './env.js';
  * question with no program at all and one directory read per folder, without blocking.
  *
  * The folders are this process's own PATH first (what `where` searched), then the user's and
- * the machine's PATH as the registry holds them now, because a running app's own PATH goes
- * stale the moment an installer adds a folder. The answer is kept for KEEP_MS, so a tool
- * installed outside Switchboard is noticed within a minute, and is dropped at once when a tool
- * is installed, updated or removed through Switchboard (forgetPathLookup).
+ * the machine's PATH from a registry listing at most READING_KEPT_MS (15 seconds) old, because
+ * a running app's own PATH goes stale the moment an installer adds a folder. The listing is
+ * the one answer: it is kept at most KEEP_MS (60 seconds) from when it was read, everything
+ * worked out from it (which tools are installed, core/providers.js) goes with it, so a tool
+ * installed outside Switchboard is noticed within a minute. It is dropped at once when a tool
+ * is installed, updated or removed through Switchboard, and whenever a person asks to look
+ * again (forgetPathLookup).
  */
 export const KEEP_MS = 60_000;
 
@@ -26,17 +30,31 @@ export const KEEP_MS = 60_000;
 // extensionless npm shim, so a launchable copy anywhere on PATH wins over one of those.
 const LAUNCHABLE = ['.exe', '.bat', '.cmd'];
 
+// /**
+//  * The PATH folders to look in, in order. The persisted PATH is read the way every other
+//  * variable is read in this process: in the main process from the kept registry listing, which
+//  * waits on nothing (core/env.js, answerFromListings), and on the command line as it is now.
+//  */
+// async function pathDirs() {
+//   return uniqueDirs([
+//     process.env.PATH ?? '',
+//     expandEnvString(readUserEnv('Path') ?? ''),
+//     expandEnvString(readMachineEnv('Path') ?? ''),
+//   ]);
+// }
 /**
- * The PATH folders to look in, in order. The persisted PATH is read the way every other
- * variable is read in this process: in the main process from the kept registry listing, which
- * waits on nothing (core/env.js, answerFromListings), and on the command line as it is now.
+ * The PATH folders to look in: this process's own (`own`, the folders a tool started by bare
+ * name is found in) and then the persisted ones. The persisted PATH comes from a registry
+ * listing at most READING_KEPT_MS old, waited for without blocking: the main process answers
+ * single readings from a listing of any age, which would let a new PATH listing take a PATH
+ * from minutes ago and keep it another minute.
  */
 async function pathDirs() {
-  return uniqueDirs([
-    process.env.PATH ?? '',
-    expandEnvString(readUserEnv('Path') ?? ''),
-    expandEnvString(readMachineEnv('Path') ?? ''),
-  ]);
+  const env = await readEnvironmentHives({ freshFor: READING_KEPT_MS });
+  return {
+    own: uniqueDirs([process.env.PATH ?? '']),
+    persisted: uniqueDirs([expandEnvString(env.user('Path') ?? ''), expandEnvString(env.machine('Path') ?? '')]),
+  };
 }
 
 /** Folders from PATH strings, in order, each once (Windows folder names ignore case). */
@@ -57,9 +75,11 @@ export function uniqueDirs(pathStrings, platform = process.platform) {
 
 /**
  * A PATH lookup with its own kept listing. `dirs`, `readdir`, `now` and `platform` exist for
- * tests; the app uses the one shared lookup below.
+ * tests; the app uses the one shared lookup below. `dirs` gives `{ own, persisted }` or one
+ * list, which counts as this process's own PATH. `now` reads Date.now when called, so a test
+ * can move the clock of the shared lookup too.
  */
-export function createPathLookup({ dirs = pathDirs, readdir = (dir) => fs.promises.readdir(dir, { withFileTypes: true }), now = Date.now, keepMs = KEEP_MS, platform = process.platform } = {}) {
+export function createPathLookup({ dirs = pathDirs, readdir = (dir) => fs.promises.readdir(dir, { withFileTypes: true }), now = () => Date.now(), keepMs = KEEP_MS, platform = process.platform } = {}) {
   let kept = null;
   let building = null;
   let generation = 0;
@@ -67,7 +87,11 @@ export function createPathLookup({ dirs = pathDirs, readdir = (dir) => fs.promis
   /** Every folder's file names, read at once; a folder that cannot be read holds nothing. */
   async function build() {
     const startedAt = generation;
-    const list = await dirs();
+    // const list = await dirs();
+    const given = await dirs();
+    const own = Array.isArray(given) ? given : (given?.own ?? []);
+    const ownKeys = new Set(own.map((d) => (platform === 'win32' ? d.toLowerCase() : d)));
+    const list = Array.isArray(given) ? given : uniqueDirs([...own, ...(given?.persisted ?? [])].map(String), platform);
     const folders = await Promise.all(list.map(async (dir) => {
       const names = new Map();
       try {
@@ -79,9 +103,10 @@ export function createPathLookup({ dirs = pathDirs, readdir = (dir) => fs.promis
       } catch {
         // Missing or unreadable: the same as a folder with nothing in it, as `where` treats it.
       }
-      return { dir, names };
+      return { dir, names, own: ownKeys.has(platform === 'win32' ? dir.toLowerCase() : dir) };
     }));
     const index = { at: now(), folders };
+    index.find = (bin, opts) => findIn(index, bin, opts);
     // A listing that started before a forget would describe the machine before the install
     // that caused it; it answers the caller that asked but is not kept.
     if (generation === startedAt) kept = index;
@@ -99,13 +124,17 @@ export function createPathLookup({ dirs = pathDirs, readdir = (dir) => fs.promis
     return building;
   }
 
-  /** The full path of `bin` from a listing, or null. */
-  function findIn(listing, bin) {
+  /**
+   * The full path of `bin` from a listing, or null. `ownPathOnly` looks only in this process's
+   * own PATH: for a caller that then starts the command by bare name, which searches nothing else.
+   */
+  function findIn(listing, bin, { ownPathOnly = false } = {}) {
     const name = String(bin ?? '');
     if (!name) return null;
     const key = (n) => (platform === 'win32' ? n.toLowerCase() : n);
+    const folders = ownPathOnly ? listing.folders.filter((f) => f.own) : listing.folders;
     if (platform !== 'win32') {
-      for (const { dir, names } of listing.folders) if (names.has(name)) return path.join(dir, names.get(name));
+      for (const { dir, names } of folders) if (names.has(name)) return path.join(dir, names.get(name));
       return null;
     }
     // Windows: the first launchable copy in PATH order; failing that, the first copy at all
@@ -114,7 +143,7 @@ export function createPathLookup({ dirs = pathDirs, readdir = (dir) => fs.promis
     const others = (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').map((e) => e.trim().toLowerCase()).filter((e) => e && !LAUNCHABLE.includes(e));
     const hasExt = path.extname(name) !== '';
     let fallback = null;
-    for (const { dir, names } of listing.folders) {
+    for (const { dir, names } of folders) {
       if (hasExt) {
         if (names.has(key(name))) return path.join(dir, names.get(key(name)));
         continue;
@@ -135,8 +164,15 @@ export function createPathLookup({ dirs = pathDirs, readdir = (dir) => fs.promis
 
   return {
     /** Where `bin` is on PATH, or null. */
-    async find(bin) {
-      return findIn(await index(), bin);
+    async find(bin, opts) {
+      return findIn(await index(), bin, opts);
+    },
+    /**
+     * The listing itself (its time is `at`), with `find(bin, opts)`; the same object for as
+     * long as it is kept, so an answer worked out from it can be kept exactly as long.
+     */
+    listing() {
+      return index();
     },
     /** Where each of `bins` is, from one listing: an object by name. */
     async findAll(bins) {
@@ -154,9 +190,17 @@ export function createPathLookup({ dirs = pathDirs, readdir = (dir) => fs.promis
 
 const shared = createPathLookup();
 
-/** Where `bin` is on PATH, or null, from the listing every caller in this process shares. */
-export function findOnPath(bin) {
-  return shared.find(bin);
+/**
+ * Where `bin` is on PATH, or null, from the listing every caller in this process shares.
+ * `{ ownPathOnly: true }` looks only in this process's own PATH.
+ */
+export function findOnPath(bin, opts) {
+  return shared.find(bin, opts);
+}
+
+/** The shared PATH listing (see createPathLookup's `listing`). */
+export function pathListing() {
+  return shared.listing();
 }
 
 /** Where each of `bins` is on PATH, from one shared listing. */

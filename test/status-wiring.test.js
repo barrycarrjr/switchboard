@@ -112,14 +112,16 @@ test('the checks run again when an account is added, removed or renamed', () => 
 });
 
 test('the checks run again when the settings file changes what they read, from the window or a terminal', () => {
-  assert.match(MAIN, /attention\.noticeSettings\(loadSettings\(\)\);\n\s+settingsWatcher = createSettingsWatcher\(\{ file: settingsFile\(\), onChange: \(\) => \{ applyGatewaySettings\(\); watchMode\.noticeFileChange\(\); attention\.noticeSettings\(loadSettings\(\)\); \} \}\);/);
+  // assert.match(MAIN, /attention\.noticeSettings\(loadSettings\(\)\);\n\s+settingsWatcher = createSettingsWatcher\(\{ file: settingsFile\(\), onChange: \(\) => \{ applyGatewaySettings\(\); watchMode\.noticeFileChange\(\); attention\.noticeSettings\(loadSettings\(\)\); \} \}\);/);
+  // A change from a terminal also stops the window sharing a drawing begun before it.
+  assert.match(MAIN, /attention\.noticeSettings\(loadSettings\(\)\);\n\s+settingsWatcher = createSettingsWatcher\(\{ file: settingsFile\(\), onChange: \(\) => \{ stateDrawings\.drop\(\); applyGatewaySettings\(\); watchMode\.noticeFileChange\(\); attention\.noticeSettings\(loadSettings\(\)\); \} \}\);/);
 });
 
 test('the checks run again when lending finishes starting, and when the window is shown', () => {
   assert.match(MAIN, /gatewayServer\.start\(\)\.catch\(\(err\) => \{\n\s+console\.error\('gateway startup error', err\);\n\s+\}\)\.finally\(\(\) => \{ attention\.recheckSoon\(\); \}\);/);
   // assert.match(MAIN, /win\.on\('show', \(\) => \{ attention\.recheckSoon\(\); \}\);/);
   // assert.match(MAIN, /win\.on\('show', \(\) => \{ attention\.recent\(DOCTOR_REUSE_MS\)\.catch\(\(\) => \{\}\); \}\);/, 'an answer under a minute old, shared with the page\'s own ask');
-  assert.match(MAIN, /win\.on\('show', \(\) => \{ attention\.whenShown\(\)\.catch\(\(\) => \{\}\); \}\);/, 'an answer the tray would still show, shared with the page\'s own ask');
+  assert.match(MAIN, /win\.on\('show', \(\) => \{ attention\.whenShown\(\)\.catch\(\(\) => \{\}\); \}\);/, 'an answer under a minute old, shared with the page\'s own ask');
 });
 
 test('the checks run again after T3 Code Set up or Remove, whether or not it worked', () => {

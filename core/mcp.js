@@ -953,7 +953,11 @@ export async function clientAvailable(clientId) {
   // }
   // From the PATH listing every lookup in this process shares (core/path-lookup.js): one
   // `where` per tool was started for every client each time the list was read.
-  return (await findOnPath(c.bin)) != null;
+  // return (await findOnPath(c.bin)) != null;
+  // Only this process's own PATH, the folders runMcpCli's `cmd.exe /c <tool> mcp ...` can start
+  // the tool from, as `where` searched: a tool found only on the persisted PATH (a folder an
+  // installer added after Switchboard started) would be offered and then fail to run.
+  return (await findOnPath(c.bin, { ownPathOnly: true })) != null;
 }
 
 /** Whether this definition is one Switchboard could register, without throwing to ask. */

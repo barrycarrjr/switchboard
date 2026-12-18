@@ -34,6 +34,7 @@ export const PREFIXES = [
   'sb-skills-',
   'sb-spawns-',
   'sb-pathlookup-',
+  'sb-statedraw-',
   'sb-acct-email-',
   'sb-sl-identity-',
   'sb-t3env-identity-',

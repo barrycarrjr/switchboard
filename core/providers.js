@@ -3,7 +3,8 @@ import { promisify } from 'node:util';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { KEEP_MS, findOnPath, forgetPathLookup } from './path-lookup.js';
+// import { KEEP_MS, findOnPath, forgetPathLookup } from './path-lookup.js';
+import { forgetPathLookup, pathListing } from './path-lookup.js';
 import { agyUpdateClaim, markAgyCheckDone } from './agy-updates.js';
 import { cliLaunch } from './cli-launch.js';
 import { PROVIDERS } from './accounts.js';
@@ -148,13 +149,25 @@ async function binVersion(bin, args) {
 
 /** Where a tool's binary is, if it is on this machine at all. No version calls. */
 async function locate(tool) {
+  // if (tool.bin) {
+  //   let hit = await whichPath(tool.bin);
+  //   // The persisted PATH sees entries added since this process started.
+  //   if (!hit && process.platform === 'win32') hit = findBinIn(freshPathDirs(), tool.bin);
+  //   if (hit) return { path: hit, onPath: true };
+  // }
+  // const app = tool.appPaths?.().find((p) => p && fs.existsSync(p));
+  // return { path: app ?? null, onPath: false };
+  return locateIn(await pathListing(), tool);
+}
+
+/**
+ * Where a tool is, from one PATH listing (core/path-lookup.js): this process's PATH first,
+ * then the persisted PATH, which sees folders added since it started; failing those, its
+ * known install folders.
+ */
+function locateIn(listing, tool) {
   if (tool.bin) {
-    // let hit = await whichPath(tool.bin);
-    // // The persisted PATH sees entries added since this process started.
-    // if (!hit && process.platform === 'win32') hit = findBinIn(freshPathDirs(), tool.bin);
-    // One shared listing of the PATH folders answers every tool (core/path-lookup.js): this
-    // process's PATH first, then the persisted PATH, which sees folders added since it started.
-    const hit = await findOnPath(tool.bin);
+    const hit = listing.find(tool.bin);
     if (hit) return { path: hit, onPath: true };
   }
   const app = tool.appPaths?.().find((p) => p && fs.existsSync(p));
@@ -215,43 +228,70 @@ export function offPathNote(t) {
 // One answer for the whole process, shared by everything that asks (the Accounts page, the
 // Switching list, the health checks and their extras, the tray, Settings, General): a health
 // run alone asked three times and an Accounts redraw twice, each a full lookup of every tool.
-// Kept as long as the PATH listing it was read from (core/path-lookup.js, KEEP_MS), and
-// dropped with it when a tool is installed, updated or removed through Switchboard
-// (forgetInstalledTools).
+// let installedAnswer = null;
+// export async function detectInstalled() {
+//   const now = Date.now();
+//   if (!installedAnswer || (!installedAnswer.pending && now - installedAnswer.at >= KEEP_MS)) {
+//     const entry = { at: now, pending: null, value: null };
+//     entry.pending = Promise.all(TOOLS.map(async (tool) => {
+//       const found = await locate(tool);
+//       return { id: tool.id, name: tool.name, bin: tool.bin ?? null, installed: found.path != null, onPath: found.onPath, path: found.path ?? null };
+//     })).then((value) => {
+//       if (installedAnswer === entry) { entry.at = Date.now(); entry.value = value; entry.pending = null; }
+//       return value;
+//     }, (err) => {
+//       if (installedAnswer === entry) installedAnswer = null;
+//       throw err;
+//     });
+//     installedAnswer = entry;
+//   }
+//   const answer = installedAnswer;
+//   const value = answer.value ?? await answer.pending;
+//   return value.map((t) => ({ ...t }));
+// }
+// It is worked out from the shared PATH listing and kept exactly as long as that listing (at
+// most a minute from when the listing was read): one kept answer, not a minute of its own on
+// top of the listing's, which let a tool installed in a terminal take two minutes to show.
+// Dropped with the listing when a tool is installed, updated or removed through Switchboard
+// or a person asks to look again (forgetInstalledTools).
 let installedAnswer = null;
 export async function detectInstalled() {
-  const now = Date.now();
-  if (!installedAnswer || (!installedAnswer.pending && now - installedAnswer.at >= KEEP_MS)) {
-    const entry = { at: now, pending: null, value: null };
-    entry.pending = Promise.all(TOOLS.map(async (tool) => {
-      const found = await locate(tool);
-      // Where it was found too, so the health checks can say when it is not on PATH.
-      return { id: tool.id, name: tool.name, bin: tool.bin ?? null, installed: found.path != null, onPath: found.onPath, path: found.path ?? null };
-    })).then((value) => {
-      if (installedAnswer === entry) { entry.at = Date.now(); entry.value = value; entry.pending = null; }
-      return value;
-    }, (err) => {
-      if (installedAnswer === entry) installedAnswer = null;
-      throw err;
-    });
-    installedAnswer = entry;
+  const listing = await pathListing();
+  if (!installedAnswer || installedAnswer.listing !== listing) {
+    installedAnswer = {
+      listing,
+      value: TOOLS.map((tool) => {
+        const found = locateIn(listing, tool);
+        // Where it was found too, so the health checks can say when it is not on PATH.
+        return { id: tool.id, name: tool.name, bin: tool.bin ?? null, installed: found.path != null, onPath: found.onPath, path: found.path ?? null };
+      }),
+    };
   }
-  const answer = installedAnswer;
-  const value = answer.value ?? await answer.pending;
   // A copy for each caller, so none can change what the next one is given.
-  return value.map((t) => ({ ...t }));
+  return installedAnswer.value.map((t) => ({ ...t }));
 }
 
 /**
  * Drops the shared answer about which tools are installed and the PATH listing behind it, so
- * the next question looks again: after Switchboard installs, updates or removes a tool.
+ * the next question looks again: after Switchboard installs, updates or removes a tool, and
+ * when a person asks to look again (Run checks again, opening Command-line tools, a wait for
+ * an install to finish).
  */
 export function forgetInstalledTools() {
   installedAnswer = null;
   forgetPathLookup();
 }
 
-export async function detectAll() {
+// export async function detectAll() {
+//   return Promise.all(TOOLS.map(detectTool));
+// }
+/**
+ * Every tool with its version. `fresh` looks again rather than taking the kept PATH listing:
+ * Command-line tools asks this way when it is opened, because a person opens it to see what is
+ * on the machine now.
+ */
+export async function detectAll({ fresh = false } = {}) {
+  if (fresh) forgetInstalledTools();
   return Promise.all(TOOLS.map(detectTool));
 }
 

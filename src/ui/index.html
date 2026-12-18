@@ -2956,7 +2956,10 @@ function antigravityInstallButton() {
     const r = await sb.install('antigravity', 'install');
     toast(`Opened a terminal running: ${r.cmd}`);
     button.textContent = 'Waiting for install…';
-    pollUntil(async () => (await sb.antigravity()).cliInstalled, () => {
+    // pollUntil(async () => (await sb.antigravity()).cliInstalled, () => {
+    // Each poll looks at PATH again (fresh), as the install watch for the other tools does: the
+    // kept lookup was read when the terminal opened, before the install had done anything.
+    pollUntil(async () => (await sb.antigravity({ fresh: true })).cliInstalled, () => {
       actionNote('Antigravity CLI installed. Sign in once from its terminal.');
       renderAccounts();
     }, () => {

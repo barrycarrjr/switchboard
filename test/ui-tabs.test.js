@@ -165,14 +165,17 @@ test('the window asks core whether anything needs the person, over the bridge', 
   assert.match(statusNow.slice(0, 200), /return attention\.answer\(statusFacts\(inputs\)\);/);
   // assert.match(main, /import \{ statusKeeper, trayIconFile \} from '\.\.\/core\/attention\.js';/);
   // assert.match(main, /import \{ keptAnswers, statusKeeper, trayIconFile \} from '\.\.\/core\/attention\.js';/);
-  assert.match(main, /import \{ keptAnswers, oneRunAtATime, passOneAtATime, statusKeeper, trayIconFile, TRAY_PASS_MS \} from '\.\.\/core\/attention\.js';/);
+  // assert.match(main, /import \{ keptAnswers, oneRunAtATime, passOneAtATime, statusKeeper, trayIconFile, TRAY_PASS_MS \} from '\.\.\/core\/attention\.js';/);
+  assert.match(main, /import \{ keptAnswers, oneRunAtATime, passOneAtATime, sharedUntilWritten, statusKeeper, trayIconFile, TRAY_PASS_MS \} from '\.\.\/core\/attention\.js';/);
 });
 
 test('the checks run one at a time: Run checks again and the dot share a run that is still working', () => {
   const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
   // The keeper runs the checks one at a time (oneRunAtATime inside statusKeeper).
   assert.match(main, /const attention = statusKeeper\(\{ check: runDoctorChecks, extras: statusExtras, facts: \(\) => statusFacts\(\), redraw: \(\) => refresh\(\) \}\);\nconst doctorRuns = attention;/);
-  assert.match(main, /ipcMain\.handle\('sb:doctor', \(_e, opts\) => \(opts\?\.fresh \? doctorRuns\.fresh\(\) : doctorRuns\.run\(\)\)\);/);
+  // assert.match(main, /ipcMain\.handle\('sb:doctor', \(_e, opts\) => \(opts\?\.fresh \? doctorRuns\.fresh\(\) : doctorRuns\.run\(\)\)\);/);
+  // A fresh run also looks at PATH again (forgetInstalledTools) before it starts.
+  assert.match(main, /ipcMain\.handle\('sb:doctor', \(_e, opts\) => \{\n\s+if \(!opts\?\.fresh\) return doctorRuns\.run\(\);\n\s+forgetInstalledTools\(\);\n\s+return doctorRuns\.fresh\(\);\n\}\);/);
   // Run checks again and the redraw after a fix ask for a run that starts after any in progress.
   assert.match(HTML, /run\.addEventListener\('click', \(\) => renderHealth\(\{ fresh: true \}\)\);/);
   assert.match(HTML, /toast\(r\.did \|\| 'Done\.'\);\n\s+renderHealth\(\{ fresh: true \}\);/);

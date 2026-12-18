@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { passOneAtATime, statusKeeper, TRAY_PASS_MS } from '../core/attention.js';
+// import { passOneAtATime, statusKeeper, TRAY_PASS_MS } from '../core/attention.js';
+import { passOneAtATime, sharedUntilWritten, statusKeeper, SHOWN_REUSE_MS, TRAY_PASS_MS } from '../core/attention.js';
 
 /**
  * When opening the window runs the health checks, and how the tray's five-minute pass runs its
@@ -26,17 +27,32 @@ function keeper() {
   };
 }
 
-test('opening the window shows an answer the tray would still show, and runs the checks only for an older one', async () => {
+// test('opening the window shows an answer the tray would still show, and runs the checks only for an older one', async () => {
+//   const s = keeper();
+//   await s.k.whenShown();
+//   assert.equal(s.runs(), 1, 'nothing known yet: the checks run');
+//   s.advance(TRAY_PASS_MS - 1000);
+//   await s.k.whenShown();
+//   assert.equal(s.runs(), 1, 'four minutes and more old is still the answer on the tray icon: nothing runs');
+//   s.advance(2000);
+//   await s.k.whenShown();
+//   assert.equal(s.runs(), 2, 'older than the tray pass: one run');
+//   assert.equal(TRAY_PASS_MS, 5 * 60 * 1000);
+// });
+// Five minutes left an account added from a terminal, or a sign-out in a tool's own terminal,
+// unseen for up to five minutes after the window opened: nothing else runs the checks for those.
+test('opening the window shows an answer under a minute old, and runs the checks for an older one', async () => {
   const s = keeper();
   await s.k.whenShown();
   assert.equal(s.runs(), 1, 'nothing known yet: the checks run');
-  s.advance(TRAY_PASS_MS - 1000);
+  s.advance(SHOWN_REUSE_MS - 1000);
   await s.k.whenShown();
-  assert.equal(s.runs(), 1, 'four minutes and more old is still the answer on the tray icon: nothing runs');
+  assert.equal(s.runs(), 1, 'under a minute old: nothing runs');
   s.advance(2000);
   await s.k.whenShown();
-  assert.equal(s.runs(), 2, 'older than the tray pass: one run');
-  assert.equal(TRAY_PASS_MS, 5 * 60 * 1000);
+  assert.equal(s.runs(), 2, 'over a minute old: one run, though the tray pass would still show it');
+  assert.equal(SHOWN_REUSE_MS, 60 * 1000);
+  assert.ok(SHOWN_REUSE_MS < TRAY_PASS_MS);
 });
 
 test("the window's show and the page's own asks share one run", async () => {
@@ -73,4 +89,29 @@ test('the tray pass runs its steps one after another, never two passes at once, 
   assert.equal(most, 1, 'no two steps at once');
   await pass();
   assert.equal(order.length, 12, 'the next pass runs once this one is done');
+});
+
+test('a drawing is shared only with asks made before the next write, and drop stops sharing it', async () => {
+  let writes = 0;
+  let started = 0;
+  let open;
+  let gate = new Promise((resolve) => { open = resolve; });
+  const shared = sharedUntilWritten(async () => { started += 1; await gate; return started; }, { version: () => writes });
+  const a = shared.ask();
+  const b = shared.ask();
+  assert.equal(a, b, 'asked together with nothing written between: one drawing');
+  writes += 1;
+  const c = shared.ask();
+  assert.notEqual(c, a, 'asked after a write: a drawing of its own');
+  assert.equal(shared.ask(), c, 'and that one is shared until the next write');
+  shared.drop();
+  const d = shared.ask();
+  assert.notEqual(d, c, 'dropped: the next ask starts again');
+  open();
+  await Promise.all([a, c, d]);
+  assert.equal(started, 3);
+  gate = Promise.resolve();
+  const e = shared.ask();
+  assert.notEqual(e, d, 'a finished drawing is never handed out again');
+  await e;
 });

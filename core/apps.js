@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 // import { findBinIn } from './providers.js';
 // import { freshPathDirs } from './env.js';
-import { findOnPath } from './path-lookup.js';
+import { findOnPath, forgetPathLookup } from './path-lookup.js';
 
 const run = promisify(execFile);
 
@@ -202,7 +202,10 @@ function antigravityStateDbPaths() {
  * the keyring entry, and who/plan from the desktop app's state store when it exists.
  * A CLI-only machine still shows signed in, just without the account name.
  */
-export async function antigravityPresence() {
+export async function antigravityPresence({ fresh = false } = {}) {
+  // A wait for Install CLI to finish asks `fresh`: it looks at PATH again on every poll rather
+  // than taking the kept listing, which was read when the terminal opened, before the install.
+  if (fresh) forgetPathLookup();
   const out = { cliInstalled: false, appInstalled: false, signedIn: false, who: null, plan: null };
   // try {
   //   const finder = process.platform === 'win32' ? 'where' : 'which';

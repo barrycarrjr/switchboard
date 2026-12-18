@@ -59,10 +59,23 @@ test('both hives are read at once without blocking, and single readings are then
   assert.equal(runs.length, 2, 'no new process within freshFor');
 });
 
-test('a hive that cannot be read counts as holding nothing', async () => {
-  const env = await readEnvironmentHives({ run: async () => { throw new Error('no reg'); }, platform: 'win32' });
-  assert.equal(env.user('Path'), null);
-  assert.equal(env.machine('Path'), null);
+// test('a hive that cannot be read counts as holding nothing', async () => {
+//   const env = await readEnvironmentHives({ run: async () => { throw new Error('no reg'); }, platform: 'win32' });
+//   assert.equal(env.user('Path'), null);
+//   assert.equal(env.machine('Path'), null);
+// });
+// A failed listing says nothing about the values: it keeps the last good one, and with none
+// each value is read by itself (the single readers), never answered as not set.
+test('a hive that cannot be listed keeps the last good listing, and with none its values are read one by one', async () => {
+  envTesting.reset();
+  const good = '\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    C:\\kept\r\n';
+  await readEnvironmentHives({ run: async () => ({ stdout: good }), platform: 'win32' });
+  const kept = await readEnvironmentHives({ run: async () => { throw new Error('no reg'); }, platform: 'win32' });
+  assert.equal(kept.user('Path'), 'C:\\kept', 'the last good listing, not nothing');
+  envTesting.reset();
+  const none = await readEnvironmentHives({ run: async () => { throw new Error('no reg'); }, platform: 'win32' });
+  assert.equal(none.user, readUserEnv, 'never listed: each value read by itself');
+  assert.equal(none.machine, readMachineEnv);
 });
 
 test('the checks take the registry from that reading, read before anything else in the pass', async () => {
@@ -93,9 +106,11 @@ test('two parts of one pass asking together share one listing per hive', async (
 
 test('a listing is given a time limit, so a reg that never answers cannot hold the pass for good', async () => {
   const limits = [];
+  envTesting.reset();
   const env = await readEnvironmentHives({ run: async (_f, _a, options) => { limits.push(options.timeout); throw new Error('timed out'); }, platform: 'win32' });
   assert.ok(limits.length === 2 && limits.every((t) => Number.isFinite(t) && t > 0 && t <= 30_000), `a limit on each listing (${limits})`);
-  assert.equal(env.user('Path'), null, 'no answer in time counts as nothing listed');
+  // assert.equal(env.user('Path'), null, 'no answer in time counts as nothing listed');
+  assert.equal(env.user, readUserEnv, 'no answer in time is not taken as nothing set: each value is read by itself');
 });
 
 test('a listing that started before a variable was written is not kept as fresh', { skip: process.platform !== 'win32' }, async () => {

@@ -84,3 +84,32 @@ test('PATH folders are taken in order, each once, ignoring case on Windows', () 
   assert.deepEqual(uniqueDirs(['C:\\a;C:\\B;;"C:\\c"', 'c:\\A;C:\\d'], 'win32'), ['C:\\a', 'C:\\B', 'C:\\c', 'C:\\d']);
   assert.deepEqual(uniqueDirs(['/a:/b', '/A:/b'], 'linux'), ['/a', '/b', '/A']);
 });
+
+test("a lookup for a command started by bare name looks only in this process's own PATH; every other lookup also in the persisted one", async () => {
+  const contents = { 'C:\\own': [file('codex.cmd')], 'C:\\added-later': [file('claude.cmd'), file('codex.exe')] };
+  const lookup = createPathLookup({
+    dirs: async () => ({ own: ['C:\\own'], persisted: ['C:\\OWN', 'C:\\added-later'] }),
+    readdir: async (dir) => contents[dir] ?? [],
+    platform: 'win32',
+  });
+  assert.equal(await lookup.find('claude'), path.join('C:\\added-later', 'claude.cmd'), 'a folder an installer added after start is searched');
+  assert.equal(await lookup.find('claude', { ownPathOnly: true }), null, 'but not for a command run by bare name from this process');
+  assert.equal(await lookup.find('codex', { ownPathOnly: true }), path.join('C:\\own', 'codex.cmd'));
+  assert.equal((await lookup.listing()).folders.length, 2, 'a folder on both lists is read once');
+});
+
+test('the listing keeps its own time, read from the clock when it is read', async () => {
+  const realNow = Date.now;
+  let reads = 0;
+  const lookup = createPathLookup({ dirs: async () => ['C:\\a'], readdir: async () => { reads += 1; return []; }, platform: 'win32' });
+  try {
+    const first = await lookup.listing();
+    assert.equal(await lookup.listing(), first, 'the same listing while it is kept');
+    const at = first.at;
+    Date.now = () => at + KEEP_MS;
+    assert.notEqual(await lookup.listing(), first, 'a minute after it was read, a new one');
+    assert.equal(reads, 2);
+  } finally {
+    Date.now = realNow;
+  }
+});

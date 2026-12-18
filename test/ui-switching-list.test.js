@@ -790,7 +790,8 @@ test('main.js sends the summaries and the page from core, and the bridge has its
   assert.ok(snapshot.includes('  const allAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity, presenceImpl: async () => presence ?? [], installedImpl: async () => detected });\n'));
   assert.ok(snapshot.includes('    antigravityCard: antigravity ? antigravityForWindow(antigravity) : null,\n'));
   assert.doesNotMatch(main, /trayFacts\.antigravity\b(?!Quota)/, 'no kept copy of the presence is read or written');
-  assert.ok(main.includes("ipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));\n"), 'the card reads it fresh too');
+  // assert.ok(main.includes("ipcMain.handle('sb:antigravity', async () => antigravityForWindow(await antigravityPresence()));\n"), 'the card reads it fresh too');
+  assert.ok(main.includes("ipcMain.handle('sb:antigravity', async (_e, opts) => antigravityForWindow(await antigravityPresence({ fresh: opts?.fresh === true })));\n"), 'the card reads it fresh too');
   // And the card's own reading.
   assert.ok(main.includes("ipcMain.handle('sb:antigravityQuota', async (_e, force = false) => {\n  const reading = await getAntigravityQuota(force);\n  trayFacts.antigravityQuota = reading;\n  return reading;\n});\n"));
   // Whether a tool reports usage, and the words for one that does not, are one answer for the

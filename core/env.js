@@ -5,6 +5,8 @@ const HKLM = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environ
 
 const regCache = new Map();
 const REG_CACHE_TTL_MS = 15_000;
+/** How long a reading of the registry counts as current (single readings and listings). */
+export const READING_KEPT_MS = REG_CACHE_TTL_MS;
 // Every value of a hive, read at once without blocking (readEnvironmentHives), by lower-case
 // name. While a reading is fresh, a single value is answered from it instead of starting
 // `reg` for that one name.
@@ -27,6 +29,13 @@ const LISTING_TIMEOUT_MS = 10_000;
 let fromListings = false;
 // Called with nothing after a renewed listing turned out to differ from the one before it.
 let listingChanged = null;
+// Set by a hive's renewal that differed, and cleared by the one call to listingChanged made
+// once both hives are in: a renewal that changes both hives redraws the screens once, not twice.
+let changeWaiting = false;
+// When each hive's listing was last tried, read or not. A listing that failed keeps the last
+// good one (with that one's own time, so it still reads as old) and is tried again by a
+// reading at least READING_KEPT_MS after the failed try, not by every reading in between.
+const lastTried = new Map();
 
 /** Drops every kept reading, after a variable was written. */
 function forgetReadings() {
@@ -38,6 +47,8 @@ function forgetReadings() {
   // write itself is put into it (keepWritten), and the next reading renews it.
   if (fromListings) {
     for (const [hive, kept] of hiveCache) hiveCache.set(hive, { ...kept, at: 0 });
+    // The next reading renews it even if a listing was tried a moment ago.
+    lastTried.clear();
   } else {
     hiveCache.clear();
   }
@@ -78,13 +89,28 @@ export function answerFromListings({ onChange = null } = {}) {
   listingChanged = typeof onChange === 'function' ? onChange : null;
 }
 
+/** Starts a listing in the background when the kept one is old and none was tried lately. */
+function renewSoon(hive, now) {
+  const kept = hiveCache.get(hive);
+  if (kept && now - kept.at < REG_CACHE_TTL_MS) return;
+  if (now - (lastTried.get(hive) ?? -Infinity) < REG_CACHE_TTL_MS) return;
+  readEnvironmentHives({ freshFor: REG_CACHE_TTL_MS }).catch(() => {});
+}
+
 function regQuery(hive, name) {
   const key = `${hive}::${name}`;
   const now = Date.now();
   const whole = hiveCache.get(hive);
-  if (whole && fromListings) {
-    if (now - whole.at >= REG_CACHE_TTL_MS) readEnvironmentHives({ freshFor: REG_CACHE_TTL_MS }).catch(() => {});
-    return whole.values.get(String(name).toLowerCase()) ?? null;
+  // if (whole && fromListings) {
+  //   if (now - whole.at >= REG_CACHE_TTL_MS) readEnvironmentHives({ freshFor: REG_CACHE_TTL_MS }).catch(() => {});
+  //   return whole.values.get(String(name).toLowerCase()) ?? null;
+  // }
+  if (fromListings) {
+    renewSoon(hive, now);
+    // The last listing that was read, whatever its age. With none ever read (the registry
+    // could not be listed), the value is read by itself below, as before the first listing,
+    // rather than taken as not set.
+    if (whole) return whole.values.get(String(name).toLowerCase()) ?? null;
   }
   if (whole && now - whole.at < REG_CACHE_TTL_MS) return whole.values.get(String(name).toLowerCase()) ?? null;
   const hit = regCache.get(key);
@@ -125,8 +151,8 @@ export function parseRegValues(stdout) {
  * variables one by one, and each single reading used to start its own `reg` and wait for it,
  * holding the main process (the tray, the windows and lending) about a second and a half on
  * every pass. With this done first, those readings are answered from memory. A hive that
- * cannot be read counts as holding nothing, as a single reading that fails does. Returns
- * the two readers for the pass that asked, which keep answering from this reading after the
+ * cannot be listed keeps its last good listing, and with none its values are read one by one;
+ * it never counts as holding nothing. Returns the two readers for the pass that asked, which keep answering from this reading after the
  * cache has moved on. `run`, `platform` and `now` exist for tests.
  */
 export async function readEnvironmentHives({ run = runFile, platform = process.platform, freshFor = 0, now = Date.now } = {}) {
@@ -152,33 +178,62 @@ export async function readEnvironmentHives({ run = runFile, platform = process.p
     if (kept && now() - kept.at < freshFor) return Promise.resolve(kept.values);
     if (listing.has(hive)) return listing.get(hive);
     const startedAt = writes;
+    // const job = (async () => {
+    //   let values = new Map();
+    //   try {
+    //     values = parseRegValues((await run('reg', ['query', hive], { encoding: 'utf8', windowsHide: true, timeout: LISTING_TIMEOUT_MS })).stdout);
+    //   } catch {
+    //     // Nothing listed, or no answer in time: the same as each name answering nothing.
+    //   }
+    //   if (writes === startedAt) {
+    //     const before = hiveCache.get(hive);
+    //     hiveCache.set(hive, { at: now(), values });
+    //     if (fromListings && before && listingChanged && !sameValues(before.values, values)) {
+    //       try { listingChanged(); } catch { /* a redraw that fails must not fail the reading */ }
+    //     }
+    //   }
+    //   return values;
+    // })();
     const job = (async () => {
-      let values = new Map();
+      let values = null;
       try {
         values = parseRegValues((await run('reg', ['query', hive], { encoding: 'utf8', windowsHide: true, timeout: LISTING_TIMEOUT_MS })).stdout);
       } catch {
-        // Nothing listed, or no answer in time: the same as each name answering nothing.
+        // Nothing listed, or no answer in time. That says nothing about the values, so the
+        // last good listing stays as it was (still old, so a later reading tries again), and
+        // with none there each name is read by itself. Taking it as "nothing set" once put
+        // every screen on the default account and hid the sign-in variable warnings.
       }
-      if (writes === startedAt) {
+      lastTried.set(hive, now());
+      if (values && writes === startedAt) {
         const before = hiveCache.get(hive);
         hiveCache.set(hive, { at: now(), values });
         // Something outside this process changed a variable (an account switched from a
         // terminal, a PATH entry added by an installer): the screens drawn from the old
-        // listing are redrawn. The first listing has nothing to differ from.
-        if (fromListings && before && listingChanged && !sameValues(before.values, values)) {
-          try { listingChanged(); } catch { /* a redraw that fails must not fail the reading */ }
-        }
+        // listing are redrawn, once for both hives. The first listing has nothing to differ from.
+        if (fromListings && before && !sameValues(before.values, values)) changeWaiting = true;
       }
-      return values;
+      return values ?? hiveCache.get(hive)?.values ?? null;
     })();
     listing.set(hive, job);
     job.finally(() => { if (listing.get(hive) === job) listing.delete(hive); });
     return job;
   };
   const [user, machine] = await Promise.all([read(HKCU), read(HKLM)]);
+  if (changeWaiting) {
+    changeWaiting = false;
+    if (listingChanged) {
+      try { listingChanged(); } catch { /* a redraw that fails must not fail the reading */ }
+    }
+  }
+  // return {
+  //   user: (name) => user.get(String(name).toLowerCase()) ?? null,
+  //   machine: (name) => machine.get(String(name).toLowerCase()) ?? null,
+  // };
+  // A hive never listed is read value by value, never answered as holding nothing.
   return {
-    user: (name) => user.get(String(name).toLowerCase()) ?? null,
-    machine: (name) => machine.get(String(name).toLowerCase()) ?? null,
+    user: user ? (name) => user.get(String(name).toLowerCase()) ?? null : readUserEnv,
+    machine: machine ? (name) => machine.get(String(name).toLowerCase()) ?? null : readMachineEnv,
   };
 }
 
@@ -253,6 +308,19 @@ export function setUserEnv(name, value) {
   return true;
 }
 
+/**
+ * How many environment writes this process has made, so a shared answer that read the
+ * environment is handed only to callers that asked before the next write.
+ */
+export function environmentWrites() {
+  return writes;
+}
+
+/** When each hive was last listed successfully (milliseconds since 1970), or null: its age. */
+export function listingTimes() {
+  return { user: hiveCache.get(HKCU)?.at ?? null, machine: hiveCache.get(HKLM)?.at ?? null };
+}
+
 // The step every write takes first, for tests, which never write the real environment.
 export const __testing = {
   forgetReadings,
@@ -261,6 +329,8 @@ export const __testing = {
   reset() {
     fromListings = false;
     listingChanged = null;
+    changeWaiting = false;
+    lastTried.clear();
     writes += 1;
     regCache.clear();
     hiveCache.clear();
