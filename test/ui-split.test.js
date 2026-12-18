@@ -29,9 +29,24 @@ test('index.html loads separate stylesheet and script files under a Content Secu
   const assets = pageAssets('window');
   assert.ok(assets.styles.length >= 1, 'at least one stylesheet is linked');
   assert.ok(assets.scripts.length >= 2, 'the window script is split across separate files');
+  assert.equal(assets.scripts.at(-1), 'src/ui/startup.js', 'startup.js runs last after every declaration exists');
   const csp = active.match(/<meta\s+http-equiv=(["'])Content-Security-Policy\1\s+content=(["'])(.*?)\2/i)?.[3] ?? '';
   assert.match(csp, /style-src\s+[^;]*'self'/, 'Content Security Policy allows external stylesheets from self');
   assert.match(csp, /script-src\s+[^;]*'self'/, 'Content Security Policy allows external scripts from self');
+
+  // Attributes that change how the browser scopes, orders or applies a script or stylesheet
+  // must be rejected so pageAssets and pageText never misrepresent browser behaviour.
+  for (const bad of [
+    '<script type="module" src="accounts.js"></script>',
+    '<script async src="shell.js"></script>',
+    '<script defer src="shell.js"></script>',
+    '<script nomodule src="shell.js"></script>',
+    '<link rel="stylesheet" href="window.css" media="print">',
+    '<link rel="stylesheet" href="window.css" disabled>',
+    '<link rel="stylesheet" href="window.css" title="Alt">',
+  ]) {
+    assert.throws(() => pageAssets('window', bad), /changes classic script order|classic global scope|cannot inline/, bad);
+  }
 });
 
 test('every file in src/ui is loaded by a page, every linked file exists, and commented-out tags do not count', () => {
@@ -59,6 +74,55 @@ test('every file in src/ui is loaded by a page, every linked file exists, and co
     styles: ['src/ui/window.css'],
     scripts: ['src/ui/shell.js'],
   });
+});
+
+/** Every top-level name a classic script declares at column 0 (functions, classes, const, let, var). */
+function topLevelBindings(source) {
+  const names = [];
+  const code = withoutComments(source);
+  for (const line of code.split('\n')) {
+    const fn = line.match(/^(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(/);
+    if (fn) { names.push(fn[1]); continue; }
+    const cls = line.match(/^class\s+([A-Za-z_$][\w$]*)\b/);
+    if (cls) { names.push(cls[1]); continue; }
+    const simple = line.match(/^(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*[=;]/);
+    if (simple) { names.push(simple[1]); continue; }
+    const destructured = line.match(/^(?:const|let|var)\s+[{[]([^=]+)[}\]]\s*=/);
+    if (destructured) {
+      for (const part of destructured[1].split(',')) {
+        const name = part.split(':').pop().split('=')[0].replace(/[.\s{}[\]]/g, '');
+        if (name) names.push(name);
+      }
+    }
+  }
+  return names;
+}
+
+function duplicateTopLevelBindings(entries) {
+  const where = new Map();
+  const dupes = [];
+  for (const [file, code] of entries) {
+    for (const name of topLevelBindings(code)) {
+      if (where.has(name)) dupes.push(`${name} (${where.get(name)} and ${file})`);
+      else where.set(name, file);
+    }
+  }
+  return { count: where.size, dupes };
+}
+
+test('no top-level function, constant or variable name is declared in more than one window script', () => {
+  const { scripts } = pageAssets('window');
+  const { count, dupes } = duplicateTopLevelBindings(scripts.map((rel) => [rel, read(rel)]));
+  assert.ok(count > 350, `read top-level declarations across window scripts (${count})`);
+  assert.deepEqual(dupes, [], 'a second function of the same name would shadow the copy lift() tests');
+
+  // Prove a duplicate classic `function` declaration across two files is caught here even
+  // though V8 classic scripts allow redeclaring `function` names without a SyntaxError.
+  const sample = duplicateTopLevelBindings([
+    ['a.js', 'function toast(msg) { return msg; }\nconst ONE = 1;'],
+    ['b.js', '// function toast() {}\nfunction toast(other) { return other; }'],
+  ]);
+  assert.deepEqual(sample.dupes, ['toast (a.js and b.js)']);
 });
 
 test('the window scripts execute one by one in page order in a shared global scope without missing or duplicate bindings', () => {

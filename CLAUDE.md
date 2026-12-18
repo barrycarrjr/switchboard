@@ -70,7 +70,7 @@ sweeps stale temp dirs; run it through npm rather than bare `node --test` when y
 ## Hard constraints
 
 - **Nothing personal or machine-specific in the tree.** `test/generic.test.js` scans every
-  `.js/.cjs/.mjs/.html/.json/.md` file (this one included) against
+  `.js/.cjs/.mjs/.ts/.css/.html/.json/.md` file (this one included) against
   `scripts/forbidden-patterns.js`: credential prefixes, key headers, real user-profile
   paths, literal email addresses, plus anything in an untracked `.forbidden-local.json`.
   Use `%APPDATA%`, `~/.config`, or a placeholder instead of a real path. The publishing

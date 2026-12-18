@@ -32,7 +32,7 @@ function* sourceFiles(dir) {
     if (['node_modules', 'dist', '.git', 'build', 'assets'].includes(entry.name)) continue;
     const p = path.join(dir, entry.name);
     if (entry.isDirectory()) yield* sourceFiles(p);
-    else if (/\.(js|cjs|mjs|sh|html|json|md)$/.test(entry.name) || (!path.extname(entry.name) && path.basename(dir) === 'bin')) yield p;
+    else if (/\.(js|cjs|mjs|ts|sh|css|html|json|md)$/.test(entry.name) || (!path.extname(entry.name) && path.basename(dir) === 'bin')) yield p;
   }
 }
 
@@ -49,6 +49,23 @@ test('no personal, company, or machine-specific strings in the source tree', () 
     }
   }
   assert.deepEqual(offenders, []);
+});
+
+test('every file in src, core, bin, scripts, test and test-support is covered by the source tree scan', () => {
+  const scanned = new Set([...sourceFiles(root)]);
+  const walkAll = (dir, out = []) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, entry.name);
+      if (entry.isDirectory()) walkAll(p, out);
+      else out.push(p);
+    }
+    return out;
+  };
+  const missed = ['src', 'core', 'bin', 'scripts', 'test', 'test-support']
+    .flatMap((d) => walkAll(path.join(root, d)))
+    .filter((p) => !scanned.has(p))
+    .map((p) => path.relative(root, p));
+  assert.deepEqual(missed, []);
 });
 
 test('all javascript files and html scripts in src, core, and bin pass syntax parsing', () => {

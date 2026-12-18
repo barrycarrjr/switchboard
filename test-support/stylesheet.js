@@ -24,6 +24,30 @@ function isLocalAsset(ref) {
 }
 
 /**
+ * Rejects attributes on a <link rel="stylesheet"> or <script src> tag that would make the
+ * browser load, scope or apply the file differently from the plain synchronous stylesheet
+ * or classic script that pageText() inlines for the UI tests.
+ */
+function checkStylesheetAttrs(attrs) {
+  if (/\bdisabled\b/i.test(attrs)) throw new Error(`<link${attrs}> carries disabled, which pageText cannot inline`);
+  if (/\btitle\s*=/i.test(attrs)) throw new Error(`<link${attrs}> carries title (alternate stylesheet), which pageText cannot inline`);
+  const media = attrValue(attrs, 'media');
+  if (media !== null && !/^\s*(?:all|screen)?\s*$/i.test(media)) {
+    throw new Error(`<link${attrs}> carries media="${media}", which pageText cannot inline unconditionally`);
+  }
+}
+
+function checkScriptAttrs(attrs) {
+  if (/\b(?:async|defer|nomodule)\b/i.test(attrs)) {
+    throw new Error(`<script${attrs}> carries async, defer or nomodule, which changes classic script order`);
+  }
+  const type = attrValue(attrs, 'type');
+  if (type !== null && !/^\s*(?:text\/javascript|application\/javascript)?\s*$/i.test(type)) {
+    throw new Error(`<script${attrs}> carries type="${type}", which does not share the classic global scope`);
+  }
+}
+
+/**
  * The local stylesheets and scripts an HTML page loads, in the order its active markup
  * names them. Commented-out tags are ignored, as the browser ignores them.
  */
@@ -37,12 +61,18 @@ export function pageAssets(page, htmlOverride = null) {
   for (const m of active.matchAll(/<link\b([^>]*)>/gi)) {
     const rel = attrValue(m[1], 'rel');
     const href = attrValue(m[1], 'href');
-    if (rel && rel.toLowerCase() === 'stylesheet' && isLocalAsset(href)) styles.push(toRel(href));
+    if (rel && rel.toLowerCase() === 'stylesheet' && isLocalAsset(href)) {
+      checkStylesheetAttrs(m[1]);
+      styles.push(toRel(href));
+    }
   }
   const scripts = [];
   for (const m of active.matchAll(/<script\b([^>]*)>\s*<\/script>/gi)) {
     const src = attrValue(m[1], 'src');
-    if (isLocalAsset(src)) scripts.push(toRel(src));
+    if (isLocalAsset(src)) {
+      checkScriptAttrs(m[1]);
+      scripts.push(toRel(src));
+    }
   }
   return {
     html: path.relative(ROOT, htmlFile).split(path.sep).join('/'),
@@ -68,6 +98,7 @@ export function pageText(page) {
         const rel = attrValue(linkAttrs, 'rel');
         const href = attrValue(linkAttrs, 'href');
         if (!rel || rel.toLowerCase() !== 'stylesheet' || !isLocalAsset(href)) return whole;
+        checkStylesheetAttrs(linkAttrs);
         const css = fs.readFileSync(path.resolve(dir, href), 'utf8').replace(/\n$/, '');
         return `<style>\n${css}\n</style>`;
       }
@@ -76,6 +107,7 @@ export function pageText(page) {
         for (const sm of scriptBlock.matchAll(/<script\b([^>]*)>\s*<\/script>/gi)) {
           const src = attrValue(sm[1], 'src');
           if (!isLocalAsset(src)) return whole;
+          checkScriptAttrs(sm[1]);
           parts.push(fs.readFileSync(path.resolve(dir, src), 'utf8').replace(/\n$/, ''));
         }
         const trailingNewline = /\n$/.test(scriptBlock) ? '\n' : '';
@@ -86,12 +118,11 @@ export function pageText(page) {
   );
 }
 
-/** The text of the page's one <style> block, with its comments taken out. */
+/** The text of the page's <style> blocks, with CSS comments taken out. */
 export function styleOf(html) {
-  const start = html.indexOf('<style>');
-  const end = html.indexOf('</style>');
-  if (start < 0 || end < start) throw new Error('no <style> block');
-  return html.slice(start + '<style>'.length, end).replace(/\/\*[\s\S]*?\*\//g, '');
+  const blocks = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
+  if (!blocks.length) throw new Error('no <style> block');
+  return blocks.join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
 /** The page's script, with its comments taken out, so a line switched off does not count. */
