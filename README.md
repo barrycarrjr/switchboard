@@ -544,12 +544,13 @@ Six tabs, each with one line under the strip that says what it is for:
 - Once the panel is shrunk or hidden, the top of Accounts has the same "When an account runs
   out" choice as one compact row: the label with "One setting for all tools" under it at the
   left, the three choices beside them. The note about accounts (what an account is, and what
-  NEW TERMINALS means) sits under the cards, so the page opens on the first card. Other calm
+  NEW TERMINALS means) sits under the cards, so the page opens on the first card. Five more
   pages draw their explanation the same way, whole and in plain sight just under the content
   it explains rather than above it: what a tool is under the installed tools on Command-line
   tools, what the page is for under the Ollama server section on Local models, what shared
   rules are at the end of their section on Rules, what an MCP server is under the list on
-  MCP servers, and an empty Switching list's first words under its add button. A heading
+  MCP servers, and an empty Switching list's first words under its add button (other sections,
+  such as Browse and Service status, keep their line above). A heading
   with a count and each tab's purpose line stay on top. Across the
   window the gaps from the status sentence to the line under the tab strip, the sub-page
   buttons and the first card are the small steps of the spacing scale. The Usage Monitor shows the setting as a

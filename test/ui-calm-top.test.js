@@ -44,7 +44,7 @@ function wordsBefore(panel, isContent) {
 const total = (words) => words.reduce((sum, w) => sum + w.text.length, 0);
 
 /**
- * A section's explanation, drawn the one way every calm page draws it (noteUnderContent):
+ * A section's explanation on the pages that moved it, drawn the one way (noteUnderContent):
  * once, whole, as a plain grey line outside any fold, and after the first node `isContent`
  * picks rather than above it, so the page opens on its content. Above that node no
  * explanation is drawn at all.
