@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, Notification, screen, nativeTheme } from 'electron';
+import { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, Notification, screen, nativeTheme, clipboard } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -64,15 +64,16 @@ import { readUserEnv, readMachineEnv } from '../core/env.js';
 import { dataDir, samePath, writeJsonAtomic } from '../core/paths.js';
 import { CONFIG_SIZE_LIMIT, buildBackupConfig, configSummary, keepLocalEnv, parseSwitchboardConfig, settingsFromConfig } from '../core/config.js';
 import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
-import { createGatewayServer, gatewayRecordFacts, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
+import { createGatewayServer, gatewayRecordFacts, makeAccessKeyForWindow, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
 import { createRulesWatcher, loadRulesSources, planRulesSetup, saveRulesSources, sourcesOutsideSharedFolder, syncRules } from '../core/rules-sync.js';
 import { createSkillsWatcher, setSkillState, syncSkills } from '../core/skills-sync.js';
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
-import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, handOverModels } from '../core/t3env-run.js';
+import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, handOverModels, lendingReadings } from '../core/t3env-run.js';
 import { checkOllama, setOllamaFallback, localModelsState, dropOllamaHandover } from '../core/ollama.js';
-import { createGatewayKey, updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
+import { updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
+import { connectLineFor, keyConnectViews, lendingSetup } from '../core/lending-steps.js';
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
 import { writeGettingStarted } from '../core/getting-started.js';
 import { readStartupEntry, repairStartupEntry, secondStartShowsWindow, startupReader, wasSetUpBefore, writeStartupEntry } from '../core/startup.js';
@@ -2999,7 +3000,51 @@ ipcMain.handle('sb:gatewayState', async () => {
   // something Switchboard refused, and names the tool, so the page keeps no list of names.
   // The Who may connect words come from core for the same reason: the T3 Code setup text
   // names one of them, and the choices on the page must read the same.
-  return { ...status, scopeWords: LENDING_SCOPE_WORDS, events: (status.events ?? []).map((ev) => ({ ...ev, ...gatewayRecordFacts(ev) })) };
+  // The setup box at the top of the tab ticks its steps from the same settings and readings
+  // (core/lending-steps.js). The start-up entry is read at most twice a minute, the rule the
+  // Accounts page keeps, because the tab is drawn again every five seconds while it shows.
+  // The status line under the box and the folded cards' statuses come from the same call,
+  // with lending's own reading of what it would lend first, so "ready" is never said while
+  // lending would refuse.
+  // Step 5 for WSL also needs the WSL distros (the same kept listing Connect T3 Code reads,
+  // so no new wsl.exe call). That reading and the T3 Code one are taken through core's
+  // lendingReadings, which hands either one that failed on as null, so the steps say it could
+  // not be read rather than no WSL or no environment, and a test holds that.
+  const settings = loadSettings();
+  // let t3Environments = [];
+  // try { t3Environments = currentT3Status(); } catch { t3Environments = null; }
+  // let wslDistros = null;
+  // try { wslDistros = await wslDistrosRead(); } catch { wslDistros = null; }
+  const { t3Environments, wslDistros } = await lendingReadings();
+  const setup = lendingSetup({
+    settings,
+    accounts: registry().accounts,
+    running: status.running === true,
+    startWithWindows: (await startup.fresh({ maxAgeMs: STARTUP_PAGE_MAX_AGE_MS })) ?? STARTUP_UNREAD,
+    t3Environments,
+    route: status.routes?.claude ?? null,
+    events: status.events ?? [],
+    wslDistros,
+  });
+  // How to connect shows each key's line with its masked hint only; Copy fetches the real
+  // line through sb:gatewayCopyConnectLine.
+  const connect = keyConnectViews(status.keys, status.endpointUrl, settings);
+  return { ...status, scopeWords: LENDING_SCOPE_WORDS, events: (status.events ?? []).map((ev) => ({ ...ev, ...gatewayRecordFacts(ev) })), setup, connect };
+});
+
+// Copy on How to connect: the line that connects another computer, with the access key
+// itself, goes straight onto the clipboard from here. The key is never sent to the window,
+// so it is never drawn there and cannot be read back out of the page.
+ipcMain.handle('sb:gatewayCopyConnectLine', async (_e, keyId) => {
+  try {
+    const { endpointUrl } = await gatewayServer.status();
+    const found = connectLineFor(loadSettings(), keyId, endpointUrl);
+    if (!found.ok) return found;
+    clipboard.writeText(found.line);
+    return { ok: true, keyLabel: found.keyLabel };
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  }
 });
 
 ipcMain.handle('sb:gatewayToggle', async (_e, enabled) => {
@@ -3052,21 +3097,23 @@ ipcMain.handle('sb:gatewaySetPort', async (_e, port) => {
 
 ipcMain.handle('sb:gatewayCreateKey', async (_e, { label, scope } = {}) => {
   try {
-    const { settings, key, secret } = createGatewayKey(loadSettings(), { label, scope });
-    saveSettings(settings);
-    // Every scope, `lan` included: a LAN gateway's own WSL distros and local callers use
-    // the same key file and wrapper, and leaving them out made a `lan` key a hand install.
-    let provisioned = null;
-    try {
-      provisioned = await provisionLocalAndWslClient({
-        token: secret,
-        leaseScriptPath: path.join(here, '..', 'bin', 'switchboard-lease'),
-      });
-    } catch {
-      provisioned = null;
-    }
+    // const { settings, key, secret } = createGatewayKey(loadSettings(), { label, scope });
+    // saveSettings(settings);
+    // Every scope, `lan` included: a LAN gateway's own WSL distros and local callers use the
+    // same key file and wrapper, and leaving them out made a `lan` key a hand install. Core's
+    // makeAccessKeyForWindow puts the key in place exactly as `gateway provision-client` does,
+    // so the window and the command line agree; the box after it says when WSL may be
+    // refused with the key. The key itself stays in this process (makeAccessKeyForWindow answers
+    // without it): Copy on How to connect fetches the line through sb:gatewayCopyConnectLine
+    // when a person asks.
+    const { key, provisioned } = await makeAccessKeyForWindow(loadSettings(), { label, scope }, {
+      save: saveSettings,
+      provision: provisionLocalAndWslClient,
+      leaseScriptPath: path.join(here, '..', 'bin', 'switchboard-lease'),
+    });
     const status = await gatewayServer.status();
-    return { ok: true, key, secret, provisioned, status };
+    // return { ok: true, key, secret, provisioned, status };
+    return { ok: true, key, provisioned, status };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
   }

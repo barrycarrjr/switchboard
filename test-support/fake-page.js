@@ -92,16 +92,20 @@ export function makeNode(tag) {
     children: [],
     handlers: {},
     parent: null,
+    // How many times the node was taken out of its parent, so a test can tell a node left in
+    // place from one taken out and put back (which on the real page shuts an open list).
+    detached: 0,
     scrolled: false,
     focused: false,
     // The DOM's own names, for page helpers that walk up or compare kinds (keepFocus).
     get tagName() { return String(tag).toUpperCase(); },
     get parentElement() { return node.parent; },
     get innerHTML() { return inner; },
-    set innerHTML(v) { inner = String(v ?? ''); for (const c of node.children) c.parent = null; node.children = []; },
+    set innerHTML(v) { inner = String(v ?? ''); for (const c of node.children) { c.parent = null; c.detached += 1; } node.children = []; },
     get textContent() { return inner; },
     set textContent(v) { node.innerHTML = v; },
     get childNodes() { return [...node.children]; },
+    get parentNode() { return node.parent; },
     // A select's choices, for code that asks whether it has been filled yet.
     get options() { return node.children.filter((c) => c.tag === 'option'); },
     get firstChild() { return node.children[0] ?? null; },
@@ -131,7 +135,7 @@ export function makeNode(tag) {
     },
     append: (...kids) => { for (const k of kids) node.appendChild(k); },
     replaceChildren: (...kids) => {
-      for (const c of node.children) c.parent = null;
+      for (const c of node.children) { c.parent = null; c.detached += 1; }
       node.children = [];
       node.append(...kids);
     },
@@ -147,6 +151,7 @@ export function makeNode(tag) {
       if (!node.parent) return;
       node.parent.children = node.parent.children.filter((x) => x !== node);
       node.parent = null;
+      node.detached += 1;
     },
     replaceWith: (other) => {
       const p = node.parent;
@@ -155,6 +160,7 @@ export function makeNode(tag) {
       p.children[p.children.indexOf(node)] = other;
       other.parent = p;
       node.parent = null;
+      node.detached += 1;
     },
     after: (other) => {
       const p = node.parent;
@@ -171,10 +177,11 @@ export function makeNode(tag) {
     querySelector: (sel) => all(node).slice(1).find((n) => matches(n, sel)) ?? null,
     querySelectorAll: (sel) => all(node).slice(1).filter((n) => matches(n, sel)),
     scrollIntoView: () => { node.scrolled = true; },
-    // On a node in the page, the focus moves there, as document.activeElement says.
+    // On a node in the page, the focus moves there, as document.activeElement says. The options
+    // are kept, so a test can tell a focus that scrolls the page from one that does not.
     focus: (options) => {
       node.focused = true;
-      node.focusOptions = options;
+      node.focusOptions = options ?? null;
       let top = node;
       while (top.parent) top = top.parent;
       if (top.ownerDocument) top.ownerDocument.activeElement = node;

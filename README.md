@@ -270,7 +270,79 @@ Six tabs, each with one line under the strip that says what it is for:
   tools." with Browse); "Nothing matches" appears only when a filter hides everything
   (something typed, or a kind, source or category chosen). Only the one next step on a screen is a filled blue button.
 - Other places: lending the Claude Code accounts signed in here to WSL, T3 Code or another
-  computer (`switchboard gateway`, `switchboard t3`).
+  computer (`switchboard gateway`, `switchboard t3`). It opens with a setup box, "Use your
+  Claude Code accounts in other places", which asks where you want to use them (WSL on this
+  computer, T3 Code or Another computer) and then shows five steps, each ticked from what
+  Switchboard reads and each with one control: put the accounts on the switching list (Add
+  and the account's name), approve each Claude Code account (Approve, which asks the same
+  question and opens the same window as Health and the Switching list rows; greyed out until step 1, and a pay per use row needs none), turn lending
+  on (with Who may connect beside it), keep Switchboard running (the Start with Windows
+  switch, the same setting as Settings, General), and connect the place (Make access key for
+  WSL or another computer; for T3 Code, Set up goes to the Connect T3 Code card). The count
+  at the top says how many are done, and only the next step has a filled button, never Turn
+  lending off. For T3 Code, once steps 1, 2 and 4 are done, its own Set up is the next step
+  rather than Turn lending on, because it turns lending on itself; once T3 Code is set up,
+  Turn lending on is the next step again if lending is off. Turn lending on is never greyed out: with nothing approved it says why WSL and
+  other computers would get nothing. Another computer needs Who may connect set to "This
+  computer, WSL and my network" and Windows Firewall to allow Switchboard; Turn lending on
+  asks before it changes Who may connect, and a no leaves it as it was. When lending is
+  already on but Who may connect shuts the chosen place out, step 3 offers "Let my network
+  connect" (or "Let WSL connect"), which asks the same question and changes nothing on a no.
+  Step 5 is ticked only from what belongs to that place. For WSL: from Switchboard's record of
+  the last key it put into WSL (which key, by its id and never the key itself, and which WSL distros took it; the
+  window, `switchboard gateway provision-client` and T3 Code's own setup of a WSL distro all
+  keep it when they write WSL's key file, and each new put replaces it). It is ticked while
+  that key is still there (not cancelled), its Who may connect is meant for WSL and at least
+  one distro that took it is still listed by WSL, and says why not otherwise: the key was
+  cancelled, it was made with Only this computer (so WSL may be refused with it), no distro
+  took it, or none that took it is on this computer now, with Make access key. When the WSL
+  list could not be read, the record stands and the step says the list was not checked. With no record
+  (a settings file from before this version) it says "Switchboard cannot tell which access
+  key WSL holds." with "Put a key into WSL", which puts the newest key made for WSL (or else
+  one for another computer) there, as Put this key into WSL again does. When the only keys
+  that let WSL in are ones T3 Code's setup made (an earlier T3 Code setup may have put one into
+  WSL), it says the same with Make access key; running T3 Code's Set up again for that distro
+  saves the record for the key it keeps there. Only with no access key at all that lets WSL in
+  does it say "Make a key and Switchboard puts it into WSL for you." It says "No WSL was found on this computer" only when
+  wsl.exe answers that there is none, and that it could not check when the WSL list could not
+  be read. For another computer: only once a request with its
+  key came from an address on my network, because Switchboard also puts that key into this
+  computer and WSL, so a use from either says nothing about the other computer (lending
+  keeps, for each key, when it was last used from this computer, WSL and my network; a key
+  used before Switchboard kept that says it cannot tell yet). For T3 Code: once one of its
+  environments works. Codex and Antigravity are not lent; the other place signs
+  in to those itself. Under the box one status line says whether Claude Code accounts can
+  be lent now, from the same state the steps read and from what lending itself would hand
+  out first: "Claude Code: not ready to lend. 0 of 1 accounts on the switching list." with
+  Set up (which goes to the next step you need, the one with the filled button when there is
+  one; for T3 Code that may be the Start with Windows switch or its own Set up), or with
+  "1 account needs approval" or
+  "Lending is off"; it says ready only when a row on the switching list can be used and
+  lending is on. Then three cards folded to one row each, with a grey status and Details:
+  Connect T3 Code, Access keys (the address and Copy address are inside, above the keys) and
+  Recent activity. Recent activity's status counts as refused only what Switchboard itself
+  refused, and a request it handed on that the AI service answered with an error apart, and
+  one that could not reach the AI service apart again. A failed reading is said as such:
+  "Switchboard could not read the T3 Code environments just now." rather than none.
+  Turn lending on and Who may connect are only in step 3. After a key is
+  made, a box says what to do with it: "The key was put into WSL for you. In WSL, start
+  Claude Code with ~/.local/bin/switchboard-lease where you would type claude.", with Put
+  this key into WSL again; a key for another computer leads with the line that connects it,
+  Copy, and "Waiting for the first request from that computer" until a request with it comes
+  from my network, and says when it was also put into WSL. Every key made here is put in
+  place exactly as `switchboard gateway provision-client` puts one, into this computer and
+  every WSL distro, whatever its Who may connect. So a key made with Only this computer
+  also replaces the key in WSL; the box then says that the key is meant for this computer
+  only, that other computers are refused with it and WSL may be too (WSL 1 and mirrored
+  networking reach Switchboard from this computer's own address, which such a key lets in),
+  and that a key made with "This computer and WSL" works in WSL, and step 5 for WSL is no
+  longer ticked (How to connect on such a key starts with the same line; Put this key into
+  WSL again is still offered there, and puts that key back into WSL). On any key, How to
+  connect shows that line with the key masked, and Copy puts the whole line, key included,
+  on the clipboard straight from the main process, so the key is never drawn in the window
+  and making a key puts nothing on the clipboard by itself.
+  The line sets `SWITCHBOARD_URL` and `SWITCHBOARD_CLIENT_KEY`, which the switchboard-lease
+  command reads.
 - Health: Checks (sign-in, billing and setup problems, plus the background programs being
   watched) and Service status (each AI service's public status page). The button that fixes
   a problem is on the same line: "Claude Code Work is not signed in" with "Sign in" (it opens
@@ -355,8 +427,8 @@ Six tabs, each with one line under the strip that says what it is for:
   nothing about lending). A Claude Code row also says "Approved for lending", "Not approved for lending" with Approve ("Approve again"
   when it had one before), or "Approval no longer matches the sign-in" with Approve again
   when the folder is now signed in as a different account, its sign-in cannot be read, or
-  the approval does not say who gave it, the same rule lending, `switchboard run` and
-  Health use; the button is the same as on Health, Checks.
+  the approval does not say who gave it, the same rule lending, `switchboard run`, Health
+  and step 2 of the setup box on Other places use; the button is the same as on Health, Checks.
   The page draws itself again when what it shows changes: after its own buttons, on every
   refresh the rest of the window gets (the tray changing accounts, a setting saved in the
   window), when the window is shown again, and once a minute while it is on screen (a limit
@@ -897,8 +969,8 @@ rather than leaving it to be discovered by a run that skips it.
 fleets authenticate with the token instead of opening the account folder's credential
 file. Run through the installed app (`switchboard.cmd`), the command has no terminal for
 its input, so it mints nothing and names the route that works: the **Approve** button
-(**Approve again** once a token has run out) on that account's line in Health, Checks, or on
-its row on Accounts, Switching list, which opens a window that can take the paste. The window calls a lane token an approval (setup
+(**Approve again** once a token has run out) on that account's line in Health, Checks, on
+its row on Accounts, Switching list, or in step 2 of the setup box on Other places, which opens a window that can take the paste. The window calls a lane token an approval (setup
 token). Run from a
 checkout with plain `node`, minting runs `claude setup-token` interactively in your
 terminal, inside the lane's own account folder with any inherited token stripped, so it
@@ -956,8 +1028,13 @@ both. It ends with the lanes that hold no setup token, which `lane-token --missi
 The tray watches `settings.json`, so `gateway enable`, `disable`, `scope`, `port` and
 `provision-client` take effect within a second while it runs; and at every start the tray
 refreshes the wrapper in each distro when the file differs from this version's, leaving
-symlinks alone. A key created on the Other places tab is installed the same way whatever its
-scope, `lan` included.
+symlinks alone. A key made on the Other places tab is put in place the same way, through the
+same code, whatever its scope, `lan` and `localhost` included; WSL may be refused with a
+`localhost` key (in WSL's usual setup it is; WSL 1 and mirrored networking come from this
+computer's own address), and the window says so when one is made. Each of these puts, and
+`t3 setup` when it writes a WSL distro's key file, also saves in `settings.json` which stored
+key went into WSL (its id, never the key) and which distros took it, replacing the one
+before; step 5 for WSL on the Other places tab reads that record.
 
 `switchboard t3 setup [local|wsl:<distro>|ssh:<host> ...]` (or the Connect T3 Code card on
 the Other places tab) points T3 Code on a WSL distro or another machine at the Claude accounts

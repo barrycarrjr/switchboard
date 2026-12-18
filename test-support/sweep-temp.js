@@ -62,6 +62,7 @@ export const PREFIXES = [
   'sb-hook-',
   'sb-i-',
   'sb-isolated-appdata-',
+  'sb-lending-steps-',
   'sb-mcp-test-',
   'sb-ollama-',
   'sb-ollama-cli-',

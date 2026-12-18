@@ -1,13 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { withoutComments } from '../test-support/code-only.js';
 import { tempDir } from '../test-support/tempdir.js';
 import { createGatewayKey } from '../core/gateway-keys.js';
-import { applyLeaseReport, createGatewayServer, parseWslDistroList, provisionLocalAndWslClient, parseWrapperInstallOutput, wrapperInstallScript, syncWslLeaseWrapper, createSettingsWatcher } from '../core/gateway.js';
+import { applyLeaseReport, createGatewayServer, parseWslDistroList, provisionLocalAndWslClient, makeAccessKeyForWindow, readWslDistros, parseWrapperInstallOutput, wrapperInstallScript, syncWslLeaseWrapper, createSettingsWatcher } from '../core/gateway.js';
+import { forgetWslDistros, wslDistrosRead, wslDistrosCached } from '../core/t3env-run.js';
 import { writeSharedQuota } from '../core/quota-cache.js';
 import { loadSettings, saveSettings } from '../core/settings.js';
+
+// provisionLocalAndWslClient saves its record of the key put into WSL through dataDir(), and
+// the shared usage cache is written there too, so the whole suite gets its own app data
+// folder: a bare `node --test test/gateway.test.js` must never reach the real settings file.
+// The tests below that set APPDATA themselves put this folder back afterwards.
+process.env.APPDATA = tempDir('sb-gw-');
 
 const SETUP_PREFIX = ['sk', 'ant', 'oat01'].join('-') + '-';
 
@@ -279,6 +287,63 @@ test('broker serves /v1/info, /v1/lease, and /v1/lease/report with lane failover
     assert.ok(!eventsText.includes(fx.clientSecret));
   } finally {
     await broker.stop();
+  }
+});
+
+test('the broker keeps where each use of a key came from, for a lease and for a request it hands on', async () => {
+  // Step 5 for WSL and for another computer tick only from this record, so both places the
+  // server records a use must keep it, not only the helper they call.
+  const fx = makeFixture();
+  const meteredHome = path.join(fx.dir, 'claude-metered');
+  fs.mkdirSync(meteredHome, { recursive: true });
+  fs.writeFileSync(path.join(meteredHome, '.credentials.json'), JSON.stringify({ apiKey: 'metered-test-value' }));
+  const registry = fx.getRegistry();
+  registry.accounts.push({ id: 'claude-m', provider: 'claude', label: 'Pay per use', home: meteredHome, color: '#000000', login: { signedIn: true, level: 'ok', detail: 'Signed in' } });
+  // A stand-in for the AI service on this computer, so nothing reaches the network.
+  const upstream = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{"ok":true}');
+    });
+  });
+  await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  let clock = fx.now;
+  const broker = createGatewayServer({
+    getSettings: fx.getSettings,
+    setSettings: fx.setSettings,
+    getRegistry: () => registry,
+    fetchImpl: fx.mockFetch,
+    nowFn: () => clock,
+    upstreamTargets: { claude: `http://127.0.0.1:${upstream.address().port}` },
+  });
+  const started = await broker.start({ port: 0, scope: 'localhost' });
+  const baseUrl = `http://127.0.0.1:${started.port}`;
+  const stored = () => Object.values(fx.getSettings().gatewayKeys)[0];
+  try {
+    const lease = await fetch(`${baseUrl}/v1/lease`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${fx.clientSecret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'claude', harness: 'claude' }),
+    });
+    assert.equal(lease.status, 200);
+    assert.deepEqual(stored().lastUsedFrom, { localhost: fx.now }, 'a lease from this computer is kept under this computer');
+
+    // A request handed on to the AI service, through a pay per use row, later.
+    fx.setSettings({ ...fx.getSettings(), lanes: [...fx.getSettings().lanes, { id: 'lane-metered', harness: 'claude', provider: 'anthropic', accountId: 'claude-m', billing: 'metered' }], spendPolicies: { 'lane-metered': { budget: 10 } } });
+    clock = fx.now + 5000;
+    const handed = await fetch(`${baseUrl}/v1/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${fx.clientSecret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'x', messages: [] }),
+    });
+    const handedBody = await handed.text();
+    assert.equal(handed.status, 200, handedBody);
+    assert.deepEqual(stored().lastUsedFrom, { localhost: fx.now + 5000 }, 'a request handed on is kept under where it came from too');
+    assert.equal(stored().lastLaneId, 'lane-metered');
+  } finally {
+    await broker.stop();
+    await new Promise((resolve) => upstream.close(resolve));
   }
 });
 
@@ -667,6 +732,110 @@ test('provisionLocalAndWslClient writes local client-key and pipes key + wrapper
   // Verify the secret never appeared in any spawned command arguments
   for (const call of calls) {
     assert.ok(!call.args.join(' ').includes(secret));
+  }
+});
+
+test('a key made in the window is saved first, never handed back, and put in place the same way whatever its Who may connect', async () => {
+  const order = [];
+  const provisioned = [];
+  const deps = {
+    save: (s) => order.push(['save', Object.keys(s.gatewayKeys)]),
+    provision: async (opts) => { order.push(['provision']); provisioned.push(opts); return { ok: true, wslDistros: ['Ubuntu'] }; },
+    leaseScriptPath: 'lease',
+  };
+  const res = await makeAccessKeyForWindow({}, { label: 'WSL box', scope: 'localhost-wsl' }, deps);
+  assert.deepEqual(order, [['save', ['wsl-box']], ['provision']], 'saved before it is put in place');
+  assert.equal(res.key.id, 'wsl-box');
+  assert.deepEqual(res.provisioned, { ok: true, wslDistros: ['Ubuntu'] });
+  assert.ok(!('secret' in res));
+  assert.ok(!JSON.stringify(res).includes(provisioned[0].token), 'the key itself is not in the answer');
+  assert.match(provisioned[0].token, /^sb-key-/);
+  assert.deepEqual(Object.keys(provisioned[0]).sort(), ['leaseScriptPath', 'token'], 'nothing but the key and the wrapper is handed on');
+  assert.equal(provisioned[0].leaseScriptPath, 'lease');
+  // A key for this computer only, and one for another computer, are handed on the same way.
+  await makeAccessKeyForWindow({}, { label: 'Here', scope: 'localhost' }, deps);
+  await makeAccessKeyForWindow({}, { label: 'Far', scope: 'lan' }, deps);
+  for (const opts of provisioned) assert.deepEqual(Object.keys(opts).sort(), ['leaseScriptPath', 'token']);
+  // A failure to put it in place still answers with the key's record.
+  const failed = await makeAccessKeyForWindow({}, { label: 'X' }, { ...deps, provision: async () => { throw new Error('no'); } });
+  assert.equal(failed.provisioned, null);
+  assert.equal(failed.key.label, 'X');
+});
+
+test('a key for this computer only goes into WSL from the window exactly as switchboard gateway provision-client puts it', async () => {
+  // provision-client calls provisionLocalAndWslClient with the key and the wrapper; the window
+  // goes through makeAccessKeyForWindow. Both must ask wsl.exe the same things.
+  const dir = tempDir('sb-gw-');
+  const lease = path.join(dir, 'switchboard-lease');
+  fs.writeFileSync(lease, '#!/usr/bin/env bash\n', 'utf8');
+  const run = async (via) => {
+    const calls = [];
+    const spawnImpl = fakeWslSpawn({ distros: ['Ubuntu'], wrapperAnswers: { Ubuntu: { out: 'installed /home/u/.local/bin/switchboard-lease' } }, calls });
+    const provision = (opts) => provisionLocalAndWslClient({ ...opts, homeDir: dir, platform: 'win32', spawnImpl });
+    const res = await via(provision);
+    return { res, calls: calls.map((c) => [c.args.slice(0, 2).join(' '), c.args[c.args.length - 1].includes('client-key') ? 'key file' : c.args[c.args.length - 1].includes('switchboard-lease') ? 'wrapper' : 'list', c.stdinText.startsWith('sb-key-') ? 'key' : '']) };
+  };
+  const { settings, secret } = createGatewayKey({}, { label: 'Tool here', scope: 'localhost' });
+  const cli = await run((provision) => provision({ token: secret, leaseScriptPath: lease }));
+  const windowRun = await run(async (provision) => (await makeAccessKeyForWindow(settings, { label: 'Tool here', scope: 'localhost' }, { save: () => {}, provision, leaseScriptPath: lease })).provisioned);
+  assert.deepEqual(cli.res.wslDistros, ['Ubuntu']);
+  assert.deepEqual(windowRun.res.wslDistros, ['Ubuntu'], 'the window put the key into WSL too');
+  assert.deepEqual(windowRun.calls, cli.calls);
+  assert.deepEqual(windowRun.calls.map((c) => c[1]), ['list', 'key file', 'wrapper']);
+});
+
+test('the WSL list tells "none" from "could not ask"', async () => {
+  // A fake wsl.exe: answers with a code and words, fails to start, or never answers.
+  const fake = ({ code = 0, out = '', err = '', startError = null, hang = false }) => () => {
+    const handlers = {};
+    const outFns = [];
+    const errFns = [];
+    return {
+      stdin: {
+        write: () => {},
+        end: () => setImmediate(() => {
+          if (startError) return handlers.error?.(Object.assign(new Error(startError), { code: startError }));
+          if (hang) return;
+          for (const fn of outFns) fn(Buffer.from(out, 'utf16le'));
+          for (const fn of errFns) fn(Buffer.from(err, 'utf16le'));
+          handlers.close?.(code);
+        }),
+      },
+      stdout: { on: (ev, fn) => { if (ev === 'data') outFns.push(fn); } },
+      stderr: { on: (ev, fn) => { if (ev === 'data') errFns.push(fn); } },
+      on: (ev, fn) => { handlers[ev] = fn; },
+      kill: () => {},
+    };
+  };
+  assert.deepEqual(await readWslDistros(fake({ out: 'Ubuntu\r\ndocker-desktop\r\n' })), ['Ubuntu']);
+  assert.deepEqual(await readWslDistros(fake({ code: -1, out: 'Windows Subsystem for Linux has no installed distributions.\r\n' })), [], 'wsl.exe says there is none');
+  assert.deepEqual(await readWslDistros(fake({ code: 1, out: 'Windows Subsystem for Linux is not installed. You can install by running wsl.exe --install.\r\n' })), [], 'WSL itself is not installed');
+  assert.deepEqual(await readWslDistros(fake({ startError: 'ENOENT' })), [], 'there is no wsl.exe');
+  assert.equal(await readWslDistros(fake({ hang: true }), { timeoutMs: 20 }), null, 'a wsl.exe that never answers was not read');
+  assert.equal(await readWslDistros(fake({ code: 1, out: 'Something else went wrong.' })), null, 'a failure that says nothing was not read');
+  assert.equal(await readWslDistros(fake({ startError: 'EACCES' })), null);
+});
+
+test('a WSL listing that failed is kept as a failure, never as an empty list', async () => {
+  forgetWslDistros();
+  let answers = [null, ['Ubuntu']];
+  let asked = 0;
+  const read = async () => { asked += 1; return answers.shift(); };
+  try {
+    assert.equal(await wslDistrosRead({ now: 1000, platform: 'win32', read }), null);
+    // Within the minute the failure is kept as it is, so a hung wsl.exe is not asked at every redraw.
+    assert.equal(await wslDistrosRead({ now: 2000, platform: 'win32', read }), null);
+    assert.equal(asked, 1);
+    // The readers that need a list still get one.
+    assert.deepEqual(await wslDistrosCached({ now: 3000, platform: 'win32', read }), []);
+    // After the minute it is asked again, and a good answer replaces the failure.
+    assert.deepEqual(await wslDistrosRead({ now: 70000, platform: 'win32', read }), ['Ubuntu']);
+    assert.equal(asked, 2);
+    answers = [];
+    assert.deepEqual(await wslDistrosRead({ now: 71000, platform: 'win32', read: async () => { throw new Error('not asked'); } }), ['Ubuntu']);
+    assert.deepEqual(await wslDistrosRead({ platform: 'linux', read }), [], 'off Windows there is no WSL');
+  } finally {
+    forgetWslDistros();
   }
 });
 
