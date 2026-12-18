@@ -199,21 +199,27 @@ PATH; a switching list row that is not signed in, has no spending limit or names
 no longer on Switchboard's list; a T3 Code environment that is out of date or not working
 (Health judges it exactly as Other places does) and a sign-in T3 Code still needs there; an
 MCP server waiting for a sign-in or still on in a tool where it was switched off, a tool
-whose MCP list cannot be read; shared rules or skills out of step; and on Local models a
-saved server whose last check failed or found a model missing, "Last add did not finish" on
-a T3 Code environment, and "Cannot run here now" under a chosen fallback (a server not
-checked yet, a model not loaded or not known, and the fallback's note while none is chosen
-are grey). Each account is
+whose MCP list cannot be read; shared rules or skills out of step; and on Local models "Last
+add did not finish" on a T3 Code environment and "Cannot run here now" under a chosen
+fallback (a server not checked yet, a model not loaded or not known, and the fallback's note
+while none is chosen are grey). Each account is
 counted once: a pay per use row with no spending limit whose account is also not signed in
-is counted for its sign-in alone, as the row shows. Three kinds of amber and red are not counted, because nothing
-can be done about them here but wait: usage nearing or at a limit (NEARLY AT LIMIT, LIMIT
-REACHED, "Limit reached" on a row, a meter) or a usage reading that failed; a vendor's own
-service status on Health; and Recent activity, the record of requests already answered. While
+is counted for its sign-in alone, as the row shows. Four kinds of amber and red are not
+counted. Three because nothing can be done about them here but wait: usage nearing or at a
+limit (NEARLY AT LIMIT, LIMIT REACHED, "Limit reached" on a row, a meter) or a usage reading
+that failed; a vendor's own service status on Health; and Recent activity, the record of
+requests already answered. The fourth is the result of something you just did, shown where
+you did it: on Local models the answer of a check of the server ("Nothing answered at that
+address", "Not on the server"; only that page asks the server, so the sentence cannot know),
+the note under the address box after Check and save, and the red lines of Last add; the
+lines of Add to my tools; and the card that waits for a sign-in you just started. What lasts
+is counted where it lasts ("Last add did not finish" on the row). While
 something needs you the tray icon has a small amber dot. The sentence, the Health dot, the
 tray icon and hover and the Usage Monitor are always redrawn together from one answer, and
 the checks behind it run again soon after a sign-in lands, an account is added or removed,
 lending is turned on or off, a key is made or cancelled, a T3 Code environment, the
 switching list, a spending limit or an approval changes (in the window or from a terminal),
+the Local models server address, its chosen fallback or a try at adding the models changes,
 lending finishes starting, a rules or skills sync writes or fails something, the shared AI
 folder changes, or Add-ons shows MCP servers, rules or skills differently from the last run;
 a request lending serves starts nothing.

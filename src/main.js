@@ -76,7 +76,8 @@ import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
 import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, handOverModels, lendingReadings } from '../core/t3env-run.js';
 import { environmentStateView, t3SignInNeeds } from '../core/t3env.js';
-import { checkOllama, setOllamaFallback, localModelsState, dropOllamaHandover, keptOllamaCheck, localModelsNeeds, savedFallbackNowWithoutBlocking } from '../core/ollama.js';
+// import { checkOllama, setOllamaFallback, localModelsState, dropOllamaHandover, keptOllamaCheck, localModelsNeeds, savedFallbackNowWithoutBlocking } from '../core/ollama.js';
+import { checkOllama, setOllamaFallback, localModelsState, dropOllamaHandover, localModelsNeeds, savedFallbackNowWithoutBlocking } from '../core/ollama.js';
 import { updateGatewayKey, revokeGatewayKey, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, LENDING_SCOPE_WORDS } from '../core/gateway-keys.js';
 import { connectLineFor, keyConnectViews, lendingSetup } from '../core/lending-steps.js';
 import { readWatchMode, runOutView, writeWatchMode } from '../core/everyday.js';
@@ -2286,12 +2287,16 @@ async function runDoctorChecks() {
 //   return [...switchingListNeeds({ settings, accounts: laneAccounts }), ...t3SignInNeeds(currentT3Status({ settings, registry: reg }))];
 // }
 /**
- * Local models' part of the status answer (core/ollama.js localModelsNeeds) is built from what
- * is already known: the last check of the saved server the page made (the server is asked only
- * when the page is opened, on Check and when it is shown again, never by a status run) and
- * whether this computer's Pi can run the chosen fallback, as the last status run read it.
+ * Local models' part of the status answer (core/ollama.js localModelsNeeds) is built from saved
+ * state: each try at adding the models, and whether this computer's Pi can run the chosen
+ * fallback, as the last status run read it. What a check of the server found is not kept here:
+ * a status run never asks the server, so it cannot know, and the page shows a check's answer as
+ * the result of something just done.
  */
-let ollamaChecked = null;
+// The page's last check of the server is no longer kept: one kept here was filed under the
+// address saved when it landed (two overlapping checks could be kept for the wrong address),
+// and nothing the command line does could clear it.
+// let ollamaChecked = null;
 let ollamaFallbackSeen = null;
 
 /**
@@ -2382,7 +2387,8 @@ function statusFacts(inputs = trayFactsNow()) {
     settings,
     running: gatewayServer.isRunning(),
     warnings: (opts) => trayWarningNeeds(inputs, opts),
-    others: localModelsNeeds({ settings, check: ollamaChecked, fallbackNow: ollamaFallbackSeen }),
+    // others: localModelsNeeds({ settings, check: ollamaChecked, fallbackNow: ollamaFallbackSeen }),
+    others: localModelsNeeds({ settings, fallbackNow: ollamaFallbackSeen }),
   };
 }
 
@@ -3551,14 +3557,19 @@ ipcMain.handle('sb:t3EnvForget', async (_e, targetId) => {
 ipcMain.handle('sb:localModels', async () => localModelsState({ settings: loadSettings(), distros: await wslDistrosCached().catch(() => []), local: process.platform === 'win32' }));
 // ipcMain.handle('sb:localModelsCheck', (_e, address) => checkOllama(typeof address === 'string' ? address : null));
 // ipcMain.handle('sb:localModelsFallback', (_e, choice) => { try { return { ok: true, ...setOllamaFallback(choice) }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
-// The answer is kept for the status answer (keptOllamaCheck), which is redrawn at once if it
-// now reads differently, so a server the page found not working is counted without a run.
-ipcMain.handle('sb:localModelsCheck', async (_e, address) => {
-  const answer = await checkOllama(typeof address === 'string' ? address : null);
-  ollamaChecked = keptOllamaCheck(ollamaChecked, answer, loadSettings());
-  noteStatusChange();
-  return answer;
-});
+// // The answer is kept for the status answer (keptOllamaCheck), which is redrawn at once if it
+// // now reads differently, so a server the page found not working is counted without a run.
+// ipcMain.handle('sb:localModelsCheck', async (_e, address) => {
+//   const answer = await checkOllama(typeof address === 'string' ? address : null);
+//   ollamaChecked = keptOllamaCheck(ollamaChecked, answer, loadSettings());
+//   noteStatusChange();
+//   return answer;
+// });
+// The answer goes to the page only: it is the result of a check just done, which the status
+// answer does not count (a status run never asks the server, and a kept answer could be filed
+// under the wrong address or outlive a server that is back). A typed address the check saves
+// is a settings change, which starts a run of the checks by itself.
+ipcMain.handle('sb:localModelsCheck', (_e, address) => checkOllama(typeof address === 'string' ? address : null));
 // A model this computer cannot run is refused in the window's own words (a marked error,
 // core/command-text.js), which the page shows in a message that stays.
 ipcMain.handle('sb:localModelsFallback', (_e, choice) => {

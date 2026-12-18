@@ -413,20 +413,25 @@ Six tabs, each with one line under the strip that says what it is for:
   Antigravity, lending's port or address moved, an older start script), and a sign-in T3
   Code still needs there; an MCP server waiting for a sign-in or still on in a tool where it
   was switched off, a tool whose MCP list cannot be read; shared rules or skills out of
-  step; and on Tools, Local models, a saved Ollama server whose last check from the page
-  failed or found a model missing, a try at adding the models to a T3 Code environment that
+  step; and on Tools, Local models, a try at adding the models to a T3 Code environment that
   did not finish ("Last add did not finish" on its row, until a later add finishes or Clear
   or Remove drops it), and a chosen fallback that cannot run on this computer now ("Cannot
-  run here now"). Local models is counted from what is already known: the server is asked
-  only when the page is opened, on Check and when it is shown again, never by the status
-  answer. Each account is counted once: a pay per use row with no spending limit whose account
+  run here now"). Local models is counted from saved state only: the server is asked only by
+  that page (when it is opened, on Check and when the window is shown again), never by the
+  status answer. Each account is counted once: a pay per use row with no spending limit whose account
   is also not signed in shows, and is counted for, its sign-in alone.
   Each health check is named by what needs you ("Claude Code Work needs a new sign-in" for a
-  login about to run out), never by words that say what is fine. Three kinds of amber and
-  red are not counted, because nothing can be done about them here but wait: usage nearing
-  or at a limit, or a usage reading that failed, shown on each account; a vendor's own
-  service status on Health; and Recent activity, the record of requests already answered.
-  Everything else is grey and not counted: the sign-in of a tool whose accounts Switchboard
+  login about to run out), never by words that say what is fine. Four kinds of amber and
+  red are not counted. Three because nothing can be done about them here but wait: usage
+  nearing or at a limit, or a usage reading that failed, shown on each account; a vendor's
+  own service status on Health; and Recent activity, the record of requests already
+  answered. The fourth is the result of something you just did, shown where you did it: on
+  Local models the answer of a check of the Ollama server (a server that did not answer, a
+  model not on it; only that page asks the server, so the status answer cannot know), the
+  note under the address box after Check and save, and the red lines of Last add; the lines
+  of Add to my tools on Add-ons; and the card that waits for a sign-in you just started.
+  What lasts is counted where it lasts: a try at adding the models that did not finish stays
+  marked on its row, and an account's sign-in is its health check. Everything else is grey and not counted: the sign-in of a tool whose accounts Switchboard
   does not switch (the Antigravity card and the cards under "Other tool accounts" say "Not
   signed in" in grey; a switching list row for one is amber and counted), a tool's own
   update (bold, beside its Update button), the lending step's caution that no account is
@@ -445,7 +450,9 @@ Six tabs, each with one line under the strip that says what it is for:
   after something they read changes: a sign-in lands, an account is added, removed or
   renamed, lending is turned on or off, a key is made or cancelled, a T3 Code environment,
   the switching list, a spending limit or an approval changes in the settings file (from the
-  window or from `switchboard` in a terminal), lending finishes starting, a rules or skills
+  window or from `switchboard` in a terminal), the Local models server address, its chosen
+  fallback or a try at adding the models changes (from the window, from `switchboard t3
+  ollama` or `switchboard t3 setup --ollama-only`), lending finishes starting, a rules or skills
   sync writes or fails something, the shared AI folder changes, or Add-ons shows MCP
   servers, rules or skills differently from the last run. What lending writes on every request it serves (a key's last use and
   its count for the day) and the hourly approval check's time stamp start nothing. A burst

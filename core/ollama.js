@@ -491,54 +491,61 @@ export function localModelsState({ settings, distros = [], local = false, home =
 /**
  * The tone of each state the Local models page draws, by its name in core/state-tones.js, so
  * the page draws core's colour (the page decides only which state applies, with the age it
- * knows) and test/ui-amber-counted.test.js can hold every amber one to localModelsNeeds.
+ * knows) and test/ui-amber-counted.test.js can hold every amber one to localModelsNeeds, or
+ * to the uncounted answer of a check just done.
  */
 const LOCAL_MODELS_TONES = Object.freeze(Object.fromEntries([
   'ollama-server-reachable', 'ollama-server-not-working', 'ollama-server-not-checked', 'ollama-model-loaded',
   'ollama-model-on-server', 'ollama-model-missing', 'ollama-model-unknown', 'ollama-handover-failed', 'ollama-fallback-cannot-run',
 ].map(state => [state, stateTone(state)])));
 
-/**
- * What the status answer keeps of a check of the server (checkOllama's answer): the saved
- * address it is about, whether the server answered as Ollama does, and the models it lacks.
- * Only a check of the saved address counts: one of a typed address that was not saved says
- * nothing about the saved server, so the earlier answer (`kept`) stands. `settings` are read
- * after the check, so an address the check just saved is the one it is about.
- */
-export function keptOllamaCheck(kept, answer, settings) {
-  if (!answer || (answer.typed && !answer.saved)) return kept ?? null;
-  return {
-    endpoint: settings?.ollamaEndpoint || null,
-    ok: answer.ok === true,
-    missing: answer.ok === true ? (answer.lanes ?? []).filter(l => !l.available).map(l => l.id) : [],
-    at: answer.checkedAt ?? null,
-  };
-}
+// The status answer no longer keeps the page's check of the server. A status run never asks
+// the server, so it cannot know whether the server answers or a model is missing; a check
+// kept from the window was filed under whatever address was saved when it landed (so two
+// checks that overlapped could be kept for the wrong address), and the command line could
+// never clear it. The answer of a check is shown on Local models as the result of something
+// just done, and is not counted.
+// /**
+//  * What the status answer keeps of a check of the server (checkOllama's answer): the saved
+//  * address it is about, whether the server answered as Ollama does, and the models it lacks.
+//  * Only a check of the saved address counts: one of a typed address that was not saved says
+//  * nothing about the saved server, so the earlier answer (`kept`) stands. `settings` are read
+//  * after the check, so an address the check just saved is the one it is about.
+//  */
+// export function keptOllamaCheck(kept, answer, settings) {
+//   if (!answer || (answer.typed && !answer.saved)) return kept ?? null;
+//   return {
+//     endpoint: settings?.ollamaEndpoint || null,
+//     ok: answer.ok === true,
+//     missing: answer.ok === true ? (answer.lanes ?? []).filter(l => !l.available).map(l => l.id) : [],
+//     at: answer.checkedAt ?? null,
+//   };
+// }
 
 /**
- * What Local models draws in amber, as things that need the person, for the status answer
- * (core/attention.js), from what is already known: the settings, the last check of the saved
- * server the page made (keptOllamaCheck) and whether this computer can run the chosen
- * fallback (savedFallbackNowWithoutBlocking, read by the last status run). It asks the
- * server nothing and reads no file, so a status run never waits on it; the server is asked
- * only by the page (opened, Check, shown again). Each one is amber on the page
- * (LOCAL_MODELS_TONES): the saved server's last check failed, or found a model missing; a try
- * at adding the models to a T3 Code environment did not finish (the row it is listed on, until
- * a later add finishes or Clear or Remove drops the record); the chosen fallback cannot run on
- * this computer now. An answer about another saved address or another fallback is not used,
- * so a change is never counted from a stale reading.
+ * What Local models draws in amber from saved state, as things that need the person, for the
+ * status answer (core/attention.js): the settings, and whether this computer can run the
+ * chosen fallback (savedFallbackNowWithoutBlocking, read by the last status run). It asks the
+ * server nothing and reads no file, so a status run never waits on it. Each one is amber on
+ * the page (LOCAL_MODELS_TONES): a try at adding the models to a T3 Code environment did not
+ * finish (the row it is listed on, until a later add finishes or Clear or Remove drops the
+ * record); the chosen fallback cannot run on this computer now. A reading about another saved
+ * address or another fallback is not used, so a change is never counted from a stale reading.
+ * What a check of the server found (not reachable, a model missing) is not here: only the
+ * page asks the server, so its answer is the result of something just done, shown where it
+ * was done and not counted.
  */
-export function localModelsNeeds({ settings = {}, check = null, fallbackNow = null } = {}) {
+export function localModelsNeeds({ settings = {}, fallbackNow = null } = {}) {
   const saved = settings?.ollamaEndpoint || null;
   const needs = [];
   const item = (id, title) => needs.push({ id, level: 'warn', title, place: 'local-models' });
-  if (saved && check && check.endpoint === saved) {
-    if (!check.ok) item('ollama-server', 'The Ollama server did not pass its last check');
-    for (const id of check.missing ?? []) {
-      const lane = ollamaLanes.find(l => l.id === id);
-      if (lane) item(`ollama-model-${id}`, `${lane.name} is not on the Ollama server`);
-    }
-  }
+  // if (saved && check && check.endpoint === saved) {
+  //   if (!check.ok) item('ollama-server', 'The Ollama server did not pass its last check');
+  //   for (const id of check.missing ?? []) {
+  //     const lane = ollamaLanes.find(l => l.id === id);
+  //     if (lane) item(`ollama-model-${id}`, `${lane.name} is not on the Ollama server`);
+  //   }
+  // }
   const handovers = settings?.ollamaHandovers && typeof settings.ollamaHandovers === 'object' && !Array.isArray(settings.ollamaHandovers)
     ? settings.ollamaHandovers : {};
   for (const [id, h] of Object.entries(handovers).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {

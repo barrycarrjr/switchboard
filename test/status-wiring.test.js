@@ -26,7 +26,8 @@ function block(start) {
 test('one keeper holds the answer, runs the checks with the extras, and redraws every screen when it changes', () => {
   assert.match(MAIN, /\nconst attention = statusKeeper\(\{ check: runDoctorChecks, extras: statusExtras, facts: \(\) => statusFacts\(\), redraw: \(\) => refresh\(\) \}\);\n/);
   // assert.match(block('function statusFacts('), /return \{ settings: loadSettings\(\), running: gatewayServer\.isRunning\(\), warnings: \(opts\) => trayWarningNeeds\(inputs, opts\) \};/);
-  assert.match(block('function statusFacts('), /const settings = loadSettings\(\);\n\s+return \{\n\s+settings,\n\s+running: gatewayServer\.isRunning\(\),\n\s+warnings: \(opts\) => trayWarningNeeds\(inputs, opts\),\n\s+others: localModelsNeeds\(\{ settings, check: ollamaChecked, fallbackNow: ollamaFallbackSeen \}\),\n\s+\};/);
+  // assert.match(block('function statusFacts('), /const settings = loadSettings\(\);\n\s+return \{\n\s+settings,\n\s+running: gatewayServer\.isRunning\(\),\n\s+warnings: \(opts\) => trayWarningNeeds\(inputs, opts\),\n\s+others: localModelsNeeds\(\{ settings, check: ollamaChecked, fallbackNow: ollamaFallbackSeen \}\),\n\s+\};/);
+  assert.match(block('function statusFacts('), /const settings = loadSettings\(\);\n\s+return \{\n\s+settings,\n\s+running: gatewayServer\.isRunning\(\),\n\s+warnings: \(opts\) => trayWarningNeeds\(inputs, opts\),\n\s+others: localModelsNeeds\(\{ settings, fallbackNow: ollamaFallbackSeen \}\),\n\s+\};/);
   assert.match(block('function statusNow('), /return attention\.answer\(statusFacts\(inputs\)\);/);
   assert.match(block('function noteStatusChange('), /attention\.changed\(\);/);
   const extras = block('async function statusExtras(');
@@ -44,11 +45,14 @@ test('one keeper holds the answer, runs the checks with the extras, and redraws 
   assert.match(extras, /lastExtras\[name\] = await find\(\);[^]*return lastExtras\[name\] \?\? \[\];/, 'a part that fails keeps its last answer');
 });
 
-test('Local models is counted from what is already known: the page\'s last check of the saved server and a fallback read without blocking', () => {
-  // The page's check of the saved server is kept and the answer redrawn at once; a status run
-  // never asks the server itself.
-  const check = block("ipcMain.handle('sb:localModelsCheck'");
-  assert.match(check, /const answer = await checkOllama\(typeof address === 'string' \? address : null\);\n\s+ollamaChecked = keptOllamaCheck\(ollamaChecked, answer, loadSettings\(\)\);\n\s+noteStatusChange\(\);\n\s+return answer;/);
+// test('Local models is counted from what is already known: the page\'s last check of the saved server and a fallback read without blocking', ...
+test('Local models is counted from saved state only: no check of the server is kept, and the fallback is read without blocking', () => {
+  // The page's check of the server goes back to the page and is kept nowhere: a status run
+  // never asks the server, so a check's answer is the result of something just done.
+  // assert.match(check, /const answer = await checkOllama\(typeof address === 'string' \? address : null\);\n\s+ollamaChecked = keptOllamaCheck\(ollamaChecked, answer, loadSettings\(\)\);\n\s+noteStatusChange\(\);\n\s+return answer;/);
+  assert.match(MAIN, /\nipcMain\.handle\('sb:localModelsCheck', \(_e, address\) => checkOllama\(typeof address === 'string' \? address : null\)\);\n/);
+  assert.doesNotMatch(MAIN, /ollamaChecked|keptOllamaCheck/, 'nothing in the main process keeps a check');
+  assert.doesNotMatch(block('function statusFacts('), /check:/, 'the status answer is handed no check');
   const extras = block('async function statusExtras(');
   assert.match(extras, /part\('local-models', async \(\) => \{\n\s+ollamaFallbackSeen = await savedFallbackNowWithoutBlocking\(settings\);\n\s+return \[\];\n\s+\}\)/);
   assert.doesNotMatch(extras, /checkOllama|localModelsState|savedFallbackNow\(|localPiState\(/, 'no request and no file read that holds the main process');

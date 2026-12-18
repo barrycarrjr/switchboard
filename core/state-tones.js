@@ -62,12 +62,14 @@ export const STATE_TONES = Object.freeze({
   // The lending step's caution that no account is approved yet. Health's own check for the
   // same thing is amber and counted only while lending is on, so the caution is grey.
   'lending-not-approved-yet': 'off',
-  // Tools, Local models (core/ollama.js localModelsState hands these to the page, and
-  // localModelsNeeds counts every amber one). A saved server whose last check failed, a model
-  // missing from it, a try at adding the models to T3 Code that did not finish and a chosen
-  // fallback that cannot run here each stop something the person set up, so they are amber.
-  // A server not checked yet, a model whose state is not known and a model on the server but
-  // not loaded (it loads when first used) ask for nothing, so they are grey.
+  // Tools, Local models (core/ollama.js localModelsState hands these to the page). A saved
+  // server whose check failed, a model missing from it, a try at adding the models to T3 Code
+  // that did not finish and a chosen fallback that cannot run here each stop something the
+  // person set up, so they are amber. localModelsNeeds counts the last two, which are saved
+  // state; the first two are the answer of a check the page just made (only the page asks the
+  // server), shown where it was made and not counted. A server not checked yet, a model whose
+  // state is not known and a model on the server but not loaded (it loads when first used)
+  // ask for nothing, so they are grey.
   'ollama-server-reachable': 'ok',
   'ollama-server-not-working': 'warn',
   'ollama-server-not-checked': 'off',

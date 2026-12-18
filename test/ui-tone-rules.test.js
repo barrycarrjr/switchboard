@@ -100,9 +100,11 @@ const WINDOW_RULES = [
   ['.prov.tool-card .pm .chip.warn{background:var(--tone-bg);color:var(--tone)}', 'counted', ['doctor.js:runChecks']],
   // The lending step's caution, in core's tone for it (grey, lending-steps.js).
   ['.lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--tone,var(--muted))}', 'grey'],
-  // Health checks, MCP server rows and the lines for tools whose MCP list cannot be read, the
-  // shared rules' and skills' lines on Add-ons, and Local models' server and model rows.
-  ['.hc.ok .hi,.hc.warn .hi,.hc.bad .hi,.hc.info .hi{background:var(--tone-bg);color:var(--tone)}', 'counted', ['doctor.js:runChecks', 'mcp.js:mcpNeeds', 'rules-sync.js:rulesNeeds', 'skills-sync.js:skillsNeeds', 'ollama.js:localModelsNeeds']],
+  // Health checks, MCP server rows and the lines for tools whose MCP list cannot be read, and
+  // the shared rules' and skills' lines on Add-ons. (Local models' server and model rows carry
+  // their tone on the mark, not the row, so this rule never paints them: .hc.lm-check below.)
+  // ['.hc.ok .hi,.hc.warn .hi,.hc.bad .hi,.hc.info .hi{background:var(--tone-bg);color:var(--tone)}', 'counted', ['doctor.js:runChecks', 'mcp.js:mcpNeeds', 'rules-sync.js:rulesNeeds', 'skills-sync.js:skillsNeeds', 'ollama.js:localModelsNeeds']],
+  ['.hc.ok .hi,.hc.warn .hi,.hc.bad .hi,.hc.info .hi{background:var(--tone-bg);color:var(--tone)}', 'counted', ['doctor.js:runChecks', 'mcp.js:mcpNeeds', 'rules-sync.js:rulesNeeds', 'skills-sync.js:skillsNeeds']],
   ['.hc.off .hi{background:var(--tone-bg);color:var(--tone)}', 'grey'],
   ['.phc-pill.ok,.phc-pill.warn,.phc-pill.bad,.phc-pill.info{background:var(--tone-bg);color:var(--tone)}', 'service-status'],
   ['.phc .dot,.phc-summary .dot{background:var(--tone-fill,var(--off-fill))}', 'service-status'],
@@ -119,8 +121,12 @@ const WINDOW_RULES = [
   ['.account-meter-left.good,.account-meter-left.warn,.account-meter-left.hot{color:var(--tone)}', 'usage'],
   ['.bar.good i{background:var(--tone-fill)}', 'green'],
   // Why a typed Ollama server address was not saved, under the box it was typed in: the
-  // answer to Check and save just pressed. A saved server is counted by localModelsNeeds.
+  // answer to Check and save just pressed.
   ['.lm-form-note{color:var(--warn);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}', 'just-done'],
+  // Local models' server and model rows: the answer of a check the page just made (on opening
+  // the page, on Check, when the window is shown again). Only the page asks the server, so a
+  // status run cannot know what it found; test/ui-amber-counted.test.js holds the same list.
+  ['.hc.lm-check .hi.ok,.hc.lm-check .hi.warn,.hc.lm-check .hi.bad{background:var(--tone-bg);color:var(--tone)}', 'just-done'],
   // What "Add to my tools" did, tool by tool; the server's row is counted by mcpNeeds. The
   // same lines say what Add the models to T3 Code did on Local models; a try that did not
   // finish stays marked on its row, counted by localModelsNeeds.
@@ -400,3 +406,25 @@ for (const page of ['window', 'monitor']) {
     }
   });
 }
+
+// ---- The documents name every kind of amber and red that is not counted, and every change that runs the checks
+
+test('README and the word list name every kind of amber and red the sentence does not count, and every Local models change that runs the checks', () => {
+  const flat = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\s+/g, ' ');
+  for (const file of ['README.md', 'docs/references/window-words.md']) {
+    const doc = flat(file);
+    // The kinds this test file lets stay uncounted: usage, a vendor's status, Recent activity
+    // and the result of something just done, which on Local models includes a check's answer.
+    assert.match(doc, /Four kinds of amber and red are not counted\./, `${file}: the number of uncounted kinds`);
+    assert.match(doc, /usage nearing or at a limit/, file);
+    assert.match(doc, /a vendor's own service status on Health/, file);
+    assert.match(doc, /Recent activity, the record of requests already answered/, file);
+    assert.match(doc, /The fourth is the result of something you just did, shown where you did it: on Local models the answer of a check of the (Ollama )?server/, `${file}: a check's answer is just done`);
+    for (const part of ['the note under the address box after Check and save', 'the red lines of Last add', 'the lines of Add to my tools', 'the card that waits for a sign-in you just started']) {
+      assert.ok(doc.includes(part), `${file}: ${part}`);
+    }
+    assert.doesNotMatch(doc, /whose last check (from the page )?failed or found a model missing/, `${file}: a check of the server is no longer counted`);
+    // core/attention.js statusSettingsKey reads these, so a change to them runs the checks.
+    assert.match(doc, /the Local models server address, its chosen fallback or a try at adding the models changes/, `${file}: what runs the checks again`);
+  }
+});

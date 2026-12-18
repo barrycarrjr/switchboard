@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HTML, loadPage, makeNode, textOf, buttonNamed, buttonsOf, all } from '../test-support/fake-page.js';
 import path from 'node:path';
-import { localModelsState, rememberOllamaHandover, checkOllama, dropOllamaHandover, mergePi } from '../core/ollama.js';
+import { localModelsState, rememberOllamaHandover, checkOllama, dropOllamaHandover, mergePi, setOllamaFallback } from '../core/ollama.js';
+import { isMarked, windowFailure } from '../core/command-text.js';
 import { writeJsonAtomic } from '../core/paths.js';
 import { tempDir } from '../test-support/tempdir.js';
 import fs from 'node:fs';
@@ -152,7 +153,10 @@ test('a model missing from the server says what the server needs, and adding wai
   await renderLocalModels();
   assert.ok(textOf(rowOf(panel, 'qwen-14b')).includes('Loaded and ready'));
   const seven = rowOf(panel, 'qwen-7b');
-  assert.ok(seven.className.includes('warn'));
+  // assert.ok(seven.className.includes('warn'));
+  // The answer of a check just made: amber on the row's mark, never on the row (not counted).
+  assert.equal(seven.querySelector('.hi').className, 'hi warn');
+  assert.doesNotMatch(seven.className, /\bwarn\b/);
   assert.ok(textOf(seven).includes(`Not on the server. The server needs a model named exactly ${M7}.`));
   assert.equal(buttonNamed(panel, 'Add the models to T3 Code').disabled, true);
   assert.ok(textOf(panel).includes('Both models have to be on the server first.'));
@@ -165,7 +169,9 @@ test('a server that cannot be reached is said with why and when, and each model 
   const down = { ok: false, typed: false, origin: ORIGIN, lanes: [], states: {}, complete: false, saved: false, checkedAt: at, problem: { kind: 'unreachable', message: 'fetch failed', status: null } };
   const { renderLocalModels, panel } = page({ settings: needingModels(), check: down });
   await renderLocalModels();
-  assert.ok(panel.querySelector('.lm-server').className.includes('warn'));
+  // assert.ok(panel.querySelector('.lm-server').className.includes('warn'));
+  assert.equal(panel.querySelector('.lm-server .hi').className, 'hi warn');
+  assert.equal(panel.querySelector('.lm-server').className, 'hc lm-server lm-check');
   assert.ok(textOf(panel).includes('Nothing answered at that address. Check that the server is on and that the address is right. Checked 3 min ago.'));
   for (const id of ['qwen-14b', 'qwen-7b']) {
     assert.ok(textOf(rowOf(panel, id)).includes('Not known. The server could not be checked 3 min ago.'), id);
@@ -199,6 +205,28 @@ test('a refused fallback says why and keeps what core holds', async () => {
   for (const fn of seven.handlers.change) { seven.checked = true; await fn(); }
   assert.deepEqual(calls.toasts, ['Not saved: Configure Ollama first with t3 ollama <url>.']);
   assert.equal(radios(panel).find((r) => r.checked).value, 'off');
+});
+
+test('a fallback this computer cannot run, refused in the window\'s own words, goes to a message that stays, not a toast', async () => {
+  // The page drawn while this computer could run the model; by the press its Pi is gone, so
+  // core refuses, and the main process answers with the window's words (windowFailure).
+  const gone = piHome(null);
+  const refuse = (choice) => {
+    try {
+      return { ok: true, ...setOllamaFallback(choice, { load: () => ({ ollamaEndpoint: ORIGIN }), save: () => {}, home: gone }) };
+    } catch (e) {
+      if (isMarked(e)) return windowFailure(e);
+      return { ok: false, error: String(e.message || e) };
+    }
+  };
+  const { renderLocalModels, panel, calls } = page({ settings: { ollamaEndpoint: ORIGIN }, check: await coreCheck(), pi: ORIGIN, fallback: refuse });
+  await renderLocalModels();
+  const seven = radios(panel).find((r) => r.value === 'qwen-7b');
+  assert.equal(seven.disabled, false, 'drawn while this computer could run it');
+  for (const fn of seven.handlers.change) { seven.checked = true; await fn(); }
+  assert.deepEqual(calls.notes, [['Not saved: this computer cannot run that model now. Local models says why and how to fix it, under When no account can take a job.', { command: '' }]], 'one message under the tabs, in the window\'s words');
+  assert.deepEqual(calls.toasts, [], 'and no toast that fades');
+  assert.equal(radios(panel).find((r) => r.checked).value, 'off', 'nothing was saved');
 });
 
 test('Check asks the server again, says it is checking, and draws the newer answer', async () => {
@@ -543,6 +571,7 @@ const STYLE_RUN = [
   '.hc.lm-server .lm-actions{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}',
   '.hc.lm-server .lm-actions .btn{min-height:32px;padding:4px 9px}',
   '.hc.lm-model .lm-tag{color:var(--muted);font-size:.72rem;margin-left:4px;overflow-wrap:anywhere}',
+  '.hc.lm-check .hi.ok,.hc.lm-check .hi.warn,.hc.lm-check .hi.bad{background:var(--tone-bg);color:var(--tone)}',
   '.card-form.lm-form{margin:6px 0 2px}',
   '.card-form.lm-form input{flex:1 1 220px;min-width:0}',
   '.lm-form-note{color:var(--warn);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}',

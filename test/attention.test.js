@@ -223,11 +223,13 @@ test('a change to the Local models server, fallback or a try at adding the model
 test('the answer counts what is known at the moment of asking without a run, such as Local models', async () => {
   const keeper = statusKeeper({
     check: async () => [],
-    facts: () => ({ settings: {}, running: false, others: [{ id: 'ollama-server', level: 'warn', title: 'The Ollama server did not pass its last check', place: 'local-models' }] }),
+    // facts: () => ({ settings: {}, running: false, others: [{ id: 'ollama-server', level: 'warn', title: 'The Ollama server did not pass its last check', place: 'local-models' }] }),
+    facts: () => ({ settings: {}, running: false, others: [{ id: 'ollama-fallback', level: 'warn', title: 'Qwen2.5-Coder 7B is chosen for a job no account can take, but cannot run on this computer now', place: 'local-models' }] }),
   });
   await keeper.run();
   const r = keeper.answer();
-  assert.deepEqual(r.items.map((i) => i.id), ['ollama-server']);
+  // assert.deepEqual(r.items.map((i) => i.id), ['ollama-server']);
+  assert.deepEqual(r.items.map((i) => i.id), ['ollama-fallback']);
   assert.equal(r.show.action, 'open:local-models', 'Show opens Local models');
 });
 

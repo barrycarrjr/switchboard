@@ -446,11 +446,15 @@
   .tool-shelf .panelnote{margin-top:4px}
   /* Tools, Local models. The server row carries its two buttons, which wrap under the address
      in a narrow window; each list of choices sits in one box; the address box takes the
-     row's spare width. */
+     row's spare width. The server and model rows (.lm-check) are the answer of a check the
+     page just made (only the page asks the server), so their mark is drawn as the result of
+     something just done and is not counted: the tone sits on the mark, never on the row, so
+     no counted rule paints it. A grey row also carries .off, for its quiet words. */
   .hc.lm-server .hm b{display:block;font-weight:600;overflow-wrap:anywhere}
   .hc.lm-server .lm-actions{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
   .hc.lm-server .lm-actions .btn{min-height:32px;padding:4px 9px}
   .hc.lm-model .lm-tag{color:var(--muted);font-size:.72rem;margin-left:4px;overflow-wrap:anywhere}
+  .hc.lm-check .hi.ok,.hc.lm-check .hi.warn,.hc.lm-check .hi.bad{background:var(--tone-bg);color:var(--tone)}
   .card-form.lm-form{margin:6px 0 2px}
   .card-form.lm-form input{flex:1 1 220px;min-width:0}
   .lm-form-note{color:var(--warn);font-size:.78rem;line-height:1.45;margin:4px 2px 0;overflow-wrap:anywhere}
@@ -6525,8 +6529,10 @@ function localModelsServerSection(state, check, now, actions) {
   const wrap = el('div');
   wrap.appendChild(el('div', 'grouphead', 'Ollama server'));
   const view = localModelsServerView(state, check, now);
-  const row = el('div', 'hc lm-server ' + view.tone);
-  row.appendChild(el('div', 'hi', esc(view.icon)));
+  // const row = el('div', 'hc lm-server ' + view.tone);
+  // row.appendChild(el('div', 'hi', esc(view.icon)));
+  const row = el('div', 'hc lm-server lm-check' + (view.tone === 'off' ? ' off' : ''));
+  row.appendChild(el('div', 'hi ' + view.tone, esc(view.icon)));
   row.appendChild(el('div', 'hm', `<b>${esc(view.title)}</b><span>${esc(view.text)}</span>`));
   if (state.endpoint && !localModelsEditing) {
     const buttons = el('div', 'lm-actions');
@@ -6546,9 +6552,11 @@ function localModelsModelsSection(state, check, now) {
   wrap.appendChild(el('p', 'panelnote lead', esc(LOCAL_MODELS_LOADED_NOTE)));
   for (const m of state.models) {
     const v = localModelsModelView(m, state, check, now);
-    const row = el('div', 'hc lm-model ' + v.tone);
+    // const row = el('div', 'hc lm-model ' + v.tone);
+    const row = el('div', 'hc lm-model lm-check' + (v.tone === 'off' ? ' off' : ''));
     row.dataset.model = m.id;
-    row.appendChild(el('div', 'hi', esc(v.icon)));
+    // row.appendChild(el('div', 'hi', esc(v.icon)));
+    row.appendChild(el('div', 'hi ' + v.tone, esc(v.icon)));
     row.appendChild(el('div', 'hm', `${esc(m.name)} <small class="lm-tag">${esc(m.model)}</small><span>${esc(v.label)}${v.text ? '. ' + esc(v.text) : ''}</span>`));
     wrap.appendChild(row);
   }

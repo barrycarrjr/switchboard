@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pageWithoutComments } from '../test-support/code-only.js';
 import { lifter, makeDocument } from '../test-support/fake-card-page.js';
-import { loadPage, makeNode } from '../test-support/fake-page.js';
+import { loadPage, makeNode, textOf } from '../test-support/fake-page.js';
 import { tempDir } from '../test-support/tempdir.js';
 import { accountCardView, antigravityForWindow } from '../core/account-cards.js';
 import { accountBadge, otherToolSignIn } from '../core/state-tones.js';
@@ -14,7 +14,8 @@ import { statusView } from '../core/attention.js';
 import { switchingListNeeds, switchingListView } from '../core/switching-list.js';
 import { environmentStateView, t3EnvironmentStatus, t3SignInNeeds } from '../core/t3env.js';
 import { offPathNote } from '../core/providers.js';
-import { checkOllama, keptOllamaCheck, localModelsNeeds, localModelsState, rememberOllamaHandover, savedFallbackNowWithoutBlocking } from '../core/ollama.js';
+// import { checkOllama, keptOllamaCheck, localModelsNeeds, localModelsState, rememberOllamaHandover, savedFallbackNowWithoutBlocking } from '../core/ollama.js';
+import { checkOllama, localModelsNeeds, localModelsState, rememberOllamaHandover, savedFallbackNowWithoutBlocking } from '../core/ollama.js';
 import { writeJsonAtomic } from '../core/paths.js';
 
 /**
@@ -219,17 +220,32 @@ async function lmCheck(tags) {
   return checkOllama(null, { load: () => ({ ollamaEndpoint: LM_ORIGIN }), save: () => {}, request, now: () => Date.now() });
 }
 
-test('every amber mark Local models draws is counted by the status answer, once, and its grey notes are not', async () => {
+/**
+ * The amber and red marks that are the result of something the person just did, shown where it
+ * was done and not counted (test/ui-tone-rules.test.js lists their rules as `just-done`): on
+ * Local models, the answer of a check of the server (the server and model rows, `.lm-check`;
+ * only the page asks the server, so a status run cannot know it), the lines of Last add
+ * (`.mcp-added-line`) and the note under the address box after Check and save
+ * (`.lm-form-note`). What lasts is counted where it lasts: a try that did not finish stays
+ * marked on its row.
+ */
+const JUST_DONE = ['.lm-check', '.mcp-added-line', '.lm-form-note'];
+const justDone = (node) => JUST_DONE.some((sel) => node.closest(sel));
+
+// test('every amber mark Local models draws is counted by the status answer, once, and its grey notes are not', ...
+test('every amber mark Local models draws from saved state is counted, once, with its words; a check\'s answer is drawn as just done and not counted', async () => {
   const envs = { 'wsl:Ubuntu': { id: 'wsl:Ubuntu', kind: 'wsl', name: 'Ubuntu' } };
   const failedAdd = rememberOllamaHandover({ ollamaEndpoint: LM_ORIGIN, t3Environments: envs }, 'wsl:Ubuntu', { ok: false, error: 'Pi could not list both models.', origin: LM_ORIGIN }, Date.now() - 60000);
+  // `amber`: the counted items, each with the words of its mark. `checked`: the rows a check's
+  // answer draws in amber, with their words, which nothing counts.
   const cases = [
-    { name: 'no server set up', settings: {}, tags: LM_MODELS, pi: null, amber: [] },
-    { name: 'everything working, with a fallback that can run', settings: { ollamaEndpoint: LM_ORIGIN, ollamaFallback: 'qwen-7b', t3Environments: envs }, tags: LM_MODELS, pi: LM_ORIGIN, amber: [] },
-    { name: 'a fallback not chosen, which this computer could not run yet', settings: { ollamaEndpoint: LM_ORIGIN }, tags: LM_MODELS, pi: null, amber: [] },
-    { name: 'the saved server not answering', settings: { ollamaEndpoint: LM_ORIGIN }, tags: null, pi: null, amber: ['ollama-server'] },
-    { name: 'a model missing from the server', settings: { ollamaEndpoint: LM_ORIGIN }, tags: [LM_MODELS[1]], pi: null, amber: ['ollama-model-qwen-7b'] },
-    { name: 'a try at adding the models that did not finish', settings: failedAdd, tags: LM_MODELS, pi: null, amber: ['ollama-handover-wsl:Ubuntu'] },
-    { name: 'a chosen fallback that cannot run here', settings: { ollamaEndpoint: LM_ORIGIN, ollamaFallback: 'qwen-14b' }, tags: LM_MODELS, pi: 'http://old-host:11434', amber: ['ollama-fallback'] },
+    { name: 'no server set up', settings: {}, tags: LM_MODELS, pi: null, amber: [], checked: [] },
+    { name: 'everything working, with a fallback that can run', settings: { ollamaEndpoint: LM_ORIGIN, ollamaFallback: 'qwen-7b', t3Environments: envs }, tags: LM_MODELS, pi: LM_ORIGIN, amber: [], checked: [] },
+    { name: 'a fallback not chosen, which this computer could not run yet', settings: { ollamaEndpoint: LM_ORIGIN }, tags: LM_MODELS, pi: null, amber: [], checked: [] },
+    { name: 'the saved server not answering', settings: { ollamaEndpoint: LM_ORIGIN }, tags: null, pi: null, amber: [], checked: [/^http:\/\/model-host:11434 Nothing answered at that address\./] },
+    { name: 'a model missing from the server', settings: { ollamaEndpoint: LM_ORIGIN }, tags: [LM_MODELS[1]], pi: null, amber: [], checked: [/^Qwen2\.5-Coder 7B .*Not on the server\. The server needs a model named exactly qwen2\.5-coder:7b-t3\./] },
+    { name: 'a try at adding the models that did not finish', settings: failedAdd, tags: LM_MODELS, pi: null, amber: [['ollama-handover-wsl:Ubuntu', 'Last add did not finish']], checked: [] },
+    { name: 'a chosen fallback that cannot run here', settings: { ollamaEndpoint: LM_ORIGIN, ollamaFallback: 'qwen-14b' }, tags: LM_MODELS, pi: 'http://old-host:11434', amber: [['ollama-fallback', 'Cannot run here now']], checked: [] },
   ];
   for (const c of cases) {
     const home = lmHome(c.pi);
@@ -244,14 +260,23 @@ test('every amber mark Local models draws is counted by the status answer, once,
       roots: [panel],
     });
     page.drawLocalModels(panel, state);
-    const amber = ambers(panel);
-    // The status answer as the main process builds it: the page's last check of the saved
-    // server, kept, and the fallback read by the last status run without blocking.
-    const others = localModelsNeeds({ settings: c.settings, check: keptOllamaCheck(null, check, c.settings), fallbackNow: await savedFallbackNowWithoutBlocking(c.settings, { home }) });
+    const all = ambers(panel);
+    const counted = all.filter((n) => !justDone(n));
+    const checked = all.filter((n) => n.closest('.lm-check'));
+    // The status answer as the main process builds it: saved state, and the fallback read by
+    // the last status run without blocking. No check of the server is handed to it.
+    // const others = localModelsNeeds({ settings: c.settings, check: keptOllamaCheck(null, check, c.settings), fallbackNow: await savedFallbackNowWithoutBlocking(c.settings, { home }) });
+    const others = localModelsNeeds({ settings: c.settings, fallbackNow: await savedFallbackNowWithoutBlocking(c.settings, { home }) });
     const status = statusView({ checks: [], others });
-    assert.equal(amber.length, c.amber.length, `${c.name}: ${amber.map((n) => n.className).join(', ') || 'no amber'}`);
-    assert.deepEqual(status.items.map((i) => i.id), c.amber, `${c.name}: counted exactly what is amber, once each`);
+    assert.equal(counted.length, c.amber.length, `${c.name}: ${counted.map((n) => n.className).join(', ') || 'no amber'}`);
+    assert.deepEqual(status.items.map((i) => i.id), c.amber.map(([id]) => id), `${c.name}: counted exactly what is amber, once each`);
     assert.equal(status.needed, c.amber.length > 0, `${c.name}: ${status.text}`);
     if (status.show) assert.equal(status.show.action, 'open:local-models', 'Show opens the page that draws it');
+    // Each counted mark is a colour with its words (statusMark), never a dot alone.
+    assert.deepEqual(counted.map((n) => textOf(n).trim()), c.amber.map(([, words]) => words), `${c.name}: the words of each mark`);
+    // A check's answer in amber is the mark of its row, the row's words saying what was found.
+    assert.equal(checked.length, c.checked.length, `${c.name}: ${checked.length} check rows in amber`);
+    checked.forEach((n, i) => assert.match(textOf(n.closest('.lm-check')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/^[!✓?…i] /, ''), c.checked[i], c.name));
+    assert.ok(checked.every((n) => !String(n.closest('.lm-check').className).split(/\s+/).some((cl) => AMBER_OR_RED.includes(cl))), 'the row itself carries no amber, so no counted rule paints it');
   }
 });
