@@ -4,6 +4,7 @@ import { attentionSummary, lendingAttention, oneRunAtATime, statusKeeper, status
 import { trayWarningNeeds } from '../core/tray.js';
 import { switchingListNeeds } from '../core/switching-list.js';
 import { t3SignInNeeds } from '../core/t3env.js';
+import { createGatewayKey, recordGatewayKeyUse } from '../core/gateway-keys.js';
 
 test('nothing needs the person when every check is green or only a note', () => {
   const r = attentionSummary({ checks: [
@@ -311,4 +312,63 @@ test('the answer counts the warnings of the moment and the extras of the last ru
   const failing = statusKeeper({ check: async () => [], extras: async () => { throw new Error('no'); } });
   await failing.run();
   assert.equal(failing.answer().text, 'Nothing needs you. Switching: off. Lending: off.', 'extras that fail cost nothing but themselves');
+});
+
+test('a lent request\'s bookkeeping write runs nothing again; a change the checks read still does', async () => {
+  const timers = fakeTimers();
+  let runs = 0;
+  const keeper = statusKeeper({ check: async () => { runs += 1; return []; }, setTimer: timers.setTimer, clearTimer: timers.clearTimer });
+  // The settings as lending keeps them, with a real access key and an approval.
+  let settings = { gateway: { enabled: true }, lanes: [{ id: 'l1', harness: 'claude', accountId: 'work', billing: 'subscription' }] };
+  settings = createGatewayKey(settings, { label: 'WSL' }).settings;
+  settings = { ...settings, laneTokens: { l1: { token: 'tok', accountId: 'work', organizationUuid: 'org' } } };
+  const keyId = Object.keys(settings.gatewayKeys)[0];
+  keeper.noticeSettings(settings);
+  // Each request lending serves writes the key's last use, where from, the account and row
+  // it lent and its count for the day; the hourly approval check stamps its time.
+  for (let i = 0; i < 10; i += 1) {
+    settings = recordGatewayKeyUse(settings, keyId, { accountId: 'work', laneId: 'l1', from: i % 2 ? 'wsl' : 'lan', now: 1_000_000 + i * 20_000 });
+    keeper.noticeSettings(settings);
+  }
+  settings = { ...settings, laneTokens: { l1: { ...settings.laneTokens.l1, checkedAt: 5 } } };
+  keeper.noticeSettings(settings);
+  assert.equal(timers.count(), 0, 'no run is waiting');
+  timers.flush();
+  await settle();
+  assert.equal(runs, 0, 'and none ran');
+  assert.equal(statusSettingsKey(settings), statusSettingsKey({ ...settings, gatewayKeys: { [keyId]: { ...settings.gatewayKeys[keyId], lastUsedAt: 1, requestsToday: 99, lastUsedFrom: { wsl: 2 }, lastAccountId: 'x', lastLaneId: 'y', dayStamp: 'z' } } }));
+  // What the checks do read still runs them again.
+  for (const changed of [
+    { ...settings, gateway: { enabled: false } },
+    { ...settings, gatewayKeys: {} },
+    { ...settings, laneTokens: { l1: { ...settings.laneTokens.l1, dead: true } } },
+    { ...settings, laneTokens: { l1: { ...settings.laneTokens.l1, organizationUuid: 'other' } } },
+    { ...settings, spendPolicies: { l1: { budget: 5 } } },
+    { ...settings, lanes: [] },
+  ]) assert.notEqual(statusSettingsKey(changed), statusSettingsKey(settings), JSON.stringify(Object.keys(changed)));
+  keeper.noticeSettings({ ...settings, gateway: { enabled: false } });
+  assert.equal(timers.count(), 1, 'lending turned off starts one run');
+});
+
+test('extras that fail keep the last answer, so an amber row is not dropped from the sentence', async () => {
+  let fail = false;
+  const row = { id: 'lane-budget-l1', level: 'warn', title: 'Work on the switching list has no spending limit', place: 'lanes' };
+  const keeper = statusKeeper({ check: async () => [], extras: async () => { if (fail) throw new Error('could not read'); return [row]; } });
+  await keeper.run();
+  assert.equal(keeper.answer().count, 1);
+  fail = true;
+  await keeper.fresh();
+  assert.equal(keeper.answer().count, 1, 'the last answer stands');
+  assert.equal(keeper.answer().items[0].id, 'lane-budget-l1');
+});
+
+test('anything else a run reads is noticed under its own name, and only a change runs the checks again', () => {
+  const timers = fakeTimers();
+  const keeper = statusKeeper({ check: async () => [], setTimer: timers.setTimer, clearTimer: timers.clearTimer });
+  keeper.notice('rules', '[]');
+  keeper.notice('rules', '[]');
+  keeper.notice('mcp', '[]');
+  assert.equal(timers.count(), 0, 'the first value of each is only remembered, and the same one again starts nothing');
+  keeper.notice('rules', '[{"id":"rules-out-of-step"}]');
+  assert.equal(timers.count(), 1);
 });

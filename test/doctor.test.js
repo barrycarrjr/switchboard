@@ -112,7 +112,9 @@ test('a sign-in that has ended or ends soon gets Sign in again on its Health lin
   const accounts = Object.keys(states).map((id) => ({ id, provider: 'claude', label: id.slice(7), home: tmpHome() }));
   const checks = await runChecks({ accounts, loginStates: states, env: envNone, fetchImpl: noFetch });
   const soon = checks.find((x) => x.id === 'cred-claude-soon');
-  assert.equal(soon.title, 'Claude Code soon is signed in');
+  // assert.equal(soon.title, 'Claude Code soon is signed in');
+  assert.equal(soon.title, 'Claude Code soon needs a new sign-in', 'what needs the person, in the card\'s words');
+  assert.equal(soon.needs, 'Claude Code soon needs a new sign-in');
   assert.deepEqual(soon.fix, { action: 'signin', args: { id: 'claude-soon' }, label: 'Sign in again' });
   assert.equal(checks.find((x) => x.id === 'cred-claude-fine').fix, undefined);
   const what = checks.find((x) => x.id === 'cred-claude-what');

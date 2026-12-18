@@ -8,6 +8,7 @@ import { detectAll, detectInstalled, detectToolById, checkAllUpdates, uninstallC
 import { runChecks, runChecksWithoutBlocking, accountLoginState, verifiedAccountLoginState, claudePlanName, readClaudeRateLimitTier } from '../core/doctor.js';
 // import { lendingAttention, oneRunAtATime, statusView, trayIconFile } from '../core/attention.js';
 import { statusKeeper, trayIconFile } from '../core/attention.js';
+import { isMarked, windowFailure } from '../core/command-text.js';
 import { accountBadge } from '../core/state-tones.js';
 import { readEnvironmentHives } from '../core/env.js';
 import { DESKTOP_STALE_MS, heldReadingIsNewer, inheritResetTimes, providerQuota, readClaudeAccountIdentity, readDesktopUsage, fetchAntigravityQuota } from '../core/quota.js';
@@ -28,7 +29,7 @@ import { appRunning, bridgeProblem, bridgeRunning, candidateBridgeProcesses, lis
 import { terminalRows, terminalChips } from '../core/terminals.js';
 import { matchT3Colors, readT3Instances } from '../core/t3colors.js';
 import { checkAppUpdate, downloadUpdate, validRepoSlug } from '../core/updatecheck.js';
-import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools, registerAndConfirm, addServerToTools, mcpWindowState, mcpBrowseState } from '../core/mcp.js';
+import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools, registerAndConfirm, addServerToTools, mcpWindowState, mcpBrowseState, mcpNeeds } from '../core/mcp.js';
 import {
   MARKETPLACE_SOURCES,
   customizationsSnapshot,
@@ -68,8 +69,8 @@ import { dataDir, samePath, writeJsonAtomic } from '../core/paths.js';
 import { CONFIG_SIZE_LIMIT, buildBackupConfig, configSummary, keepLocalEnv, parseSwitchboardConfig, settingsFromConfig } from '../core/config.js';
 import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
 import { createGatewayServer, gatewayRecordFacts, makeAccessKeyForWindow, provisionLocalAndWslClient, createSettingsWatcher, syncWslLeaseWrapper } from '../core/gateway.js';
-import { createRulesWatcher, loadRulesSources, planRulesSetup, saveRulesSources, sourcesOutsideSharedFolder, syncRules } from '../core/rules-sync.js';
-import { createSkillsWatcher, setSkillState, syncSkills } from '../core/skills-sync.js';
+import { createRulesWatcher, loadRulesSources, planRulesSetup, rulesNeeds, saveRulesSources, sourcesOutsideSharedFolder, syncRules } from '../core/rules-sync.js';
+import { createSkillsWatcher, setSkillState, skillsNeeds, syncSkills } from '../core/skills-sync.js';
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
@@ -534,7 +535,10 @@ function createWindow() {
   win.on('show', () => { if (win && !win.isDestroyed()) win.webContents.send('sb:windowShown'); });
   // Something may have been fixed, or broken, while the window was hidden, so the checks
   // behind the status sentence run again (debounced, and never beside a run already working).
-  win.on('show', () => { attention.recheckSoon(); });
+  // win.on('show', () => { attention.recheckSoon(); });
+  // An answer under a minute old is current enough to show; the page's own dot asks the same
+  // way when it is shown, and the two share one run rather than running twice back to back.
+  win.on('show', () => { attention.recent(DOCTOR_REUSE_MS).catch(() => {}); });
   // Start with Windows may have been changed from the command line or in Windows' own
   // Startup apps page; the window reads it again whenever it is shown or brought forward,
   // and every screen is redrawn if it changed (startup's onChange).
@@ -1016,8 +1020,10 @@ function refreshTray() {
       const inputs = trayInputs();
       tray.setContextMenu(buildTrayMenu(inputs));
       setTrayIcon(inputs.status);
-      // The window and the Usage Monitor are told to redraw below from the same answer;
-      // noting it keeps the next comparison (status.changed) honest about what is shown.
+      // The window's sentence and Health dot are handed this same answer, and the Usage
+      // Monitor redraws from it below, so every screen shows what the tray shows; noting it
+      // keeps the next comparison (status.changed) honest about what is on screen.
+      if (win && !win.isDestroyed()) win.webContents.send('sb:statusChanged', inputs.status);
       attention.drawn(inputs.status);
       const flyoutOpen = Boolean(flyoutWin && !flyoutWin.isDestroyed() && flyoutWin.isVisible());
       tray.setToolTip(loadSettings().trayHoverFlyout || flyoutOpen ? '' : trayTooltip(inputs));
@@ -1489,6 +1495,9 @@ function runSkillsSync(installedToolIds) {
     // Kept for the Customizations tab rather than thrown out of a timer or a watcher.
     lastSkillsSync = { at: new Date().toISOString(), error: e.message, skills: [], targets: [] };
   }
+  // A sync that wrote or failed something changes whether skills are out of step, which
+  // the status sentence counts; one that found every copy in step changes nothing.
+  attention.notice('skills-sync', syncOutcome(lastSkillsSync));
   return lastSkillsSync;
 }
 
@@ -1507,7 +1516,13 @@ function runRulesSync(installedToolIds) {
     // for the Customizations tab rather than throwing out of a timer.
     lastRulesSync = { at: new Date().toISOString(), error: e.message, sources: loadRulesSources(), targets: [] };
   }
+  attention.notice('rules-sync', syncOutcome(lastRulesSync));
   return lastRulesSync;
+}
+
+/** What a rules or skills sync did, file by file, to compare with the one before. */
+function syncOutcome(result) {
+  return JSON.stringify([result?.error ?? null, (result?.targets ?? []).map((t) => [t.file ?? t.path ?? null, t.action ?? null])]);
 }
 
 function watchRuleSources(installedToolIds) {
@@ -1967,7 +1982,10 @@ ipcMain.handle('sb:addAccount', async (_e, provider) => {
   quotaCache.clear();
   quotaInflight.clear();
   refresh();
-  return { ok: true, account, loginHint: def.loginHint };
+  // return { ok: true, account, loginHint: def.loginHint };
+  // Whether the folder picked is already signed in, read from the folder itself, so the
+  // window offers a sign-in only to a folder that needs one.
+  return { ok: true, account, loginHint: def.loginHint, signedIn: accountLoginState(account).signedIn ?? null };
 });
 
 ipcMain.handle('sb:rename', (_e, id, label) => {
@@ -2225,19 +2243,67 @@ async function runDoctorChecks() {
   return runChecksWithoutBlocking({ accounts: registry().accounts, loginStateOf: (account) => cachedLoginState(account), settings: loadSettings(), extra: t3HealthInputs() });
 }
 
+// /**
+//  * The other things that need the person that take a run to find, found after the checks:
+//  * switching list rows that cannot be used until fixed, and sign-ins T3 Code still needs. The
+//  * registry reading the checks just took is reused (readEnvironmentHives), so the PATH
+//  * lookups behind the accounts a row can name start no waiting `reg` either.
+//  */
+// async function statusExtras() {
+//   await readEnvironmentHives({ freshFor: 10 * 1000 });
+//   const reg = registry();
+//   const settings = loadSettings();
+//   const antigravity = await antigravityPresence().catch(() => null);
+//   const laneAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });
+//   return [...switchingListNeeds({ settings, accounts: laneAccounts }), ...t3SignInNeeds(currentT3Status({ settings, registry: reg }))];
+// }
 /**
- * The other things that need the person that take a run to find, found after the checks:
- * switching list rows that cannot be used until fixed, and sign-ins T3 Code still needs. The
- * registry reading the checks just took is reused (readEnvironmentHives), so the PATH
- * lookups behind the accounts a row can name start no waiting `reg` either.
+ * The other things the window draws in amber or red that take a run to find, beside the
+ * checks: switching list rows that cannot be used until fixed, sign-ins T3 Code still needs,
+ * MCP servers that need the person, and shared rules or skills out of step, each read the way
+ * its page reads it, writing nothing. The checks start the registry listing first in the same
+ * pass and this joins it (readEnvironmentHives), so the PATH lookups behind the accounts a row
+ * can name start no waiting `reg` and no second listing. Each part is found on its own: one
+ * that fails keeps its last answer rather than taking the others with it.
  */
+const lastExtras = {};
 async function statusExtras() {
   await readEnvironmentHives({ freshFor: 10 * 1000 });
   const reg = registry();
   const settings = loadSettings();
-  const antigravity = await antigravityPresence().catch(() => null);
-  const laneAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });
-  return [...switchingListNeeds({ settings, accounts: laneAccounts }), ...t3SignInNeeds(currentT3Status({ settings, registry: reg }))];
+  const part = async (name, find) => {
+    try {
+      lastExtras[name] = await find();
+    } catch (e) {
+      console.error(`status ${name} could not be read`, e);
+    }
+    return lastExtras[name] ?? [];
+  };
+  const parts = await Promise.all([
+    part('switching', async () => {
+      const antigravity = await antigravityPresence().catch(() => null);
+      const laneAccounts = await resolveAllAccounts(reg, { antigravityImpl: async () => antigravity });
+      return switchingListNeeds({ settings, accounts: laneAccounts, registered: reg.accounts });
+    }),
+    part('t3', async () => t3SignInNeeds(currentT3Status({ settings, registry: reg }))),
+    // Each answer is also noted under the name its page notes it by (sb:mcpState,
+    // sb:rulesState, sb:skillsSyncState), so a page that later shows something else has the
+    // checks run again, and one that shows the same starts nothing.
+    part('mcp', async () => {
+      const needs = mcpNeeds(mcpWindowState({ registry: loadServers(), clients: await cachedMcpClients(), sync: () => {} }));
+      attention.notice('mcp', JSON.stringify(needs));
+      return needs;
+    }),
+    part('shared', async () => {
+      const installedToolIds = await installedCustomizationToolIds();
+      const rules = rulesNeeds(rulesState(installedToolIds));
+      const skills = skillsNeeds(skillsState(installedToolIds));
+      attention.notice('rules', JSON.stringify(rules));
+      attention.notice('skills', JSON.stringify(skills));
+      return [...rules, ...skills];
+    }),
+  ]);
+  return parts.flat();
 }
 
 // const doctorRuns = oneRunAtATime(runDoctorChecks);
@@ -2300,7 +2366,14 @@ ipcMain.handle('sb:providerHealth', (_e, force = false) => loadServiceStatus(TOO
  */
 // What the page draws is decided in core (mcpWindowState), which also shares every
 // account's servers first and says why each tool cannot take a server.
-ipcMain.handle('sb:mcpState', async () => mcpWindowState({ registry: loadServers(), clients: await cachedMcpClients() }));
+// ipcMain.handle('sb:mcpState', async () => mcpWindowState({ registry: loadServers(), clients: await cachedMcpClients() }));
+// A page that shows a different set of MCP servers needing the person from the last run's
+// has the checks run again, so the status sentence follows what the page shows.
+ipcMain.handle('sb:mcpState', async () => {
+  const state = mcpWindowState({ registry: loadServers(), clients: await cachedMcpClients() });
+  attention.notice('mcp', JSON.stringify(mcpNeeds(state)));
+  return state;
+});
 
 /** The browse screen: the whole catalogue, filtered, with the categories to filter by. */
 ipcMain.handle('sb:mcpBrowse', async (_e, { query = '', category = '' } = {}) => mcpBrowseState({ registry: loadServers(), clients: await cachedMcpClients(), query, category }));
@@ -2397,17 +2470,44 @@ ipcMain.handle('sb:customizationsSyncRule', async (_e, { text = '', clients = []
 });
 // Rules from one source. State is a dry run, so opening the tab never writes anything;
 // saving a new list restarts the watcher on the new files and syncs straight away.
+// ipcMain.handle('sb:rulesState', async () => {
+//   const installedToolIds = await installedCustomizationToolIds();
+//   try {
+//     return { ...syncRules({ dryRun: true, installedToolIds }), last: lastRulesSync };
+//   } catch (e) {
+//     return { error: e.message, sources: loadRulesSources(), targets: [], last: lastRulesSync };
+//   }
+// });
+// The page's line and the status sentence read the same state (rulesState); a page that
+// shows a different answer from the last run's has the checks run again.
 ipcMain.handle('sb:rulesState', async () => {
-  const installedToolIds = await installedCustomizationToolIds();
+  const state = rulesState(await installedCustomizationToolIds());
+  attention.notice('rules', JSON.stringify(rulesNeeds(state)));
+  return state;
+});
+
+/** The shared rules as they stand, as a dry run that writes nothing. */
+function rulesState(installedToolIds) {
   try {
     return { ...syncRules({ dryRun: true, installedToolIds }), last: lastRulesSync };
   } catch (e) {
     return { error: e.message, sources: loadRulesSources(), targets: [], last: lastRulesSync };
   }
-});
+}
 
+// ipcMain.handle('sb:rulesSetSources', async (_e, sources = []) => {
+//   saveRulesSources(sources);
+//   return startRulesSync(await installedCustomizationToolIds());
+// });
+// An error core marked as holding a next step (core/command-text.js) is answered in the
+// window's words, so the window shows it in a message that stays rather than a toast.
 ipcMain.handle('sb:rulesSetSources', async (_e, sources = []) => {
-  saveRulesSources(sources);
+  try {
+    saveRulesSources(sources);
+  } catch (e) {
+    if (isMarked(e)) return windowFailure(e);
+    throw e;
+  }
   return startRulesSync(await installedCustomizationToolIds());
 });
 
@@ -2418,14 +2518,28 @@ ipcMain.handle('sb:rulesSync', async () => runRulesSync(await installedCustomiza
 ipcMain.handle('sb:rulesSetupPlan', async () => planRulesSetup({ installedToolIds: await installedCustomizationToolIds() }));
 
 // Skills from the shared AI folder (core/skills-sync.js). State is a dry run, as for rules.
+// ipcMain.handle('sb:skillsSyncState', async () => {
+//   const installedToolIds = await installedCustomizationToolIds();
+//   try {
+//     return { ...syncSkills({ dryRun: true, installedToolIds }), last: lastSkillsSync };
+//   } catch (e) {
+//     return { error: e.message, skills: [], targets: [], last: lastSkillsSync };
+//   }
+// });
 ipcMain.handle('sb:skillsSyncState', async () => {
-  const installedToolIds = await installedCustomizationToolIds();
+  const state = skillsState(await installedCustomizationToolIds());
+  attention.notice('skills', JSON.stringify(skillsNeeds(state)));
+  return state;
+});
+
+/** The shared skills as they stand, as a dry run that writes nothing. */
+function skillsState(installedToolIds) {
   try {
     return { ...syncSkills({ dryRun: true, installedToolIds }), last: lastSkillsSync };
   } catch (e) {
     return { error: e.message, skills: [], targets: [], last: lastSkillsSync };
   }
-});
+}
 
 ipcMain.handle('sb:skillsSync', async () => runSkillsSync(await installedCustomizationToolIds()));
 
@@ -2435,7 +2549,14 @@ ipcMain.handle('sb:skillsSync', async () => runSkillsSync(await installedCustomi
 ipcMain.handle('sb:rulesHistory', (_e, file) => listRuleVersions(String(file ?? '')));
 
 ipcMain.handle('sb:rulesRestore', async (_e, file, version) => {
-  const restored = restoreRuleVersion(String(file ?? ''), String(version ?? ''));
+  // const restored = restoreRuleVersion(String(file ?? ''), String(version ?? ''));
+  let restored;
+  try {
+    restored = restoreRuleVersion(String(file ?? ''), String(version ?? ''));
+  } catch (e) {
+    if (isMarked(e)) return windowFailure(e);
+    throw e;
+  }
   return { restored, ...startRulesSync(await installedCustomizationToolIds()) };
 });
 
@@ -2485,7 +2606,13 @@ ipcMain.handle('sb:rulesAddSource', async () => {
     filters: [{ name: 'Rule files', extensions: ['md', 'txt'] }, { name: 'All files', extensions: ['*'] }],
   });
   if (picked.canceled || !picked.filePaths[0]) return { ok: false, ...sharedFolderSnapshot() };
-  saveRulesSources([...loadRulesSources(), picked.filePaths[0]]);
+  // saveRulesSources([...loadRulesSources(), picked.filePaths[0]]);
+  try {
+    saveRulesSources([...loadRulesSources(), picked.filePaths[0]]);
+  } catch (e) {
+    if (isMarked(e)) return { ...sharedFolderSnapshot(), ...windowFailure(e) };
+    throw e;
+  }
   startRulesSync(await installedCustomizationToolIds());
   return { ok: true, ...sharedFolderSnapshot() };
 });

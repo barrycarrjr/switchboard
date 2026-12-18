@@ -133,4 +133,7 @@ contextBridge.exposeInMainWorld('sb', {
   onNavigate: (cb) => ipcRenderer.on('sb:navigate', (_e, hash) => cb(hash)),
   onWindowShown: (cb) => ipcRenderer.on('sb:windowShown', () => cb()),
   onEverydayChanged: (cb) => ipcRenderer.on('sb:everydayChanged', () => cb()),
+  // The status answer the tray and the Usage Monitor were just drawn from, for the window's
+  // sentence and Health dot (src/main.js refreshTray).
+  onStatus: (cb) => ipcRenderer.on('sb:statusChanged', (_e, status) => cb(status)),
 });

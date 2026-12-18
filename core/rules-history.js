@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { dataDir, ensureDir, writeJsonAtomic } from './paths.js';
 import { expandHome } from './shared-folder.js';
+import { commandError } from './command-text.js';
 
 /**
  * Rule file history.
@@ -133,7 +134,12 @@ function pickVersion(file, version, opts) {
   const v = String(version ?? '').trim();
   const byIndex = /^\d{1,3}$/.test(v) ? list[Number(v) - 1] : null;
   const hit = byIndex ?? list.find((x) => x.version === v);
-  if (!hit) throw new Error(`no saved version ${v || '(none given)'} of ${file}; list them with: switchboard rules history <file>`);
+  // if (!hit) throw new Error(`no saved version ${v || '(none given)'} of ${file}; list them with: switchboard rules history <file>`);
+  if (!hit) {
+    throw commandError(`no saved version ${v || '(none given)'} of ${file}; list them with: switchboard rules history <file>`, {
+      windowText: `That saved copy of ${file} is no longer there. Open its history again to see the copies kept.`,
+    });
+  }
   return hit.version;
 }
 

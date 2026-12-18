@@ -184,7 +184,17 @@ test('Show in the Usage Monitor opens Health with the check brought into view, a
   assert.deepEqual(p.navigationTarget('health?check=a%20b'), { place: 'health', id: 'a b' });
   p.navigateTo(busy.show.action.slice('open:'.length));
   assert.deepEqual(p.opened, ['health']);
+  // The check is waiting to be brought into view once Health has drawn, and is brought there.
+  assert.equal(p.vars().pendingCheck, 'cred-claude-work', 'Health opens with the check asked for');
+  const panel = makeNode('div');
+  const row = makeNode('div');
+  row.className = 'hc warn';
+  row.dataset.check = 'cred-claude-work';
+  panel.appendChild(row);
+  assert.equal(p.revealPendingCheck(panel), row);
+  assert.ok(row.scrolled && row.classList.contains('hc-shown'), 'and it is scrolled into view and marked');
   p.navigateTo('accounts');
   assert.deepEqual(p.opened, ['health', 'accounts']);
+  assert.equal(p.vars().pendingCheck, null, 'a tab alone brings no check into view');
   assert.ok(HTML.includes('\nsb.onNavigate((hash) => navigateTo(hash));\n'));
 });

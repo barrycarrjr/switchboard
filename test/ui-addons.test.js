@@ -288,7 +288,7 @@ test('the Add-ons row and page builders keep filled blue off anything repeated d
 const MCP_ROW = ['MARK', 'MCP_CHIP', 'mcpStillOn', 'mcpWhyNotAddable', 'mcpAddPayload', 'mcpRemoveQuestion', 'mcpDisableQuestion',
   'mcpClientNames', 'mcpError', 'mcpToggle', 'mcpChip', 'mcpProviderControl', 'mcpAddLineLevel', 'mcpAddResultBox',
   'mcpToolTicks', 'mcpAddToMyTools', 'mcpAddToOneTool', 'mcpOwnServerStart', 'mcpAddControl', 'mcpWhere', 'mcpDetailsItem',
-  'mcpOpenDetails', 'mcpActionsLabel', 'mcpRow'];
+  'mcpOpenDetails', 'mcpActionsLabel', 'mcpRowLevel', 'mcpRow'];
 const TWO = [{ id: 'claude', name: 'Claude Code', canRemove: true, available: true }, { id: 'codex', name: 'Codex', canRemove: true, available: true }];
 
 function mcpEnv(extra = {}) {
@@ -1373,7 +1373,8 @@ const SLICE_STYLE_RUNS = [
     // which would put this tick mark on a line of its own above the status words.
     '.prov.tool-card .tool-status .tick{display:inline;color:var(--ok);font-weight:700;margin-right:5px}',
     '.prov.tool-card .tool-status .good{color:var(--ok);font-weight:600}',
-    '.prov.tool-card .tool-status .warn{color:var(--warn)}',
+    // An update on offer is a step, in the accent; amber is kept for what needs the person.
+    '.prov.tool-card .tool-status .step{color:var(--accent)}',
     '.prov.tool-card .tool-status .btn{flex:0 0 auto}',
     '.tool-shelf .prov.tool-card{margin:0}',
     '.tool-shelf .panelnote{margin-top:4px}',

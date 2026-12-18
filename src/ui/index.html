@@ -150,7 +150,7 @@
   .lend-field{display:flex;align-items:center;gap:7px;margin-top:5px;font-size:.76rem;color:var(--ink)}
   .lend-field span{flex:0 0 auto;white-space:nowrap}
   .lend-field select{flex:1 1 auto;min-width:0;font:inherit;font-size:.78rem;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
-  .lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--warn)}
+  .lend-warn{margin-top:5px;font-size:.76rem;line-height:1.42;color:var(--accent)}
   .lend-act{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:3px;align-self:center}
   .lend-act .btn{min-height:32px;padding:4px 9px}
   .lend-act small{color:var(--muted);font-size:.7rem;line-height:1.2}
@@ -419,7 +419,7 @@
   .prov .pm .ext{color:var(--muted);cursor:pointer;font-size:.85em;margin-left:4px}
   .prov .pm .ext:hover{color:var(--accent)}
   .prov .pm span{color:var(--muted);font-size:.77rem;overflow-wrap:anywhere;word-break:break-word}
-  .chip{font-size:.7rem;font-weight:600;border-radius:99px;padding:1px 8px;margin:2px 0 2px 4px;background:var(--warn-bg);color:var(--warn);flex-shrink:0}
+  .chip{font-size:.7rem;font-weight:600;border-radius:99px;padding:1px 8px;margin:2px 0 2px 4px;background:var(--off-bg);color:var(--off);flex-shrink:0}
   /* Command-line tools. An installed tool is one full-width card: the buttons on the name's
      line, the status line under the name. A tool that is not installed uses the same card
      inside the folded row. */
@@ -437,7 +437,7 @@
   .prov.tool-card .tool-status-text{flex:1 1 auto;min-width:0}
   .prov.tool-card .tool-status .tick{display:inline;color:var(--ok);font-weight:700;margin-right:5px}
   .prov.tool-card .tool-status .good{color:var(--ok);font-weight:600}
-  .prov.tool-card .tool-status .warn{color:var(--warn)}
+  .prov.tool-card .tool-status .step{color:var(--accent)}
   .prov.tool-card .tool-status .btn{flex:0 0 auto}
   .tool-shelf .prov.tool-card{margin:0}
   .tool-shelf .panelnote{margin-top:4px}
@@ -739,7 +739,7 @@
      the Needs you colour. Quick confirmations still use the toast, which fades by itself. */
   .notices{flex:0 0 auto;display:flex;flex-direction:column;gap:6px;padding:8px 12px 0}
   .notices:empty{display:none}
-  .notice{display:flex;align-items:flex-start;flex-wrap:wrap;gap:6px 10px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--warn-fill);border-radius:8px;padding:8px 10px;font-size:.8rem;line-height:1.45}
+  .notice{display:flex;align-items:flex-start;flex-wrap:wrap;gap:6px 10px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:8px 10px;font-size:.8rem;line-height:1.45}
   .notice-text{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
   .notice-text code{display:block;font-family:Consolas,ui-monospace,monospace;font-size:.76rem;background:var(--subtle);border:1px solid var(--line);border-radius:5px;padding:4px 7px;margin-top:4px;overflow-wrap:anywhere;user-select:all}
   .notice-actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
@@ -1953,6 +1953,18 @@ function actionNote(text, { command = '', button = null } = {}) {
   return note;
 }
 
+/**
+ * Shows a failure the main process marked as a next step (core/command-text.js, an answer
+ * with `ok: false` and the window's words in `error`, and any command apart in `command`) in
+ * a message that stays until Dismiss. Returns whether it was one; anything else is left to
+ * the caller.
+ */
+function failureNote(r) {
+  if (!r || r.ok !== false || typeof r.error !== 'string' || !r.error) return false;
+  actionNote(r.error, { command: typeof r.command === 'string' ? r.command : '' });
+  return true;
+}
+
 /** Copy from a message under the tabs. On failure the line stays there to copy by hand. */
 async function copyNoteText(text) {
   try {
@@ -2118,7 +2130,10 @@ function accountBadge(p, a) {
 /** Sign in from the message after an account was added: the card's own scoped sign-in. */
 async function signInAdded(accountId) {
   try {
-    await sb.signin(accountId);
+    // await sb.signin(accountId);
+    // The same sign-in "+ Add account" starts, so a second account of a tool is asked what
+    // should happen when one runs out once it lands.
+    await sb.signin(accountId, { added: true });
   } catch (e) {
     toast('Could not open sign-in: ' + (e.message || e));
   }
@@ -2135,7 +2150,10 @@ async function addToolAccount(p) {
     // The tool's own sign-in line (loginHint) signs in the folder new terminals use, not the
     // account just added, and for some tools it is not even a command. So the message offers
     // the sign-in the card uses, scoped to this account's folder, instead of a line to copy.
-    if (r.ok) actionNote(`Added "${r.account.label}". If its folder is not signed in yet, sign it in now or later from its card.`, { button: { label: 'Sign in', run: () => signInAdded(r.account.id) } });
+    // if (r.ok) actionNote(`Added "${r.account.label}". If its folder is not signed in yet, sign it in now or later from its card.`, { button: { label: 'Sign in', run: () => signInAdded(r.account.id) } });
+    // A folder that is already signed in needs nothing more, so it is only told.
+    if (r.ok && r.signedIn === true) toast(`Added "${r.account.label}". Its folder is already signed in.`);
+    else if (r.ok) actionNote(r.signedIn === false ? `Added "${r.account.label}". Its folder is not signed in yet: sign it in now, or later from its card.` : `Added "${r.account.label}". If its folder is not signed in yet, sign it in now or later from its card.`, { button: { label: 'Sign in', run: () => signInAdded(r.account.id) } });
   } catch (e) {
     toast('Could not add that account: ' + (e.message || e));
   }
@@ -2452,7 +2470,11 @@ function accountCard(p, account, view) {
     if (!confirm(`Sign "${a.label}" out of ${p.name}? The account stays on Switchboard's list and its folder is never deleted.${consequence}`)) return;
     try {
       const result = await sb.signout(a.id);
-      toast(result.detail);
+      // toast(result.detail);
+      // A result core marked as holding a command (core/command-text.js) shows it on its own
+      // line with Copy, in a message that stays; anything else is a passing toast.
+      if (result && result.command) actionNote(result.windowDetail || result.detail, { command: result.command });
+      else toast(result.detail);
     } catch (e) {
       toast('Sign-out failed: ' + (e.message || e));
     }
@@ -3679,7 +3701,11 @@ function toolStatusView(tool, update, accountCount) {
   if (tool && tool.severalAccounts === true && n > 0) extra.push(n === 1 ? '1 account' : `${n} accounts`);
   if (update === undefined) return { state: 'checking', tone: 'muted', lead: 'Installed', parts: ['checking for updates…', ...extra] };
   if (update && update.updateAvailable === true) {
-    return { state: 'update', tone: 'warn', lead: update.latest ? `Installed, update available: ${update.latest}` : 'Installed, update available', parts: extra };
+    // return { state: 'update', tone: 'warn', lead: update.latest ? `Installed, update available: ${update.latest}` : 'Installed, update available', parts: extra };
+    // An update is a step on offer (its Update button), drawn in the accent like every
+    // step, not amber: amber means something needs you, and the status sentence does not
+    // count a tool's update (vendors ship them every few days).
+    return { state: 'update', tone: 'step', lead: update.latest ? `Installed, update available: ${update.latest}` : 'Installed, update available', parts: extra };
   }
   if (update && update.updateAvailable === false) return { state: 'current', tone: 'ok', lead: 'Installed, up to date', parts: extra };
   return { state: 'unknown', tone: 'muted', lead: 'Installed', parts: ['update status unknown', ...extra] };
@@ -3829,7 +3855,7 @@ function installedToolCard(t, chip) {
     const view = toolStatusView(t, update, count);
     const lead = view.tone === 'ok'
       ? `<span class="tick">&#10003;</span><span class="good">${esc(view.lead)}</span>`
-      : view.tone === 'warn' ? `<b class="warn">${esc(view.lead)}</b>` : esc(view.lead);
+      : view.tone === 'step' ? `<b class="step">${esc(view.lead)}</b>` : esc(view.lead);
     text.innerHTML = [lead, ...view.parts.map(esc)].join(' &middot; ');
     status.querySelector('.btn')?.remove();
     if (view.state === 'update') {
@@ -7234,6 +7260,8 @@ function sharedFolderAction(redraw) {
     if (button) button.disabled = true;
     try {
       const r = await work();
+      // A failure the main process marked as a next step stays on screen (failureNote).
+      if (failureNote(r)) return;
       const message = done ? done(r) : null;
       if (message) toast(message);
     } catch (e) {
@@ -8250,15 +8278,26 @@ function mcpActionsLabel(count) {
   return count + (count === 1 ? ' action' : ' actions');
 }
 
+/**
+ * The colour of one MCP server's row, as core decided it (core/mcp.js, mcpRowState), the
+ * same answer the status sentence counts: amber only for a server still on where it was
+ * switched off or waiting for a sign-in. A row that came without core's answer is grey.
+ */
+function mcpRowLevel(server) {
+  const level = server && server.row ? server.row.level : null;
+  return ['ok', 'warn', 'off', 'info'].includes(level) ? level : 'info';
+}
+
 function mcpRow(server, clients, onDone, opts) {
   opts = opts || {};
   const off = Boolean(server.disabled);
   const anyOn = clients.some((c) => !['off', 'unknown'].includes((server.state && server.state[c.id]) || 'off'));
-  const pending = clients.some((c) => server.state && server.state[c.id] === 'needs-auth');
+  // const pending = clients.some((c) => server.state && server.state[c.id] === 'needs-auth');
   const still = off ? mcpStillOn(server, clients) : [];
   // Switched off but running somewhere is a warning, not "off": greying it out would tell
   // someone it is quiet when a client is still loading it.
-  const level = still.length ? 'warn' : off ? 'off' : (server.caveat || pending) ? 'warn' : anyOn ? 'ok' : 'info';
+  // const level = still.length ? 'warn' : off ? 'off' : (server.caveat || pending) ? 'warn' : anyOn ? 'ok' : 'info';
+  const level = mcpRowLevel(server);
   const row = el('div', 'hc ' + level);
   // The mark is a switch on the active list, where there is something to switch. On the
   // browse list, and on a row no client has yet, it is what it has always been: a mark.
@@ -8864,7 +8903,7 @@ function rulesSetupBox(plan) {
       if (r && r.ok) {
         rulesSetupOpen = false;
         toast('Rule file added and synced to every tool.');
-      }
+      } else failureNote(r);
     } catch (e) {
       toast(mcpError(e));
     } finally {
@@ -9672,7 +9711,9 @@ const UPDATE_ERRORS = {
 function updateErrorNote(r) {
   const text = updateErrorText(r);
   const command = r.error === 'no-auth' || (r.error === 'rate-limited' && (r.ghError === 'no-gh' || r.ghError === 'no-auth')) ? 'gh auth login' : '';
-  return { text, command };
+  // A private source with no GitHub CLI has no command to give, but it is still a next step
+  // only the person can take (install it and sign in), so it stays until Dismiss too.
+  return { text, command, stays: Boolean(command) || r.error === 'no-gh' };
 }
 
 function updateErrorText(r) {
@@ -9738,7 +9779,8 @@ async function manualUpdateCheck() {
   // if (r.error) { toast(updateErrorText(r)); return; }
   if (r.error) {
     const note = updateErrorNote(r);
-    if (note.command) actionNote(note.text, { command: note.command });
+    // if (note.command) actionNote(note.text, { command: note.command });
+    if (note.stays) actionNote(note.text, { command: note.command });
     else toast(note.text);
     return;
   }
@@ -9811,6 +9853,9 @@ sb.onNavigate((hash) => navigateTo(hash));
 // The main process says when the window is shown. The first show fires no visibility event,
 // so this is what fills the dot in when the window is opened from the tray.
 if (sb.onWindowShown) sb.onWindowShown(() => refreshHealthDot());
+// Whenever the tray and the Usage Monitor are redrawn from a new answer, the main process
+// hands the window that answer too, so the sentence and the Health dot never lag behind them.
+if (sb.onStatus) sb.onStatus((r) => drawStatus(r));
 renderAccounts();
 // The status sentence from what is already known, at once and without running the checks;
 // the Health dot's check below brings it up to date.

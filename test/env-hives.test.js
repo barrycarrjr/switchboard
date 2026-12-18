@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRegValues, readEnvironmentHives, readUserEnv, readMachineEnv } from '../core/env.js';
+import { parseRegValues, readEnvironmentHives, readUserEnv, readMachineEnv, __testing as envTesting } from '../core/env.js';
 import { runChecksWithoutBlocking } from '../core/doctor.js';
 
 /**
@@ -15,6 +15,7 @@ const HKCU_OUT = [
   'HKEY_CURRENT_USER\\Environment',
   '    Path    REG_EXPAND_SZ    %USERPROFILE%\\bin;C:\\tools',
   '    ANTHROPIC_API_KEY    REG_SZ    placeholder',
+  '    SB_HIVE_TEST_ONLY    REG_SZ    from-the-listing',
   '    Empty Value    REG_SZ    ',
   '    Count    REG_DWORD    0x1',
   '    (Default)    REG_SZ    ignored',
@@ -29,7 +30,7 @@ test('every string value of a hive is read from one listing, by name in any case
   assert.equal(values.get('empty value'), '');
   assert.equal(values.has('count'), false, 'a number is not a string value, as a single reading leaves it out');
   assert.equal(values.has('(default)'), false);
-  assert.equal(values.size, 3);
+  assert.equal(values.size, 4);
 });
 
 test('both hives are read at once without blocking, and single readings are then answered from memory', async () => {
@@ -37,7 +38,7 @@ test('both hives are read at once without blocking, and single readings are then
   const run = async (file, args, options) => {
     runs.push([file, ...args]);
     assert.equal(options.windowsHide, true);
-    return { stdout: args[1].startsWith('HKCU') ? HKCU_OUT : '\r\nHKEY_LOCAL_MACHINE\\x\r\n    ComSpec    REG_EXPAND_SZ    cmd.exe\r\n' };
+    return { stdout: args[1].startsWith('HKCU') ? HKCU_OUT : '\r\nHKEY_LOCAL_MACHINE\\x\r\n    ComSpec    REG_EXPAND_SZ    cmd.exe\r\n    SB_HIVE_TEST_MACHINE    REG_SZ    machine-listing\r\n' };
   };
   const env = await readEnvironmentHives({ run, platform: 'win32' });
   assert.deepEqual(runs.map((r) => r.slice(0, 2)), [['reg', 'query'], ['reg', 'query']], 'two processes, one per hive');
@@ -45,10 +46,13 @@ test('both hives are read at once without blocking, and single readings are then
   assert.equal(env.machine('COMSPEC'), 'cmd.exe');
   assert.equal(env.user('NOT_SET'), null);
   if (process.platform === 'win32') {
-    // The real `reg` here is a stand-in that answers nothing, so a value only comes back if
-    // it was answered from the reading just taken, not from a process of its own.
-    assert.equal(readUserEnv('ANTHROPIC_API_KEY'), 'placeholder');
-    assert.equal(readMachineEnv('ComSpec'), 'cmd.exe');
+    // A value only comes back if it was answered from the reading just taken, not from a
+    // process of its own. The names asked are ones no real registry holds, so should the
+    // reading ever have expired, a real `reg` answers nothing and nothing real is printed.
+    // assert.equal(readUserEnv('ANTHROPIC_API_KEY'), 'placeholder');
+    // assert.equal(readMachineEnv('ComSpec'), 'cmd.exe');
+    assert.equal(readUserEnv('SB_HIVE_TEST_ONLY'), 'from-the-listing');
+    assert.equal(readMachineEnv('SB_HIVE_TEST_MACHINE'), 'machine-listing');
   }
   // A second step of the same pass takes the reading as it is.
   await readEnvironmentHives({ run, platform: 'win32', freshFor: 10_000 });
@@ -73,4 +77,38 @@ test('the checks take the registry from that reading, read before anything else 
   });
   assert.equal(order[0], 'registry');
   assert.ok(checks.some((c) => c.id === 'billing-override-ANTHROPIC_API_KEY' && c.level === 'bad'), 'the key found in the reading is reported');
+});
+
+test('two parts of one pass asking together share one listing per hive', async () => {
+  let runs = 0;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const run = async () => { runs += 1; await gate; return { stdout: HKCU_OUT }; };
+  const both = Promise.all([readEnvironmentHives({ run, platform: 'win32' }), readEnvironmentHives({ run, platform: 'win32' })]);
+  release();
+  const [a, b] = await both;
+  assert.equal(runs, 2, 'one process per hive, not four');
+  assert.equal(a.user('SB_HIVE_TEST_ONLY'), b.user('SB_HIVE_TEST_ONLY'));
+});
+
+test('a listing is given a time limit, so a reg that never answers cannot hold the pass for good', async () => {
+  const limits = [];
+  const env = await readEnvironmentHives({ run: async (_f, _a, options) => { limits.push(options.timeout); throw new Error('timed out'); }, platform: 'win32' });
+  assert.ok(limits.length === 2 && limits.every((t) => Number.isFinite(t) && t > 0 && t <= 30_000), `a limit on each listing (${limits})`);
+  assert.equal(env.user('Path'), null, 'no answer in time counts as nothing listed');
+});
+
+test('a listing that started before a variable was written is not kept as fresh', { skip: process.platform !== 'win32' }, async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const before = '\r\nHKEY_CURRENT_USER\\Environment\r\n    SB_HIVE_TEST_SWITCH    REG_SZ    old-folder\r\n';
+  const pass = readEnvironmentHives({ run: async () => { await gate; return { stdout: before }; }, platform: 'win32' });
+  // A switch writes the variable while the listing is still running. Writing is never done
+  // from a test (it would change the real environment), so the step every write takes first,
+  // forgetting what was read, stands in for it.
+  envTesting.forgetReadings();
+  release();
+  const env = await pass;
+  assert.equal(env.user('SB_HIVE_TEST_SWITCH'), 'old-folder', 'the pass that asked still gets its own reading');
+  assert.notEqual(readUserEnv('SB_HIVE_TEST_SWITCH'), 'old-folder', 'but a later single reading is not answered from it');
 });

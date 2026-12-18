@@ -82,7 +82,8 @@ test('a card is green and up to date only when the update check really answered 
   const waiting = toolStatusView(claude, { updateAvailable: true, latest: '2.1.400' }, 1);
   assert.equal(waiting.state, 'update');
   assert.equal(waiting.lead, 'Installed, update available: 2.1.400');
-  assert.equal(waiting.tone, 'warn');
+  // assert.equal(waiting.tone, 'warn');
+  assert.equal(waiting.tone, 'step', 'an update on offer is a step, drawn in the accent, never amber');
 
   const checking = toolStatusView(claude, undefined, 1);
   assert.equal(checking.state, 'checking', 'before the check answers nothing is claimed');

@@ -712,7 +712,10 @@ export function trayFlyoutModel({
       : followsLanes
         ? (byReset ? 'soonest weekly reset first' : 'set by the switching list')
         : 'chosen by hand';
-    const activeAcct = mine.find((a) => a.id === activeIds[provider.id]) ?? mine[0] ?? null;
+    // const activeAcct = mine.find((a) => a.id === activeIds[provider.id]) ?? mine[0] ?? null;
+    // Only the account new terminals really use is named as theirs. With none of these
+    // accounts in use (the folder new terminals use is not one of them), none is named.
+    const activeAcct = mine.find((a) => a.id === activeIds[provider.id]) ?? null;
     const pluralAcct = `${mine.length} account${mine.length === 1 ? '' : 's'}`;
     const summary = activeAcct
       ? `New terminals use: ${activeAcct.label}${followsLanes ? (byReset ? ', picked by soonest weekly reset' : ', set by the switching list') : ''} \u00b7 ${pluralAcct}`
@@ -754,7 +757,8 @@ export function trayFlyoutModel({
     };
 
     const onList = new Set((Array.isArray(lanes) ? lanes : []).filter((l) => l?.harness === provider.id).map((l) => l.accountId));
-    const listed = mine.filter((a) => onList.has(a.id));
+    // const listed = mine.filter((a) => onList.has(a.id));
+    const words = orderWords({ accounts: mine, listedIds: [...onList], currentId: activeIds[provider.id] ?? null, followsLanes });
     const items = mine.map((account, index) => {
       const isCurrent = activeIds[provider.id] === account.id;
       const snapshot = quotas[account.id] ?? null;
@@ -791,7 +795,10 @@ export function trayFlyoutModel({
         // order: orderWord(mine.filter((a) => a.id !== activeIds[provider.id]).indexOf(account), { followsLanes, count: mine.length, current: isCurrent, hasCurrent: mine.some((a) => a.id === activeIds[provider.id]) }),
         // Only the accounts on the switching list are in the order Switchboard moves between:
         // the others are listed after them but never moved to, so they get no word.
-        order: orderWord(listed.filter((a) => a.id !== activeIds[provider.id]).indexOf(account), { followsLanes, count: listed.length, current: isCurrent, hasCurrent: listed.some((a) => a.id === activeIds[provider.id]) }),
+        // order: orderWord(listed.filter((a) => a.id !== activeIds[provider.id]).indexOf(account), { followsLanes, count: listed.length, current: isCurrent, hasCurrent: listed.some((a) => a.id === activeIds[provider.id]) }),
+        // One function decides every card's word for the tool (orderWords), so only the
+        // account new terminals really use is marked as theirs, on the switching list or not.
+        order: words.get(account.id) ?? null,
         active: isCurrent,
         badge,
         badgeTone,
@@ -887,20 +894,42 @@ export function noteChipOf(note) {
   return { noteChip: note, noteTone: stateTone('usage-unknown') };
 }
 
+// /**
+//  * The word at the right end of an account card in the Usage Monitor: where the account
+//  * stands in the order Switchboard would use them. Shown only while "Switch automatically"
+//  * is on and the tool is on the switching list (`followsLanes`), only for an account that has
+//  * a row on that list, and only when more than one of the tool's accounts does, because
+//  * otherwise there is no order to tell (the caller passes `place` and `count` among the
+//  * listed accounts, and -1 for one that is not listed). The account new
+//  * terminals use already says NEW TERMINALS on its card, so it gets no word, and the others
+//  * read "next", then "then", in order (`place` counts only them). With no account marked,
+//  * the first reads "new terminals".
+//  */
+// export function orderWord(place, { followsLanes = false, count = 0, current = false, hasCurrent = false } = {}) {
+//   if (!followsLanes || count < 2 || current || place < 0) return null;
+//   const words = hasCurrent ? ['next'] : ['new terminals', 'next'];
+//   return words[place] ?? 'then';
+// }
 /**
- * The word at the right end of an account card in the Usage Monitor: where the account
- * stands in the order Switchboard would use them. Shown only while "Switch automatically"
- * is on and the tool is on the switching list (`followsLanes`), only for an account that has
- * a row on that list, and only when more than one of the tool's accounts does, because
- * otherwise there is no order to tell (the caller passes `place` and `count` among the
- * listed accounts, and -1 for one that is not listed). The account new
- * terminals use already says NEW TERMINALS on its card, so it gets no word, and the others
- * read "next", then "then", in order (`place` counts only them). With no account marked,
- * the first reads "new terminals".
+ * The word at the right end of each account card in the Usage Monitor: where the account
+ * stands in the order Switchboard would move new terminals through. Decided here for all of
+ * a tool's accounts at once, so exactly one account is ever marked as the one new terminals
+ * use: the account they really use (`currentId`), which says NEW TERMINALS on its badge and
+ * so gets no word here, whether or not it is on the switching list. The accounts on the
+ * switching list after it read "next", then "then", in `accounts`' order (the order
+ * Switchboard would use them). Nothing is said unless "Switch automatically" is on and the
+ * tool is on the switching list (`followsLanes`), and an account that is not on the list
+ * gets no word, because Switchboard never moves to it. With no account in use (the folder
+ * new terminals use is none of these), none is called the one new terminals use either.
+ *
+ * Returns a Map from account id to its word, or null for no word.
  */
-export function orderWord(place, { followsLanes = false, count = 0, current = false, hasCurrent = false } = {}) {
-  if (!followsLanes || count < 2 || current || place < 0) return null;
-  const words = hasCurrent ? ['next'] : ['new terminals', 'next'];
-  return words[place] ?? 'then';
+export function orderWords({ accounts = [], listedIds = [], currentId = null, followsLanes = false } = {}) {
+  const words = new Map((Array.isArray(accounts) ? accounts : []).map((a) => [a.id, null]));
+  if (!followsLanes) return words;
+  const listed = new Set(listedIds);
+  const after = [...words.keys()].filter((id) => listed.has(id) && id !== currentId);
+  after.forEach((id, i) => words.set(id, i === 0 ? 'next' : 'then'));
+  return words;
 }
 

@@ -288,7 +288,7 @@ function paintMonitor(model) {
   const byId = Object.fromEntries(['shell', 'watchLink', 'btnPin', 'btnMax', 'maxIcon', 'btnDock', 'footNote', 'body'].map((id) => [id, make(id === 'watchLink' ? 'button' : 'div', id)]));
   const document = { createElement: (tag) => make(tag), createTextNode: (text) => Object.assign(make('#text'), { _html: String(text) }), getElementById: (id) => byId[id] ?? null, querySelector: () => null };
   const sb = { trayFlyoutState: async () => model, flyoutAction: (action) => { (paintMonitor.actions ||= []).push(action); } };
-  const names = ['esc', 'defaultRowWeight', 'barTone', 'formatResetInfo', 'renderMeter', 'toneClass', 'badgeNode', 'noteChipNode', 'footNoteText', 'statusLineNode', 'paint'];
+  const names = ['esc', 'defaultRowWeight', 'barTone', 'formatResetInfo', 'renderMeter', 'toneClass', 'badgeNode', 'noteChipNode', 'footNoteText', 'statusLineNode', 'statusShown', 'keptStatusLine', 'paint'];
   const src = `${names.map((n) => lift(n, MONITOR)).join('\n')}\nreturn paint();`;
   const standIns = {
     hideAccountHover: () => {},

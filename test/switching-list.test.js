@@ -8,7 +8,7 @@ import { tempDir } from '../test-support/tempdir.js';
 import { addLane, resolveAllAccounts } from '../core/lane-admin.js';
 import {
   ADD_TO_LIST, BILLING_CHOICES, PUT_ON_LIST, REMOVE_ROW_CONFIRM, SWITCHING_LIST_EMPTY, SWITCHING_LIST_FOOT, SWITCHING_LIST_LEAD,
-  accountsOffList, putAccountsOnList, putOnListFromWindow, readWhen, resetWhen, switchingListView, toolSummaries, toolSummary,
+  accountsOffList, putAccountsOnList, putOnListFromWindow, readWhen, resetWhen, switchingListNeeds, switchingListView, toolSummaries, toolSummary,
 } from '../core/switching-list.js';
 import { accountCardView } from '../core/account-cards.js';
 import { ANTIGRAVITY_NO_CLI_NOTE, USAGE_NOT_REPORTED, usageReadings, usageReporting } from '../core/usage-reading.js';
@@ -548,4 +548,45 @@ test('every tool gets its line, from its own accounts', () => {
   assert.deepEqual(Object.keys(lines), ['claude', 'codex']);
   assert.equal(lines.claude.text, 'New terminals use: Work. There is no other account to switch to.');
   assert.equal(lines.codex.text, 'New terminals use: Work. There is no other account to switch to.');
+});
+
+test('every amber row the Switching list draws is counted once by the status sentence, with or without a health check', () => {
+  // One row of every kind that can be amber or red. A presence tool (here Copilot CLI) and
+  // Antigravity are on the list without being one of Switchboard's own accounts, so no
+  // health check names them; Switchboard's own signed-out account is named by its check.
+  const copilot = { id: 'copilot', provider: 'copilot', label: 'Copilot CLI', singleSignIn: true, login: { signedIn: false, level: 'warn', detail: 'CLI installed' } };
+  const renewing = { ...personal, login: { signedIn: true, level: 'warn', detail: 'Login expires in 3 days' } };
+  const out = { ...main, login: signedOut };
+  const spare = { id: 'claude-spare', provider: 'claude', label: 'Spare', home: 'D:\\s', login: signedIn };
+  const payOut = { id: 'claude-pay', provider: 'claude', label: 'Pay', home: 'D:\\pay', login: signedOut };
+  const registered = [work, renewing, out, spare, payOut];
+  const laneAccounts = [...registered, copilot];
+  const lanes = [
+    L1,
+    lane('lane-renew', 'claude-personal', 'claude', 'anthropic'),
+    lane('lane-out', 'codex-main', 'codex', 'openai'),
+    lane('lane-copilot', 'copilot', 'copilot', 'github'),
+    lane('lane-gone', 'claude-gone', 'claude', 'anthropic'),
+    lane('lane-metered', 'claude-spare', 'claude', 'anthropic', 'metered'),
+    lane('lane-pay-out', 'claude-pay', 'claude', 'anthropic', 'metered'),
+  ];
+  const settings = { lanes, quotaWatch: 'auto', laneTokens: { 'lane-1': APPROVED } };
+  const view = switchingListView({ settings, accounts: registered, laneAccounts, quotas: {}, activeIds: { claude: 'claude-work' }, toolNames: TOOL_NAMES, now: NOW, format: FORMAT, identityOf });
+  const needs = switchingListNeeds({ settings, accounts: laneAccounts, registered });
+  const counted = new Map(needs.map((n) => [n.id.replace(/^lane-(gone|budget|signed-out)-/, ''), n]));
+  const state = Object.fromEntries(view.rows.map((r) => [r.id, r.state]));
+  assert.deepEqual(state['lane-renew'], { tone: 'warn', text: 'Needs a new sign-in', action: { kind: 'signin', label: 'Sign in again' } }, 'the same state, words and colour as its card');
+  assert.equal(state['lane-copilot'].text, 'Not signed in');
+  assert.equal(state['lane-pay-out'].text, 'Not signed in', 'a pay per use row that is signed out says only that');
+  // A sign-in on one of Switchboard's own accounts is named by its health check.
+  const byCheck = new Set(['lane-renew', 'lane-out', 'lane-pay-out']);
+  for (const row of view.rows) {
+    const amber = row.state.tone === 'warn' || row.state.tone === 'bad';
+    if (!amber) continue;
+    if (byCheck.has(row.id)) assert.equal(counted.has(row.id), false, `${row.id} is counted by its health check, not twice`);
+    else assert.ok(counted.has(row.id), `${row.id} (${row.state.text}) is counted`);
+  }
+  assert.deepEqual(needs.map((n) => n.id).sort(), ['lane-budget-lane-metered', 'lane-gone-lane-gone', 'lane-signed-out-lane-copilot']);
+  assert.equal(counted.get('lane-copilot').title, 'Copilot CLI on the switching list is not signed in');
+  assert.ok(needs.every((n) => n.place === 'lanes' && n.level === 'warn'));
 });

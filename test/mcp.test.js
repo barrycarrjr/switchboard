@@ -52,6 +52,8 @@ import {
   addFailureReason,
   addServerToTools,
   mcpWindowState,
+  mcpRowState,
+  mcpNeeds,
   mcpBrowseState,
   unreadableConfigLines,
   withUnknownTools,
@@ -2222,6 +2224,11 @@ test('the MCP servers page is sent each server with the reasons its tools cannot
   assert.deepEqual(state.unreadable, []);
   const failing = mcpWindowState({ registry: { servers: [] }, clients: HERE, sync: () => { throw new Error('a list is locked'); }, read: noReads });
   assert.deepEqual(failing.servers, [], 'a share that fails does not stop the page');
+  // Each row carries its colour from core (mcpRowState), the one the status sentence counts;
+  // a catalogue caveat does not make it amber.
+  assert.deepEqual(row.row, mcpRowState(row, HERE.filter((c) => c.available).map((c) => c.id)));
+  assert.notEqual(row.row.level, 'warn', 'a server with only a caveat is not amber');
+  assert.deepEqual(mcpNeeds(state), []);
 });
 
 test('a tool whose list could not be read shows as not known on each row of both MCP pages, and the command line\'s rows are as before', () => {
@@ -2330,7 +2337,9 @@ test('Add to my tools tries only the tools here, and a chosen id that is not one
 test('each MCP bridge handler is one line that hands its work to core', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const main = withoutComments(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8'));
-  assert.match(main, /ipcMain\.handle\('sb:mcpState', async \(\) => mcpWindowState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\) \}\)\);/);
+  // The state is core's; the handler also notes which servers need the person, so the status
+  // sentence follows what the page shows (core/attention.js).
+  assert.match(main, /ipcMain\.handle\('sb:mcpState', async \(\) => \{\n\s+const state = mcpWindowState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\) \}\);\n\s+attention\.notice\('mcp', JSON\.stringify\(mcpNeeds\(state\)\)\);\n\s+return state;\n\}\);/);
   assert.match(main, /ipcMain\.handle\('sb:mcpBrowse', async \(_e, \{ query = '', category = '' \} = \{\}\) => mcpBrowseState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\), query, category \}\)\);/);
   assert.match(main, /ipcMain\.handle\('sb:mcpAddToTools', async \(_e, name, clientIds = null\) => addServerToTools\(resolveServer\(name\), await cachedMcpClients\(\), clientIds\)\);/, 'the window adds with Switchboard\'s own environment, as the command line does');
   assert.match(main, /ipcMain\.handle\('sb:mcpRegister', \(_e, clientId, name\) => registerAndConfirm\(clientId, resolveServer\(name\)\)\);/);

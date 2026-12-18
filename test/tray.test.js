@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseAntigravityUsage } from '../core/quota.js';
 import { withoutComments } from '../test-support/code-only.js';
 import { statusView } from '../core/attention.js';
-import { colorDotBitmap, orderWord, trayModel, trayWarnings, trayWarningNeeds, trayTooltip, trayFlyoutModel, accountNote, accountUsage, noteSaysOut, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
+import { colorDotBitmap, orderWords, trayModel, trayWarnings, trayWarningNeeds, trayTooltip, trayFlyoutModel, accountNote, accountUsage, noteSaysOut, whenBack, WATCH_MODES, TOOLTIP_LIMIT, antigravityMenuUsage, antigravityTooltipLines, parseAntigravityWindows } from '../core/tray.js';
 
 /**
  * The tray menu is the part of Switchboard most people see most days, and until the rows
@@ -893,9 +893,10 @@ test('an account card in the Usage Monitor says where it stands in words, only w
   assert.deepEqual(words('auto', LANES), { claude: [null, 'next'], codex: [null] }, 'NEW TERMINALS already says it for the first; one Codex account shows nothing');
   assert.deepEqual(words('notify', LANES), { claude: [null, null], codex: [null] }, 'not on Switch automatically');
   assert.deepEqual(words('auto', []), { claude: [null, null], codex: [null] }, 'not on the switching list');
-  assert.deepEqual(words('auto', LANES, {}), { claude: ['new terminals', 'next'], codex: [null] }, 'with no account marked, the first is the one new terminals get');
-  assert.equal(orderWord(2, { followsLanes: true, count: 4, hasCurrent: true }), 'then');
-  assert.equal(orderWord(0, { followsLanes: true, count: 1 }), null);
+  assert.deepEqual(words('auto', LANES, {}), { claude: ['next', 'then'], codex: [null] }, 'with no account in use, none is called the one new terminals use');
+  const decided = (o) => Object.fromEntries(orderWords(o));
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }], listedIds: ['a', 'b', 'c', 'd'], currentId: 'a', followsLanes: true }), { a: null, b: 'next', c: 'then', d: 'then' });
+  assert.deepEqual(decided({ accounts: [{ id: 'a' }], listedIds: ['a'], currentId: 'a', followsLanes: true }), { a: null });
 });
 
 test('"next" and "then" go only to accounts on the switching list, never to one Switchboard does not move to', () => {
@@ -913,6 +914,37 @@ test('"next" and "then" go only to accounts on the switching list, never to one 
   assert.deepEqual(words([lane('l1', 'work')]), { work: null, personal: null, spare: null }, 'only Work is on the list, so there is no order to tell');
   assert.deepEqual(words([lane('l1', 'work'), lane('l2', 'personal')]), { work: null, personal: 'next', spare: null }, 'Spare is off the list and is never moved to');
   assert.deepEqual(words([lane('l1', 'work'), lane('l2', 'personal'), lane('l3', 'spare')]), { work: null, personal: 'next', spare: 'then' });
+});
+
+test('only the account new terminals really use is marked as theirs, whether or not it is on the switching list', () => {
+  const accounts = [
+    { id: 'work', provider: 'claude', label: 'Work' },
+    { id: 'personal', provider: 'claude', label: 'Personal' },
+    { id: 'spare', provider: 'claude', label: 'Spare' },
+  ];
+  const lane = (id, accountId) => ({ id, harness: 'claude', provider: 'anthropic', accountId, billing: 'subscription' });
+  const cards = (lanes, signedIn = { work: true, personal: true, spare: true }) => {
+    const flyout = trayFlyoutModel({ providers: [PROVIDERS[0]], accounts, activeIds: { claude: 'work' }, lanes, signedIn, watchMode: 'auto', now: NOW });
+    const group = flyout.providers[0];
+    return { group, marks: Object.fromEntries(group.accounts.map((a) => [a.id, [a.badge, a.order]])) };
+  };
+  const newTerminals = (marks) => Object.entries(marks).filter(([, [badge, order]]) => badge === 'NEW TERMINALS' || order === 'new terminals').map(([id]) => id);
+  // Work is in use and on the list.
+  const on = cards([lane('l1', 'work'), lane('l2', 'personal'), lane('l3', 'spare')]);
+  assert.deepEqual(newTerminals(on.marks), ['work']);
+  assert.deepEqual(on.marks.personal[1], 'next');
+  // Work is in use but not on the list: it alone is still the one new terminals use, and
+  // the listed accounts read "next" and "then".
+  const off = cards([lane('l2', 'personal'), lane('l3', 'spare')]);
+  assert.deepEqual(newTerminals(off.marks), ['work']);
+  assert.deepEqual([off.marks.personal[1], off.marks.spare[1], off.marks.work[1]], ['next', 'then', null]);
+  assert.match(off.group.summary, /^New terminals use: Work/);
+  const signedOut = cards([lane('l2', 'personal'), lane('l3', 'spare')], { work: true, personal: false, spare: false });
+  assert.deepEqual(newTerminals(signedOut.marks), ['work']);
+  // With none of the accounts in use, none is named as the one new terminals use.
+  const none = trayFlyoutModel({ providers: [PROVIDERS[0]], accounts, activeIds: {}, lanes: [lane('l2', 'personal'), lane('l3', 'spare')], signedIn: { work: true, personal: true, spare: true }, watchMode: 'auto', now: NOW });
+  assert.deepEqual(newTerminals(Object.fromEntries(none.providers[0].accounts.map((a) => [a.id, [a.badge, a.order]]))), []);
+  assert.doesNotMatch(none.providers[0].summary, /New terminals use/);
 });
 
 test('a signed-out account reads "Not signed in" in amber in the Usage Monitor, as its card does', () => {
@@ -934,6 +966,9 @@ test('the warnings the Usage Monitor draws in amber are things that need the per
   const facts = { accounts: [], overrideBlocking: true, strandedProviders: ['Codex'], update: 'v9.9.9' };
   assert.deepEqual(trayWarningNeeds(facts).map((n) => [n.id, n.place]), [['no-accounts', 'accounts'], ['override-blocking', 'health'], ['stranded-Codex', 'accounts'], ['update', 'about']]);
   assert.deepEqual(trayWarningNeeds(facts, { checksKnown: true }).map((n) => n.id), ['no-accounts', 'stranded-Codex', 'update'], 'a blocking sign-in setting is a health check of its own once the checks have run');
-  assert.deepEqual(trayWarnings(facts).map((w) => w.label), trayWarningNeeds(facts).map((n, i) => trayWarnings(facts)[i].label), 'the same warnings, in the same order');
+  // assert.deepEqual(trayWarnings(facts).map((w) => w.label), trayWarningNeeds(facts).map((n, i) => trayWarnings(facts)[i].label), 'the same warnings, in the same order');
+  // Each amber warning the Usage Monitor draws has its counted item, in the same order.
+  assert.equal(trayWarnings(facts).length, trayWarningNeeds(facts).length, 'one counted item per warning');
+  assert.deepEqual(trayWarnings(facts).map((w) => w.action), trayWarningNeeds(facts).map((n) => `open:${n.place}`), 'the same warnings, in the same order, each Show going where its warning goes');
   assert.ok(trayWarningNeeds(facts).every((n) => n.level === 'warn' && n.title));
 });

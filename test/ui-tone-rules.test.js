@@ -1,0 +1,307 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pageText, scriptOf, styleOf } from '../test-support/stylesheet.js';
+import { lift } from '../test-support/fake-page.js';
+import { accountBadge, requestState, stateTone, TONES } from '../core/state-tones.js';
+import { noteChipOf } from '../core/tray.js';
+import { mcpNeeds, mcpRowState } from '../core/mcp.js';
+import { rulesNeeds } from '../core/rules-sync.js';
+import { skillsNeeds } from '../core/skills-sync.js';
+
+/**
+ * Amber means something needs the person, and the status sentence says "Nothing needs you"
+ * only when nothing the window or the Usage Monitor draws in amber or red is left uncounted.
+ * No test can draw the pages, so every stylesheet rule that paints with a state colour
+ * (--ok, --warn, --bad, or --tone, which those set) is listed here whole, with what it draws
+ * and why that is counted or not. A rule added, changed or with a selector dropped fails
+ * until it is looked at and listed; a rule listed as counted names the core function that
+ * counts it. The two pages' own state colours come from core's tones (core/state-tones.js).
+ */
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** One rule as one line: no comments, single spaces, none around punctuation. */
+const norm = (t) => t.replace(/\s+/g, ' ').replace(/\s*([{};:,>])\s*/g, '$1').replace(/;}/g, '}').trim();
+
+/** Every rule of a page's stylesheet that paints with a state colour, as one line each. */
+function stateColourRules(page) {
+  const css = styleOf(pageText(page));
+  const rules = [];
+  let depth = 0;
+  let buf = '';
+  for (const ch of css) {
+    buf += ch;
+    if (ch === '{') depth += 1;
+    if (ch === '}') {
+      depth -= 1;
+      if (depth <= 1) { rules.push(buf); buf = ''; }
+    }
+  }
+  return rules.map((r) => norm(r).replace(/^@media[^{]*\{/, '')).filter((t) => /var\(--(ok|warn|bad|tone)\b/.test(t) && !/^(:root|html)/.test(t));
+}
+
+// What each kind of rule is, and why it is or is not counted by the status sentence.
+const KINDS = {
+  'tone-class': 'sets the state colour for a class (core/state-tones.js) and draws nothing itself',
+  green: 'green only: a state that is fine needs nothing',
+  grey: 'grey only: off, or a note, which needs nothing',
+  counted: 'amber or red that the status sentence counts (`by` names the core functions)',
+  sentence: 'the status sentence and the Health dot themselves',
+  'not-a-state': 'a hover, a highlight or a step, not a state',
+  usage: 'usage nearing or at a limit, or a reading that failed: shown on each account, not counted (core/attention.js)',
+  'service-status': 'a vendor\'s own service status on Health: not counted (core/attention.js)',
+  history: 'Recent activity, the record of requests already answered: not counted (core/attention.js)',
+  'just-done': 'the answer to something the person just did, shown once where they did it; what lasts is counted where it lasts',
+  unused: 'nothing in the page draws it (`absent` is the class the script never sets)',
+};
+
+const WINDOW_RULES = [
+  ['.ok,.good{--tone:var(--ok);--tone-bg:var(--ok-bg);--tone-fill:var(--ok-fill)}', 'tone-class'],
+  ['.warn{--tone:var(--warn);--tone-bg:var(--warn-bg);--tone-fill:var(--warn-fill)}', 'tone-class'],
+  ['.bad,.err,.hot,.failed{--tone:var(--bad);--tone-bg:var(--bad-bg);--tone-fill:var(--bad-fill)}', 'tone-class'],
+  ['.step-mark.done{background:var(--ok-bg);color:var(--ok)}', 'green'],
+  ['.tab-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn-fill);margin-left:5px;vertical-align:middle;position:relative;top:-1px}', 'sentence'],
+  ['.status-line i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto;margin-top:.42em}', 'sentence'],
+  ['.hc.hc-shown{outline:2px solid var(--warn-fill);outline-offset:2px;border-radius:6px}', 'not-a-state'],
+  ['.badge{font-size:.72rem;font-weight:700;border-radius:99px;padding:2px 9px;background:var(--ok-bg);color:var(--ok)}', 'green'],
+  ['.btn.ghost:hover{color:var(--bad)}', 'not-a-state'],
+  // An MCP server's chip for one tool: "On, not signed in yet" or "Still on there".
+  ['.btn.pending{border-color:var(--warn);color:var(--warn);background:var(--warn-bg)}', 'counted', ['mcp.js:mcpNeeds']],
+  ['.bar.warn i,.bar.hot i{background:var(--tone-fill)}', 'usage'],
+  ['.qnote.needsauth{color:var(--warn);background:var(--warn-bg);border-radius:6px;padding:5px 8px;margin-top:8px}', 'unused', null, /needsauth/],
+  ['.qnote.needsauth .loginstate{color:var(--warn)}', 'unused', null, /needsauth/],
+  ['.default-badge.out-badge{background:var(--bad-bg);color:var(--bad)}', 'unused', null, /out-badge/],
+  // NEARLY AT LIMIT and LIMIT REACHED beside an account's name, in core's tones.
+  ['.default-badge.ok,.default-badge.warn,.default-badge.bad,.default-badge.off{background:var(--tone-bg);color:var(--tone)}', 'usage'],
+  // The sign-in half of an account card, amber for Not signed in and Needs a new sign-in.
+  ['.account-area.warn{background:var(--warn-bg)}', 'counted', ['doctor.js:runChecks']],
+  ['.chip.bad{background:var(--bad-bg);color:var(--bad)}', 'unused', null, /chip bad|'chip ' \+/],
+  ['.account-area.signin-area.warn{background:var(--warn-bg)}', 'counted', ['doctor.js:runChecks']],
+  ['.usage-summary.warn,.usage-summary.hot{color:var(--tone)}', 'usage'],
+  ['.usage-state.warn,.usage-state.bad{background:var(--tone-bg)}', 'usage'],
+  ['.usage-state.warn strong,.usage-state.bad strong{color:var(--tone)}', 'usage'],
+  ['.quota-reset.past{color:var(--warn)}', 'usage'],
+  ['.quota-source.warn{background:var(--warn-bg);border-color:var(--warn)}', 'usage'],
+  ['.quota-source.warn strong{color:var(--warn)}', 'usage'],
+  ['.signin-status .status-dot{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--ok-fill));flex:0 0 auto;margin-top:.34em}', 'counted', ['doctor.js:runChecks']],
+  ['.signin-status.warn strong,.signin-status.unknown strong{color:var(--tone)}', 'counted', ['doctor.js:runChecks']],
+  ['.menu button.danger{color:var(--bad)}', 'not-a-state'],
+  ['.prov.running .pi::after{content:"";position:absolute;right:-4px;bottom:-4px;width:9px;height:9px;border-radius:50%;background:var(--ok);border:2px solid var(--card)}', 'green'],
+  ['.prov .runstate{color:var(--ok);font-weight:600}', 'green'],
+  ['.prov.tool-card .tool-status .tick{display:inline;color:var(--ok);font-weight:700;margin-right:5px}', 'green'],
+  ['.prov.tool-card .tool-status .good{color:var(--ok);font-weight:600}', 'green'],
+  // Health checks, MCP server rows and the lines for tools whose MCP list cannot be read, and
+  // the shared rules' and skills' lines on Add-ons.
+  ['.hc.ok .hi,.hc.warn .hi,.hc.bad .hi,.hc.info .hi{background:var(--tone-bg);color:var(--tone)}', 'counted', ['doctor.js:runChecks', 'mcp.js:mcpNeeds', 'rules-sync.js:rulesNeeds', 'skills-sync.js:skillsNeeds']],
+  ['.hc.off .hi{background:var(--tone-bg);color:var(--tone)}', 'grey'],
+  ['.phc-pill.ok,.phc-pill.warn,.phc-pill.bad,.phc-pill.info{background:var(--tone-bg);color:var(--tone)}', 'service-status'],
+  ['.phc .dot,.phc-summary .dot{background:var(--tone-fill,var(--off-fill))}', 'service-status'],
+  ['.phc-issue.ok,.phc-issue.warn,.phc-issue.bad,.phc-issue.info{background:var(--tone-bg);color:var(--tone)}', 'service-status'],
+  // The one status mark: switching list rows, T3 Code environments and an account's sign-in;
+  // a row's limit is usage.
+  ['.state i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto}', 'counted', ['switching-list.js:switchingListNeeds', 't3env.js:t3SignInNeeds', 'doctor.js:runChecks']],
+  ['.state.warn,.state.bad,.state.off,.state.unknown{color:var(--tone)}', 'counted', ['switching-list.js:switchingListNeeds', 't3env.js:t3SignInNeeds', 'doctor.js:runChecks']],
+  // The card that waits for a sign-in the person just started; the account's own sign-in is
+  // counted by its health check.
+  ['.signin-wait.late{border-color:var(--warn)}', 'just-done'],
+  ['.signin-wait-warn{color:var(--warn);font-size:.78rem;margin-top:5px}', 'just-done'],
+  ['.account-meter-left.good,.account-meter-left.warn,.account-meter-left.hot{color:var(--tone)}', 'usage'],
+  ['.bar.good i{background:var(--tone-fill)}', 'green'],
+  // What "Add to my tools" did, tool by tool; the server's row is counted by mcpNeeds.
+  ['.mcp-added-line.ok .hi,.mcp-added-line.warn .hi,.mcp-added-line.bad .hi,.mcp-added-line.info .hi{background:var(--tone-bg);color:var(--tone)}', 'just-done'],
+  ['.gw-status-pill{display:inline-flex;align-items:center;gap:6px;font-size:.76rem;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--ok-bg);color:var(--ok);border:1px solid var(--line)}', 'green'],
+  ['.gw-status-pill.off{background:var(--tone-bg);color:var(--tone);border-color:var(--line)}', 'grey'],
+  ['.gw-secret-banner{background:var(--ok-bg);border:1px solid var(--ok);border-radius:9px;padding:10px 12px;margin-bottom:10px;display:flex;flex-direction:column;gap:6px}', 'green'],
+  ['.gw-feed-outcome{font-size:.72rem;font-weight:600;padding:2px 7px;border-radius:99px;background:var(--ok-bg);color:var(--ok)}', 'history'],
+  ['.gw-feed-outcome.failover{background:var(--ok-bg);color:var(--ok)}', 'unused', null, /gw-feed-outcome failover|'failover'/],
+  ['.gw-feed-outcome.err{background:var(--tone-bg);color:var(--tone)}', 'unused', null, /gw-feed-outcome err|'err'\s*:/],
+  // A lent request's result in core's tone (requestState): red for one that failed, also
+  // after a move to another account.
+  ['.gw-feed-outcome.ok,.gw-feed-outcome.warn,.gw-feed-outcome.bad,.gw-feed-outcome.off{background:var(--tone-bg);color:var(--tone)}', 'history'],
+];
+
+const MONITOR_RULES = [
+  ['.ok,.good{--tone:var(--ok);--tone-bg:var(--ok-bg);--tone-fill:var(--ok-fill)}', 'tone-class'],
+  ['.warn{--tone:var(--warn);--tone-bg:var(--warn-bg);--tone-fill:var(--warn-fill)}', 'tone-class'],
+  ['.bad,.err,.hot,.failed{--tone:var(--bad);--tone-bg:var(--bad-bg);--tone-fill:var(--bad-fill)}', 'tone-class'],
+  ['.status-line i{width:8px;height:8px;border-radius:50%;background:var(--tone-fill,var(--off-fill));flex:0 0 auto;margin-top:0.42em}', 'sentence'],
+  ['.warn-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border-radius:6px;background:var(--warn-bg);border:1px solid var(--warn);color:var(--warn);font-size:0.85rem;cursor:pointer;flex-shrink:0}', 'counted', ['tray.js:trayWarningNeeds']],
+  // NEARLY AT LIMIT and LIMIT REACHED, in core's tones (accountBadge).
+  ['.badge.warn,.badge.bad,.badge.err{background:var(--tone-bg);color:var(--tone)}', 'usage'],
+  // The chip beside an account: Not signed in (its health check) in amber; a limit is usage.
+  ['.badge.note.warn,.badge.note.bad{background:var(--tone-bg);color:var(--tone);border-color:transparent}', 'counted', ['doctor.js:runChecks']],
+  ['.meter-left.good,.meter-left.warn,.meter-left.hot{color:var(--tone)}', 'usage'],
+  ['.bar>i{display:block;height:100%;border-radius:calc(3px * var(--bar-scale,1));background:var(--ok-fill);transition:width 0.25s ease}', 'green'],
+  ['.bar.warn>i,.bar.hot>i{background:var(--tone-fill)}', 'usage'],
+];
+
+for (const [page, listed] of [['window', WINDOW_RULES], ['monitor', MONITOR_RULES]]) {
+  test(`every rule the ${page === 'window' ? 'window' : 'Usage Monitor'} paints a state colour with is listed whole, with whether the sentence counts it`, async () => {
+    const found = stateColourRules(page);
+    const known = new Map(listed.map(([rule, kind, by, absent]) => [rule, { kind, by, absent }]));
+    assert.deepEqual(found.filter((r) => !known.has(r)), [], 'a rule that is new or changed: list it, and count it or make it not amber');
+    assert.deepEqual(listed.map(([r]) => r).filter((r) => !found.includes(r)), [], 'a listed rule that is gone or was changed');
+    const script = scriptOf(pageText(page));
+    for (const [rule, { kind, by, absent }] of known) {
+      assert.ok(KINDS[kind], `${rule}: a known kind`);
+      if (kind === 'counted') {
+        assert.ok(Array.isArray(by) && by.length, `${rule} names what counts it`);
+        for (const ref of by) {
+          const [file, name] = ref.split(':');
+          const mod = await import(pathToFileURL(path.join(root, 'core', file)).href);
+          assert.equal(typeof mod[name], 'function', `${ref} counts ${rule}`);
+        }
+      }
+      if (kind === 'unused') assert.doesNotMatch(script, absent, `${rule} is drawn by nothing`);
+      // A rule that is not counted is never one that paints amber or red for a thing a
+      // person can fix: those kinds are named above, and nothing else may be amber.
+      const body = rule.replace(/^[^{]*\{/, '').replace(/\}$/, '');
+      if (kind === 'tone-class') assert.ok(body.split(';').every((d) => d.startsWith('--tone')), `${rule} only sets the tone`);
+      else if (!['counted', 'sentence', 'usage', 'service-status', 'history', 'just-done', 'unused', 'not-a-state'].includes(kind)) {
+        assert.doesNotMatch(body, /var\(--(warn|bad)/, `${rule} is ${kind}, so it paints no amber or red`);
+      }
+      // A rule that paints with the tone is grey or green only when its selectors give it no
+      // amber or red class.
+      if ((kind === 'grey' || kind === 'green') && /var\(--tone/.test(body)) {
+        assert.doesNotMatch(rule.slice(0, rule.indexOf('{')), /\.(warn|bad|err|hot|failed)\b/, `${rule} is ${kind}`);
+      }
+    }
+  });
+}
+
+test('the marks drawn in core\'s tones have a colour for every tone core can give them', () => {
+  const selectorsOf = (page, start) => {
+    const rule = stateColourRules(page).find((r) => r.startsWith(start));
+    assert.ok(rule, `found ${start}`);
+    return rule.slice(0, rule.indexOf('{')).split(',');
+  };
+  // A lent request's result: core's requestState, drawn through the page's statusTone, which
+  // gives one of the four tones. Without this rule a request that was moved and then failed
+  // would be green again (.gw-feed-outcome is green by default).
+  const feed = selectorsOf('window', '.gw-feed-outcome.ok,');
+  for (const tone of TONES) assert.ok(feed.includes(`.gw-feed-outcome.${tone}`), `Recent activity has ${tone}`);
+  for (const ev of [{ status: 200 }, { status: 200, failoverFromLaneId: 'l1' }, { status: 429 }, { status: 502, failoverFromLaneId: 'l1' }]) {
+    assert.ok(feed.includes(`.gw-feed-outcome.${stateTone(requestState(ev))}`));
+  }
+  assert.ok(feed.includes('.gw-feed-outcome.bad'), 'a failed request is drawn red');
+  // The Usage Monitor's badge: core's accountBadge tones. Without .badge.bad LIMIT REACHED
+  // would have no colour at all.
+  const badge = selectorsOf('monitor', '.badge.warn,');
+  for (const b of [accountBadge({ out: true }), accountBadge({ nearlyOut: true })]) assert.ok(badge.includes(`.badge.${b.tone}`), `${b.text} is drawn in ${b.tone}`);
+  assert.ok(badge.includes('.badge.bad') && badge.includes('.badge.warn'));
+  // The Usage Monitor's chip: an amber or red tone gets its colour; grey stays the plain chip.
+  const chip = selectorsOf('monitor', '.badge.note.warn,');
+  for (const note of ['signed out', 'nearly at limit', 'limit reached', 'usage unknown']) {
+    const { noteTone } = noteChipOf(note);
+    if (noteTone === 'warn' || noteTone === 'bad') assert.ok(chip.includes(`.badge.note.${noteTone}`), `${note} is drawn in ${noteTone}`);
+  }
+  // The window's badge and status mark take every tone too.
+  const windowBadge = selectorsOf('window', '.default-badge.ok,');
+  for (const tone of TONES) assert.ok(windowBadge.includes(`.default-badge.${tone}`));
+  const mark = selectorsOf('window', '.state.warn,');
+  for (const tone of ['warn', 'bad', 'off']) assert.ok(mark.includes(`.state.${tone}`));
+});
+
+// ---- Marks the page draws from core's state, each with its count
+
+const RULES_PAGE = new Function(`${lift('rulesSourceSummary')}\n${lift('skillsSyncSummary')}\nreturn { rulesSourceSummary, skillsSyncSummary };`)();
+const amberOrRed = (tone) => tone === 'warn' || tone === 'bad';
+
+test('the shared rules line is amber or red exactly when the sentence counts it', () => {
+  const t = (action) => ({ clientId: 'claude', file: `x-${action}`, action });
+  const states = [
+    null,
+    { error: 'a source file is missing' },
+    { sources: [], targets: [] },
+    { sources: ['a.md'], targets: [t('same'), t('same')] },
+    { sources: ['a.md'], targets: [t('same'), t('write')] },
+    { sources: ['a.md'], targets: [t('same'), t('create')] },
+    { sources: ['a.md'], targets: [t('same'), t('skip')] },
+    { sources: ['a.md'], targets: [t('same')], outsideSharedFolder: ['a.md'] },
+  ];
+  for (const st of states) {
+    const line = RULES_PAGE.rulesSourceSummary(st);
+    const needs = rulesNeeds(st);
+    assert.equal(needs.length > 0, amberOrRed(line.tone), `${JSON.stringify(st)}: ${line.tone}`);
+    if (needs.length) {
+      assert.equal(needs.length, 1, 'one line, one thing');
+      assert.equal(needs[0].level, line.tone, 'red stays red, amber amber');
+      assert.equal(needs[0].place, 'mcp:rules');
+    }
+  }
+  assert.equal(rulesNeeds({ sources: ['a.md'], targets: [t('same'), t('write'), t('write')] })[0].title, '2 of 3 rules files are out of step with the shared rules');
+});
+
+test('the shared skills line is amber or red exactly when the sentence counts it', () => {
+  const t = (action, extra = {}) => ({ clientId: 'claude', path: `x-${action}`, action, ...extra });
+  const states = [
+    null,
+    { error: 'cannot read the shared folder' },
+    { off: 'no shared AI folder', skills: [], targets: [] },
+    { skills: [{}], targets: [t('same'), t('skip')] },
+    { skills: [{}], targets: [t('same'), t('write')] },
+    { skills: [{}], targets: [t('create')] },
+    { skills: [{}], targets: [t('remove')] },
+    { skills: [{}], targets: [t('same'), t('failed')] },
+    { skills: [{}], targets: [t('same')], overridesCentral: ['x'] },
+    { skills: [{}], targets: [t('same', { keepAs: 'y' })] },
+  ];
+  for (const st of states) {
+    const line = RULES_PAGE.skillsSyncSummary(st);
+    const needs = skillsNeeds(st);
+    assert.equal(needs.length > 0, amberOrRed(line.tone), `${JSON.stringify(st)}: ${line.tone}`);
+    if (needs.length) {
+      assert.equal(needs[0].level, line.tone);
+      assert.equal(needs[0].place, 'mcp:skills');
+    }
+  }
+});
+
+test('an MCP server row is amber exactly when the sentence counts it, and the page draws core\'s colour', () => {
+  const MCP_PAGE = new Function(`${lift('mcpRowLevel')}\nreturn { mcpRowLevel };`)();
+  const clients = [{ id: 'claude', name: 'Claude Code', available: true }, { id: 'codex', name: 'Codex', available: true }];
+  const ids = clients.map((c) => c.id);
+  const servers = [
+    { name: 'on', state: { claude: 'on', codex: 'off' } },
+    { name: 'ready', state: { claude: 'ready' } },
+    { name: 'waiting', state: { claude: 'needs-auth', codex: 'on' } },
+    { name: 'still', disabled: true, state: { codex: 'on-despite-disabled' } },
+    { name: 'off', disabled: true, state: {} },
+    { name: 'never', state: { claude: 'off', codex: 'off' } },
+    { name: 'unknown', state: { claude: 'unknown' } },
+    // A catalogue caveat is a note in the row's words, not a state.
+    { name: 'caveat', caveat: 'Only apps Slack has approved can sign in.', state: { claude: 'on' } },
+  ].map((s) => ({ ...s, row: mcpRowState(s, ids) }));
+  const unreadable = [{ clientId: 'codex', clientName: 'Codex', line: 'Not known which MCP servers Codex has: Switchboard could not read its config.' }];
+  const needs = mcpNeeds({ servers, clients, unreadable });
+  for (const s of servers) {
+    const level = MCP_PAGE.mcpRowLevel(s);
+    assert.equal(level, s.row.level, `${s.name}: the page draws core's colour`);
+    assert.equal(needs.some((n) => n.id.endsWith(`-${s.name}`)), amberOrRed(level), `${s.name} (${level})`);
+  }
+  assert.equal(MCP_PAGE.mcpRowLevel({ name: 'x' }), 'info', 'a row without core\'s answer is grey, never amber');
+  // The page draws one amber line per tool whose list could not be read (mcpUnreadableRows).
+  assert.ok(needs.some((n) => n.id === 'mcp-unreadable-codex' && n.level === 'warn'));
+  assert.deepEqual(needs.map((n) => n.title), [
+    'Switchboard could not read the MCP servers of Codex',
+    'MCP server waiting is waiting for a sign-in in Claude Code',
+    'MCP server still is switched off, but still on in Codex',
+  ]);
+  assert.ok(needs.every((n) => n.place === 'mcp:mcp'));
+  const page = scriptOf(pageText('window'));
+  assert.match(page, /function mcpUnreadableRows\(list\) \{\n\s+return \(Array\.isArray\(list\) \? list : \[\]\)\.map\(\(u\) => \{\n\s+const row = el\('div', 'hc warn'\);/, 'each unreadable tool is one amber line, counted above');
+});
+
+test('a tool\'s update, a tool that is not on PATH and a message under the tabs are not drawn in amber', () => {
+  const tools = new Function(`${lift('toolStatusView')}\nreturn toolStatusView;`)();
+  const view = tools({ name: 'Claude Code', version: '2.1.335' }, { updateAvailable: true, latest: '2.1.400' }, 1);
+  assert.equal(view.tone, 'step');
+  const css = norm(styleOf(pageText('window')));
+  assert.ok(css.includes('.prov.tool-card .tool-status .step{color:var(--accent)}'));
+  assert.match(css, /\}\.chip\{[^}]*background:var\(--off-bg\);color:var\(--off\)/, 'the PATH chip is a grey note');
+  assert.match(css, /\}\.notice\{[^}]*border-left:3px solid var\(--accent\)/, 'a message with a step to take is marked as a step');
+  assert.match(css, /\}\.lend-warn\{[^}]*color:var\(--accent\)\}/, 'a caution inside a set-up step is a step');
+});

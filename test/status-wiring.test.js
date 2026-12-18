@@ -30,7 +30,24 @@ test('one keeper holds the answer, runs the checks with the extras, and redraws 
   assert.match(block('function noteStatusChange('), /attention\.changed\(\);/);
   const extras = block('async function statusExtras(');
   assert.match(extras, /await readEnvironmentHives\(\{ freshFor: 10 \* 1000 \}\);/);
-  assert.match(extras, /return \[\.\.\.switchingListNeeds\(\{ settings, accounts: laneAccounts \}\), \.\.\.t3SignInNeeds\(currentT3Status\(\{ settings, registry: reg \}\)\)\];/);
+  // Every amber or red mark a run finds beside the checks, each part on its own.
+  assert.match(extras, /return switchingListNeeds\(\{ settings, accounts: laneAccounts, registered: reg\.accounts \}\);/, 'switching list rows, the account list telling which have a health check');
+  assert.match(extras, /part\('t3', async \(\) => t3SignInNeeds\(currentT3Status\(\{ settings, registry: reg \}\)\)\)/);
+  assert.match(extras, /const needs = mcpNeeds\(mcpWindowState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\), sync: \(\) => \{\} \}\)\);/, 'MCP servers, read without writing anything');
+  assert.match(extras, /const rules = rulesNeeds\(rulesState\(installedToolIds\)\);\n\s+const skills = skillsNeeds\(skillsState\(installedToolIds\)\);/);
+  assert.match(extras, /return \[\.\.\.rules, \.\.\.skills\];/);
+  assert.match(extras, /return parts\.flat\(\);/);
+  assert.match(extras, /lastExtras\[name\] = await find\(\);[^]*return lastExtras\[name\] \?\? \[\];/, 'a part that fails keeps its last answer');
+});
+
+test('a page that shows a different answer about MCP servers, rules or skills has the checks run again', () => {
+  assert.match(MAIN, /ipcMain\.handle\('sb:mcpState', async \(\) => \{\n\s+const state = mcpWindowState\(\{ registry: loadServers\(\), clients: await cachedMcpClients\(\) \}\);\n\s+attention\.notice\('mcp', JSON\.stringify\(mcpNeeds\(state\)\)\);/);
+  assert.match(MAIN, /const state = rulesState\(await installedCustomizationToolIds\(\)\);\n\s+attention\.notice\('rules', JSON\.stringify\(rulesNeeds\(state\)\)\);/);
+  assert.match(MAIN, /const state = skillsState\(await installedCustomizationToolIds\(\)\);\n\s+attention\.notice\('skills', JSON\.stringify\(skillsNeeds\(state\)\)\);/);
+  const extras = block('async function statusExtras(');
+  for (const name of ['mcp', 'rules', 'skills']) assert.match(extras, new RegExp(`attention\\.notice\\('${name}', JSON\\.stringify\\(`), `the run notes ${name} the way its page does`);
+  assert.match(block('function runRulesSync('), /attention\.notice\('rules-sync', syncOutcome\(lastRulesSync\)\);\n\s+return lastRulesSync;/);
+  assert.match(block('function runSkillsSync('), /attention\.notice\('skills-sync', syncOutcome\(lastSkillsSync\)\);\n\s+return lastSkillsSync;/);
 });
 
 test('the checks read the registry without blocking the main process', () => {
@@ -41,7 +58,9 @@ test('the checks read the registry without blocking the main process', () => {
 test('the tray hover, the Usage Monitor and the tray icon all take the same answer, drawn at the same moment', () => {
   assert.match(block('function trayInputs('), /const facts = trayFactsNow\(\);\n\s+return \{ \.\.\.facts, status: statusNow\(facts\) \};/);
   const redraw = block('function refreshTray(');
-  assert.match(redraw, /const inputs = trayInputs\(\);\n\s+tray\.setContextMenu\(buildTrayMenu\(inputs\)\);\n\s+setTrayIcon\(inputs\.status\);\n\s+attention\.drawn\(inputs\.status\);/);
+  // assert.match(redraw, /const inputs = trayInputs\(\);\n\s+tray\.setContextMenu\(buildTrayMenu\(inputs\)\);\n\s+setTrayIcon\(inputs\.status\);\n\s+attention\.drawn\(inputs\.status\);/);
+  // The window is handed the very answer the tray was drawn from before it is noted as drawn.
+  assert.match(redraw, /const inputs = trayInputs\(\);\n\s+tray\.setContextMenu\(buildTrayMenu\(inputs\)\);\n\s+setTrayIcon\(inputs\.status\);\n\s+if \(win && !win\.isDestroyed\(\)\) win\.webContents\.send\('sb:statusChanged', inputs\.status\);\n\s+attention\.drawn\(inputs\.status\);/);
   assert.match(redraw, /trayTooltip\(inputs\)/);
   const flyout = MAIN.slice(MAIN.indexOf("ipcMain.handle('sb:trayFlyoutState'"));
   assert.match(flyout.slice(0, 400), /const inputs = trayInputs\(\);/);
@@ -72,7 +91,8 @@ test('the checks run again when the settings file changes what they read, from t
 
 test('the checks run again when lending finishes starting, and when the window is shown', () => {
   assert.match(MAIN, /gatewayServer\.start\(\)\.catch\(\(err\) => \{\n\s+console\.error\('gateway startup error', err\);\n\s+\}\)\.finally\(\(\) => \{ attention\.recheckSoon\(\); \}\);/);
-  assert.match(MAIN, /win\.on\('show', \(\) => \{ attention\.recheckSoon\(\); \}\);/);
+  // assert.match(MAIN, /win\.on\('show', \(\) => \{ attention\.recheckSoon\(\); \}\);/);
+  assert.match(MAIN, /win\.on\('show', \(\) => \{ attention\.recent\(DOCTOR_REUSE_MS\)\.catch\(\(\) => \{\}\); \}\);/, 'an answer under a minute old, shared with the page\'s own ask');
 });
 
 test('the checks run again after T3 Code Set up or Remove, whether or not it worked', () => {
@@ -100,4 +120,11 @@ test('the window is handed the answer over the bridge, and each T3 Code line car
 test('each account\'s badge reaches the window with its colour from core', () => {
   assert.match(MAIN, /p\.badges = Object\.fromEntries\(accounts\.filter\(\(a\) => a\.provider === p\.id\)\n\s+\.map\(\(a\) => \[a\.id, accountBadge\(\{ current: a\.id === p\.activeAccountId, out: \(p\.outIds \?\? \[\]\)\.includes\(a\.id\), nearlyOut: \(p\.nearlyOutIds \?\? \[\]\)\.includes\(a\.id\) \}\)\]\)/);
   assert.match(MAIN, /events: \(status\.events \?\? \[\]\)\.map\(\(ev\) => \(\{ \.\.\.ev, \.\.\.gatewayRecordFacts\(ev\) \}\)\)/, 'each request carries its result tone');
+});
+
+test('the window draws the answer the tray was redrawn from, over the bridge', () => {
+  const preload = withoutComments(fs.readFileSync(path.join(root, 'src', 'preload.cjs'), 'utf8'));
+  assert.match(preload, /onStatus: \(cb\) => ipcRenderer\.on\('sb:statusChanged', \(_e, status\) => cb\(status\)\),/);
+  const page = withoutComments(fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8'));
+  assert.match(page, /\nif \(sb\.onStatus\) sb\.onStatus\(\(r\) => drawStatus\(r\)\);\n/);
 });

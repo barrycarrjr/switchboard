@@ -8,11 +8,19 @@ import { stateTone } from './state-tones.js';
  * Health tab, the status sentence under the tab strip, the same sentence in the Usage
  * Monitor and the tray hover text, and the amber dot on the tray icon. It is built only from
  * what Switchboard already knows, never from a guess: the health checks it runs, the "When
- * an account runs out" setting, whether lending is on, and the other things it already draws
- * in amber as needing the person (the Usage Monitor's warnings, a switching list row that
- * cannot be used until it is fixed, a sign-in T3 Code still needs). Usage nearing or at a
- * limit is not counted: it is shown on each account, and nothing can be done about it but
- * wait or use another account, which switching does.
+ * an account runs out" setting, whether lending is on, and every other thing the window and
+ * the Usage Monitor draw in amber or red as needing the person: the Usage Monitor's
+ * warnings, a switching list row that cannot be used until it is fixed, a sign-in T3 Code
+ * still needs, an MCP server waiting for a sign-in or still on in a tool where it was
+ * switched off, a tool whose MCP list cannot be read, and shared rules or skills out of step
+ * (core/tray.js, core/switching-list.js, core/t3env.js, core/mcp.js, core/rules-sync.js,
+ * core/skills-sync.js). `test/ui-tone-rules.test.js` lists every rule in the two stylesheets
+ * that draws amber or red and what counts it, and fails on a new one.
+ *
+ * Three kinds of amber and red are not counted, because nothing on this computer can be done
+ * about them but wait: usage nearing or at a limit, or a usage reading that failed, which is
+ * shown on each account and which switching deals with; a vendor's own service status, on
+ * Health; and the record of requests already answered or refused, under Recent activity.
  *
  * A check needs the person when it is a warning or a failure. A green check needs nothing,
  * and an "info" check is a note (a tool not installed, a local runtime not running) that
@@ -53,9 +61,14 @@ export function lendingAttention({ settings = {}, running = false } = {}) {
  */
 export function attentionSummary({ checks = [], lending = null, others = [] } = {}) {
   const list = Array.isArray(checks) ? checks : [];
+  // const items = list
+  //   .filter((c) => c && NEEDS_PERSON.has(c.level))
+  //   .map((c) => ({ id: String(c.id ?? ''), level: c.level, title: String(c.title ?? ''), place: PLACE_OF_CHECK }));
+  // A check is named by what needs the person (`needs`, core/doctor.js), never by a title
+  // that can describe the part that is fine.
   const items = list
     .filter((c) => c && NEEDS_PERSON.has(c.level))
-    .map((c) => ({ id: String(c.id ?? ''), level: c.level, title: String(c.title ?? ''), place: PLACE_OF_CHECK }));
+    .map((c) => ({ id: String(c.id ?? ''), level: c.level, title: String(c.needs ?? c.title ?? ''), place: PLACE_OF_CHECK }));
   for (const o of Array.isArray(others) ? others : []) {
     if (!o || !NEEDS_PERSON.has(o.level) || !o.place) continue;
     items.push({ id: String(o.id ?? ''), level: o.level, title: String(o.title ?? ''), place: String(o.place) });
@@ -158,17 +171,32 @@ export function statusKey(view) {
 }
 
 /**
- * The parts of the settings file the status answer and the health checks read: lending and
- * its keys, the T3 Code environments, and the switching list with its spending limits and
- * approvals. A change to any of them, from the window or from `switchboard` in a terminal,
- * runs the checks again; a change to anything else (where a window was left, a colour
- * scheme) does not. The "When an account runs out" choice is read when the sentence is built
- * and redraws it through its own notice, so it needs no run. Kept as a hash, because the keys
- * and approvals hold secrets and this value is kept in memory to compare.
+ * The parts of the settings file the status answer and the health checks read, and only
+ * those fields: whether lending is on, which access keys exist (and whether each can be
+ * read), the T3 Code environments, the switching list with its spending limits, and each
+ * approval's account, setup token, state and the sign-in it was given under. A change to any
+ * of them, from the window or from `switchboard` in a terminal, runs the checks again; a
+ * change to anything else does not: where a window was left, a colour scheme, and above all
+ * the bookkeeping lending writes on every request it serves (a key's last use, where from,
+ * the account and row it lent, its count for the day) and the hourly approval check's time
+ * stamp, which would otherwise run the checks after every lent request. The "When an account
+ * runs out" choice is read when the sentence is built and redraws it through its own notice,
+ * so it needs no run. Kept as a hash, because the keys and approvals hold secrets and this
+ * value is kept in memory to compare.
  */
-const STATUS_SETTINGS = ['gateway', 'gatewayKeys', 't3Environments', 'lanes', 'spendPolicies', 'laneTokens'];
+// const STATUS_SETTINGS = ['gateway', 'gatewayKeys', 't3Environments', 'lanes', 'spendPolicies', 'laneTokens'];
+const pick = (record, fields) => Object.fromEntries(fields.map((f) => [f, record?.[f] ?? null]));
+const eachOf = (map, fields) => Object.fromEntries(Object.entries(map && typeof map === 'object' ? map : {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([id, record]) => [id, pick(record, fields)]));
 export function statusSettingsKey(settings) {
-  const picked = STATUS_SETTINGS.map((name) => [name, settings?.[name] ?? null]);
+  // const picked = STATUS_SETTINGS.map((name) => [name, settings?.[name] ?? null]);
+  const picked = {
+    gateway: pick(settings?.gateway, ['enabled']),
+    gatewayKeys: eachOf(settings?.gatewayKeys, ['unreadable', 'purpose']),
+    t3Environments: settings?.t3Environments ?? null,
+    lanes: settings?.lanes ?? null,
+    spendPolicies: eachOf(settings?.spendPolicies, ['budget']),
+    laneTokens: eachOf(settings?.laneTokens, ['accountId', 'token', 'dead', 'unreadable', 'organizationUuid', 'accountUuid']),
+  };
   return crypto.createHash('sha256').update(JSON.stringify(picked)).digest('hex');
 }
 
@@ -196,9 +224,13 @@ export function statusKeeper({ check, extras = async () => [], facts = () => ({}
   let lastKey = null;
   let timer = null;
   const seen = { settings: undefined, signIns: undefined, accounts: undefined };
+  // Each part of the extras is found on its own (statusExtras in src/main.js), so one that
+  // fails costs only itself; a whole failure keeps the last answer rather than dropping it.
   const runs = oneRunAtATime(async () => {
-    const [checks, others] = await Promise.all([check(), extras().catch(() => [])]);
-    last = { checks, others: Array.isArray(others) ? others : [] };
+    // const [checks, others] = await Promise.all([check(), extras().catch(() => [])]);
+    // last = { checks, others: Array.isArray(others) ? others : [] };
+    const [checks, others] = await Promise.all([check(), extras().catch(() => null)]);
+    last = { checks, others: Array.isArray(others) ? others : (last?.others ?? []) };
     changed();
     return checks;
   }, { now });
@@ -249,6 +281,9 @@ export function statusKeeper({ check, extras = async () => [], facts = () => ({}
     noticeSettings: (settings) => notice('settings', statusSettingsKey(settings)),
     noticeSignIns: (signedIn) => notice('signIns', JSON.stringify(signedIn ?? {})),
     noticeAccounts: (signature) => notice('accounts', String(signature ?? '')),
+    // Anything else a run reads that changes outside it (a rules or skills sync that wrote
+    // or failed something), under its own name; the first value is only remembered.
+    notice: (name, value) => notice(`other:${name}`, String(value ?? '')),
     run: runs.run,
     recent: runs.recent,
     fresh: runs.fresh,

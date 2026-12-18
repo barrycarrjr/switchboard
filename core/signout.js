@@ -94,5 +94,9 @@ export async function signOutAccount(account, {
     ok: false,
     signedIn: login?.signedIn ?? null,
     detail: `${def.name} could not complete its sign-out. Try "${def.logout.bin} ${def.logout.args.join(' ')}" in this account's terminal.`,
+    // The same advice marked for the window (core/command-text.js): the command apart from
+    // the words, so it is shown on its own line with Copy rather than in a toast that fades.
+    command: `${def.logout.bin} ${def.logout.args.join(' ')}`,
+    windowDetail: `${def.name} could not complete its sign-out. Run this in this account's terminal:`,
   };
 }

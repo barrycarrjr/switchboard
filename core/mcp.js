@@ -1818,7 +1818,9 @@ export function mcpWindowState({ registry = loadServers(), clients = [], sync = 
   const rows = registrationMatrix(activeServers(registry, usable, read.servers ?? registeredServers), usable, read);
   const unreadable = unreadableConfigLines(usable, read.list ?? readServerNames);
   return {
-    servers: withUnknownTools(withCannotReasons(rows, usable), unreadable.map((u) => u.clientId)),
+    // servers: withUnknownTools(withCannotReasons(rows, usable), unreadable.map((u) => u.clientId)),
+    // Each row carries its colour (mcpRowState), the one the status sentence counts.
+    servers: withRowStates(withUnknownTools(withCannotReasons(rows, usable), unreadable.map((u) => u.clientId)), usable),
     local: registry.servers,
     clients,
     unreadable,
@@ -1842,9 +1844,15 @@ export function mcpBrowseState({ registry = loadServers(), clients = [], query =
     total: all.length,
     matched: matched.length,
     categories: categoriesOf(all),
-    servers: withUnknownTools(withCannotReasons(registrationMatrix(matched, usable, read), usable), unreadable.map((u) => u.clientId)),
+    // servers: withUnknownTools(withCannotReasons(registrationMatrix(matched, usable, read), usable), unreadable.map((u) => u.clientId)),
+    servers: withRowStates(withUnknownTools(withCannotReasons(registrationMatrix(matched, usable, read), usable), unreadable.map((u) => u.clientId)), usable),
     unreadable,
   };
+}
+
+/** Each row with its colour and the tools behind an amber one (mcpRowState). */
+function withRowStates(rows, usable) {
+  return rows.map((server) => ({ ...server, row: mcpRowState(server, usable) }));
 }
 
 /** Raw `mcp list` output, for the panel to show what a client currently believes. */
@@ -2109,4 +2117,53 @@ export function disabledServers(registry = loadServers()) {
       disabledClients: Object.keys(held.clients ?? {}),
     };
   });
+}
+
+/**
+ * Whether one MCP server's row on Add-ons, MCP servers is a thing that needs the person, and
+ * how the row is coloured, decided here so the page and the status sentence agree: amber when
+ * it is switched off in Switchboard but a tool still has it on, or when a tool has it on but
+ * holds no sign-in for it yet; grey when it is switched off; green when a tool has it on;
+ * grey otherwise. A catalogue caveat (a server only some apps can sign in to) is a note in the
+ * row's words, not a state, so it does not colour the row. `clientIds` are the tools the page
+ * lists. Returns the level and, for an amber row, the ids of the tools concerned.
+ */
+export function mcpRowState(server, clientIds = []) {
+  const state = server?.state && typeof server.state === 'object' ? server.state : {};
+  const ids = Array.isArray(clientIds) ? clientIds : [];
+  const off = Boolean(server?.disabled);
+  const still = off ? ids.filter((id) => state[id] === 'on-despite-disabled') : [];
+  const pending = ids.filter((id) => state[id] === 'needs-auth');
+  const anyOn = ids.some((id) => !['off', 'unknown'].includes(state[id] || 'off'));
+  if (still.length) return { level: 'warn', still, pending: [] };
+  if (off) return { level: 'off', still: [], pending: [] };
+  if (pending.length) return { level: 'warn', still: [], pending };
+  return { level: anyOn ? 'ok' : 'info', still: [], pending: [] };
+}
+
+/**
+ * The MCP servers that need the person, for the status sentence (core/attention.js), from the
+ * state Add-ons, MCP servers is drawn from (mcpWindowState): each amber row (mcpRowState) and
+ * each tool whose MCP list could not be read, which the page shows as an amber line above the
+ * rows. Show goes to MCP servers.
+ */
+export function mcpNeeds(state) {
+  const clients = (Array.isArray(state?.clients) ? state.clients : []);
+  const ids = clients.map((c) => c.id);
+  const nameOf = (id) => clients.find((c) => c.id === id)?.name ?? CLIENTS[id]?.name ?? String(id);
+  const names = (list) => list.map(nameOf).join(' and ');
+  const place = 'mcp:mcp';
+  const needs = [];
+  for (const u of Array.isArray(state?.unreadable) ? state.unreadable : []) {
+    needs.push({ id: `mcp-unreadable-${u.clientId}`, level: 'warn', title: `Switchboard could not read the MCP servers of ${u.clientName ?? nameOf(u.clientId)}`, place });
+  }
+  for (const server of Array.isArray(state?.servers) ? state.servers : []) {
+    const row = mcpRowState(server, ids);
+    if (row.level !== 'warn') continue;
+    const name = server.label || server.name;
+    needs.push(row.still.length
+      ? { id: `mcp-still-on-${server.name}`, level: 'warn', title: `MCP server ${name} is switched off, but still on in ${names(row.still)}`, place }
+      : { id: `mcp-sign-in-${server.name}`, level: 'warn', title: `MCP server ${name} is waiting for a sign-in in ${names(row.pending)}`, place });
+  }
+  return needs;
 }

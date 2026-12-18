@@ -401,10 +401,18 @@ Six tabs, each with one line under the strip that says what it is for:
   Show". It is decided in one place (`core/attention.js`) from what Switchboard already
   knows: the health checks (a warning or a failure counts, a note does not), "When an
   account runs out" (Switching: automatic, tell me or off), whether lending is running, and
-  what the window and the Usage Monitor already draw in amber as needing you (the Usage
-  Monitor's warnings such as "Update available", a switching list row with no spending
-  limit or whose account is gone, a sign-in T3 Code still needs in an environment). Usage
-  nearing or at a limit is shown on each account and not counted. Lending being off needs
+  everything else the window and the Usage Monitor draw in amber or red as needing you: the
+  Usage Monitor's warnings such as "Update available", a switching list row that is not
+  signed in, has no spending limit or whose account is gone, a sign-in T3 Code still needs
+  in an environment, an MCP server waiting for a sign-in or still on in a tool where it was
+  switched off, a tool whose MCP list cannot be read, and shared rules or skills out of step.
+  Each health check is named by what needs you ("Claude Code Work needs a new sign-in" for a
+  login about to run out), never by words that say what is fine. Three kinds of amber and
+  red are not counted, because nothing can be done about them here but wait: usage nearing
+  or at a limit, or a usage reading that failed, shown on each account; a vendor's own
+  service status on Health; and Recent activity, the record of requests already answered.
+  A tool's own update is offered in the accent colour with Update, like any step, and is not
+  counted (Switchboard's own update is). Lending being off needs
   you only when something depends on it: it was turned on but is not running, or an access
   key or a T3 Code environment is set up. Show opens the tab of the first thing that needs
   you, the worst first, and on Health brings that check into view, from the window and from
@@ -413,21 +421,29 @@ Six tabs, each with one line under the strip that says what it is for:
   to 90 characters so the accounts still fit in Windows' 127. Before the checks have run once
   it says "Not checked yet." rather than that nothing needs you. The checks run again soon
   after something they read changes: a sign-in lands, an account is added, removed or
-  renamed, a key, a T3 Code environment, the switching list or lending changes in the
-  settings file (from the window or from `switchboard` in a terminal), lending finishes
-  starting, or the window is shown. A burst of these costs one run, and a run never starts
-  beside another. Otherwise the tray takes an answer at most five minutes old, shortly after
-  start-up and then on the five-minute pass. The sentence, the Health dot, the tray icon and
-  hover and the Usage Monitor are redrawn together from one answer, and the tray icon has a
-  small amber dot while something needs you (`npm run icons` draws both pictures). The
-  checks read the registry's environment in two processes that do not hold up the tray, the
-  windows or lending while they run.
+  renamed, lending is turned on or off, a key is made or cancelled, a T3 Code environment,
+  the switching list, a spending limit or an approval changes in the settings file (from the
+  window or from `switchboard` in a terminal), lending finishes starting, a rules or skills
+  sync writes or fails something, or Add-ons shows MCP servers, rules or skills differently
+  from the last run. What lending writes on every request it serves (a key's last use and
+  its count for the day) and the hourly approval check's time stamp start nothing. A burst
+  of these costs one run, and a run never starts beside another. Otherwise the tray, and the
+  window when it is shown, take an answer at most a minute old on demand and at most five
+  minutes old on the five-minute pass. The sentence, the Health dot, the tray icon and hover
+  and the Usage Monitor are redrawn together from one answer, whichever of them is redrawn
+  first, and the tray icon has a small amber dot while something needs you (`npm run icons`
+  draws both pictures). The checks read the registry's environment in two processes that do
+  not hold up the tray, the windows or lending while they run, shared by the whole run and
+  given ten seconds to answer.
 - A message that carries something to act on stays under the tab strip until Dismiss,
   instead of fading from the bottom of the window after a few seconds: Sign in after an
   account is added from a folder (the sign-in for that account's own folder, as its card
   has), a key or an address that could not be put on the clipboard (on its own line, with
-  Copy), an update check from the title bar that needs `gh auth login`, and a next step only
-  you can take ("Check the terminal output", "Take it out from inside Codex"). Quick
+  Copy), an update check from the title bar that needs `gh auth login` or the GitHub CLI, a
+  sign-out that could not finish (with the tool's own sign-out command to run in that
+  account's terminal), a rule file outside the shared AI folder, and a next step only you
+  can take ("Check the terminal output", "Take it out from inside Codex"). Core marks the
+  words that hold a command where it makes them, so the window never has to guess. Quick
   confirmations still show briefly at the bottom.
 - Accounts opens with the Getting started panel: one paragraph on what Switchboard does,
   then four steps that tick themselves from what Switchboard can read. "1. Your sign-ins"
@@ -458,8 +474,10 @@ Six tabs, each with one line under the strip that says what it is for:
   fits beside its meter's name, and no label is cut or broken over two lines. While "Switch
   automatically" is on and a tool is on the switching list, the right end of each of its
   account cards that has a row on the list says where the account stands ("next", "then");
-  an account off the list, which Switchboard never moves to, and a tool with one account on
-  the list show nothing there.
+  an account off the list, which Switchboard never moves to, shows nothing there. Only the
+  account new terminals really use says NEW TERMINALS, whether or not it is on the list, and
+  the listed accounts after it read "next" and "then"; when new terminals use a folder that
+  is none of the accounts, no account is called theirs.
 - The line under each tool's heading on Accounts says who new terminals use and why there is
   or is not something to switch to: "New terminals use: Work. Personal is not signed in, so
   there is nothing to switch to.", "... There is no other account to switch to.",
@@ -487,6 +505,7 @@ Six tabs, each with one line under the strip that says what it is for:
   just "Usage unknown" when the last reading failed without saying when), "Usage not
   reported" for a tool Switchboard reads no usage for (Gemini CLI, Qwen Code, and Antigravity
   without its command-line tool), the words its account card uses, "Sign-in not known · checked 3:47 AM", "Not signed in" with Sign in,
+  "Needs a new sign-in" with Sign in again for a login that has ended or ends within a week (as its card says),
   "No spending limit, so this row is skipped" with "Set spending limit", or "Cannot be
   picked: the account is no longer on Switchboard's list" with Remove (such a row says
   nothing about lending). A Claude Code row also says "Approved for lending", "Not approved for lending" with Approve ("Approve again"

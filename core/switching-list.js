@@ -92,6 +92,9 @@ function rowState(lane, { account, registered, status, quotas, isDefault, budget
   if (status.status === 'signed-out') return { tone: stateTone('signed-out'), text: 'Not signed in', action: registered ? { kind: 'signin', label: 'Sign in' } : null };
   // if (status.status === 'unknown') return { tone: 'unknown', text: 'Sign-in not known', action: null };
   if (status.status === 'unknown') return { tone: stateTone('sign-in-unknown'), text: checkedAt ? `Sign-in not known · checked ${readWhen(checkedAt, now, format)}` : 'Sign-in not known', action: null };
+  // A login that has ended or ends soon still works for now, but needs a new sign-in: the
+  // same state, words and colour as its account card, rather than a green "Ready" beside it.
+  if (account.login?.signedIn === true && account.login?.level === 'warn') return { tone: stateTone('renew'), text: 'Needs a new sign-in', action: registered ? { kind: 'signin', label: 'Sign in again' } : null };
   if (lane.billing === 'metered' && !budget) return { tone: stateTone('row-no-spending-limit'), text: 'No spending limit, so this row is skipped', action: { kind: 'budget', label: 'Set spending limit' } };
   if (status.status === 'exhausted' || status.status === 'cooldown') {
     // return { tone: 'warn', text: status.resetsAt ? `Limit reached, back ${resetWhen(status.resetsAt, now, format)}` : 'Limit reached', action: null };
@@ -119,23 +122,34 @@ function rowState(lane, { account, registered, status, quotas, isDefault, budget
 }
 
 /**
- * The switching list rows that cannot be used until the person fixes them, as things that
- * need the person for the status sentence (core/attention.js): a row whose account is no
- * longer on Switchboard's list, and a pay per use row with no spending limit. The page draws
- * both in amber with the button that fixes them (rowState), so the sentence counts them
- * rather than saying nothing needs the person beside them. A row that is not signed in is
- * not counted here, because the health checks already name that sign-in. `accounts` are the
- * accounts a row can name (the page's laneAccounts), and Show goes to the Switching list.
+ * The switching list rows the page draws in amber (rowState), as things that need the person
+ * for the status sentence (core/attention.js), so the sentence never says nothing needs the
+ * person beside one: a row whose account is no longer on Switchboard's list, a row that is
+ * not signed in, and a pay per use row with no spending limit. A row whose account is one of
+ * Switchboard's own accounts and is not signed in, or needs a new sign-in, is not counted
+ * here, because its health check already names that sign-in; a row for a tool Switchboard
+ * found on this computer but does not keep on its list (Antigravity, Copilot CLI and the
+ * like) has no health check, so its row is counted. A pay per use row that is also not
+ * signed in says only "Not signed in", so it is counted once, for that. Usage nearing or at
+ * a limit is not counted (core/attention.js says why).
+ *
+ * `accounts` are the accounts a row can name (the page's laneAccounts), `registered` the
+ * accounts on Switchboard's own list (the health checks name these), and Show goes to the
+ * Switching list.
  */
-export function switchingListNeeds({ settings = {}, accounts = [] } = {}) {
+export function switchingListNeeds({ settings = {}, accounts = [], registered = accounts.filter((a) => a && a.singleSignIn !== true) } = {}) {
   const lanes = Array.isArray(settings?.lanes) ? settings.lanes : [];
   const spendPolicies = settings?.spendPolicies ?? {};
+  const checked = (account) => Boolean(PROVIDERS[account.provider]) && registered.some((a) => a.id === account.id);
   const needs = [];
   for (const lane of lanes) {
     if (!lane) continue;
     const account = accounts.find((a) => a.id === lane.accountId) ?? null;
+    const signedOut = account?.login?.signedIn === false;
     if (!account) {
       needs.push({ id: `lane-gone-${lane.id}`, level: 'warn', title: 'A switching list row names an account that is no longer on Switchboard\'s list', place: 'lanes' });
+    } else if (signedOut) {
+      if (!checked(account)) needs.push({ id: `lane-signed-out-${lane.id}`, level: 'warn', title: `${account.label} on the switching list is not signed in`, place: 'lanes' });
     } else if (lane.billing === 'metered' && !(spendPolicies[lane.id]?.budget ?? null)) {
       needs.push({ id: `lane-budget-${lane.id}`, level: 'warn', title: `${account.label} on the switching list has no spending limit`, place: 'lanes' });
     }

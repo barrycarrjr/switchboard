@@ -956,6 +956,21 @@ function footNoteText(timeStr) {
  * the person, which opens Switchboard on the tab of the first such thing. Nothing for an
  * answer with no sentence.
  */
+/**
+ * The status line for one paint: the line already drawn when the answer is drawn the same,
+ * so the status region is not built again on every paint (a screen reader could read it
+ * out again each time), and a new line only when the answer changed.
+ */
+const statusShown = { key: null, node: null };
+function keptStatusLine(status) {
+  const key = JSON.stringify([status?.text ?? null, status?.tone ?? null, status?.needed ?? null, status?.show?.action ?? null]);
+  if (statusShown.node && statusShown.key === key) return statusShown.node;
+  const node = statusLineNode(status);
+  statusShown.key = node ? key : null;
+  statusShown.node = node;
+  return node;
+}
+
 function statusLineNode(status) {
   if (!status || typeof status.text !== 'string' || !status.text.trim()) return null;
   // const tone = status.needed ? 'warn' : status.known === false ? 'off' : 'ok';
@@ -1097,7 +1112,8 @@ async function paint() {
   const savedWeights = loadRowWeights();
   const renderedGroups = [];
 
-  const statusLine = statusLineNode(model.status);
+  // const statusLine = statusLineNode(model.status);
+  const statusLine = keptStatusLine(model.status);
   if (statusLine) body.appendChild(statusLine);
 
   for (const w of (model.warnings ?? [])) {
@@ -1182,7 +1198,7 @@ async function paint() {
       // rank.title = `Number ${a.rank} in the order Switchboard would use these accounts`;
       // badges.appendChild(rank);
       // Where the account stands in the order, in words, only while that order is used
-      // (core/tray.js, orderWord); nothing for a tool with one account.
+      // (core/tray.js, orderWords); nothing for a tool with one account.
       if (a.order) {
         const rank = document.createElement('span');
         rank.className = 'acct-rank';

@@ -9,6 +9,25 @@ const REG_CACHE_TTL_MS = 15_000;
 // name. While a reading is fresh, a single value is answered from it instead of starting
 // `reg` for that one name.
 const hiveCache = new Map();
+// A listing that started before a variable was written would otherwise land after the write
+// and be kept as fresh, answering every single reading with the value from before it (an
+// account switch read back as the old folder). Each write counts here, and a listing that
+// started before the last write is used by the pass that asked but never kept.
+let writes = 0;
+// A listing already running is shared: the checks and the extras of one pass ask together,
+// and one `reg` per hive answers both.
+const listing = new Map();
+// A `reg` that never answers would leave the pass working for good, and every later pass
+// waiting behind it; after this long the hive counts as unreadable, as a failed listing does.
+const LISTING_TIMEOUT_MS = 10_000;
+
+/** Drops every kept reading, after a variable was written. */
+function forgetReadings() {
+  writes += 1;
+  regCache.clear();
+  hiveCache.clear();
+  listing.clear();
+}
 
 function regQuery(hive, name) {
   const key = `${hive}::${name}`;
@@ -59,19 +78,40 @@ export function parseRegValues(stdout) {
  */
 export async function readEnvironmentHives({ run = runFile, platform = process.platform, freshFor = 0, now = Date.now } = {}) {
   if (platform !== 'win32') return { user: readUserEnv, machine: readMachineEnv };
-  const read = async (hive) => {
+  // const read = async (hive) => {
+  //   // A reading younger than `freshFor` is used as it is, so a second step of one pass
+  //   // starts no process at all.
+  //   const kept = hiveCache.get(hive);
+  //   if (kept && now() - kept.at < freshFor) return kept.values;
+  //   let values = new Map();
+  //   try {
+  //     values = parseRegValues((await run('reg', ['query', hive], { encoding: 'utf8', windowsHide: true })).stdout);
+  //   } catch {
+  //     // Nothing listed: the same as each name answering nothing.
+  //   }
+  //   hiveCache.set(hive, { at: now(), values });
+  //   return values;
+  // };
+  const read = (hive) => {
     // A reading younger than `freshFor` is used as it is, so a second step of one pass
-    // starts no process at all.
+    // starts no process at all; a listing already running is joined.
     const kept = hiveCache.get(hive);
-    if (kept && now() - kept.at < freshFor) return kept.values;
-    let values = new Map();
-    try {
-      values = parseRegValues((await run('reg', ['query', hive], { encoding: 'utf8', windowsHide: true })).stdout);
-    } catch {
-      // Nothing listed: the same as each name answering nothing.
-    }
-    hiveCache.set(hive, { at: now(), values });
-    return values;
+    if (kept && now() - kept.at < freshFor) return Promise.resolve(kept.values);
+    if (listing.has(hive)) return listing.get(hive);
+    const startedAt = writes;
+    const job = (async () => {
+      let values = new Map();
+      try {
+        values = parseRegValues((await run('reg', ['query', hive], { encoding: 'utf8', windowsHide: true, timeout: LISTING_TIMEOUT_MS })).stdout);
+      } catch {
+        // Nothing listed, or no answer in time: the same as each name answering nothing.
+      }
+      if (writes === startedAt) hiveCache.set(hive, { at: now(), values });
+      return values;
+    })();
+    listing.set(hive, job);
+    job.finally(() => { if (listing.get(hive) === job) listing.delete(hive); });
+    return job;
   };
   const [user, machine] = await Promise.all([read(HKCU), read(HKLM)]);
   return {
@@ -123,8 +163,7 @@ export function freshPathDirs() {
  */
 export function deleteUserEnv(name) {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error(`invalid variable name: ${name}`);
-  regCache.clear();
-  hiveCache.clear();
+  forgetReadings();
   if (process.platform !== 'win32') {
     delete process.env[name];
     return true;
@@ -140,8 +179,7 @@ export function deleteUserEnv(name) {
  */
 export function setUserEnv(name, value) {
   if (String(value).length > 1000) throw new Error(`${name}: value too long for setx`);
-  regCache.clear();
-  hiveCache.clear();
+  forgetReadings();
   if (process.platform !== 'win32') {
     process.env[name] = String(value);
     return true;
@@ -150,3 +188,6 @@ export function setUserEnv(name, value) {
   if (r.status !== 0) throw new Error(`setx ${name} failed: ${(r.stderr || r.stdout || '').trim()}`);
   return true;
 }
+
+// The step every write takes first, for tests, which never write the real environment.
+export const __testing = { forgetReadings };
