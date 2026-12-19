@@ -55,7 +55,7 @@ async function statusFor({ accounts = [], loginStates = {}, settings = {}, laneA
 
 // ---- Account cards, the Antigravity card and the "Other tool accounts" cards
 
-const CARD_HELPERS = ['el', 'esc', 'CARD_CHEVRON', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
+const CARD_HELPERS = ['el', 'esc', 'CARD_CHEVRON', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'setAllCardsFolded', 'detailsCardShell', 'cardShell',
   'cardButton', 'cardArea', 'cardUsage', 'cardSignIn', 'setUsageSummary', 'showUsageState', 'accountBadge', 'attachMenu', 'closeMenus',
   'cardStateMark', 'cardLines', 'placeMenu', 'accountCard', 'antigravityInstallButton', 'toolSection', 'antigravitySection', 'presenceSection',
   'switchingRuleLine', 'switchingSettingLink', 'switchingUses', 'switchingRow', 'switchingAction', 'switchingDrag', 'dragHandle', 't3EnvStateText', 't3EnvStateMarks'];

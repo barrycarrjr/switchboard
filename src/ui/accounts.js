@@ -1331,14 +1331,20 @@ async function renderAccounts() {
 
   let isCompact = localStorage.getItem('sb-compact-cards') !== 'false';
   const toolbar = el('div', 'accounts-toolbar');
-  const toggleBtn = el('button', 'btn', isCompact ? 'Show details' : 'Hide details');
+  // const toggleBtn = el('button', 'btn', isCompact ? 'Show details' : 'Hide details');
+  const toggleBtn = el('button', 'btn cards-fold-all', isCompact ? 'Show details' : 'Hide details');
   toggleBtn.type = 'button';
   // toggleBtn.style.fontSize = '.74rem';
+  // toggleBtn.addEventListener('click', () => {
+  //   isCompact = !isCompact;
+  //   localStorage.setItem('sb-compact-cards', isCompact ? 'true' : 'false');
+  //   toggleBtn.textContent = isCompact ? 'Show details' : 'Hide details';
+  //   for (const c of realPanel.querySelectorAll('.account-card')) setCardFolded(c, c.querySelector('.details-btn'), isCompact, localStorage);
+  // });
+  // A card's own Details folds or opens every card too (setAllCardsFolded), so what this
+  // button does next is read from the page's choice at the click, not kept from the drawing.
   toggleBtn.addEventListener('click', () => {
-    isCompact = !isCompact;
-    localStorage.setItem('sb-compact-cards', isCompact ? 'true' : 'false');
-    toggleBtn.textContent = isCompact ? 'Show details' : 'Hide details';
-    for (const c of realPanel.querySelectorAll('.account-card')) setCardFolded(c, c.querySelector('.details-btn'), isCompact, localStorage);
+    setAllCardsFolded(realPanel, localStorage.getItem('sb-compact-cards') === 'false', localStorage);
   });
   toolbar.appendChild(toggleBtn);
   subrow.appendChild(toolbar);
@@ -1435,7 +1441,7 @@ async function renderAccounts() {
   //     }
   //   }
   // }
-  // Each card starts folded unless it needs the person or was opened (cardStartsFolded);
+  // Each card starts as the page was left (cardStartsFolded), open where it needs the person;
   // "Hide details" (all cards open) opens every one.
   if (!isCompact) {
     for (const c of panel.querySelectorAll('.account-card')) setCardFolded(c, c.querySelector('.details-btn'), false, null);

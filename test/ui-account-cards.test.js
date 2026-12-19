@@ -34,7 +34,7 @@ const signedOut = () => ({ signedIn: false, level: 'warn', detail: 'Not signed i
 // main.js gives each tool its accounts' badges from core (core/state-tones.js accountBadge).
 const CLAUDE = { id: 'claude', name: 'Claude Code', installed: true, hasQuota: false, quotaNote: 'No reading here.', usageTitle: 'Usage not reported', canSignOut: true, followsLanes: false, activeAccountId: 'claude-work', badges: { 'claude-work': accountBadge({ current: true }) } };
 
-const HELPERS = ['el', 'esc', 'ipcErrorText', 'signInFailed', 'commandHtml', 'CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone', 'stripMeters', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
+const HELPERS = ['el', 'esc', 'ipcErrorText', 'signInFailed', 'commandHtml', 'CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone', 'stripMeters', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'setAllCardsFolded', 'detailsCardShell', 'cardShell',
   'cardButton', 'cardArea', 'cardUsage', 'cardSignIn', 'setUsageSummary', 'showUsageState', 'accountBadge', 'attachMenu', 'closeMenus',
   'cardStateMark', 'cardLines', 'placeMenu', 'accountCard', 'ADD_ACCOUNT_NOTE', 'signInWaitCard', 'answerSignInWait', 'signInWatches',
   'watchSignInWait', 'themeChoiceStep', 'runOutChoiceGroup', 'antigravityInstallButton', 'antigravityShelfRow', 'MARK', 'healthCheckRow',
@@ -158,7 +158,10 @@ test('the Details card head puts the name and its buttons on one row, then the l
   assert.equal(stored.size, 0, 'drawing a card saves nothing');
 });
 
-test('Details opens and folds only its own card, remembered, and so does a click on the head outside a button', async () => {
+// test('Details opens and folds only its own card, remembered, and so does a click on the head outside a button', async () => {
+// Details folds every card on the page since that was asked back (2026-12-19); a card
+// that is on no page yet has only itself to fold.
+test('Details opens and folds a card on no page, remembered for the page, and so does a click on the head outside a button', async () => {
   const { cardShell, stored } = load();
   const { card } = cardShell({ titleId: 'a', title: 'Work', details: true });
   const more = byClass(card, 'details-btn')[0];
@@ -166,21 +169,62 @@ test('Details opens and folds only its own card, remembered, and so does a click
   assert.equal(click.stopped, true, 'the head under it does not fold the card straight back');
   assert.equal(card.classList.contains('compact'), false);
   assert.equal(more.getAttribute('aria-expanded'), 'true');
-  assert.equal(stored.get('sb-card-compact:a'), 'false');
+  // assert.equal(stored.get('sb-card-compact:a'), 'false');
+  assert.equal(stored.get('sb-compact-cards'), 'false');
   const head = card.children[0];
   await head.fire('click', { target: more });
   assert.equal(card.classList.contains('compact'), false, 'a click on a button in the head is that button\'s');
   await head.fire('click', { target: head });
   assert.equal(card.classList.contains('compact'), true);
-  assert.equal(stored.get('sb-card-compact:a'), 'true');
+  // assert.equal(stored.get('sb-card-compact:a'), 'true');
+  assert.equal(stored.get('sb-compact-cards'), 'true');
+  assert.equal(stored.has('sb-card-compact:a'), false, 'nothing is kept for one card on its own');
 });
 
-test('a card opened last time opens again, a card that needs the person is open, and the folder button opens the folder', async () => {
+test('Details on one card folds or opens every card on the page, under every tool, and rewords Show details', async () => {
+  const { cardShell, el, stored } = load();
+  const page = el('div', 'panel on');
+  const allBtn = page.appendChild(el('button', 'btn cards-fold-all', 'Show details'));
+  const claude = page.appendChild(el('div', 'account-grid'));
+  const codex = page.appendChild(el('div', 'account-grid'));
+  const work = claude.appendChild(cardShell({ titleId: 'w', title: 'Work', details: true }).card);
+  const needs = claude.appendChild(cardShell({ titleId: 'n', title: 'Needs', details: true, compact: false }).card);
+  const other = codex.appendChild(cardShell({ titleId: 'o', title: 'Default', details: true }).card);
+  const elsewhere = el('div', 'panel').appendChild(cardShell({ titleId: 'x', title: 'Elsewhere', details: true }).card);
+  const cards = [work, needs, other];
+  const folded = () => cards.map((c) => c.classList.contains('compact'));
+  const expanded = () => cards.map((c) => byClass(c, 'details-btn')[0].getAttribute('aria-expanded'));
+  assert.deepEqual(folded(), [true, false, true], 'drawn folded, except the card that needs the person');
+
+  await byClass(work, 'details-btn')[0].fire('click');
+  assert.deepEqual(folded(), [false, false, false], 'opening one opens them all');
+  assert.deepEqual(expanded(), ['true', 'true', 'true']);
+  assert.equal(allBtn.textContent, 'Hide details');
+  assert.equal(stored.get('sb-compact-cards'), 'false');
+
+  await needs.children[0].fire('click', { target: needs.children[0] });
+  assert.deepEqual(folded(), [true, true, true], 'folding one folds them all, the one that needs the person too');
+  assert.deepEqual(expanded(), ['false', 'false', 'false']);
+  assert.equal(allBtn.textContent, 'Show details');
+  assert.equal(stored.get('sb-compact-cards'), 'true');
+  assert.equal(elsewhere.classList.contains('compact'), true, 'a card on another page is left as it was');
+  await byClass(other, 'details-btn')[0].fire('click');
+  assert.equal(elsewhere.classList.contains('compact'), true);
+  assert.deepEqual(folded(), [false, false, false]);
+});
+
+// test('a card opened last time opens again, a card that needs the person is open, and the folder button opens the folder', async () => {
+test('cards open again when the page was left open, a card that needs the person is open, and the folder button opens the folder', async () => {
   const opened = load();
-  opened.stored.set('sb-card-compact:a', 'false');
+  // opened.stored.set('sb-card-compact:a', 'false');
+  opened.stored.set('sb-compact-cards', 'false');
   assert.equal(opened.cardShell({ titleId: 'a', title: 'Work', details: true }).card.classList.contains('compact'), false);
+  const old = load();
+  old.stored.set('sb-card-compact:a', 'false');
+  assert.equal(old.cardShell({ titleId: 'a', title: 'Work', details: true }).card.classList.contains('compact'), true, 'what one card kept before is not read');
   const needs = load();
-  needs.stored.set('sb-card-compact:a', 'true');
+  // needs.stored.set('sb-card-compact:a', 'true');
+  needs.stored.set('sb-compact-cards', 'true');
   const { card } = needs.cardShell({ titleId: 'a', title: 'Work', details: true, compact: false, folder: 'D:\\w' });
   assert.equal(card.classList.contains('compact'), false);
   await byClass(card, 'account-path')[0].fire('click');
@@ -696,7 +740,9 @@ test('a Health fix that asks first does nothing when refused, and a failed fix s
 
 test('Accounts draws each card from core, the waiting cards above Add, and Antigravity where core says', () => {
   const has = (fn, line) => assert.ok(lift(fn).includes(line), `${fn}: ${line}`);
-  has('renderAccounts', "    for (const c of realPanel.querySelectorAll('.account-card')) setCardFolded(c, c.querySelector('.details-btn'), isCompact, localStorage);\n  });");
+  // has('renderAccounts', "    for (const c of realPanel.querySelectorAll('.account-card')) setCardFolded(c, c.querySelector('.details-btn'), isCompact, localStorage);\n  });");
+  has('renderAccounts', "  const toggleBtn = el('button', 'btn cards-fold-all', isCompact ? 'Show details' : 'Hide details');");
+  has('renderAccounts', "    setAllCardsFolded(realPanel, localStorage.getItem('sb-compact-cards') === 'false', localStorage);\n  });");
   // has('renderAccounts', '      for (const a of mine) accountGrid.appendChild(accountCard(p, a, state.cards[a.id]));\n');
   has('renderAccounts', '      for (const a of mine) accountGrid.appendChild(accountCard(p, a, state.cards[a.id], { keepDotSpace }));\n');
   has('renderAccounts', [
