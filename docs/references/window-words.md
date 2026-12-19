@@ -153,7 +153,7 @@ The same four states are used on every page and in the Usage Monitor, always as 
 with words, never a colour alone:
 
 - Green, OK: "Signed in", "Ready", "Installed, up to date", "Operational".
-- Amber, needs you: "Not signed in", "Needs a new sign-in", "NEARLY AT LIMIT", "Out of date", "1 sign-in left".
+- Amber, needs you (and a usage meter from 70%): "Not signed in", "Needs a new sign-in", "NEARLY AT LIMIT", "Out of date", "1 sign-in left".
 - Red, not working (and a usage meter in its last 10%, from 90%): "LIMIT REACHED", "Not working", a refused request.
 - Grey, off or not known: "Sign-in not known", a server switched off, a service with no
   live check, "Not signed in" on the Antigravity card and the cards under "Other tool

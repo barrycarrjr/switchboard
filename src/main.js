@@ -3352,7 +3352,8 @@ ipcMain.handle('sb:quota', async (_e, accountId, force = false) => {
   // rather than waiting for the next cache-only tray pass or asking the provider again.
   trayFacts.quotas = { ...trayFacts.quotas, [account.id]: result };
   refreshTray();
-  // Each meter carries its colour from the person's warning levels (core/hooks.js).
+  // Each meter carries its colour from core's one rule (core/hooks.js meterTone). The warning
+  // levels are still handed over, though no colour reads them now.
   return withMeterTones(result, loadSettings().thresholds);
 });
 

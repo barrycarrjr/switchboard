@@ -741,8 +741,8 @@ export function trayFlyoutModel({
             resetsAt,
             resetLabel: resetsAt ? whenBack(resetsAt, now, { locale }) : null,
             resetText: resetsAt ? resetWhen(resetsAt, now, { locale }) : null,
-            // The meter's colour from the person's warning level for this window, the rule
-            // the window's meters use too (core/hooks.js meterTone).
+            // The meter's colour by the one rule the window's meters use too (core/hooks.js
+            // meterTone); the warning levels handed over with it decide no colour.
             tone: meterTone({ key: w.key, label: fullLabel, usedPercent }, thresholds),
           };
         });
