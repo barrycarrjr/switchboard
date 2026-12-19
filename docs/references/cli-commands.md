@@ -212,7 +212,8 @@ an address of spaces are refused as they always were.
   colors and config folders, so conversations on them keep working, and a hand-written
   wrapper that differs is copied to `<name>.before-switchboard-<time>` before it is
   replaced. Nothing is removed or turned off; a Claude entry on the machine's own sign-in is
-  listed as left alone. The previous settings file is kept as
+  listed as left alone, unless it is switched off (it then runs nothing, and is usually kept
+  only for its old conversations). The previous settings file is kept as
   `settings.json.before-switchboard-<time>`, a settings file that cannot be read is never
   overwritten, and if T3 saved the file while the setup ran it is planned again.
 - The proof sends one short message per account through its wrapper on the target (Haiku),
@@ -226,7 +227,8 @@ an address of spaces are refused as they always were.
   each other one gets its own sign-in folder under `~/.codex-t3`, which T3 keeps apart as that
   entry's shadow home), and, when this machine's T3 has Antigravity turned on or Switchboard
   has an Antigravity lane, one enabled Antigravity entry. An entry already there, on or off,
-  is left as it is; a hand-made Codex entry on another folder is listed as left alone.
+  is left as it is; a hand-made Codex entry on another folder that is switched on is listed as
+  left alone.
   OpenAI and Google offer no long-lived subscription token, so both sign-ins are lent by copy
   (core/sign-in-lend.js). Each Codex account's `auth.json` here is copied into its folder
   there with the renewal key replaced by a placeholder, so only this computer renews (a Codex
