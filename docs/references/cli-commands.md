@@ -107,6 +107,10 @@ Configure the [remote Ollama server](../../README.md#remote-ollama-through-pi) o
 With no URL, `t3 ollama` checks the saved address. Setup checks both profiles on
 each target and reuses the managed provider. The server's warm state comes from
 `/api/ps`. A cold model can still run. No model is downloaded or kept warm by setup.
+Setup also keeps T3 Code's own Update button from replacing the Pi it installed: on
+Windows T3 Code is pointed at a `pi.cmd` in a folder of its own (`pi-ollama/t3`), and the
+launcher answers Pi's `update` command itself. Run setup again on a Windows computer that an
+earlier version set up, to move its start file; the README section says why.
 
 After local setup, `switchboard run --lane qwen-7b -- "Explain this project"`
 runs Pi in the current directory. Choose `qwen-14b` for the larger model.

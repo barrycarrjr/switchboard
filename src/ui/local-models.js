@@ -131,8 +131,11 @@ function localModelsNextStep(state, check, editing) {
  * anything done by hand. This computer is read directly as well (core's `here`): its Pi, the
  * reading the fallback section words too, so the two can never disagree, and T3 Code's own
  * settings here. "Both models are here" needs both; Pi's model list is written before T3
- * Code's entry, so Pi ready alone is said as only that. A last try that failed is said on
- * every row, with its reason, the same record the Last add box was worded from.
+ * Code's entry, so Pi ready alone is said as only that. An entry T3 Code's own Update button
+ * replaces Pi through (core's `replaceable`) is said as that, with what prevents it, and
+ * without saying the models are here: the button may already have been pressed. A last try
+ * that failed is said on every row, with its reason, the same record the Last add box was
+ * worded from.
  */
 function localModelsTargetText(target, now) {
   const h = target.handover;
@@ -143,6 +146,7 @@ function localModelsTargetText(target, now) {
     const failed = h && !h.ok ? ` The last try did not finish (${age}): ${h.error || 'no reason given'}` : '';
     if (here.ready) return h && h.ok && h.current ? `Both models added ${age}.` : 'Both models are here, for the saved server address.' + failed;
     if (here.pi) {
+      if (here.t3 === 'replaceable') return 'T3 Code here still starts Ollama VM the way an earlier Switchboard set it up, and the Update button that T3 Code has for Ollama VM can replace the Pi that Switchboard installed, after which the models stop working in T3 Code.' + (failed || ' Add the models again to prevent that.');
       const t3 = here.t3 === 'not-found' ? 'no T3 Code settings were found here, so T3 Code may not be installed.' : 'T3 Code here does not list Ollama VM yet.';
       return 'Pi here is set up for the saved server address, but ' + t3 + (failed || (here.t3 === 'not-found' ? '' : ' Add the models again to finish.'));
     }

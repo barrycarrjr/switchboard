@@ -74,7 +74,8 @@ import { checkOllama, modelState, problemKind, savedFallback, setOllamaFallback,
   promptAfterDashes, localPiState, fallbackAvailability, runArgsOfDryRun, runNodeModule, savedFallbackNow, fallbackCannotRunLine, dropOllamaHandover } from '../core/ollama.js';
 import { EventEmitter } from 'node:events';
 import { runT3Setup, handOverModels, resolveTargets, forgetT3 } from '../core/t3env-run.js';
-import { piFolder, localT3State } from '../core/ollama.js';
+import { piFolder, localT3State, piStartFile, t3TakesForNpmInstall } from '../core/ollama.js';
+import { spawnSync } from 'node:child_process';
 import { t3SettingsFile } from '../core/t3colors.js';
 import { loadSettings, saveSettings, settingsFile } from '../core/settings.js';
 import http from 'node:http';
@@ -597,7 +598,7 @@ test('this computer\'s add without Node says so plainly, not as a raw spawn erro
 // ---- Round 4: this computer needs both facts the installer checks; failed tries for an older address ----
 
 /** Give a home folder T3 Code settings that carry the Ollama VM entry exactly as setup writes it, and answer the home. */
-function withT3Entry(home, binary = path.join(piFolder(home), process.platform === 'win32' ? 'pi.cmd' : 'pi.js')) {
+function withT3Entry(home, binary = piStartFile(home)) {
   writeJsonAtomic(t3SettingsFile(home), mergePi({ theme: 'dark' }, binary, path.join(piFolder(home), 'pi.js')));
   return home;
 }
@@ -622,6 +623,8 @@ test('this computer has both models only when Pi has them for the saved address 
   assert.deepEqual(read(home), { ready: true, pi: true, reason: null, t3: 'listed', suggested: false, fallback: true }, 'both facts: here, nothing to add');
   withT3Entry(home, path.join(piFolder(home), 'pi.js'));
   assert.equal(read(home).t3, 'listed', 'started through the launcher, which the installer also takes as its own');
+  withT3Entry(home, path.join(piFolder(home), 'pi.cmd'));
+  assert.equal(read(home).t3, 'listed', 'or through the .cmd an earlier version wrote in the Pi folder, with no npm package beside it here');
   withT3Entry(home, path.join(tempDir('sb-ollama-'), 'pi.cmd'));
   assert.deepEqual([read(home).ready, read(home).t3], [false, 'not-listed'], 'an entry that starts another Pi is not the one setup writes');
   fs.writeFileSync(file, JSON.stringify({ providerInstances: { pi_sb_ollama: { driver: 'codex', config: { binaryPath: path.join(piFolder(home), 'pi.cmd') } } } }));
@@ -732,4 +735,175 @@ test('a fallback this computer cannot run is refused in the window\'s own words,
   assert.ok(refused && isMarked(refused));
   assert.match(refused.message, /Run t3 setup local --ollama-only first\./);
   assert.deepEqual(windowFailure(refused), { ok: false, error: 'Not saved: this computer cannot run that model now. Local models says why and how to fix it, under When no account can take a job.', command: null });
+});
+
+// ---- Round 5: T3 Code's own Update button cannot replace the Pi that setup installs ----
+
+/** The npm package's own package.json in a home's Pi folder, which is what T3 Code looks for beside a start file. */
+function piManifest(home) {
+  return path.join(piFolder(home), 'node_modules', '@earendil-works', 'pi-coding-agent', 'package.json');
+}
+
+/**
+ * A throwaway home whose private Pi is already in place, so npm never runs: a stand-in that
+ * lists both models and says what it was started with. T3 Code's settings there are `{}`.
+ */
+function homeWithStandInPi() {
+  const home = tempDir('sb-ollama-');
+  writeJsonAtomic(t3SettingsFile(home), {});
+  writeJsonAtomic(piManifest(home), { version: '1.10.0' });
+  fs.writeFileSync(path.join(piFolder(home), '.switchboard'), 'pi-1.10.0');
+  const cli = path.join(path.dirname(piManifest(home)), 'dist', 'bundle', 'cli.js');
+  fs.mkdirSync(path.dirname(cli), { recursive: true });
+  fs.writeFileSync(cli, `console.log(${JSON.stringify(`${M14} ${M7}`)});\nconsole.log('PI STARTED ' + JSON.stringify(process.argv.slice(2)));\n`);
+  return home;
+}
+
+test('T3 Code takes a start file\'s folder for an npm install of Pi only on Windows and only with the package beside it, which the start file setup writes never has', () => {
+  const home = tempDir('sb-ollama-');
+  const base = piFolder(home);
+  const inPiFolder = path.join(base, 'pi.cmd');
+  assert.equal(t3TakesForNpmInstall(inPiFolder, { platform: 'win32' }), false, 'no package there yet');
+  writeJsonAtomic(piManifest(home), { version: '1.10.0' });
+  assert.equal(t3TakesForNpmInstall(inPiFolder, { platform: 'win32' }), true, 'the start file earlier versions wrote: T3 Code would run npm on the Pi folder');
+  assert.equal(t3TakesForNpmInstall(path.join(base, 'pi.js'), { platform: 'win32' }), true, 'any program in that folder, whatever its name');
+  for (const platform of ['linux', 'darwin']) {
+    assert.equal(t3TakesForNpmInstall(path.join(base, 'pi.js'), { platform }), false, `${platform}: T3 Code does not look beside the program there`);
+  }
+  const now = piStartFile(home, 'win32');
+  assert.equal(path.dirname(now), path.join(base, 't3'), 'on Windows the start file has a folder of its own under the Pi folder');
+  assert.equal(t3TakesForNpmInstall(now, { platform: 'win32' }), false, 'which has no package beside it');
+  assert.equal(piStartFile(home, 'linux'), path.join(base, 'pi.js'), 'elsewhere T3 Code starts the launcher itself');
+  const asked = [];
+  t3TakesForNpmInstall(now, { platform: 'win32', exists: (file) => { asked.push(file); return false; } });
+  assert.deepEqual(asked, [path.join(base, 't3', 'node_modules', '@earendil-works', 'pi-coding-agent', 'package.json')], 'the one place T3 Code 0.1.16 looks');
+  for (const none of [undefined, null, '']) assert.equal(t3TakesForNpmInstall(none, { platform: 'win32' }), false);
+});
+
+test('an Ollama VM entry that T3 Code\'s Update button would replace Pi through is said as that, never as both models here, and is ticked for Add wherever Pi is ready', () => {
+  const settings = { ollamaEndpoint: origin, ollamaFallback: 'qwen-7b' };
+  const read = (home, platform) => {
+    const state = localModelsState({ settings, local: true, home, platform });
+    const row = state.targets.find((t) => t.id === 'local');
+    return { ...row.here, suggested: row.suggested, fallback: state.fallbackAvailable.can };
+  };
+  const home = piHome(origin);
+  writeJsonAtomic(piManifest(home), { version: '1.10.0' });
+  // As an earlier version left a Windows computer: T3 Code starts Pi from inside the Pi folder.
+  withT3Entry(home, path.join(piFolder(home), 'pi.cmd'));
+  const before = fs.readFileSync(t3SettingsFile(home), 'utf8');
+  assert.deepEqual(localT3State({ home, platform: 'win32' }), { t3: 'replaceable' });
+  assert.deepEqual(read(home, 'win32'), { ready: false, pi: true, reason: null, t3: 'replaceable', suggested: true, fallback: true },
+    'not both models here, ticked for Add with no record and no setup on Other places (T3 Code is known to be here), and the fallback, which runs Pi alone, can run');
+  assert.deepEqual(read(home, 'linux'), { ready: true, pi: true, reason: null, t3: 'listed', suggested: false, fallback: true },
+    'the same files where T3 Code does not look beside the program');
+  assert.equal(fs.readFileSync(t3SettingsFile(home), 'utf8'), before, 'T3 Code\'s settings are only read');
+  const failed = rememberOllamaHandover(settings, 'local', { ok: false, error: 'x', origin }, 1);
+  assert.equal(localModelsState({ settings: failed, local: true, home, platform: 'win32' }).targets[0].suggested, false, 'a failed last try is still never ticked for the person');
+  // Adding the models again points the entry at the start file setup writes now.
+  withT3Entry(home, piStartFile(home, 'win32'));
+  assert.deepEqual(read(home, 'win32'), { ready: true, pi: true, reason: null, t3: 'listed', suggested: false, fallback: true }, 'out of T3 Code\'s reach: both models here, nothing to add');
+  // An entry whose path differs only in the case of its letters is the same file to the row,
+  // and the add the row sends the person to takes it over as its own, too.
+  const shouted = path.join(piFolder(home), 'pi.cmd').toUpperCase();
+  withT3Entry(home, shouted);
+  assert.equal(read(home, 'win32').t3, 'replaceable');
+  const taken = mergePi(JSON.parse(fs.readFileSync(t3SettingsFile(home), 'utf8')), piStartFile(home, 'win32'), [path.join(piFolder(home), 'pi.js'), path.join(piFolder(home), 'pi.cmd')]);
+  assert.equal(taken.providerInstances.pi_sb_ollama.config.binaryPath, piStartFile(home, 'win32'), 'taken over, never "need manual review"');
+  const noPi = piHome(null);
+  writeJsonAtomic(piManifest(noPi), { version: '1.10.0' });
+  withT3Entry(noPi, path.join(piFolder(noPi), 'pi.cmd'));
+  assert.deepEqual(read(noPi, 'win32'), { ready: false, pi: false, reason: 'missing', t3: 'replaceable', suggested: false, fallback: false }, 'without Pi\'s models the row is judged as any other that lacks them');
+});
+
+test('setup takes the Ollama VM entry over from every place it pointed it before, keeps what the person set on it, and from nowhere else', () => {
+  const earlier = ['/home/pi-ollama/pi.js', '/home/pi-ollama/pi.cmd'];
+  for (const from of earlier) {
+    const old = mergePi({ theme: 'dark' }, from);
+    old.providerInstances.pi_sb_ollama.enabled = false;
+    old.providerInstances.pi_sb_ollama.accentColor = '#123456';
+    const next = mergePi(old, '/home/pi-ollama/t3/pi.cmd', earlier);
+    const entry = next.providerInstances.pi_sb_ollama;
+    assert.equal(entry.config.binaryPath, '/home/pi-ollama/t3/pi.cmd', from);
+    assert.deepEqual([entry.enabled, entry.accentColor, next.theme], [false, '#123456', 'dark'], 'switched off stays off, and nothing else changes');
+    assert.deepEqual(mergePi(next, '/home/pi-ollama/t3/pi.cmd', earlier), next, 'and a second setup changes nothing');
+  }
+  assert.throws(() => mergePi(mergePi({}, '/someone/elses/pi.cmd'), '/home/pi-ollama/t3/pi.cmd', earlier), /manual review/, 'an entry that starts another Pi is left for a person');
+  assert.throws(() => mergePi({ providerInstances: { pi_sb_ollama: { driver: 'pi', config: {} } } }, '/home/pi-ollama/t3/pi.cmd', earlier), /manual review/, 'and so is one that names no program');
+  const retyped = mergePi(mergePi({}, '/HOME/Pi-Ollama/pi.cmd'), '/home/pi-ollama/t3/pi.cmd', earlier);
+  assert.equal(retyped.providerInstances.pi_sb_ollama.config.binaryPath, '/home/pi-ollama/t3/pi.cmd', 'a path that differs only in case is the same file, as it is to the window');
+});
+
+test('setup leaves T3 Code no way to replace Pi: an entry an earlier version wrote is pointed at the start file out of npm\'s reach, and the launcher turns an update away, with the real installer', async () => {
+  const server = http.createServer((req, res) => {
+    if (req.url === '/api/tags') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ models: [{ name: M7 }, { name: M14 }] })); return; }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const address = `http://127.0.0.1:${server.address().port}`;
+  const saved = { USERPROFILE: process.env.USERPROFILE, HOME: process.env.HOME };
+  try {
+    const home = homeWithStandInPi();
+    const base = piFolder(home);
+    // As an earlier version left it: T3 Code starts Pi from inside the Pi folder.
+    const earlierStart = path.join(base, process.platform === 'win32' ? 'pi.cmd' : 'pi.js');
+    const earlierCmd = '@echo off\r\nnode "%~dp0pi.js" %*\r\n';
+    if (process.platform === 'win32') fs.writeFileSync(earlierStart, earlierCmd);
+    const mine = mergePi({ theme: 'dark' }, earlierStart, path.join(base, 'pi.js'));
+    mine.providerInstances.pi_sb_ollama.enabled = false;
+    writeJsonAtomic(t3SettingsFile(home), mine);
+    assert.equal(localT3State({ home, platform: 'win32' }).t3, 'replaceable', 'before: on Windows T3 Code\'s Update button would run npm on the Pi folder');
+    // The installer runs in a Node of its own, which finds this home as its own.
+    Object.assign(process.env, { USERPROFILE: home, HOME: home });
+    const lanes = await distributePi({ id: 'local', kind: 'local', name: 'this computer' }, address, null);
+    assert.deepEqual(lanes.map((l) => l.available), [true, true]);
+    const entry = JSON.parse(fs.readFileSync(t3SettingsFile(home), 'utf8')).providerInstances.pi_sb_ollama;
+    const start = entry.config.binaryPath;
+    assert.equal(start, piStartFile(home), 'the installer points T3 Code at the start file core names');
+    assert.equal(entry.enabled, false, 'and leaves the entry switched off, as the person had it');
+    assert.equal(t3TakesForNpmInstall(start), false, 'T3 Code does not take its folder for an npm install');
+    assert.equal(localT3State({ home }).t3, 'listed');
+    if (process.platform === 'win32') {
+      assert.deepEqual(fs.readdirSync(path.dirname(start)), ['pi.cmd'], 'the start file is alone in its folder');
+      assert.equal(fs.readFileSync(start, 'utf8').split('\r\n').at(-2), 'node "%~dp0..\\pi.js" %*', 'it starts the launcher one folder up, in lines cmd.exe reads');
+      assert.doesNotMatch(fs.readFileSync(start, 'utf8').replaceAll('\r\n', ''), /[\r\n]/, 'every line ends as a batch file\'s must');
+      assert.equal(fs.readFileSync(earlierStart, 'utf8'), earlierCmd, 'the earlier one is left as it was, for a Pi still running through it');
+    }
+    // The launcher answers Pi's update command itself, in every form Pi would read as that command.
+    const launcher = path.join(base, 'pi.js');
+    const run = (...args) => spawnSync(process.execPath, [launcher, ...args], { encoding: 'utf8', windowsHide: true });
+    for (const args of [['update', '--self'], ['update'], ['update', '--all'], ['--agent-dir', 'elsewhere', 'update', '--self']]) {
+      const r = run(...args);
+      assert.equal(r.status, 1, `${args.join(' ')}: said as not done`);
+      assert.equal(r.stderr, 'Switchboard installed this Pi for the Ollama VM models and keeps it at the version it was set up with, so it is not updated from here. Nothing was changed.\n');
+      assert.doesNotMatch(r.stdout, /PI STARTED/, `${args.join(' ')}: Pi is never started`);
+    }
+    const asked = run('--offline', '-p', 'update');
+    assert.equal(asked.status, 0, asked.stderr);
+    assert.ok(asked.stdout.includes('PI STARTED ["--offline","-p","update"]'), 'a prompt that is the word update is still Pi\'s to answer');
+    if (process.platform === 'win32') {
+      // Through the start file, as T3 Code runs it: "update --self" is what its Update button sends.
+      const pressed = spawnSync(`"${start}" update --self`, { shell: true, encoding: 'utf8', windowsHide: true });
+      assert.equal(pressed.status, 1, pressed.stderr);
+      assert.match(pressed.stderr, /is not updated from here\. Nothing was changed\./);
+      const started = spawnSync(`"${start}" --list-models qwen`, { shell: true, encoding: 'utf8', windowsHide: true });
+      assert.ok(started.stdout.includes('PI STARTED ["--list-models","qwen"]'), started.stderr || started.stdout);
+    }
+    assert.equal(JSON.parse(fs.readFileSync(piManifest(home), 'utf8')).version, '1.10.0', 'and the Pi setup installed is still the one there');
+    // Where that button was pressed before the start file moved, another Pi lies there. The
+    // add stops, says what happened and what puts it right, and changes nothing.
+    writeJsonAtomic(piManifest(home), { version: '1.12.0' });
+    const settingsBefore = fs.readFileSync(t3SettingsFile(home), 'utf8');
+    const launcherBefore = fs.readFileSync(launcher, 'utf8');
+    let refusal = null;
+    try { await distributePi({ id: 'local', kind: 'local', name: 'this computer' }, address, null); } catch (e) { refusal = e; }
+    assert.ok(refusal, 'the add did not finish');
+    assert.equal(refusal.message, `Unexpected Pi version: ${base} holds Pi 1.12.0, not the 1.10.0 that Switchboard installs there, so something replaced it (the Update button that T3 Code has for Ollama VM does). Close the Ollama VM chats in T3 Code, delete the node_modules folder in ${base}, then add the models again.`);
+    assert.equal(fs.readFileSync(t3SettingsFile(home), 'utf8'), settingsBefore, 'T3 Code\'s settings are as they were');
+    assert.equal(fs.readFileSync(launcher, 'utf8'), launcherBefore, 'and so is the launcher');
+    assert.ok(fs.existsSync(piManifest(home)), 'nothing was deleted');
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    await new Promise((r) => server.close(r));
+  }
 });
