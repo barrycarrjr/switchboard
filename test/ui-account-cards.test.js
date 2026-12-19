@@ -34,7 +34,7 @@ const signedOut = () => ({ signedIn: false, level: 'warn', detail: 'Not signed i
 // main.js gives each tool its accounts' badges from core (core/state-tones.js accountBadge).
 const CLAUDE = { id: 'claude', name: 'Claude Code', installed: true, hasQuota: false, quotaNote: 'No reading here.', usageTitle: 'Usage not reported', canSignOut: true, followsLanes: false, activeAccountId: 'claude-work', badges: { 'claude-work': accountBadge({ current: true }) } };
 
-const HELPERS = ['el', 'esc', 'commandHtml', 'CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone', 'stripMeters', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
+const HELPERS = ['el', 'esc', 'ipcErrorText', 'signInFailed', 'commandHtml', 'CARD_CHEVRON', 'NOTE_FOLD_AT', 'noteFold', 'emptyState', 'meterTone', 'stripMeters', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'safeColor', 'colorDot', 'accountDot', 'cardStartsFolded', 'setCardFolded', 'detailsCardShell', 'cardShell',
   'cardButton', 'cardArea', 'cardUsage', 'cardSignIn', 'setUsageSummary', 'showUsageState', 'accountBadge', 'attachMenu', 'closeMenus',
   'cardStateMark', 'cardLines', 'placeMenu', 'accountCard', 'ADD_ACCOUNT_NOTE', 'signInWaitCard', 'answerSignInWait', 'signInWatches',
   'watchSignInWait', 'themeChoiceStep', 'runOutChoiceGroup', 'antigravityInstallButton', 'antigravityShelfRow', 'MARK', 'healthCheckRow',
@@ -356,7 +356,7 @@ test('a refused confirm does nothing, and a failed call says why', async () => {
   await item('Sign in again').fire('click', { stopPropagation() {} });
   await button(head, 'Use for new terminals').fire('click');
   await tick();
-  assert.deepEqual(page.toasts, ['Could not open sign-in: gone', 'Switch failed: busy']);
+  assert.deepEqual(page.toasts, ['Could not open sign-in. gone', 'Switch failed: busy']);
   assert.deepEqual(page.names(), [], 'no redraw after a sign-in that did not open');
 });
 

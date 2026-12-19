@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { createPathLookup, uniqueDirs, KEEP_MS } from '../core/path-lookup.js';
+import { createPathLookup, uniqueDirs, KEEP_MS, withLaunchPath, withPathDirs } from '../core/path-lookup.js';
 
 /**
  * Where a command is on PATH, answered from one listing of the PATH folders that every lookup
@@ -112,4 +112,25 @@ test('the listing keeps its own time, read from the clock when it is read', asyn
   } finally {
     Date.now = realNow;
   }
+});
+
+test('a terminal gets one PATH, whatever case the variable was spelled in', () => {
+  const env = withPathDirs({ Path: 'C:\\old', PATH: 'C:\\older', path: 'C:\\oldest', CODEX_HOME: 'C:\\acct' }, ['C:\\a', 'C:\\b'], 'win32');
+  assert.deepEqual(env, { CODEX_HOME: 'C:\\acct', Path: 'C:\\a;C:\\b' });
+});
+
+test('a terminal is given the persisted PATH after its own, so a tool installed after Switchboard started is found by name', async () => {
+  const env = await withLaunchPath({ Path: 'C:\\Windows', X: '1' }, {
+    platform: 'win32',
+    dirs: async () => ({ own: ['C:\\Windows'], persisted: ['c:\\windows', 'D:\\tools\\npm'] }),
+  });
+  assert.deepEqual(env, { X: '1', Path: 'C:\\Windows;D:\\tools\\npm' });
+});
+
+test('a PATH the caller already set is kept first, ahead of the persisted one', async () => {
+  const env = await withLaunchPath({ PATH: 'E:\\mine;C:\\Windows' }, {
+    platform: 'win32',
+    dirs: async () => ({ own: ['C:\\Windows'], persisted: ['D:\\tools\\npm'] }),
+  });
+  assert.deepEqual(env, { Path: 'E:\\mine;C:\\Windows;D:\\tools\\npm' });
 });

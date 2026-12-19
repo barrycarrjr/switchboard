@@ -243,7 +243,7 @@ function healthCheckRow(c) {
         renderHealth({ fresh: true });
       } catch (e) {
         btn.disabled = false;
-        toast('Fix failed: ' + (e.message || e), 'bad');
+        toast('Fix failed: ' + ipcErrorText(e), 'bad');
       }
     });
     row.appendChild(btn);

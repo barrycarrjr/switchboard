@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { addAccount } from './accounts.js';
 import { cleanGettingStarted, listQuestion } from './getting-started.js';
-import { TOOLS } from './providers.js';
+import { offPathNote, TOOLS } from './providers.js';
 import { otherToolSignIn, stateTone } from './state-tones.js';
 import { antigravityUsage } from './usage-reading.js';
 
@@ -217,16 +217,46 @@ export function createSignInWaits({ now = Date.now } = {}) {
 }
 
 /**
+ * What a Sign in says when the account's tool is not on this computer. The sign-in runs the
+ * tool's own login command in a terminal, so without the tool the terminal opened only to
+ * print PowerShell's "is not recognized as the name of a cmdlet" (2026-12-19: Codex on a
+ * laptop where it had never been installed). Saying so, and where to install it, is the
+ * honest answer.
+ */
+export function notInstalledSignInText(toolName) {
+  return `${toolName} is not installed on this computer, so there is nothing to sign in with yet. Install it first on the Tools page, then sign in.`;
+}
+
+/**
+ * Why a Sign in cannot start the account's tool, or null when nothing stands in its way.
+ * `tool` is the tool as detectInstalled reads it now (installed, onPath, path, name), or null
+ * when it could not be read: unknown is not missing, so that does not stop the sign-in.
+ * A tool found only in its install folder, not on PATH, is there but cannot be started by
+ * name either, so it gets Health's own words for that (offPathNote).
+ */
+export function signInBlocker(tool) {
+  if (!tool) return null;
+  if (tool.installed === false) return notInstalledSignInText(tool.name);
+  return offPathNote(tool);
+}
+
+/**
  * Open an account's sign-in terminal and start waiting for it. The body of the window's
  * sign-in handler and of the Sign in button on Health: `accounts` reads the registry,
  * `open` opens the terminal, `waits` is createSignInWaits, `before` reads what is known of
  * the sign-in now. `added` marks an account that was just made with "+ Add <tool> account".
+ *
+ * `tool(provider)` reads the tool as it is on this computer now. Every Sign in button comes
+ * here (the account card, Health, the switching list, the waiting card), so the one check
+ * covers them all: a tool that cannot be started opens no terminal and starts no wait.
  */
-export function startSignIn(accountId, { added = false } = {}, { accounts, open, waits, before }) {
+export async function startSignIn(accountId, { added = false } = {}, { accounts, open, waits, before, tool = null }) {
   const account = accounts().find((a) => a.id === accountId);
   if (!account) throw new Error(`no such account: ${accountId}`);
+  const why = tool ? signInBlocker(await tool(account.provider)) : null;
+  if (why) throw new Error(why);
   const was = before(account);
-  open(account);
+  await open(account);
   waits.start(account, { added, before: was });
   return { ok: true };
 }

@@ -371,7 +371,7 @@ async function switchingAction(item, row, anchor) {
     try {
       await sb.signin(row.accountId);
     } catch (e) {
-      toast('Could not open sign-in: ' + (e.message || e), 'bad');
+      signInFailed(e);
       return;
     }
     // renderLanes();

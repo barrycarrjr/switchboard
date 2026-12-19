@@ -88,7 +88,7 @@ async function signInAdded(accountId) {
     // should happen when one runs out once it lands.
     await sb.signin(accountId, { added: true });
   } catch (e) {
-    toast('Could not open sign-in: ' + (e.message || e), 'bad');
+    signInFailed(e);
   }
   renderAccounts();
 }
@@ -159,7 +159,7 @@ function addAccountForm(p, button, { name = '', focus = true } = {}) {
       renderAccounts();
     } catch (e) {
       createButton.disabled = false;
-      toast('Could not add that account: ' + (e.message || e), 'bad');
+      toast('Could not add that account: ' + ipcErrorText(e), 'bad');
     }
   };
   const createButton = cardButton('Add and sign in', create, { primary: true });
@@ -249,7 +249,8 @@ async function answerSignInWait(w, id) {
       await sb.stopWaiting(w.accountId);
     }
   } catch (e) {
-    toast('Could not do that: ' + (e.message || e), 'bad');
+    if (id === 'reopen') signInFailed(e);
+    else toast('Could not do that: ' + ipcErrorText(e), 'bad');
   }
   renderAccounts();
 }
@@ -409,7 +410,7 @@ function accountCard(p, account, view, { keepDotSpace = false } = {}) {
     try {
       await sb.signin(a.id);
     } catch (e) {
-      toast('Could not open sign-in: ' + (e.message || e), 'bad');
+      signInFailed(e);
       return;
     }
     renderAccounts();

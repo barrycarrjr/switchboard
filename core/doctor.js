@@ -470,6 +470,10 @@ export async function runChecks({
   for (const a of accounts) {
     const def = PROVIDERS[a.provider];
     if (!def) continue;
+    // A tool that is not installed has no sign-in to offer: its Sign in would open a terminal
+    // that cannot find the tool (2026-12-19, Codex on a laptop where it was never installed).
+    // Its accounts are reported once below, as not installed, with what to do about it.
+    if (isInstalled && !isInstalled(a.provider)) continue;
     const login = Object.prototype.hasOwnProperty.call(loginStates, a.id)
       ? loginStates[a.id]
       : accountLoginState(a, now);

@@ -113,7 +113,11 @@ For deep-dives into architecture, guides, and full command references, see the *
 - Signing in and signing out both stay the vendor's own job. The card's Sign in again
   button opens a terminal already pointed at that account's folder, which is also how you
   move a folder to a different subscription or replace a login the vendor has stopped
-  accepting. Sign out runs the vendor's own logout command against that folder and then
+  accepting. Every Sign in (the card, Health, the switching list, the waiting card) first
+  looks again for the tool: when it is not installed, no terminal opens and Switchboard
+  says to install it on the Tools page first. The terminals Switchboard opens on a tool by
+  name (Sign in, Open terminal, Install) are given the PATH saved in Windows as well as
+  Switchboard's own, so a tool installed after Switchboard started is found. Sign out runs the vendor's own logout command against that folder and then
   reports what the folder actually looks like, rather than trusting the command's exit
   code. Switchboard never deletes a credential file itself, so the button only appears for
   a tool that publishes a logout command (Claude Code and Codex do; Gemini CLI and Qwen
@@ -353,7 +357,8 @@ Six tabs, each with one line under the strip that says what it is for:
 - Health: Checks (sign-in, billing and setup problems, plus the background programs being
   watched) and Service status (each AI service's public status page). The button that fixes
   a problem is on the same line: "Claude Code Work is not signed in" with "Sign in" (it opens
-  the sign-in terminal and the waiting card on Accounts), "Lending for Work needs approval"
+  the sign-in terminal and the waiting card on Accounts; an account whose tool is not
+  installed gets no sign-in line, only the line saying the tool is not installed), "Lending for Work needs approval"
   with "Approve" ("Approve again" when it had one before). Terminal commands appear only in
   what `switchboard doctor` prints in a terminal. The Ollama check is there only when
   Ollama is installed (or when Switchboard cannot tell what is installed), in the window

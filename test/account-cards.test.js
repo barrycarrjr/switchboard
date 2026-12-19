@@ -18,6 +18,7 @@ import {
   registerFoundAccounts,
   signInWaitViews,
   startSignIn,
+  notInstalledSignInText,
   suggestedAccountName,
 } from '../core/account-cards.js';
 import { ANTIGRAVITY_NO_CLI_NOTE, antigravityUsage } from '../core/usage-reading.js';
@@ -257,22 +258,61 @@ test('the add form note says a folder and a terminal are coming and nothing else
 const CLOCK = 1_000_000;
 const waitsAt = (time) => createSignInWaits({ now: () => time });
 
-test('starting a sign-in opens the terminal and remembers what was known of the sign-in before', () => {
+test('starting a sign-in opens the terminal and remembers what was known of the sign-in before', async () => {
   const waits = waitsAt(CLOCK);
   const opened = [];
   const accounts = [acct('claude-work', 'claude', 'Work', signedIn())];
-  const r = startSignIn('claude-work', { added: true }, { accounts: () => accounts, open: (a) => opened.push(a.id), waits, before: () => ({ signedIn: false, stamp: null }) });
+  const r = await startSignIn('claude-work', { added: true }, { accounts: () => accounts, open: (a) => opened.push(a.id), waits, before: () => ({ signedIn: false, stamp: null }), tool: async () => ({ id: 'claude', name: 'Claude Code', bin: 'claude', installed: true, onPath: true, path: 'C:\\bin\\claude.exe' }) });
   assert.deepEqual(r, { ok: true });
   assert.deepEqual(opened, ['claude-work']);
   assert.deepEqual(waits.list(), [{ accountId: 'claude-work', provider: 'claude', startedAt: CLOCK, added: true, before: { signedIn: false, stamp: null } }]);
 });
 
-test('a sign-in for an account that is not listed opens nothing and waits for nothing', () => {
+test('a sign-in for an account that is not listed opens nothing and waits for nothing', async () => {
   const waits = waitsAt(CLOCK);
   let opened = false;
-  assert.throws(() => startSignIn('nope', {}, { accounts: () => [], open: () => { opened = true; }, waits, before: () => null }), /no such account/);
+  await assert.rejects(() => startSignIn('nope', {}, { accounts: () => [], open: () => { opened = true; }, waits, before: () => null }), /no such account/);
   assert.equal(opened, false);
   assert.deepEqual(waits.list(), []);
+});
+
+test('Sign in for a tool that is not installed opens no terminal, waits for nothing, and says to install it first, for every tool', async () => {
+  for (const [provider, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['gemini', 'Gemini CLI'], ['qwen', 'Qwen Code']]) {
+    const waits = waitsAt(CLOCK);
+    let opened = false;
+    const asked = [];
+    const accounts = [acct(`${provider}-main`, provider, 'Main', signedOut())];
+    await assert.rejects(
+      () => startSignIn(`${provider}-main`, {}, { accounts: () => accounts, open: () => { opened = true; }, waits, before: () => ({ signedIn: false, stamp: null }), tool: async (p) => { asked.push(p); return { id: p, name, bin: p, installed: false, onPath: false, path: null }; } }),
+      (e) => e.message === notInstalledSignInText(name),
+    );
+    assert.deepEqual(asked, [provider]);
+    assert.equal(opened, false, provider);
+    assert.deepEqual(waits.list(), [], provider);
+  }
+  assert.equal(notInstalledSignInText('Codex'), 'Codex is not installed on this computer, so there is nothing to sign in with yet. Install it first on the Tools page, then sign in.');
+});
+
+test('Sign in for a tool that is installed but not on PATH opens no terminal and says what to add to PATH', async () => {
+  const waits = waitsAt(CLOCK);
+  let opened = false;
+  const accounts = [acct('claude-main', 'claude', 'Main', signedOut())];
+  const tool = { id: 'claude', name: 'Claude Code', bin: 'claude', installed: true, onPath: false, path: 'D:\\apps\\claude\\claude.exe' };
+  await assert.rejects(
+    () => startSignIn('claude-main', {}, { accounts: () => accounts, open: () => { opened = true; }, waits, before: () => null, tool: async () => tool }),
+    /Sign in cannot start Claude Code, because it is not on PATH/,
+  );
+  assert.equal(opened, false);
+  assert.deepEqual(waits.list(), []);
+});
+
+test('a sign-in whose tool cannot be checked still opens, because unknown is not missing', async () => {
+  const waits = waitsAt(CLOCK);
+  const opened = [];
+  const accounts = [acct('codex-main', 'codex', 'Main', signedOut())];
+  await startSignIn('codex-main', {}, { accounts: () => accounts, open: (a) => opened.push(a.id), waits, before: () => ({ signedIn: false, stamp: null }), tool: async () => null });
+  assert.deepEqual(opened, ['codex-main']);
+  assert.equal(waits.list().length, 1);
 });
 
 test('Open the terminal again restarts the five minutes but keeps what the first terminal knew', () => {
