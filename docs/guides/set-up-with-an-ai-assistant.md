@@ -69,8 +69,8 @@ one place and changes accounts for me.
   so no paid allowance is wasted. A terminal that is already open keeps its account, and it
   never swaps Claude for Codex by itself.
 - It can lend my Claude accounts to WSL, to T3 Code and to other machines, so Claude there
-  needs no sign-in of its own. Codex and Antigravity cannot be lent; they sign in once in
-  each place.
+  needs no sign-in of its own. T3 Code on WSL and other machines also gets this computer's
+  Codex and Antigravity sign-ins, by copy; this computer keeps the Codex ones renewed.
 - It keeps one set of rules and skills and copies them into every AI tool on Windows, and
   gives the same MCP servers to Claude Code, Codex, Antigravity, Junie and VS Code.
 

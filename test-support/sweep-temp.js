@@ -31,6 +31,7 @@ export const PREFIXES = [
   'sb-dn-',
   'sb-rules-',
   'sb-renew-',
+  'sb-signin-lend-',
   'sb-skills-',
   'sb-spawns-',
   'sb-pathlookup-',

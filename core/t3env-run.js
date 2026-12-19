@@ -12,10 +12,14 @@ import {
   parseT3Target, setupT3Environment, rememberT3Environment, forgetT3Environment, keyForEnvironment, runScript,
   t3EnvironmentStatus, lendableClaudeAccounts, sha256, codexAccountsFor, inspectScript, parseInspect, signInsFor,
   codexSignInCommand, enabledAntigravityIds, rememberSignIns, rememberAttempt, LOCAL_TARGET,
+  codexLendScript, parseLendOutput, rememberCodexLend,
 } from './t3env.js';
 import {
+  renewCodexSignIn, readCodexAuth, codexAuthFacts, lentCodexAuthText, localAntigravitySignIn, rememberCodexRenewals,
+} from './sign-in-lend.js';
+import {
   setupLocalT3Environment, readLocalLeaseClient, currentLocalLeaseSha, inspectLocal, localCodexAccounts,
-  localCodexSignInCommand, localWrapperFolders,
+  localCodexSignInCommand, localWrapperFolders, localPaths,
 } from './t3local.js';
 
 /**
@@ -177,6 +181,10 @@ export async function runT3Setup(targets, { ollamaOnly = false, replaceSymlink =
   }
   const addresses = brokerAddresses(loadSettings(), { hostIp });
   const registry = loadRegistry();
+  // This computer's Codex and Antigravity sign-ins, made ready once for every other machine in
+  // this run. A refresh lends nothing: it only brings files Switchboard wrote up to date.
+  const lending = !refreshOnly && targets.some((t) => t.kind !== 'local') ? await prepareLending({ registry }) : null;
+  for (const line of lending?.notes ?? []) onProgress(line);
   const reports = [];
   for (const target of targets) {
     onProgress(`Setting up ${target.id} ...`);
@@ -218,6 +226,8 @@ export async function runT3Setup(targets, { ollamaOnly = false, replaceSymlink =
           codexAccounts: codexAccountsFor(registry),
           antigravity: usesAntigravity(),
           createKey: (s, label) => keyForEnvironment(s, label),
+          codexLend: lending?.codex ?? null,
+          antigravitySignIn: lending?.antigravity ?? null,
           run: (t, script, opts) => run(t, script, opts),
         }, { replaceSymlink, prove, refreshOnly });
       } catch (e) {
@@ -231,6 +241,96 @@ export async function runT3Setup(targets, { ollamaOnly = false, replaceSymlink =
     reports.push(report);
   }
   return reports;
+}
+
+/**
+ * This computer's Codex sign-ins, ready to lend (core/sign-in-lend.js): each is renewed first
+ * when it is due, then a lent copy is made. `ids` limits it to those accounts. Returns
+ * { lend: { [id]: { accountId, text } }, outcomes: [{ id, label, state, expiresAt, message }] }.
+ * An account left out has its reason in its outcome: no sign-in file here (Codex may keep it in
+ * the system keyring), a sign-in OpenAI refused, or an access key that has run out.
+ */
+export async function prepareCodexLend({ registry = loadRegistry(), ids = null, now = Date.now(), fetchImpl = fetch, renew = renewCodexSignIn } = {}) {
+  const lend = {};
+  const outcomes = [];
+  for (const acc of registry?.accounts ?? []) {
+    if (acc?.provider !== 'codex' || !acc.home || (ids && !ids.includes(acc.id))) continue;
+    const file = path.join(acc.home, 'auth.json');
+    const r = await renew(file, { fetchImpl, now });
+    outcomes.push({ id: acc.id, label: acc.label ?? acc.id, ...r });
+    if (['refused', 'save-failed', 'missing', 'no-sign-in', 'lent-copy'].includes(r.state)) continue;
+    const auth = readCodexAuth(file);
+    const facts = codexAuthFacts(auth);
+    if (!facts?.accountId || facts.accessExpiresAt == null || facts.accessExpiresAt <= now) continue;
+    lend[acc.id] = { accountId: facts.accountId, text: lentCodexAuthText(auth) };
+  }
+  return { lend, outcomes };
+}
+
+/**
+ * Everything a setup lends besides Claude: the Codex copies and this computer's Antigravity
+ * sign-in. A failure to read either costs only that one, with a line saying so.
+ */
+export async function prepareLending({ registry = loadRegistry(), now = Date.now(), fetchImpl = fetch } = {}) {
+  const notes = [];
+  let codex = null;
+  try {
+    const { lend, outcomes } = await prepareCodexLend({ registry, now, fetchImpl });
+    codex = lend;
+    try { saveSettings(rememberCodexRenewals(loadSettings(), outcomes, now)); } catch { /* only a note for Health */ }
+    for (const o of outcomes) {
+      if (o.state === 'refused' || o.state === 'save-failed') notes.push(`Codex (${o.label}) is not lent: ${o.message}.`);
+      else if (o.state === 'missing') notes.push(`Codex (${o.label}) is not lent: Switchboard found no auth.json in its folder here (Codex may keep its sign-in in the system keyring; set cli_auth_credentials_store = "file" in its config.toml and sign in again).`);
+    }
+  } catch (e) {
+    notes.push(`Codex sign-ins could not be read for lending: ${String(e?.message || e)}`);
+  }
+  let antigravity = null;
+  try {
+    antigravity = localAntigravitySignIn({
+      t3Settings: JSON.parse(fs.readFileSync(t3SettingsFile(), 'utf8')),
+      providersDir: localPaths().providers,
+    });
+  } catch { /* no T3 here, or no Antigravity sign-in: nothing to lend */ }
+  return { codex, antigravity, notes };
+}
+
+/**
+ * The regular Codex round: renew this computer's Codex sign-ins when due and send the lent
+ * copies to every remembered machine that has them. Run by the tray every two hours and by
+ * `switchboard t3 lend-codex`. `targetIds` limits it to those machines. A machine that cannot
+ * be reached keeps its copy (still good for days) and has the failure noted; the next round
+ * tries again. Returns { renewals, sent: [{ target, ok, error, written }] }.
+ */
+export async function runCodexLendRound({ run = runScript, now = Date.now(), fetchImpl = fetch, targetIds = null, resolve = resolveTargets } = {}) {
+  const envs = Object.values(loadSettings().t3Environments ?? {})
+    .filter((e) => (e.kind === 'ssh' || e.kind === 'wsl') && (e.codexLent ?? []).length && (!targetIds || targetIds.includes(e.id)));
+  if (!envs.length) return { renewals: [], sent: [] };
+  const registry = loadRegistry();
+  const { lend, outcomes } = await prepareCodexLend({ registry, ids: [...new Set(envs.flatMap((e) => e.codexLent))], now, fetchImpl });
+  try { saveSettings(rememberCodexRenewals(loadSettings(), outcomes, now)); } catch { /* only a note for Health */ }
+  const folders = Object.fromEntries(codexAccountsFor(registry).map((a) => [a.id, a.relHome]));
+  const targets = await resolve(envs.map((e) => e.id));
+  const sent = [];
+  for (const [i, env] of envs.entries()) {
+    const items = env.codexLent
+      .filter((id) => lend[id] && folders[id])
+      .map((id) => ({ relHome: folders[id], accountId: lend[id].accountId, text: lend[id].text }));
+    let result;
+    if (!items.length) {
+      const why = outcomes.filter((o) => env.codexLent.includes(o.id)).map((o) => o.message).filter(Boolean).join('; ');
+      result = { target: env.id, ok: false, error: `nothing to send${why ? `: ${why}` : ''}`, written: [] };
+    } else {
+      const res = await run(targets[i], codexLendScript(items), { timeoutMs: 60000 });
+      const out = parseLendOutput(res.stdout);
+      result = out.done
+        ? { target: env.id, ok: true, error: null, written: Object.entries(out.codex).filter(([, v]) => v === 'written').map(([k]) => k) }
+        : { target: env.id, ok: false, error: out.error || (res.stderr || '').trim().split(/\r?\n/).pop() || 'no answer', written: [] };
+    }
+    sent.push(result);
+    try { saveSettings(rememberCodexLend(loadSettings(), env.id, { error: result.error, now })); } catch { /* next round notes it */ }
+  }
+  return { renewals: outcomes, sent };
 }
 
 /**

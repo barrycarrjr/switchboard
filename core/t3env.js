@@ -194,8 +194,8 @@ export function posixLayout(home) {
  * account's auth.json) while sharing the rest of ~/.codex. The folder follows the account, not
  * its place in the list, so removing or re-adding an account never hands one account's
  * sign-in to another. No account registered means no Codex entries: nothing is invented.
- * Codex cannot be lent (OpenAI offers no long-lived subscription token, and copies of a sign-in
- * log each other out), so each account is signed in once on each machine, into this folder.
+ * This is the folder a lent copy of the account's sign-in goes into (core/sign-in-lend.js), or
+ * where the account is signed in by hand on that machine.
  */
 export function codexAccountsFor(registry) {
   const accounts = (registry?.accounts ?? []).filter((a) => a?.provider === 'codex' && ID_CHARS.test(String(a.id ?? '')));
@@ -223,6 +223,12 @@ export function antigravityProfileName(instanceId) {
  * while every thread there asks for a new sign-in (seen 2026-11-19 after T3 moved to 1.5.13).
  */
 export const ANTIGRAVITY_TOKEN_FILES = { old: 'acp_token.json', new: 'antigravity-oauth-token' };
+
+/**
+ * What a lent copy of a Codex sign-in holds in place of its renewal key (core/sign-in-lend.js).
+ * Codex cannot renew with it, so a lent copy can never use up the real renewal key.
+ */
+export const LENT_CODEX_REFRESH_TOKEN = 'switchboard-lent-copy-cannot-renew';
 
 /**
  * Which of those files the program T3 runs now reads, from the file names in its active version
@@ -615,6 +621,9 @@ export function parseInspect(text) {
       try { settings = JSON.parse(raw.settings ?? ''); } catch (e) { settingsError = String(e.message || e); }
     }
   }
+  // More than one platform folder is possible in principle; one on the old program is enough
+  // to make the old file count.
+  const agStore = raw.agactive.map((v) => antigravityTokenStore(v.trim().split(/\s+/))).reduce((a, s) => (a === 'old' || s === 'old' ? 'old' : a ?? s), null);
   return {
     home: raw.home,
     claude: raw.claude || null,
@@ -637,10 +646,10 @@ export function parseInspect(text) {
     codexStatus: Object.fromEntries(raw.codexstatus.map((v) => v.split(' '))),
     antigravityTokenProfiles: signedInAntigravityProfiles(
       raw.agtoken.map((v) => ({ profile: v.slice(0, v.lastIndexOf('/')), file: v.slice(v.lastIndexOf('/') + 1) })),
-      // More than one platform folder is possible in principle; one on the old program is
-      // enough to make the old file count.
-      raw.agactive.map((v) => antigravityTokenStore(v.trim().split(/\s+/))).reduce((a, s) => (a === 'old' || s === 'old' ? 'old' : a ?? s), null),
+      agStore,
     ),
+    // Which token file the program T3 runs there reads ('old', 'new'), or null when unknown.
+    antigravityTokenStore: agStore,
     antigravityRuntime: raw.agruntime == null ? null : raw.agruntime === 'yes',
     // The WSL browser opener: { state: 'ours', sha } | { state: 'other', path } | { state: 'none' },
     // or null when it was not asked about (not WSL).
@@ -662,6 +671,77 @@ export function parseInspect(text) {
  * has the content the plan was made from (T3 may have saved it meanwhile); otherwise it prints
  * `@@conflict` and the caller plans again. The old settings file is kept next to it.
  */
+const PUT_LINES = [
+  'umask 077',
+  'fail() { emit error "$1"; exit 1; }',
+  'put() { # put <path> <mode> <base64>',
+  '  local d t; d="$(dirname "$1")"; mkdir -p "$d" || fail "cannot create $d"',
+  '  t="$(mktemp "$d/.switchboard.XXXXXX")" || fail "cannot write in $d"',
+  '  printf "%s" "$3" | base64 -d > "$t" || { rm -f "$t"; fail "cannot write $1"; }',
+  '  chmod "$2" "$t" && mv -f "$t" "$1" || { rm -f "$t"; fail "cannot replace $1"; }',
+  '}',
+];
+
+const CODEX_REL_HOME = /^\.codex(-t3\/[a-z0-9_]+)?$/;
+const CODEX_ACCOUNT_ID = /^[A-Za-z0-9_-]+$/;
+const PROFILE_NAME = /^[0-9a-f]{64}$/;
+
+/**
+ * Lines that put lent sign-ins in place (core/sign-in-lend.js), each reported with `@@codexlend`
+ * or `@@aglend` and the folder or profile it was for.
+ *
+ * Codex: `codex` is [{ relHome, accountId, text }]. A copy goes in only where there is no
+ * sign-in yet or where the one there is already a lent copy. Any sign-in with a real renewal
+ * key is left alone (`kept-own`): it may be a colleague's (on a ChatGPT Team plan everyone in
+ * the workspace has the same account id), and through a link it may even be this computer's
+ * own folder (WSL's ~/.codex linked to the Windows one), which a lent copy would sign out. A
+ * file, or a folder, that resolves into Windows (/mnt/...) is never written (`kept-link`).
+ * A copy identical to the one there is not written again (`unchanged`).
+ *
+ * Antigravity: `antigravity` is { profiles, text }. The sign-in is written only into a profile
+ * that has none: one there may be another Google account, and is never replaced.
+ */
+export function lendScriptLines({ codex = [], antigravity = null } = {}) {
+  const lines = [];
+  for (const c of codex) {
+    if (!CODEX_REL_HOME.test(String(c.relHome ?? ''))) throw new Error(`unexpected Codex folder ${c.relHome}`);
+    if (!CODEX_ACCOUNT_ID.test(String(c.accountId ?? ''))) throw new Error('unexpected ChatGPT account id');
+    lines.push(
+      `f="$HOME/${c.relHome}/auth.json"; r="$(readlink -m "$f")"`,
+      `if [ -L "$f" ] || case "$r" in /mnt/*) true ;; *) false ;; esac; then emit codexlend ${shq(`${c.relHome} kept-link`)};`,
+      `elif [ ! -s "$f" ] || grep -q ${shq(LENT_CODEX_REFRESH_TOKEN)} "$f"; then`,
+      `  if [ -s "$f" ] && [ "$(sha256sum "$f" | cut -d" " -f1)" = ${shq(sha256(c.text))} ]; then emit codexlend ${shq(`${c.relHome} unchanged`)};`,
+      `  else put "$f" 600 ${shq(B64(c.text))}; emit codexlend ${shq(`${c.relHome} written`)}; fi`,
+      `else emit codexlend ${shq(`${c.relHome} kept-own`)}; fi`,
+    );
+  }
+  if (antigravity?.text) {
+    for (const p of antigravity.profiles ?? []) {
+      if (!PROFILE_NAME.test(String(p))) throw new Error('unexpected Antigravity folder name');
+      lines.push(
+        `f="$HOME/.t3/userdata/providers/antigravity/${p}/antigravity-acp/${ANTIGRAVITY_TOKEN_FILES.new}"`,
+        `if [ -s "$f" ] || [ -L "$f" ]; then emit aglend ${shq(`${p} kept`)}; else put "$f" 600 ${shq(B64(antigravity.text))}; emit aglend ${shq(`${p} written`)}; fi`,
+      );
+    }
+  }
+  return lines;
+}
+
+/** A script that only puts lent Codex sign-ins in place: the regular round from this computer. */
+export function codexLendScript(codex) {
+  return [...SCRIPT_HEAD, ...PUT_LINES, ...lendScriptLines({ codex }), 'emit done 1', ''].join('\n');
+}
+
+/** What a lend script reported: { codex: { relHome: state }, antigravity: { profile: state } }. */
+export function parseLendOutput(text) {
+  const raw = parseMarkedOutput(text, ['codexlend', 'aglend']);
+  const split = (list) => Object.fromEntries(list.map((v) => {
+    const sp = v.indexOf(' ');
+    return sp < 0 ? [v, ''] : [v.slice(0, sp), v.slice(sp + 1).trim()];
+  }));
+  return { done: raw.done === '1', error: raw.error ?? null, codex: split(raw.codexlend), antigravity: split(raw.aglend) };
+}
+
 export function applyScript({
   key = null,
   brokerUrl = null,
@@ -674,17 +754,11 @@ export function applyScript({
   backupSuffix = 'before-switchboard',
   hubSecretFile = null,
   xdgOpenScript = null,
+  lend = null,
 } = {}) {
   const lines = [
     ...SCRIPT_HEAD,
-    'umask 077',
-    'fail() { emit error "$1"; exit 1; }',
-    'put() { # put <path> <mode> <base64>',
-    '  local d t; d="$(dirname "$1")"; mkdir -p "$d" || fail "cannot create $d"',
-    '  t="$(mktemp "$d/.switchboard.XXXXXX")" || fail "cannot write in $d"',
-    '  printf "%s" "$3" | base64 -d > "$t" || { rm -f "$t"; fail "cannot write $1"; }',
-    '  chmod "$2" "$t" && mv -f "$t" "$1" || { rm -f "$t"; fail "cannot replace $1"; }',
-    '}',
+    ...PUT_LINES,
     'conf="$HOME/.config/switchboard"; bin="$HOME/.local/bin"',
   ];
   if (key) lines.push(`put "$conf/client-key" 600 ${shq(B64(`${key}\n`))}`, 'emit key written');
@@ -728,6 +802,8 @@ export function applyScript({
       'fi',
     );
   }
+  // Before T3's settings, like every other file its entries rely on.
+  if (lend) lines.push(...lendScriptLines(lend));
   if (settingsText != null) {
     lines.push(
       's="$HOME/.t3/userdata/settings.json"',
@@ -852,6 +928,36 @@ function saveKeptWslKey(deps, keySha, distro, now) {
 }
 
 /**
+ * The sign-ins a setup lends there (core/sign-in-lend.js), or null when there is none to lend.
+ * `deps.codexLend` maps each Codex account id here to { accountId, text }: the ChatGPT account
+ * and the lent copy, made on this computer. `deps.antigravitySignIn` is the text of this
+ * computer's Antigravity sign-in. Antigravity is lent only where no enabled entry is signed in
+ * yet, and not to the old Antigravity program, which keeps its sign-in in another file.
+ * Returns { script, codex, notes }: what goes to lendScriptLines, the Codex accounts in it,
+ * and lines for the report.
+ */
+function lendPlan(inspected, t3Settings, codexAccounts, deps, wantAntigravity) {
+  const notes = [];
+  const codex = [];
+  for (const acc of codexAccounts) {
+    const lent = deps.codexLend?.[acc.id];
+    if (lent?.text && lent.accountId) codex.push({ ...acc, accountId: lent.accountId, text: lent.text });
+  }
+  let antigravity = null;
+  if (wantAntigravity && deps.antigravitySignIn) {
+    const ids = enabledAntigravityIds(t3Settings);
+    const have = new Set(inspected.antigravityTokenProfiles ?? []);
+    if (inspected.antigravityTokenStore === 'old') {
+      notes.push('Did not lend the Antigravity sign-in: T3 there runs an older Antigravity program that keeps its sign-in in another file. Update T3 there, then run this again.');
+    } else if (ids.length && !ids.some((id) => have.has(antigravityProfileName(id)))) {
+      antigravity = { profiles: ids.map(antigravityProfileName), text: deps.antigravitySignIn };
+    }
+  }
+  if (!codex.length && !antigravity && !notes.length) return null;
+  return { script: codex.length || antigravity ? { codex, antigravity } : null, codex, notes };
+}
+
+/**
  * Set up one environment. `deps` carries everything with a side effect on this machine, so a
  * test can run the whole flow against fakes:
  *   loadSettings() / saveSettings(s)   Switchboard settings
@@ -863,6 +969,8 @@ function saveKeptWslKey(deps, keySha, distro, now) {
  *   wslBrokerUrls                      what a WSL target tries (its default route is added)
  *   hubUrl                             the quota hub url for T3, or null
  *   createKey(settings, label)         -> { settings, secret, key, created }
+ *   codexLend                          { [codex account id]: { accountId, text } }: lent copies
+ *   antigravitySignIn                  this computer's Antigravity sign-in text, or null
  *   run(target, script, opts)          -> { code, stdout, stderr }
  * Options:
  *   replaceSymlink  install a copy over a symlinked lease wrapper
@@ -975,6 +1083,7 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
     // brought up to date where it is Switchboard's (the start-up refresh does only that).
     const xdgOpenOutdated = xdgOpen?.state === 'ours' && xdgOpen.sha !== sha256(WSL_XDG_OPEN_SCRIPT);
     const writeXdgOpen = xdgOpenOutdated || (!refreshOnly && wantAntigravity && xdgOpen?.state === 'none');
+    const lend = refreshOnly ? null : lendPlan(inspected, merged.settings, codexAccounts, deps, wantAntigravity);
     const script = applyScript({
       key: keySecret,
       brokerUrl: target.kind === 'ssh' && inspected.brokerFile !== deps.brokerUrl ? deps.brokerUrl : null,
@@ -989,6 +1098,7 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
       backupSuffix: `before-switchboard-${stamp}`,
       hubSecretFile,
       xdgOpenScript: writeXdgOpen ? WSL_XDG_OPEN_SCRIPT : null,
+      lend: lend?.script ?? null,
     });
     const res2 = await deps.run(target, script, runOpts);
     const out = parseMarkedOutput(res2.stdout, ['wrapper', 'wrapperbackup']);
@@ -1022,6 +1132,21 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
     if (out.xdgopen === 'written') step('Installed a browser opener (~/.local/bin/xdg-open), so T3\'s Antigravity sign-in opens in the Windows browser.');
     else if (out.xdgopen === 'kept') step('Left ~/.local/bin/xdg-open alone: someone else put it there.');
     else if (!refreshOnly && wantAntigravity && xdgOpen?.state === 'other') step(`Left the browser opener there alone (${xdgOpen.path}).`);
+    if (lend) {
+      const lent = parseLendOutput(res2.stdout);
+      report.codexLent = [];
+      for (const c of lend.codex) {
+        const state = lent.codex[c.relHome];
+        if (state === 'written' || state === 'unchanged') report.codexLent.push(c.id);
+        if (state === 'written') step(`Lent the Codex sign-in${c.shadow ? ` for ${c.label}` : ''} (~/${c.relHome}/auth.json); this computer keeps it renewed.`);
+        else if (state === 'unchanged') step(`The lent Codex sign-in${c.shadow ? ` for ${c.label}` : ''} there is already current.`);
+        else if (state === 'kept-own') step(`Left the Codex sign-in in ~/${c.relHome} alone: it was signed in there by hand, so it keeps working on its own. To use the lent one instead, run "codex logout"${c.shadow ? ` with CODEX_HOME=~/${c.relHome}` : ''} there, then run this setup again.`);
+        else if (state === 'kept-link') step(`Left ~/${c.relHome}/auth.json alone: it is a link, or leads into a Windows folder.`);
+      }
+      report.antigravityLent = Object.values(lent.antigravity).includes('written');
+      if (report.antigravityLent) step('Lent the Antigravity sign-in (Google), so T3 there needs no Antigravity sign-in of its own.');
+      for (const note of lend.notes) step(note);
+    }
     if (out.hubsecret === 'written') step('Saved the key T3 uses to read usage from Switchboard.');
     if (out.hubsecret === 'failed') step('Could not save the key T3 uses to read usage from Switchboard; add it in T3 (Settings, Providers, Usage providers).');
     if (out.settings === 'written') {
@@ -1040,6 +1165,8 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
   if (!refreshOnly) {
     report.signIns = signInsFor(target, inspected, codexAccounts, {
       antigravityIds: wantAntigravity ? enabledAntigravityIds(applied.merged.settings) : null,
+      codexLent: report.codexLent ?? [],
+      antigravityLent: report.antigravityLent === true,
     });
     report.signInsChecked = true;
     report.codexAccountIds = codexAccounts.map((a) => a.id);
@@ -1081,11 +1208,16 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
  * { provider, account, what, state: signed-in | needs-sign-in | not-installed, how }.
  */
 export const OTHER_SIGN_INS_NOTE = 'Grok and Junie, if you use them there, need their own sign-in on that machine.';
-export function signInsFor(target, inspected, codexAccounts, { antigravityIds = null } = {}) {
+export function signInsFor(target, inspected, codexAccounts, { antigravityIds = null, codexLent = [], antigravityLent = false } = {}) {
   const out = [];
   for (const acc of codexAccounts) {
     const what = acc.shadow ? `Codex (${acc.label})` : 'Codex';
     const local = target.kind === 'local';
+    // Put there by this very run, after the machine was asked: what it said before is stale.
+    if (codexLent.includes(acc.id)) {
+      out.push({ provider: 'codex', account: acc.id, what, state: 'signed-in', lent: true, how: 'lent by Switchboard' });
+      continue;
+    }
     if (!inspected.codexBin) {
       const nodeFirst = inspected.nodeState === 'missing' ? `install Node.js first (${local ? 'Node.js 22 from https://nodejs.org' : nodeInstallCommand(inspected.osFamily)}), then ` : '';
       out.push({ provider: 'codex', account: acc.id, what, state: 'not-installed', how: local ? `${nodeFirst}install Codex here (npm install -g @openai/codex), then run this again` : `${nodeFirst}install Codex on that machine so it is on its PATH (sudo npm install -g @openai/codex, or without sudo where npm installs into your home folder), then run this again` });
@@ -1107,7 +1239,7 @@ export function signInsFor(target, inspected, codexAccounts, { antigravityIds = 
   }
   if (antigravityIds?.length) {
     const profiles = new Set(inspected.antigravityTokenProfiles ?? []);
-    const signedIn = inspected.antigravityKeyring === true || antigravityIds.some((id) => profiles.has(antigravityProfileName(id)));
+    const signedIn = antigravityLent || inspected.antigravityKeyring === true || antigravityIds.some((id) => profiles.has(antigravityProfileName(id)));
     const installed = inspected.antigravityRuntime !== false;
     // T3 cannot install its Antigravity program without Node.js ("Antigravity requires
     // Node.js"), so a machine where it is not installed yet and Node.js is definitely missing is
@@ -1234,6 +1366,12 @@ export function rememberT3Environment(settings, target, report, { leaseSha = nul
       : (prev?.signInsTodo ?? []),
     codexAccounts: report.signInsChecked ? report.codexAccountIds : (prev?.codexAccounts ?? null),
     antigravity: report.signInsChecked ? report.antigravity : (prev?.antigravity ?? null),
+    // The Codex accounts lent there, which this computer's regular round keeps current
+    // (core/t3env-run.js). Only a setup changes the list; a refresh or a round keeps it.
+    codexLent: Array.isArray(report.codexLent) && !report.refreshOnly ? report.codexLent : (prev?.codexLent ?? []),
+    // A setup that lent a copy is the first send.
+    codexLendAt: report.codexLent?.length && !report.refreshOnly ? now : (prev?.codexLendAt ?? null),
+    codexLendError: report.codexLent?.length && !report.refreshOnly ? null : (prev?.codexLendError ?? null),
     leaseSha: report.error ? (prev?.leaseSha ?? null) : leaseSha,
     // A real Claude was moved out of this machine's wrapper folders (core/t3local.js). T3 goes
     // on looking for it until a person restarts T3, so when it happened, and where the copy
@@ -1288,6 +1426,18 @@ export function rememberAttempt(settings, targetId, error, { now = Date.now() } 
   const prev = settings?.t3Environments?.[targetId];
   if (!prev) return settings;
   return { ...settings, t3Environments: { ...settings.t3Environments, [targetId]: { ...prev, lastAttemptAt: now, lastAttemptError: error ?? 'no answer' } } };
+}
+
+/**
+ * Record a Codex round for one environment (core/t3env-run.js): when the lent copies were last
+ * sent, and why the last try failed, or null when it worked.
+ */
+export function rememberCodexLend(settings, targetId, { error = null, now = Date.now() } = {}) {
+  const prev = settings?.t3Environments?.[targetId];
+  if (!prev) return settings;
+  const next = { ...prev, codexLendError: error ?? null };
+  if (!error) next.codexLendAt = now;
+  return { ...settings, t3Environments: { ...settings.t3Environments, [targetId]: next } };
 }
 
 /** Forget an environment: Switchboard stops listing and checking it. Nothing on it is touched. */
@@ -1425,6 +1575,23 @@ export function t3EnvironmentStatus(settings, { leaseSha = null, localLeaseSha =
     else if (e.signInsCheckedAt) detail += `; sign-ins checked ${checked}`;
     detail += `; set up ${ageText(e.lastSetupAt, now)}`;
     if (e.lastAttemptError) detail += `; could not reach it ${ageText(e.lastAttemptAt, now)} (${e.lastAttemptError})`;
+    // Lent Codex copies stop working when they run out, so a round that could not send one, or
+    // a sign-in here that OpenAI refused to renew, is said and makes the line need attention.
+    const lentCodex = e.codexLent ?? [];
+    if (lentCodex.length) {
+      const refusedHere = lentCodex.filter((id) => settings?.codexRenewals?.[id]?.state === 'refused');
+      const unsaved = lentCodex.filter((id) => settings?.codexRenewals?.[id]?.state === 'save-failed');
+      if (refusedHere.length || unsaved.length) {
+        if (state === 'ok') state = 'stale';
+        if (refusedHere.length) detail += `; Codex on this computer must be signed in again (codex login) for ${refusedHere.join(', ')}, or the copies lent there stop working when they run out`;
+        for (const id of unsaved) detail += `; ${settings.codexRenewals[id].message} (${id})`;
+      } else if (e.codexLendError) {
+        if (state === 'ok') state = 'stale';
+        detail += `; the lent Codex sign-in could not be sent: ${e.codexLendError} (last sent ${ageText(e.codexLendAt, now)})`;
+      } else if (e.codexLendAt) {
+        detail += `; lent Codex sign-in sent ${ageText(e.codexLendAt, now)}`;
+      }
+    }
     const restartT3 = Boolean(e.restartT3At && now >= e.restartT3At && now - e.restartT3At < RESTART_T3_NOTE_MS);
     if (restartT3) detail += `; a copy of Claude was moved out of its start-script folders ${ageText(e.restartT3At, now)}${e.setAside ? ` (kept in ${e.setAside})` : ''}: restart T3 Code if its Switchboard entries do not start`;
     return { id: e.id, kind: e.kind, name: e.name, state, detail, wrapperOld, foldersDirty, restartT3, signInsMissing: e.signInsMissing ?? [], signInsTodo: (e.signInsTodo ?? []).filter((x) => x.how), signInsCheckedAt: e.signInsCheckedAt ?? null, lastSetupAt: e.lastSetupAt ?? null };

@@ -16,8 +16,10 @@ import { toEpochMs } from './quota.js';
  * on it fails: the card went on showing the old "used up" figure for hours after the week
  * had turned over, which is exactly when that account matters most.
  *
- * Switchboard still never renews a token itself (a refresh token works exactly once, so a
- * second program renewing it and keeping the answer signs the folder out). It runs Claude
+ * Switchboard never renews a Claude token itself (a refresh token works exactly once, so a
+ * second program renewing it and keeping the answer signs the folder out). The one sign-in
+ * it does renew is a lent Codex one (core/sign-in-lend.js), and it writes the answer back
+ * into the same file, where Codex reads it before renewing for itself. It runs Claude
  * Code's own `/usage` command for the account instead: Claude Code renews its own login
  * in its own folder to answer it, the same way it would on any other run. Measured on
  * 2026-12-07 on two expired accounts: renewed in about three seconds, zero turns, zero
