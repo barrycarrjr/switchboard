@@ -19,3 +19,15 @@
 import { tempDir } from './tempdir.js';
 
 process.env.APPDATA = tempDir('sb-isolated-appdata-');
+
+// The home folder and %LOCALAPPDATA% go the same way. The tools are looked for there as well
+// as on PATH (Claude Code at ~/.local/bin, Antigravity under %LOCALAPPDATA%\agy), so on a
+// machine that has them a test that put none there found the real ones, and two suites passed
+// on the build machine and failed on a developer's (found 2026-12-19). The vendors' own folder
+// variables are dropped from this process too. What Windows keeps saved for the user (the
+// registry's environment and PATH) is not covered here: a test that reads it injects its own.
+const home = tempDir('sb-isolated-home-');
+process.env.USERPROFILE = home;
+process.env.HOME = home;
+process.env.LOCALAPPDATA = tempDir('sb-isolated-home-');
+for (const name of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GEMINI_HOME', 'GEMINI_CLI_HOME', 'QWEN_HOME', 'PI_CODING_AGENT_DIR']) delete process.env[name];

@@ -853,15 +853,19 @@ function cardShell({ titleId, title, badge = null, person = null, wrapPerson = f
 
 /**
  * Whether a card on Accounts starts folded. A card that needs the person (core says so with
- * compact false) is always open; any other starts folded unless the person opened it last
- * time (its saved state is 'false').
+ * compact false) is always open; any other starts folded unless the cards were left open
+ * last time (the saved state, the page's since every card folds together, is 'false').
  */
 function cardStartsFolded(compact, saved) {
   if (compact === false) return false;
   return saved !== 'false';
 }
 
-/** Fold or open one card, say so on its Details button, and remember it for the next drawing. */
+/**
+ * Fold or open one card and say so on its Details button. Given storage, it is remembered for
+ * that card alone; cards on Accounts fold together and are remembered for the page instead
+ * (setAllCardsFolded), so they pass none.
+ */
 function setCardFolded(card, button, folded, storage) {
   card.classList.toggle('compact', folded);
   if (button) button.setAttribute('aria-expanded', folded ? 'false' : 'true');
@@ -872,16 +876,43 @@ function setCardFolded(card, button, folded, storage) {
 }
 
 /**
+ * Fold or open every card on the page `from` is on, all at once: what a click on any card's
+ * Details (or its head) does, and what "Show details" at the top does. One card folding while
+ * the others stayed open lost the way to fold them all from a card (asked back 2026-12-19). The
+ * choice is the page's, remembered as sb-compact-cards, so the next drawing draws every card
+ * the same way, and the button at the top is reworded to say what its next click does. Outside
+ * a page (a card not drawn yet) only that card changes.
+ */
+function setAllCardsFolded(from, folded, storage) {
+  const page = from.closest ? from.closest('.panel') : null;
+  const cards = page ? page.querySelectorAll('.account-card') : [from];
+  for (const c of cards) setCardFolded(c, c.querySelector('.details-btn'), folded, null);
+  if (storage) {
+    try { storage.setItem('sb-compact-cards', folded ? 'true' : 'false'); } catch {}
+  }
+  const all = page ? page.querySelector('.cards-fold-all') : null;
+  if (all) {
+    all.textContent = folded ? 'Show details' : 'Hide details';
+    all.dataset.folded = folded ? 'true' : 'false';
+  }
+}
+
+/**
  * The card head on Accounts: the name and its buttons share one row, ending in "..." and
  * "Details" with an arrow; the lines under it say who it is and what state it is in. The
- * word Details replaced a small triangle after the name that few people found, and it opens
- * only its own card. See cardShell for the parts this shares with every other card.
+ * word Details replaced a small triangle after the name that few people found. It folds or
+ * opens every card on the page with its own (setAllCardsFolded), and each card starts as the
+ * page was left (sb-compact-cards) unless it needs the person. See cardShell for the parts
+ * this shares with every other card.
  */
 // function detailsCardShell(card, { titleId, title, badge, person, folder, actions, color, onColor, compact, titleExtra, lines, storage }) {
 function detailsCardShell(card, { titleId, title, badge, person, folder, actions, color, onColor, keepDotSpace = false, compact, titleExtra, lines, storage }) {
   let saved = null;
-  if (titleId && storage) {
-    try { saved = storage.getItem(`sb-card-compact:${titleId}`); } catch {}
+  // if (titleId && storage) {
+  //   try { saved = storage.getItem(`sb-card-compact:${titleId}`); } catch {}
+  // }
+  if (storage) {
+    try { saved = storage.getItem('sb-compact-cards'); } catch {}
   }
   const folded = cardStartsFolded(compact, saved);
   if (folded) card.classList.add('compact');
@@ -903,7 +934,16 @@ function detailsCardShell(card, { titleId, title, badge, person, folder, actions
   more.type = 'button';
   more.setAttribute('aria-label', `Details for ${title}`);
   more.setAttribute('aria-expanded', folded ? 'false' : 'true');
-  const toggle = () => setCardFolded(card, more, !card.classList.contains('compact'), storage);
+  // const toggle = () => setCardFolded(card, more, !card.classList.contains('compact'), storage);
+  // const toggle = () => setAllCardsFolded(card, !card.classList.contains('compact'), storage);
+  // The cards above this one grow or shrink with it, so the page is scrolled by as much as
+  // this card moved: it stays where it was clicked, not pushed off the bottom of the window.
+  const toggle = () => {
+    const scroller = card.closest ? card.closest('.page') : null;
+    const before = scroller ? card.getBoundingClientRect().top : 0;
+    setAllCardsFolded(card, !card.classList.contains('compact'), storage);
+    if (scroller) scroller.scrollTop += card.getBoundingClientRect().top - before;
+  };
   more.addEventListener('click', (ev) => {
     ev.stopPropagation();
     toggle();

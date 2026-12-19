@@ -100,8 +100,9 @@ For deep-dives into architecture, guides, and full command references, see the *
   "Sign-in not known" with the time it was checked when the sign-in could not be read (that
   one is not treated as signed out). Cards start folded, a signed-out card too, since its
   "Sign in" button and "Sign in to see usage." show while it is folded; only a card that
-  "Needs a new sign-in" opens by itself. "Details" with its arrow at the right of a card opens
-  or folds that one card ("Show details" at the top opens them all). Every card of an installed tool has "Open
+  "Needs a new sign-in" opens by itself. "Details" with its arrow at the right of any card opens
+  or folds every card on the page at once, as "Show details" and "Hide details" at the top do,
+  and the cards are drawn that way next time. Every card of an installed tool has "Open
   terminal" (hover text: "Only that window uses Work. Everything else stays as it is."), and
   the accounts new terminals do not use have "Use for new terminals", except on a signed-out
   card and while the switching list picks the tool's account. Rename, Color, Sign in again, Sign out and Remove
