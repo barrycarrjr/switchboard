@@ -57,6 +57,39 @@ async function pathDirs() {
   };
 }
 
+/**
+ * `env` with its PATH replaced by `dirs`, for a terminal Switchboard opens on a tool by its bare
+ * name. Windows spells the variable Path and treats the name without regard to case, but a
+ * JavaScript object does not, so every spelling is removed first and one is set: two entries
+ * that differ only in case reach the child in an order nobody chose.
+ */
+export function withPathDirs(env, dirs, platform = process.platform) {
+  const out = {};
+  for (const [name, value] of Object.entries(env ?? {})) {
+    if (name.toUpperCase() !== 'PATH') out[name] = value;
+  }
+  out[platform === 'win32' ? 'Path' : 'PATH'] = dirs.join(platform === 'win32' ? ';' : ':');
+  return out;
+}
+
+/**
+ * The environment for a terminal that runs a tool by its bare name (a sign-in, Open
+ * terminal, an install): `env` with this process's PATH followed by the persisted one. The
+ * Accounts page and Health find a tool on the persisted PATH too, so a tool installed after
+ * Switchboard started reads as installed; a terminal given only this process's PATH, which
+ * went stale when the installer added its folder, then could not find it by name.
+ */
+export async function withLaunchPath(env, { dirs = pathDirs, platform = process.platform } = {}) {
+  const sep = platform === 'win32' ? ';' : ':';
+  const found = await dirs();
+  // The PATH `env` already carries comes first, so a caller that set its own keeps it; this
+  // process's PATH stands in only when `env` has none.
+  const given = Object.entries(env ?? {}).find(([name]) => name.toUpperCase() === 'PATH')?.[1];
+  const own = given != null ? String(given) : (Array.isArray(found) ? found : found.own ?? []).join(sep);
+  const persisted = Array.isArray(found) ? [] : found.persisted ?? [];
+  return withPathDirs(env, uniqueDirs([own, persisted.join(sep)], platform), platform);
+}
+
 /** Folders from PATH strings, in order, each once (Windows folder names ignore case). */
 export function uniqueDirs(pathStrings, platform = process.platform) {
   const sep = platform === 'win32' ? ';' : ':';

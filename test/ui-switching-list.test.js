@@ -23,7 +23,7 @@ const RAW = pageText('window');
 const HTML = pageWithoutComments(RAW);
 const lift = lifter(HTML);
 
-const HELPERS = ['el', 'esc', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'LIST_ROOM_PX', 'fitsChoices', 'commandHtml', 'noteUnderContent', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
+const HELPERS = ['el', 'esc', 'ipcErrorText', 'signInFailed', 'STATUS_TONES', 'statusTone', 'statusMark', 'accountBadgeMark', 'fieldBox', 'LIST_ROOM_PX', 'fitsChoices', 'commandHtml', 'noteUnderContent', 'safeColor', 'colorDot', 'dragHandle', 'cardButton', 'attachMenu', 'closeMenus', 'placeMenu', 'toolSection',
   'switchingRuleLine', 'switchingSettingLink', 'switchingUses', 'switchingRow', 'switchingAction', 'switchingDrag', 'putOnListButton',
   'switchingAddForm', 'switchingListPage', 'switchingWatch', 'switchingBusy', 'editingIn', 'keepFocus', 'shouldPollUsage', 'USAGE_POLL_MS'];
 
@@ -230,7 +230,7 @@ test('Sign in opens the sign-in and watches that row until it changes; one that 
   assert.deepEqual(page.calls, [['signin', 'claude-personal'], ['watchSwitchingRow', row]], 'nothing has changed yet, so nothing is drawn yet');
   const failing = load({ sb: { signin: async () => { throw new Error('no terminal'); } } });
   await failing.switchingAction({ kind: 'signin' }, { accountId: 'x' }, null);
-  assert.deepEqual(failing.toasts, ['Could not open sign-in: no terminal']);
+  assert.deepEqual(failing.toasts, ['Could not open sign-in. no terminal']);
   assert.deepEqual(failing.names(), []);
 });
 

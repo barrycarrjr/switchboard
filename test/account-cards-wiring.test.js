@@ -62,24 +62,27 @@ test('Sign in on a Health line goes through the same start as the card, and says
     '',
     '',
     "  if (action === 'signin') {",
-    "    startSignIn(String(args?.id ?? ''), {}, signInDeps);",
+    "    await startSignIn(String(args?.id ?? ''), {}, signInDeps);",
     '    return { ok: true, did: SIGN_IN_OPENED };',
     '  }',
   ].join('\n')), 'the signin fix is handled first');
 });
 
 test('the sign-in terminal opens on the account folder, carried in the environment, with an old request dropped', () => {
-  assert.equal(block(MAIN, 'function openSigninTerminal(account) {', '}'), [
-    'function openSigninTerminal(account) {',
+  assert.equal(block(MAIN, 'async function openSigninTerminal(account) {', '}'), [
+    'async function openSigninTerminal(account) {',
     '',
     '',
     '  quotaInflight.delete(account.id);',
     '  const { command, env: signinEnv } = signinTerminal(account);',
+    '',
+    '',
+    '  const env = await withLaunchPath({ ...accountScopedEnv(account, process.env), ...signinEnv });',
     "  spawn('cmd.exe', ['/c', 'start', 'powershell', '-NoExit', '-Command', command], {",
     '    detached: true,',
     "    stdio: 'ignore',",
     '    windowsHide: false,',
-    '    env: { ...accountScopedEnv(account, process.env), ...signinEnv },',
+    '    env,',
     '  }).unref();',
     '}',
   ].join('\n'));
@@ -92,6 +95,12 @@ test('the window\'s sign-in is core\'s startSignIn, with the registry, the termi
     '  open: openSigninTerminal,',
     '  waits: signInWaits,',
     '  before: (account) => ({ signedIn: authCache.get(account.id)?.result?.signedIn ?? accountLoginState(account).signedIn ?? null, stamp: credentialStamp(account) }),',
+    '',
+    '',
+    '  tool: async (provider) => {',
+    '    forgetInstalledTools();',
+    '    return (await detectInstalled()).find((t) => t.id === provider) ?? null;',
+    '  },',
     '};',
   ].join('\n'));
   has(MAIN, "\nipcMain.handle('sb:signin', (_e, accountId, opts) => startSignIn(accountId, { added: opts?.added === true }, signInDeps));\n", 'the handler');

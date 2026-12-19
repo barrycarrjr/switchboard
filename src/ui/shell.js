@@ -1200,6 +1200,23 @@ function fitsChoices(select, box = select) {
 }
 
 /**
+ * What the main process said when a call failed, in its own words. Electron puts "Error
+ * invoking remote method 'sb:x': Error: " in front of every message a handler throws, which
+ * buried the one sentence that says what to do.
+ */
+function ipcErrorText(e) {
+  return String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+}
+
+/**
+ * A Sign in that could not open. It stays on screen, because what it says is a step to take
+ * first (install the tool, or put it on PATH), and a toast faded before it could be read.
+ */
+function signInFailed(e) {
+  actionNote(`Could not open sign-in. ${ipcErrorText(e)}`);
+}
+
+/**
  * A message that carries something to act on: a command to type, text that could not be
  * put on the clipboard, a next step only the person can take. It shows under the tab strip
  * and the status sentence, outside the part that scrolls, so it is in view wherever the

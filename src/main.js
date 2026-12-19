@@ -17,6 +17,7 @@ import { createLoginRenewer } from '../core/claude-renew.js';
 import { fetchAllProviderStatus, loadServiceStatus } from '../core/provider-status.js';
 import { applyFix } from '../core/fixes.js';
 import { signinTerminal, laneTokenTerminal } from '../core/signin.js';
+import { withLaunchPath } from '../core/path-lookup.js';
 import { signOutAccount, signoutSupported } from '../core/signout.js';
 import { loadSettings, saveSettings, saveSettingsOrSay, settingsFile, THEME_MODES, readSystemTheme, themeToggleInfo } from '../core/settings.js';
 // import { registerVaultDriver } from '../core/vault.js';
@@ -1052,11 +1053,9 @@ function switchDefaultTo(accountId) {
 }
 
 function openTerminal(bin, accountId) {
-  try {
-    openTerminalOn(bin, accountId);
-  } catch (e) {
+  openTerminalOn(bin, accountId).catch((e) => {
     dialog.showErrorBox('Could not open a terminal', String(e.message || e));
-  }
+  });
 }
 
 let factsSignature = null;
@@ -2241,7 +2240,7 @@ ipcMain.handle('sb:fix', async (_e, action, args) => {
   // Sign in on a Health line opens the account's sign-in terminal and waits for it, as the
   // card's own button does.
   if (action === 'signin') {
-    startSignIn(String(args?.id ?? ''), {}, signInDeps);
+    await startSignIn(String(args?.id ?? ''), {}, signInDeps);
     return { ok: true, did: SIGN_IN_OPENED };
   }
   // Minting a lane token needs a person at a real console (see laneTokenTerminal), so this
@@ -2283,16 +2282,19 @@ ipcMain.handle('sb:fix', async (_e, action, args) => {
  * preselected, so the vendor's own login flow lands in the right home. The folder travels
  * in the child's environment, never in the command text: see core/signin.js for why.
  */
-function openSigninTerminal(account) {
+async function openSigninTerminal(account) {
   // Preserve the last known usage while the interactive login runs, but invalidate
   // an old-token request so it cannot repopulate the cache after authentication.
   quotaInflight.delete(account.id);
   const { command, env: signinEnv } = signinTerminal(account);
+  // The persisted PATH too, so a tool installed after Switchboard started is found by name
+  // (core/path-lookup.js, withLaunchPath).
+  const env = await withLaunchPath({ ...accountScopedEnv(account, process.env), ...signinEnv });
   spawn('cmd.exe', ['/c', 'start', 'powershell', '-NoExit', '-Command', command], {
     detached: true,
     stdio: 'ignore',
     windowsHide: false,
-    env: { ...accountScopedEnv(account, process.env), ...signinEnv },
+    env,
   }).unref();
 }
 
@@ -2303,6 +2305,12 @@ const signInDeps = {
   open: openSigninTerminal,
   waits: signInWaits,
   before: (account) => ({ signedIn: authCache.get(account.id)?.result?.signedIn ?? accountLoginState(account).signedIn ?? null, stamp: credentialStamp(account) }),
+  // Looked up afresh, because a Sign in right after an install must not be refused on a
+  // reading from before it.
+  tool: async (provider) => {
+    forgetInstalledTools();
+    return (await detectInstalled()).find((t) => t.id === provider) ?? null;
+  },
 };
 
 // `added` marks an account that "+ Add <tool> account" has just made.
@@ -2402,17 +2410,20 @@ async function cachedMcpClients() {
   }));
 }
 
-ipcMain.handle('sb:install', (_e, toolId, mode = 'install') => {
+ipcMain.handle('sb:install', async (_e, toolId, mode = 'install') => {
   const tool = TOOLS.find((t) => t.id === toolId);
   if (!tool) throw new Error(`unknown tool: ${toolId}`);
   const cmd = installCmdFor(tool, mode);
   if (!cmd) throw new Error(`${tool.name} has no automated ${mode}; use the vendor site`);
   invalidateCliDetectionCaches();
-  // Vendor installers run in a visible terminal the user can watch and answer.
+  // Vendor installers run in a visible terminal the user can watch and answer. npm or winget
+  // may have arrived after Switchboard started, so the terminal gets the persisted PATH too.
+  const env = await withLaunchPath(process.env);
   spawn('cmd.exe', ['/c', 'start', 'powershell', '-NoExit', '-Command', cmd], {
     detached: true,
     stdio: 'ignore',
     windowsHide: false,
+    env,
   }).unref();
   return { ok: true, cmd };
 });
@@ -3093,12 +3104,13 @@ ipcMain.handle('sb:removeAppProfile', (_e, appId, dir) => {
   return { ok: true };
 });
 
-ipcMain.handle('sb:appInstall', (_e, id, mode = 'install') => {
+ipcMain.handle('sb:appInstall', async (_e, id, mode = 'install') => {
   const app_ = APPS.find((a) => a.id === id);
   if (!app_) throw new Error(`unknown app: ${id}`);
   const cmd = installCmdFor(app_, mode);
   if (!cmd) throw new Error(`${app_.name} has no automated ${mode}; use the vendor site`);
-  spawn('cmd.exe', ['/c', 'start', 'powershell', '-NoExit', '-Command', cmd], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+  const env = await withLaunchPath(process.env);
+  spawn('cmd.exe', ['/c', 'start', 'powershell', '-NoExit', '-Command', cmd], { detached: true, stdio: 'ignore', windowsHide: false, env }).unref();
   return { ok: true, cmd };
 });
 
@@ -3168,7 +3180,7 @@ ipcMain.handle('sb:terminals', async () => {
  * account named the terminal inherits the machine defaults; named, it is pointed at that
  * account's folder through its own environment, leaving the machine default alone.
  */
-function openTerminalOn(bin, accountId = null) {
+async function openTerminalOn(bin, accountId = null) {
   const tool = TOOLS.find((t) => t.bin === bin);
   if (!tool) throw new Error('unknown terminal target');
   let env = { ...process.env };
@@ -3178,7 +3190,8 @@ function openTerminalOn(bin, accountId = null) {
     if (account.provider !== tool.id) throw new Error(`${account.label} is not a ${tool.name} account`);
     env = accountScopedEnv(account, process.env);
   }
-  spawn('cmd.exe', ['/c', 'start', 'powershell', '-NoExit', '-Command', bin], { detached: true, stdio: 'ignore', windowsHide: false, env }).unref();
+  // The persisted PATH too, so a tool installed after Switchboard started is found by name.
+  spawn('cmd.exe', ['/c', 'start', 'powershell', '-NoExit', '-Command', bin], { detached: true, stdio: 'ignore', windowsHide: false, env: await withLaunchPath(env) }).unref();
   return { ok: true };
 }
 

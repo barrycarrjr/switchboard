@@ -784,6 +784,31 @@ test('a registration whose tool has gone is reported, with a fix that only unreg
   assert.equal(checks.some((c) => c.id === 'stray-account-claude-default'), false, 'an installed tool is not flagged');
 });
 
+test('an account whose tool is not installed gets no Sign in on Health, for every tool, and an installed one still does', async () => {
+  const accounts = [
+    { id: 'claude-default', provider: 'claude', label: 'Main', home: 'C:\\home\\.claude' },
+    { id: 'codex-default', provider: 'codex', label: 'Default', home: 'C:\\home\\.codex' },
+    { id: 'gemini-default', provider: 'gemini', label: 'Default', home: 'C:\\home' },
+    { id: 'qwen-default', provider: 'qwen', label: 'Default', home: 'C:\\home\\.qwen' },
+  ];
+  const signedOut = { signedIn: false, level: 'warn', detail: 'Not signed in' };
+  const loginStates = Object.fromEntries(accounts.map((a) => [a.id, signedOut]));
+  const checks = await runChecks({
+    accounts,
+    loginStates,
+    isInstalled: (id) => id === 'claude',
+    fetchImpl: async () => { throw new Error('offline'); },
+  });
+
+  for (const id of ['codex-default', 'gemini-default', 'qwen-default']) {
+    assert.equal(checks.some((c) => c.id === `cred-${id}`), false, `${id} has no sign-in line`);
+    assert.equal(checks.some((c) => c.fix?.action === 'signin' && c.fix.args.id === id), false, `${id} has no Sign in`);
+    assert.ok(checks.some((c) => c.id === `stray-account-${id}`), `${id} is reported as not installed`);
+  }
+  const claude = checks.find((c) => c.id === 'cred-claude-default');
+  assert.equal(claude.fix.action, 'signin', 'an installed tool still offers Sign in');
+});
+
 test('without a way to tell what is installed, nothing is called stray', async () => {
   const checks = await runChecks({
     accounts: [{ id: 'qwen-default', provider: 'qwen', label: 'Default', home: 'C:\home\.qwen' }],

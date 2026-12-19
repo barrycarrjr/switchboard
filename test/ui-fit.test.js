@@ -413,7 +413,7 @@ const SAFE_TOAST_NAMES = [
 ];
 // The page's helpers that word a fact (each returns words about a thing, never a command),
 // and plain methods on text and lists.
-const SAFE_TOAST_CALLS = new Set(['String', 'mcpError', 'words', 'gatewayScopeLabel', 'configFilesNote', 'mcpClientNames', 'join', 'replace', 'map', 'trim', 'pop', 'split']);
+const SAFE_TOAST_CALLS = new Set(['String', 'ipcErrorText', 'mcpError', 'words', 'gatewayScopeLabel', 'configFilesNote', 'mcpClientNames', 'join', 'replace', 'map', 'trim', 'pop', 'split']);
 
 /** The words in one toast's argument, and the names and calls it is built from. */
 function toastParts(source) {
