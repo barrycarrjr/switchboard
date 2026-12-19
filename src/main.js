@@ -74,7 +74,7 @@ import { createSkillsWatcher, setSkillState, skillsNeeds, syncSkills } from '../
 import { activeSharedFolder, activeSharedSkillsFolder, sharedFolderProblem, sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
 import { collectFilesSection, describeSkipped, formatBytes, planFilesImport, restoreFilesSection, sharedSettingFor } from '../core/shared-backup.js';
-import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, withT3Lock, forgetT3, wslDistrosCached, handOverModels, lendingReadings } from '../core/t3env-run.js';
+import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, refreshStaleT3Environments, runCodexLendRound, withT3Lock, forgetT3, wslDistrosCached, handOverModels, lendingReadings } from '../core/t3env-run.js';
 import { environmentStateView, t3SignInNeeds } from '../core/t3env.js';
 // import { checkOllama, setOllamaFallback, localModelsState, dropOllamaHandover, keptOllamaCheck, localModelsNeeds, savedFallbackNowWithoutBlocking } from '../core/ollama.js';
 import { checkOllama, setOllamaFallback, localModelsState, dropOllamaHandover, localModelsNeeds, savedFallbackNowWithoutBlocking } from '../core/ollama.js';
@@ -1528,6 +1528,13 @@ app.whenReady().then(async () => {
     // Claude it finds there in the wrapper's place, on this machine's own sign-in.
     refreshStaleT3Environments().catch(() => {});
   }
+  // Codex sign-ins lent to other machines (core/sign-in-lend.js): this computer alone renews
+  // them, well before they run out, and sends each machine its new copy. A round with nothing
+  // lent does nothing; otherwise it costs a request to OpenAI only when a renewal is due, and
+  // one ssh or wsl call per machine. One at a time with a setup, which also writes there.
+  const codexRound = () => { withT3Lock(() => runCodexLendRound()).catch(() => {}); };
+  setTimeout(codexRound, 3 * 60 * 1000);
+  setInterval(codexRound, 2 * 60 * 60 * 1000);
   // settingsWatcher = createSettingsWatcher({ file: settingsFile(), onChange: () => { applyGatewaySettings(); watchMode.noticeFileChange(); } });
   // A key made or cancelled, a T3 Code environment, the switching list or lending changed in
   // the file (from the window or `switchboard` in a terminal) runs the checks again; the first

@@ -125,8 +125,9 @@ For deep-dives into architecture, guides, and full command references, see the *
   in place when a refresh is rejected and leaves a login expiry still in the future. The
   usual cause is another program on the machine renewing the same login and keeping what it
   got back: a refresh token works exactly once, so the one left in the folder is already
-  dead. Switchboard's own readers never renew anything themselves (the one renewal it
-  starts is Claude Code's own, below), and its sign-in check (`claude auth status`) makes
+  dead. Switchboard's own readers never renew anything themselves (the one Claude renewal it
+  starts is Claude Code's own, below; the Codex sign-ins it lends to other machines are the
+  one thing it renews, writing the result back where Codex reads it, under T3 Code below), and its sign-in check (`claude auth status`) makes
   no network call at all. Those same marks are also left by a
   login that moved to the system credential store, and that account is signed in and at
   fault for nothing, so the sentence is only ever said where Claude itself has just
@@ -316,8 +317,8 @@ Six tabs, each with one line under the strip that says what it is for:
   computer and WSL, so a use from either says nothing about the other computer (lending
   keeps, for each key, when it was last used from this computer, WSL and my network; a key
   used before Switchboard kept that says it cannot tell yet). For T3 Code: once one of its
-  environments works. Codex and Antigravity are not lent; the other place signs
-  in to those itself. Under the box one status line says whether Claude Code accounts can
+  environments works. Codex and Antigravity are lent to T3 Code's other places by copy
+  (below, under `switchboard t3 setup`). Under the box one status line says whether Claude Code accounts can
   be lent now, from the same state the steps read and from what lending itself would hand
   out first: "Claude Code: not ready to lend. 0 of 1 accounts on the switching list." with
   Set up (which goes to the next step you need, the one with the filled button when there is
@@ -1234,11 +1235,33 @@ above, writes one small wrapper per Claude account, and adds one T3 provider per
 an "any account" provider, and Switchboard as a usage source to T3's settings on that machine.
 It keeps entries made there by hand (and the conversations on them), removes nothing,
 backs T3's settings up first, and ends by sending each account one short message from that
-machine to prove it works. Codex and Antigravity cannot be lent, so it adds the same Codex
-and Antigravity entries the main machine has and lists only the sign-ins still missing on
-that machine; `switchboard t3 sign-in <target>` runs Codex's one-time device-code sign-in
-there, and Antigravity's is done in T3 itself (after installing Node.js on that machine, which
-T3 needs for Antigravity and which the advice then says first). On WSL it also adds a small
+machine to prove it works. It adds the same Codex and Antigravity entries the main machine
+has, and on WSL or another machine lends those sign-ins too, by copying them, because neither
+OpenAI nor Google offers a token like Claude's setup token:
+
+- Codex: each account's sign-in here is copied into that account's folder there, with its
+  renewal key replaced by a placeholder. A Codex renewal key works once, so two machines
+  renewing the same sign-in sign each other out; with the placeholder only this computer ever
+  renews. Switchboard renews here when the access key has under three days left (Codex
+  itself waits until the last five minutes) and sends each machine the new copy, every two
+  hours while the tray runs, or now with `switchboard t3 lend-codex` (a machine run without
+  the tray schedules that command instead); Codex there reads the new file without a
+  restart. A copy goes only where there is no sign-in or a lent one, never over a sign-in
+  made there by hand (it may be a colleague's: on a ChatGPT Team plan the whole workspace
+  shares one account id), which keeps working on its own; to use the lent copy there
+  instead, sign Codex out there and run the setup again. A Codex sign-in ends 30 days after
+  it was made, so lending turns one sign-in per machine a month into one here. When OpenAI
+  refuses a renewal here, or the renewed sign-in cannot be saved, Health and `t3 status` say
+  what to do on this computer, before the copies run out.
+- Antigravity: this computer's T3 sign-in (its `antigravity-oauth-token` file) is copied into
+  each enabled Antigravity entry there that has none. Google keeps the same renewal key when
+  it is used, so each machine renews its copy for itself. The sign-in carries the whole
+  Google account's access (Google Cloud included), as a sign-in made on that machine would.
+
+What could not be lent is listed as a sign-in still missing on that machine;
+`switchboard t3 sign-in <target>` runs Codex's one-time device-code sign-in there, and
+Antigravity's is done in T3 itself (after installing Node.js on that machine, which T3 needs
+for Antigravity and which the advice then says first). On WSL it also adds a small
 `~/.local/bin/xdg-open` that opens links in the Windows browser, because T3's Antigravity
 program opens its Google sign-in page with that command and WSL has none. Health warns when an environment's setup failed,
 its wrapper is older than this Switchboard, or (on this machine) T3 would start something

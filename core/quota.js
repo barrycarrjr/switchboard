@@ -417,8 +417,9 @@ const CODEX_FILES_SCANNED = 8;
 /**
  * Read the ChatGPT access token from a Codex config home, transiently. The token is
  * returned to the caller for one request and never stored, logged or rewritten: the
- * CLI owns auth.json, and refreshing it here could rotate the refresh token out from
- * under the CLI and sign the account out. An expired token is left to expire.
+ * CLI owns auth.json, and refreshing it here and keeping the answer could rotate the refresh
+ * token out from under the CLI and sign the account out. An expired token is left to expire.
+ * (Lending, core/sign-in-lend.js, does renew, and writes the answer back into auth.json.)
  */
 export function readCodexAuth(home) {
   try {

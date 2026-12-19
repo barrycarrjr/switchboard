@@ -41,7 +41,7 @@ import { createGatewayServer, provisionLocalAndWslClient } from '../core/gateway
 import { loadRulesSources, saveRulesSources, syncRules } from '../core/rules-sync.js';
 import { sharedFolderState, withBackupFolders, withSharedFolder } from '../core/shared-folder.js';
 import { listRuleVersions, restoreRuleVersion } from '../core/rules-history.js';
-import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, forgetT3, runT3SignIn, liveT3Status } from '../core/t3env-run.js';
+import { runT3Setup, resolveTargets as resolveT3Targets, currentT3Status, t3HealthInputs, forgetT3, runT3SignIn, liveT3Status, runCodexLendRound, withT3Lock } from '../core/t3env-run.js';
 import { createGatewayKey, updateGatewayKey, revokeGatewayKey, listGatewayKeys, normalizeGatewayPort, normalizeGatewayScope, normalizeGatewaySettings, GATEWAY_SCOPE_LABELS, chooseProvisionKey, gatewayEnabledSettings } from '../core/gateway-keys.js';
 import { RUN_OUT_CHOICES, readWatchMode, writeWatchMode } from '../core/everyday.js';
 import { readStartupEntry, writeStartupEntry } from '../core/startup.js';
@@ -2284,6 +2284,23 @@ async function main() {
         if (res.codex.some((x) => x.state !== 'signed-in')) process.exitCode = 1;
         return;
       }
+      if (sub === 'lend-codex') {
+        // The tray's two-hourly Codex round, now: renew this computer's Codex sign-ins when due
+        // and send the lent copies to the machines that have them (all, or those named).
+        // Names are read as every other t3 command reads them (a distro's spelling, ssh:<host>).
+        const specs = args.slice(1).filter((a) => !a.startsWith('--'));
+        const ids = specs.length ? (await resolveT3Targets(specs)).map((t) => t.id) : null;
+        const res = await withT3Lock(() => runCodexLendRound({ targetIds: ids }));
+        if (res.busy) throw new Error('a T3 setup or Codex round is running in this process; try again in a moment');
+        const { renewals, sent } = res.value;
+        if (asJson) { out(JSON.stringify({ renewals, sent }, null, 2)); return; }
+        if (!sent.length) { out('No machine has a lent Codex sign-in. Run "switchboard t3 setup <target>" to lend it.'); return; }
+        const when = (ms) => (ms ? new Date(ms).toLocaleString() : 'unknown');
+        for (const r of renewals) out(`Codex (${r.label}) here: ${r.state === 'renewed' ? 'renewed' : r.state === 'fresh' ? 'no renewal due' : r.state}; its key runs until ${when(r.expiresAt)}${r.message ? `. ${r.message}` : ''}`);
+        for (const s of sent) out(`${s.target}  ${s.ok ? (s.written.length ? `sent (${s.written.join(', ')})` : 'already current') : `not sent: ${s.error}`}`);
+        if (sent.some((s) => !s.ok)) process.exitCode = 1;
+        return;
+      }
       if (sub === 'forget') {
         const id = args[1];
         if (!id || id.startsWith('--')) throw new Error('usage: switchboard t3 forget <local|wsl:<distro>|ssh:<host>>');
@@ -2434,6 +2451,7 @@ async function main() {
       out('  t3 setup [local|wsl:<distro>|ssh:<host> ...] [--all] [--ollama-only] [--replace-symlink] [--no-proof] [--json]   configure T3 providers (no target: every WSL distro)');
       out('  t3 status [--saved] [--json]   the T3 environments set up so far, their sign-ins asked of each machine now (--saved: last reading, no network)');
       out('  t3 sign-in <local|wsl:<distro>|ssh:<host>>   sign each Codex account in on that machine (once; Codex shows a code for your browser)');
+      out('  t3 lend-codex [wsl:<distro>|ssh:<host> ...] [--json]   renew this computer\'s Codex sign-ins if due and send the lent copies now (the tray does it every two hours)');
       out('  t3 forget <local|wsl:<distro>|ssh:<host>>   stop listing and checking one (nothing on it is changed)');
       out('  keys [list|create|update|revoke]   manage client keys (sb-key-...) for the gateway');
       out('  watch [--once] [--interval <minutes>] [--mode notify|auto] [--json]   the quota watch, without the tray');

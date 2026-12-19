@@ -8,7 +8,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
 import { tempDir } from '../test-support/tempdir.js';
-import { inspectScript, applyScript, proveScript, parseInspect, parseMarkedOutput, parseProve, sha256, WSL_XDG_OPEN_SCRIPT } from '../core/t3env.js';
+import { inspectScript, applyScript, proveScript, parseInspect, parseMarkedOutput, parseProve, sha256, WSL_XDG_OPEN_SCRIPT, codexLendScript, parseLendOutput, applyScript as applyLend, LENT_CODEX_REFRESH_TOKEN } from '../core/t3env.js';
 
 const hasTool = (cmd) => spawnSync('bash', ['-c', `command -v ${cmd}`], { stdio: 'ignore' }).status === 0;
 const skip = process.platform === 'win32' || !['base64', 'sha256sum', 'mktemp', 'curl'].every(hasTool)
@@ -287,4 +287,54 @@ test('the WSL browser opener is installed where there is none, updated when it i
   assert.deepEqual(xdg(), { state: 'other', path: xo });
   assert.equal(parseMarkedOutput(run(home, applyScript({ xdgOpenScript: WSL_XDG_OPEN_SCRIPT })).stdout).xdgopen, 'kept');
   assert.equal(fs.readFileSync(xo, 'utf8'), '#!/bin/sh\necho mine\n');
+});
+
+test('a lent Codex copy goes only where there is no sign-in or a lent one, never over one made by hand or through a linked folder', { skip }, () => {
+  const home = freshHome();
+  const copy = (account) => `{\n  "tokens": {\n    "refresh_token": "${LENT_CODEX_REFRESH_TOKEN}",\n    "account_id": "${account}"\n  }\n}\n`;
+  const own = (account) => `{\n  "tokens": {\n    "refresh_token": "rt-own",\n    "account_id": "${account}"\n  }\n}\n`;
+  const items = [
+    { relHome: '.codex', accountId: 'acct-1', text: copy('acct-1') },
+    { relHome: '.codex-t3/same', accountId: 'acct-2', text: copy('acct-2') },
+    { relHome: '.codex-t3/other', accountId: 'acct-3', text: copy('acct-3') },
+  ];
+  fs.mkdirSync(path.join(home, '.codex-t3', 'same'), { recursive: true });
+  fs.mkdirSync(path.join(home, '.codex-t3', 'other'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.codex-t3', 'same', 'auth.json'), own('acct-2'));
+  fs.writeFileSync(path.join(home, '.codex-t3', 'other', 'auth.json'), own('someone-else'));
+  const r = parseLendOutput(run(home, codexLendScript(items)).stdout);
+  assert.equal(r.done, true, r.error);
+  assert.deepEqual(r.codex, { '.codex': 'written', '.codex-t3/same': 'kept-own', '.codex-t3/other': 'kept-own' });
+  assert.equal(fs.readFileSync(path.join(home, '.codex', 'auth.json'), 'utf8'), items[0].text);
+  assert.equal(fs.statSync(path.join(home, '.codex', 'auth.json')).mode & 0o777, 0o600, 'readable by its owner only');
+  assert.equal(fs.readFileSync(path.join(home, '.codex-t3', 'same', 'auth.json'), 'utf8'), own('acct-2'), 'a hand-made sign-in of the same account keeps working on its own');
+  assert.equal(fs.readFileSync(path.join(home, '.codex-t3', 'other', 'auth.json'), 'utf8'), own('someone-else'));
+
+  const again = parseLendOutput(run(home, codexLendScript(items.slice(0, 1))).stdout);
+  assert.deepEqual(again.codex, { '.codex': 'unchanged' }, 'the same copy is not written twice');
+  const next = { ...items[0], text: copy('acct-1').replace('}\n}', '}, "x": 1\n}') };
+  assert.deepEqual(parseLendOutput(run(home, codexLendScript([next])).stdout).codex, { '.codex': 'written' }, 'a renewed copy replaces the lent one');
+
+  // WSL's ~/.codex can be a link to the Windows folder holding the real sign-in.
+  const linked = freshHome();
+  const real = path.join(tempDir('sb-t3env-'), 'windows-codex');
+  fs.mkdirSync(real);
+  fs.writeFileSync(path.join(real, 'auth.json'), own('acct-1'));
+  fs.symlinkSync(real, path.join(linked, '.codex'));
+  assert.deepEqual(parseLendOutput(run(linked, codexLendScript(items.slice(0, 1))).stdout).codex, { '.codex': 'kept-own' });
+  assert.equal(fs.readFileSync(path.join(real, 'auth.json'), 'utf8'), own('acct-1'), 'the real sign-in behind the link is untouched');
+});
+
+test('the Antigravity sign-in is written only into a profile that has none', { skip }, () => {
+  const home = freshHome();
+  const a = 'a'.repeat(64);
+  const b = 'b'.repeat(64);
+  const bDir = path.join(home, '.t3', 'userdata', 'providers', 'antigravity', b, 'antigravity-acp');
+  fs.mkdirSync(bDir, { recursive: true });
+  fs.writeFileSync(path.join(bDir, 'antigravity-oauth-token'), 'their own');
+  const r = parseLendOutput(run(home, applyLend({ lend: { antigravity: { profiles: [a, b], text: 'lent' } } })).stdout);
+  assert.equal(r.done, true, r.error);
+  assert.deepEqual(r.antigravity, { [a]: 'written', [b]: 'kept' });
+  assert.equal(fs.readFileSync(path.join(home, '.t3', 'userdata', 'providers', 'antigravity', a, 'antigravity-acp', 'antigravity-oauth-token'), 'utf8'), 'lent');
+  assert.equal(fs.readFileSync(path.join(bDir, 'antigravity-oauth-token'), 'utf8'), 'their own');
 });

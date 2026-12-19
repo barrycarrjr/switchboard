@@ -99,6 +99,7 @@ switchboard t3 ollama fallback [qwen-7b|qwen-14b|off] [--json]
 switchboard t3 setup [local|wsl:<distro>|ssh:<host> ...] [--all] [--ollama-only] [--replace-symlink] [--no-proof] [--json]
 switchboard t3 status [--saved] [--json]
 switchboard t3 sign-in <local|wsl:<distro>|ssh:<host>>
+switchboard t3 lend-codex [wsl:<distro>|ssh:<host> ...] [--json]
 switchboard t3 forget <local|wsl:<distro>|ssh:<host>>
 ```
 
@@ -225,10 +226,18 @@ an address of spaces are refused as they always were.
   each other one gets its own sign-in folder under `~/.codex-t3`, which T3 keeps apart as that
   entry's shadow home), and, when this machine's T3 has Antigravity turned on or Switchboard
   has an Antigravity lane, one enabled Antigravity entry. An entry already there, on or off,
-  is left as it is; a hand-made Codex entry on another folder is listed as left alone. Neither can be lent: OpenAI and Google offer no long-lived
-  subscription token, and copies of a sign-in log each other out. So each account is signed in
-  once per machine, and the setup asks each machine which are already done and lists only the
-  missing ones; a Codex state it cannot read is shown as unknown, not as signed out. For Codex, `switchboard t3 sign-in <target>` runs `codex login --device-auth`
+  is left as it is; a hand-made Codex entry on another folder is listed as left alone.
+  OpenAI and Google offer no long-lived subscription token, so both sign-ins are lent by copy
+  (core/sign-in-lend.js). Each Codex account's `auth.json` here is copied into its folder
+  there with the renewal key replaced by a placeholder, so only this computer renews (a Codex
+  renewal key works once, and two machines renewing one sign-in sign each other out); it is
+  written only where there is no sign-in or a lent copy, never over a sign-in made there by
+  hand (reported as left alone, with how to switch it), and never through a link or into a
+  Windows folder (WSL's ~/.codex may be the Windows one). This computer's
+  Antigravity sign-in (`antigravity-oauth-token` of an enabled entry) is written into each
+  enabled Antigravity entry there that has none, and not where T3 still runs the 1.4 program.
+  A refresh run lends nothing. What is still not signed in is then listed: the setup asks
+  each machine which are already done and lists only the missing ones; a Codex state it cannot read is shown as unknown, not as signed out. For Codex, `switchboard t3 sign-in <target>` runs `codex login --device-auth`
   on that machine for each account still signed out (making its folder first), in this terminal: Codex shows a link and
   a code to enter in your browser (device code sign-in must be on in ChatGPT, under Settings,
   Security). Antigravity's sign-in belongs to T3 itself, kept apart from the `agy` command's,
@@ -274,7 +283,19 @@ an address of spaces are refused as they always were.
   (moved out as above): it never issues a key (a revoked key stays revoked), never writes T3's
   settings and never proves. Because it proves nothing and adds no account, it leaves the result
   of the last full setup as it was; if the refresh itself fails, the environment shows as not
-  working with that reason until the next run. `t3 forget` stops listing one;
+  working with that reason until the next run.
+- The Codex round: every two hours (first three minutes after start), the tray renews each
+  lent Codex account's sign-in here when its access key has under three days left (at most
+  once in twelve hours; once it has run out, at each round), and sends the new copy to every
+  environment it was lent to. Without the tray, schedule `t3 lend-codex` instead. One
+  renewal runs at a time across Switchboard's processes (a lock file in its data folder),
+  and a renewed sign-in that cannot be saved over auth.json is put beside it as
+  auth.json.switchboard-pending, with Health saying so. `t3 lend-codex [targets]` runs the round now and prints, per
+  account, whether it was renewed and when its key runs out, and per machine whether the
+  copy was sent; it exits 1 when one could not be sent. A machine that cannot be reached
+  keeps its copy and has the reason noted; when OpenAI refuses a renewal, nothing is sent and
+  the environments it was lent to say to sign Codex in again here (`codex login`).
+  `t3 forget` stops listing one;
   nothing on the machine is changed. The Other places tab's Connect T3 Code card does all of
   this in clicks.
 - The lease wrapper itself passes `--version` and `--help` straight to claude without

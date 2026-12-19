@@ -13,7 +13,8 @@ import {
   t3HubSourceId, t3HubSecretFileName, mergeT3EnvironmentSettings, inspectScript, applyScript, proveScript,
   parseInspect, parseProve, parseMarkedOutput, targetCommand, setupT3Environment, rememberT3Environment, WSL_XDG_OPEN_SCRIPT,
   t3EnvironmentStatus, keyForEnvironment, ANY_ACCOUNT_INSTANCE_ID, sha256,
-  forgetT3Environment, T3_KEY_PURPOSE,
+  forgetT3Environment, T3_KEY_PURPOSE, lendScriptLines, codexLendScript, rememberCodexLend, antigravityProfileName,
+  LENT_CODEX_REFRESH_TOKEN,
 } from '../core/t3env.js';
 import { laneTokenState } from '../core/lane-tokens.js';
 import { chooseProvisionKey, createGatewayKey, revokeGatewayKey } from '../core/gateway-keys.js';
@@ -237,6 +238,8 @@ function fakeTarget(state) {
       else lines.push(mark('settingssha', 'none'));
       for (const [file, body] of Object.entries(state.wrappers ?? {})) lines.push(mark('wrapper', `${file}\n${body}`));
       if (state.xdgopen) lines.push(mark('xdgopen', state.xdgopen));
+      for (const t of state.agtoken ?? []) lines.push(mark('agtoken', t));
+      if (state.agactive) lines.push(mark('agactive', state.agactive));
       lines.push(mark('missing', state.missing ?? ''), mark('codex', state.codex ?? 'not-installed'), mark('done', '1'));
       return { code: 0, stdout: lines.join('\n'), stderr: '' };
     }
@@ -248,6 +251,9 @@ function fakeTarget(state) {
       if (/switchboard-lease" 755/.test(script)) out.push(mark('lease', 'written'));
       for (const m of script.matchAll(/emit wrapper '([^']+)'/g)) out.push(mark('wrapper', m[1]));
       if (script.includes('emit xdgopen written')) out.push(mark('xdgopen', 'written'));
+      // A lent sign-in: what the target would say for each folder or profile (written unless told).
+      for (const m of script.matchAll(/emit codexlend '(\S+) written'/g)) out.push(mark('codexlend', `${m[1]} ${state.codexLend?.[m[1]] ?? 'written'}`));
+      for (const m of script.matchAll(/emit aglend '([0-9a-f]+) written'/g)) out.push(mark('aglend', `${m[1]} written`));
       if (script.includes('settings.json"') && script.includes('emit settings written')) {
         out.push(mark('backup', '/home/u/.t3/userdata/settings.json.before-switchboard-x'), mark('settings', 'written'));
         state.written = script;
@@ -689,4 +695,85 @@ test('Switchboard\'s own browser opener is brought up to date, by the start-up r
   const current = deps({ key: 'present', probe: 200, settings: {}, xdgopen: `ours ${sha256(WSL_XDG_OPEN_SCRIPT)}` }, { antigravity: true });
   await setupT3Environment(U, current.deps, { prove: false });
   assert.equal(writtenOpener(current.fake.calls), null);
+});
+
+// Lending Codex and Antigravity sign-ins (core/sign-in-lend.js) as part of a setup.
+
+const codexMain = { id: 'codex-main', label: 'Main', relHome: '.codex', shadow: false };
+const lentText = `{"tokens":{"refresh_token":"${LENT_CODEX_REFRESH_TOKEN}","account_id":"acct-1"}}\n`;
+
+test('a setup lends this computer\'s Codex sign-in into the account\'s folder there, and counts it as signed in', async () => {
+  const d = deps({ settings: { providerInstances: {} } }, { codexAccounts: [codexMain], codexLend: { 'codex-main': { accountId: 'acct-1', text: lentText } } });
+  const target = { id: 'ssh:worker01', kind: 'ssh', name: 'worker01' };
+  const r = await setupT3Environment(target, d.deps, { now: 0 });
+  assert.equal(r.ok, true, r.error ?? r.steps.join('\n'));
+  const apply = d.fake.calls.find((c) => c.includes('put()'));
+  assert.ok(apply.includes('f="$HOME/.codex/auth.json"'));
+  assert.ok(apply.includes(Buffer.from(lentText).toString('base64')), 'the copy goes over as base64, in the script on stdin');
+  assert.ok(apply.indexOf('.codex/auth.json') < apply.indexOf('settings.json"'), 'before T3\'s settings, like every file its entries rely on');
+  assert.deepEqual(r.codexLent, ['codex-main']);
+  assert.deepEqual(r.signIns.map((x) => [x.provider, x.state, x.lent ?? false]), [['codex', 'signed-in', true]]);
+  assert.ok(r.steps.some((x) => /Lent the Codex sign-in \(~\/\.codex\/auth\.json\); this computer keeps it renewed/.test(x)), r.steps.join('\n'));
+  const remembered = rememberT3Environment({}, target, r, { now: 5 }).t3Environments['ssh:worker01'];
+  assert.deepEqual(remembered.codexLent, ['codex-main'], 'the regular round knows to keep it current');
+  assert.equal(remembered.codexLendAt, 5, 'the setup was the first send');
+  assert.deepEqual(remembered.signInsMissing, []);
+});
+
+test('a Codex sign-in made there by hand is left alone, with how to switch it, and still listed as a sign-in to do', async () => {
+  const d = deps({ settings: { providerInstances: {} }, codexLend: { '.codex': 'kept-own' } }, { codexAccounts: [codexMain], codexLend: { 'codex-main': { accountId: 'acct-1', text: lentText } } });
+  const r = await setupT3Environment({ id: 'ssh:worker01', kind: 'ssh', name: 'worker01' }, d.deps, { now: 0 });
+  assert.deepEqual(r.codexLent, []);
+  assert.ok(r.steps.some((x) => /signed in there by hand, so it keeps working on its own\. To use the lent one instead, run "codex logout" there/.test(x)), r.steps.join('\n'));
+  assert.notEqual(r.signIns.find((x) => x.provider === 'codex').state, 'signed-in');
+});
+
+test('Antigravity\'s sign-in is lent only into a machine with none, and not to the older program that keeps it elsewhere', async () => {
+  const lend = { antigravity: true, antigravitySignIn: '{"token":{"refresh_token":"r"}}' };
+  const target = { id: 'ssh:worker01', kind: 'ssh', name: 'worker01' };
+  const fresh = deps({ settings: { providerInstances: {} } }, lend);
+  const r = await setupT3Environment(target, fresh.deps, { now: 0 });
+  const apply = fresh.fake.calls.find((c) => c.includes('put()'));
+  assert.ok(apply.includes(`providers/antigravity/${antigravityProfileName('antigravity_1')}/antigravity-acp/antigravity-oauth-token`), 'the entry the setup added');
+  assert.equal(r.antigravityLent, true);
+  assert.deepEqual(r.signIns.map((x) => [x.provider, x.state]), [['antigravity', 'signed-in']]);
+
+  const signedIn = deps({ settings: { providerInstances: {} }, agtoken: [`${antigravityProfileName('antigravity_1')}/antigravity-oauth-token`] }, lend);
+  await setupT3Environment(target, signedIn.deps, { now: 0 });
+  assert.ok(!signedIn.fake.calls.some((c) => c.includes('emit aglend')), 'a machine signed in already keeps its own sign-in');
+
+  const old = deps({ settings: { providerInstances: {} }, agactive: 'agy_acp_server' }, lend);
+  const r3 = await setupT3Environment(target, old.deps, { now: 0 });
+  assert.ok(!old.fake.calls.some((c) => c.includes('emit aglend')));
+  assert.ok(r3.steps.some((x) => /older Antigravity program/.test(x)), r3.steps.join('\n'));
+});
+
+test('the start-up refresh lends nothing: it only brings Switchboard\'s own files up to date', async () => {
+  const d = deps({ settings: { providerInstances: {} }, lease: 'file:old' }, { codexAccounts: [codexMain], codexLend: { 'codex-main': { accountId: 'acct-1', text: lentText } }, antigravity: true, antigravitySignIn: '{}' });
+  await setupT3Environment({ id: 'ssh:worker01', kind: 'ssh', name: 'worker01' }, d.deps, { refreshOnly: true });
+  assert.ok(!d.fake.calls.some((c) => c.includes('codexlend') || c.includes('aglend')));
+});
+
+test('the lend script refuses a folder, account or profile that could change what it runs, and never carries a copy in plain text', () => {
+  assert.throws(() => lendScriptLines({ codex: [{ relHome: '.codex; rm -rf ~', accountId: 'a', text: 'x' }] }), /unexpected Codex folder/);
+  assert.throws(() => lendScriptLines({ codex: [{ relHome: '.codex', accountId: 'a"; x', text: 'x' }] }), /account id/);
+  assert.throws(() => lendScriptLines({ antigravity: { profiles: ['../x'], text: 'x' } }), /folder name/);
+  const script = codexLendScript([{ relHome: '.codex-t3/second', accountId: 'acct-2', text: 'secret-copy-text' }]);
+  assert.ok(!script.includes('secret-copy-text'));
+  assert.ok(!script.includes('account_id'), 'never matched by account: a Team workspace shares one id, so that would replace a colleague\'s sign-in');
+  assert.match(script, /case "\$r" in \/mnt\/\*\) true/, 'never written into a Windows folder through a link');
+});
+
+test('a lent Codex sign-in that could not be sent, or that this computer can no longer renew, needs attention on the status line', () => {
+  const env = { id: 'ssh:w', kind: 'ssh', name: 'w', lastOk: true, accounts: [], lastSetupAt: 1, codexLent: ['codex-main'], codexLendAt: 1 };
+  const [ok] = t3EnvironmentStatus({ t3Environments: { 'ssh:w': env } }, { now: 60 * 60000 });
+  assert.equal(ok.state, 'ok');
+  assert.match(ok.detail, /lent Codex sign-in sent 1 h ago/);
+  const failed = rememberCodexLend({ t3Environments: { 'ssh:w': env } }, 'ssh:w', { error: 'no answer', now: 1 });
+  const [s1] = t3EnvironmentStatus(failed, { now: 2 * 60 * 60000 });
+  assert.equal(s1.state, 'stale');
+  assert.match(s1.detail, /the lent Codex sign-in could not be sent: no answer \(last sent 2 h ago\)/);
+  const [s2] = t3EnvironmentStatus({ t3Environments: { 'ssh:w': env }, codexRenewals: { 'codex-main': { state: 'refused' } } }, { now: 60000 });
+  assert.equal(s2.state, 'stale');
+  assert.match(s2.detail, /Codex on this computer must be signed in again \(codex login\)/);
 });
