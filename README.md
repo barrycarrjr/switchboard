@@ -400,7 +400,7 @@ Six tabs, each with one line under the strip that says what it is for:
   row with other boxes has a short label above it ("Who is it for?", "Address or command",
   "Prompt to run") and only a short example inside it.
 - One set of four states, the same in the window and the Usage Monitor, always a colour
-  with words: green for OK, amber for something that needs you, red for something that is
+  with words: green for OK, amber for something that needs you (and for a usage meter from 70%), red for something that is
   not working (and for a usage meter in its last 10%, from 90%), grey for off or not known. Blue is never a state: it marks buttons, the lit
   tab, the account new terminals use and a step under way. Which colour a state gets is
   decided once in core (`core/state-tones.js`), so "NEARLY AT LIMIT" beside an account's
@@ -411,13 +411,11 @@ Six tabs, each with one line under the strip that says what it is for:
   reads "Ready" with an amber "1 sign-in left". A maker's or a type's label (a Browse card's
   source, the place on a Recent activity row) is drawn plain, because a colour on the page
   means a state.
-- A usage meter is green while there is room, amber from your own warning level for that
-  window (Settings, General: 80% of the five-hour limit and 85% of the weekly limit unless
-  you change them; a meter with no level of its own, such as a model's own week, takes the
-  five-hour or the weekly one), and red from 90% (or at 100% if you set that window's
-  warning level to 90% or higher). Core decides the colour (`core/hooks.js`, from the same
-  levels the alerts use) and sends it with each meter, so the window and the Usage Monitor
-  always agree, and each meter's percentage text takes the same green, amber or red colour.
+- A usage meter is green below 70%, amber from 70% and red from 90%, by the same rule for
+  every limit. The warning levels in Settings, General decide only when an alert is sent,
+  not the colour. Core decides the colour (`core/hooks.js`) and sends it with each meter, so
+  the window and the Usage Monitor always agree, and each meter's percentage text takes the
+  same green, amber or red colour.
 - One status sentence under the tab strip, at the top of the Usage Monitor and first in the
   tray hover text says whether anything needs you: "Nothing needs you. Switching: automatic.
   Lending: on." or "2 things need you: Claude Code Work is not signed in. Lending is off.

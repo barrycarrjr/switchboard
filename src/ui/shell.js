@@ -434,8 +434,7 @@ function isCurrentRender(key, seq) { return renderSeqs[key] === seq; }
 // }
 /**
  * The colour of a usage meter, as core sent it with the reading (core/hooks.js meterTone):
- * green below the person's own warning level for that window, amber from it, red from 90%
- * (or at 100% when the warning level itself is 90% or above). The Usage Monitor draws the
+ * green below 70%, amber from 70% and red from 90%, on every meter. The Usage Monitor draws the
  * same tone from the same function. A meter that came with no tone is drawn grey rather than
  * given a colour the page guessed.
  */

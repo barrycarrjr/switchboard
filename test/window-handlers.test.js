@@ -39,7 +39,8 @@ function handlerOf(channel, scope) {
 const LEVELS = { session: 80, week: 85 };
 const READING = () => ({ source: 'api', windows: [{ key: 'session', label: 'Five-hour', usedPercent: 82 }, { key: 'week', label: 'Week (all models)', usedPercent: 40 }] });
 
-test('the window\'s usage answer for an account carries each meter\'s colour from the saved warning levels', async () => {
+// test('the window\'s usage answer for an account carries each meter\'s colour from the saved warning levels', async () => {
+test('the window\'s usage answer for an account carries each meter\'s colour, the same whatever warning levels are saved', async () => {
   const trayFacts = { quotas: {} };
   const cached = READING();
   const handler = handlerOf('sb:quota', {
@@ -52,7 +53,8 @@ test('the window\'s usage answer for an account carries each meter\'s colour fro
     loadSettings: () => ({ thresholds: LEVELS }),
   });
   const answer = await handler(null, 'claude-work');
-  assert.deepEqual(answer.windows.map((w) => w.tone), ['warn', 'ok'], 'a five-hour meter at 82% with a level of 80 arrives amber');
+  // assert.deepEqual(answer.windows.map((w) => w.tone), ['warn', 'ok'], 'a five-hour meter at 82% with a level of 80 arrives amber');
+  assert.deepEqual(answer.windows.map((w) => w.tone), ['warn', 'ok'], 'a five-hour meter at 82% arrives amber, a week at 40% green');
   assert.equal(trayFacts.quotas['claude-work'].windows[0].tone, undefined, 'the reading kept for the tray is the one without colours');
   const lower = handlerOf('sb:quota', {
     registry: () => ({ accounts: [{ id: 'claude-work', provider: 'claude' }] }),
@@ -63,13 +65,17 @@ test('the window\'s usage answer for an account carries each meter\'s colour fro
     withMeterTones,
     loadSettings: () => ({ thresholds: { session: 90, week: 30 } }),
   });
-  assert.deepEqual((await lower(null, 'claude-work')).windows.map((w) => w.tone), ['ok', 'warn'], 'from the levels saved now, not fixed ones');
+  // assert.deepEqual((await lower(null, 'claude-work')).windows.map((w) => w.tone), ['ok', 'warn'], 'from the levels saved now, not fixed ones');
+  assert.deepEqual((await lower(null, 'claude-work')).windows.map((w) => w.tone), ['warn', 'ok'], 'the same under other saved levels: they decide alerts, not colours');
 });
 
-test('Antigravity\'s usage answer carries the same colours, from the same levels', async () => {
+// test('Antigravity\'s usage answer carries the same colours, from the same levels', async () => {
+test('Antigravity\'s usage answer carries the same colours, by the same rule', async () => {
   const trayFacts = {};
   const handler = handlerOf('sb:antigravityQuota', {
-    getAntigravityQuota: async () => ({ source: 'live', windows: [{ key: 'gemini-5h', label: 'Gemini (five-hour)', usedPercent: 82 }, { key: 'gemini-week', label: 'Gemini (week)', usedPercent: 100 }] }),
+    // getAntigravityQuota: async () => ({ source: 'live', windows: [{ key: 'gemini-5h', label: 'Gemini (five-hour)', usedPercent: 82 }, { key: 'gemini-week', label: 'Gemini (week)', usedPercent: 100 }] }),
+    // 75% is under the saved five-hour level of 80%, so only the fixed rule draws it amber.
+    getAntigravityQuota: async () => ({ source: 'live', windows: [{ key: 'gemini-5h', label: 'Gemini (five-hour)', usedPercent: 75 }, { key: 'gemini-week', label: 'Gemini (week)', usedPercent: 100 }] }),
     trayFacts,
     withMeterTones,
     loadSettings: () => ({ thresholds: LEVELS }),

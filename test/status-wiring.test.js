@@ -89,7 +89,8 @@ test('the tray hover, the Usage Monitor and the tray icon all take the same answ
   assert.match(redraw, /trayTooltip\(inputs\)/);
   const flyout = MAIN.slice(MAIN.indexOf("ipcMain.handle('sb:trayFlyoutState'"));
   assert.match(flyout.slice(0, 400), /const inputs = trayInputs\(\);/);
-  assert.match(flyout, /\.\.\.trayFlyoutModel\(\{ \.\.\.inputs, accounts, quotas, signedIn, notes, thresholds: s\.thresholds \}\),/, 'the Usage Monitor model carries the same inputs, its status sentence with them, and the warning levels its meter colours come from');
+  // assert.match(flyout, /\.\.\.trayFlyoutModel\(\{ \.\.\.inputs, accounts, quotas, signedIn, notes, thresholds: s\.thresholds \}\),/, 'the Usage Monitor model carries the same inputs, its status sentence with them, and the warning levels its meter colours come from');
+  assert.match(flyout, /\.\.\.trayFlyoutModel\(\{ \.\.\.inputs, accounts, quotas, signedIn, notes, thresholds: s\.thresholds \}\),/, 'the Usage Monitor model carries the same inputs, its status sentence with them, and the warning levels, which it is still handed though no colour reads them');
   assert.match(block('function refresh('), /win\.webContents\.send\('sb:refresh'\)[^]*flyoutWin\.webContents\.send\('sb:refresh'\)/, 'the window and the Usage Monitor redraw with the tray');
 });
 

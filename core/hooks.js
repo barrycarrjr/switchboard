@@ -36,7 +36,8 @@ export function normalizeThresholds(input) {
  * (Settings, General: the five-hour one and the weekly one), the same level the alerts use.
  * A meter with no level of its own (a model's own week, a monthly allowance, a Gemini bucket)
  * takes the five-hour level when it is a five-hour window and the weekly level otherwise, so
- * every meter has one.
+ * every meter has one. No colour reads this now (meterTone below); it is kept with the rule
+ * it served, which is commented out there, as the way back.
  */
 export function warningLevel(win, thresholds) {
   const levels = normalizeThresholds(thresholds);
@@ -46,21 +47,36 @@ export function warningLevel(win, thresholds) {
   return /five-hour|5h|5-hour|session/.test(name) ? levels.session : levels.week;
 }
 
+/** Where every usage meter turns amber, and where it turns red. */
+export const METER_AMBER_AT = 70;
+export const METER_RED_AT = 90;
+
+// The rule the fixed colours replaced, kept as the way back (with warningLevel above):
+// export function meterTone(win, thresholds) {
+//   const used = Number(win?.usedPercent);
+//   if (win?.usedPercent == null || !Number.isFinite(used)) return null;
+//   const warn = warningLevel(win, thresholds);
+//   // Earlier behaviour kept 90% to 99% amber (stateTone('nearly-at-limit')) up to 100%.
+//   if (used >= 100) return stateTone('limit-reached');
+//   if (warn < 90 && used >= 90) return stateTone('usage-nearly-out');
+//   if (used >= warn) return stateTone('nearly-at-limit');
+//   return stateTone('usage-has-room');
+// }
 /**
  * The colour of a usage meter, the one rule the window's meters and the Usage Monitor's both
- * draw: green below the person's warning level for that window, amber from it, and red from
- * 90% (or only at 100% when the person set their own warning level to 90% or above, so a
- * warning level of 95% still leaves room for amber before the limit). A meter with no
- * percentage has no tone (null) and is drawn grey.
+ * draw: green below 70%, amber from 70% and red from 90%, by the same rule for every limit.
+ * For a while the colours followed the person's alert levels instead, so with a weekly alert
+ * at 95% a week 91% used still drew green; the fixed colours were asked back (2026-12-19), and
+ * the alert levels now only decide when an alert is sent. `thresholds` is still taken, so a
+ * caller that passes the levels needs no change. A meter with no percentage has no tone (null)
+ * and is drawn grey.
  */
 export function meterTone(win, thresholds) {
   const used = Number(win?.usedPercent);
   if (win?.usedPercent == null || !Number.isFinite(used)) return null;
-  const warn = warningLevel(win, thresholds);
-  // Earlier behaviour kept 90% to 99% amber (stateTone('nearly-at-limit')) up to 100%.
   if (used >= 100) return stateTone('limit-reached');
-  if (warn < 90 && used >= 90) return stateTone('usage-nearly-out');
-  if (used >= warn) return stateTone('nearly-at-limit');
+  if (used >= METER_RED_AT) return stateTone('usage-nearly-out');
+  if (used >= METER_AMBER_AT) return stateTone('nearly-at-limit');
   return stateTone('usage-has-room');
 }
 

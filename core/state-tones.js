@@ -26,9 +26,8 @@ export const STATE_TONES = Object.freeze({
   // a limit reached does not work until it resets.
   'nearly-at-limit': 'warn',
   'limit-reached': 'bad',
-  // A usage meter below the person's warning level for its window (core/hooks.js meterTone);
-  // from that level it is nearly at its limit, from 90% it is nearly out of room, and at 100%
-  // the limit is reached.
+  // A usage meter below 70% (core/hooks.js meterTone); from 70% it is nearly at its limit,
+  // from 90% it is nearly out of room, and at 100% the limit is reached.
   'usage-has-room': 'ok',
   'usage-nearly-out': 'bad',
   'usage-unknown': 'off',
