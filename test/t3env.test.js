@@ -169,6 +169,14 @@ test('a Claude entry on the machine\'s own sign-in is reported and left exactly 
   assert.match(r.leftovers[0].note, /own Claude sign-in/);
 });
 
+test('a switched-off entry that is not Switchboard\'s is kept as it is and not reported, since it runs nothing', () => {
+  const off = { driver: 'claudeAgent', displayName: 'Claude', enabled: false, config: { binaryPath: 'claude' } };
+  const codexOff = { driver: 'codex', enabled: false, config: { homePath: '/home/u/.codex-other' } };
+  const r = mergeT3EnvironmentSettings({ providerInstances: { claudeAgent: off, codex_mine: codexOff } }, { home: '/home/u', accounts: lendable, codexAccounts: [] });
+  assert.deepEqual(r.settings.providerInstances.claudeAgent, off, 'kept for the conversations bound to it');
+  assert.deepEqual(r.leftovers, []);
+});
+
 test('a target home that is not an absolute Linux path is refused', () => {
   assert.throws(() => mergeT3EnvironmentSettings({}, { home: 'C:\\x', accounts: lendable }), /home folder/);
 });

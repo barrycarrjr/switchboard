@@ -300,7 +300,8 @@ export function enabledAntigravityIds(settings) {
  *   lent token either way.
  * - The quota hub entry Switchboard added before is moved to the new address when the broker's
  *   address changed, rather than a second one being added beside a dead one.
- * - Nothing is removed or disabled. A Claude entry that is not Switchboard's is reported.
+ * - Nothing is removed or disabled. A Claude entry that is not Switchboard's is reported,
+ *   unless it is switched off.
  * - `layout` says where the target keeps its wrapper files (posixLayout unless given); this
  *   machine's own Windows T3 passes the layout from core/t3local.js.
  * Pure: returns the new settings object and never mutates `current`.
@@ -388,8 +389,10 @@ export function mergeT3EnvironmentSettings(current, { home, accounts, wrappers =
     claimed.add(anyId);
   }
 
+  // A switched-off entry runs nothing, so it is not reported: it is usually one turned off on
+  // purpose and kept only for the conversations still bound to it.
   for (const [id, inst] of Object.entries(instances)) {
-    if (inst?.driver !== 'claudeAgent' || claimed.has(id)) continue;
+    if (inst?.driver !== 'claudeAgent' || claimed.has(id) || inst.enabled === false) continue;
     const who = accountOf(inst);
     leftovers.push({
       id,
@@ -443,7 +446,7 @@ export function mergeT3EnvironmentSettings(current, { home, accounts, wrappers =
 
   if (codexAccounts) {
     for (const [id, inst] of Object.entries(instances)) {
-      if (inst?.driver !== 'codex' || claimedCodex.has(id)) continue;
+      if (inst?.driver !== 'codex' || claimedCodex.has(id) || inst.enabled === false) continue;
       leftovers.push({ id, displayName: inst.displayName ?? id, note: `a Codex entry on its own folder (${inst.config?.shadowHomePath || inst.config?.homePath || 'unknown'}); its sign-in is not checked` });
     }
   }
