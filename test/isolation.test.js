@@ -22,7 +22,10 @@ test('npm test loads the app data isolation into every test process', () => {
 });
 
 test('the isolation points APPDATA at a throwaway folder before any test code runs', () => {
-  const realLooking = path.join(os.homedir(), 'AppData', 'Roaming');
+  // const realLooking = path.join(os.homedir(), 'AppData', 'Roaming');
+  // Not under the home folder: npm test points that at a throwaway folder in the temp dir
+  // too, and the stand-in for the real folder must be one the temp-dir check can tell apart.
+  const realLooking = path.join(path.parse(os.tmpdir()).root, 'sb-real-looking', 'AppData', 'Roaming');
   const seen = execFileSync(
     process.execPath,
     ['--import', './test-support/isolate-appdata.js', '-e', 'process.stdout.write(process.env.APPDATA)'],

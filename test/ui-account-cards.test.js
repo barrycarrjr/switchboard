@@ -107,7 +107,7 @@ test('a card on Accounts starts folded unless it needs the person or was opened 
   assert.equal(cardStartsFolded(true, 'true'), true);
 });
 
-test('folding a card says so on its Details button and is remembered by the card name', () => {
+test('folding a card says so on its Details button and, given storage, is remembered by the card name', () => {
   const { setCardFolded, document, stored } = load();
   const card = document.createElement('article');
   card.setAttribute('aria-labelledby', 'account-claude-work');
@@ -200,17 +200,37 @@ test('Details on one card folds or opens every card on the page, under every too
   assert.deepEqual(folded(), [false, false, false], 'opening one opens them all');
   assert.deepEqual(expanded(), ['true', 'true', 'true']);
   assert.equal(allBtn.textContent, 'Hide details');
+  assert.equal(allBtn.dataset.folded, 'false', 'so its next click folds them');
   assert.equal(stored.get('sb-compact-cards'), 'false');
 
   await needs.children[0].fire('click', { target: needs.children[0] });
   assert.deepEqual(folded(), [true, true, true], 'folding one folds them all, the one that needs the person too');
   assert.deepEqual(expanded(), ['false', 'false', 'false']);
   assert.equal(allBtn.textContent, 'Show details');
+  assert.equal(allBtn.dataset.folded, 'true');
   assert.equal(stored.get('sb-compact-cards'), 'true');
   assert.equal(elsewhere.classList.contains('compact'), true, 'a card on another page is left as it was');
   await byClass(other, 'details-btn')[0].fire('click');
   assert.equal(elsewhere.classList.contains('compact'), true);
   assert.deepEqual(folded(), [false, false, false]);
+});
+
+test('the card whose Details was clicked stays where it was while the cards above it open', async () => {
+  const { cardShell, el } = load();
+  const scroller = el('div', 'page');
+  const page = scroller.appendChild(el('div', 'panel on'));
+  const grid = page.appendChild(el('div', 'account-grid'));
+  const above = grid.appendChild(cardShell({ titleId: 'a', title: 'Above', details: true }).card);
+  const clicked = grid.appendChild(cardShell({ titleId: 'b', title: 'Clicked', details: true }).card);
+  // Where the clicked card is drawn: the card above it is 300 high open and 60 folded.
+  clicked.getBoundingClientRect = () => ({ top: (above.classList.contains('compact') ? 160 : 400) - scroller.scrollTop });
+  scroller.scrollTop = 50;
+  await byClass(clicked, 'details-btn')[0].fire('click');
+  assert.equal(above.classList.contains('compact'), false);
+  assert.equal(scroller.scrollTop, 290, 'scrolled by the 240 the card above grew');
+  assert.equal(clicked.getBoundingClientRect().top, 110, 'drawn where it was clicked');
+  await byClass(clicked, 'details-btn')[0].fire('click');
+  assert.equal(scroller.scrollTop, 50);
 });
 
 // test('a card opened last time opens again, a card that needs the person is open, and the folder button opens the folder', async () => {
@@ -742,7 +762,8 @@ test('Accounts draws each card from core, the waiting cards above Add, and Antig
   const has = (fn, line) => assert.ok(lift(fn).includes(line), `${fn}: ${line}`);
   // has('renderAccounts', "    for (const c of realPanel.querySelectorAll('.account-card')) setCardFolded(c, c.querySelector('.details-btn'), isCompact, localStorage);\n  });");
   has('renderAccounts', "  const toggleBtn = el('button', 'btn cards-fold-all', isCompact ? 'Show details' : 'Hide details');");
-  has('renderAccounts', "    setAllCardsFolded(realPanel, localStorage.getItem('sb-compact-cards') === 'false', localStorage);\n  });");
+  has('renderAccounts', "  toggleBtn.dataset.folded = isCompact ? 'true' : 'false';");
+  has('renderAccounts', "    setAllCardsFolded(realPanel, toggleBtn.dataset.folded !== 'true', localStorage);\n  });");
   // has('renderAccounts', '      for (const a of mine) accountGrid.appendChild(accountCard(p, a, state.cards[a.id]));\n');
   has('renderAccounts', '      for (const a of mine) accountGrid.appendChild(accountCard(p, a, state.cards[a.id], { keepDotSpace }));\n');
   has('renderAccounts', [

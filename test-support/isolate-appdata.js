@@ -24,7 +24,8 @@ process.env.APPDATA = tempDir('sb-isolated-appdata-');
 // as on PATH (Claude Code at ~/.local/bin, Antigravity under %LOCALAPPDATA%\agy), so on a
 // machine that has them a test that put none there found the real ones, and two suites passed
 // on the build machine and failed on a developer's (found 2026-12-19). The vendors' own folder
-// variables are dropped, so a tool's folder is looked for under this home and not the real one.
+// variables are dropped from this process too. What Windows keeps saved for the user (the
+// registry's environment and PATH) is not covered here: a test that reads it injects its own.
 const home = tempDir('sb-isolated-home-');
 process.env.USERPROFILE = home;
 process.env.HOME = home;

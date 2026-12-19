@@ -1334,6 +1334,7 @@ async function renderAccounts() {
   // const toggleBtn = el('button', 'btn', isCompact ? 'Show details' : 'Hide details');
   const toggleBtn = el('button', 'btn cards-fold-all', isCompact ? 'Show details' : 'Hide details');
   toggleBtn.type = 'button';
+  toggleBtn.dataset.folded = isCompact ? 'true' : 'false';
   // toggleBtn.style.fontSize = '.74rem';
   // toggleBtn.addEventListener('click', () => {
   //   isCompact = !isCompact;
@@ -1341,10 +1342,10 @@ async function renderAccounts() {
   //   toggleBtn.textContent = isCompact ? 'Show details' : 'Hide details';
   //   for (const c of realPanel.querySelectorAll('.account-card')) setCardFolded(c, c.querySelector('.details-btn'), isCompact, localStorage);
   // });
-  // A card's own Details folds or opens every card too (setAllCardsFolded), so what this
-  // button does next is read from the page's choice at the click, not kept from the drawing.
+  // A card's own Details folds or opens every card too (setAllCardsFolded), which rewords this
+  // button and keeps what it says in data-folded, so a click does what the button says.
   toggleBtn.addEventListener('click', () => {
-    setAllCardsFolded(realPanel, localStorage.getItem('sb-compact-cards') === 'false', localStorage);
+    setAllCardsFolded(realPanel, toggleBtn.dataset.folded !== 'true', localStorage);
   });
   toolbar.appendChild(toggleBtn);
   subrow.appendChild(toolbar);
