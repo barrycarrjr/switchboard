@@ -73,7 +73,9 @@ test('the window\'s usage answer for an account carries each meter\'s colour, th
 test('Antigravity\'s usage answer carries the same colours, by the same rule', async () => {
   const trayFacts = {};
   const handler = handlerOf('sb:antigravityQuota', {
-    getAntigravityQuota: async () => ({ source: 'live', windows: [{ key: 'gemini-5h', label: 'Gemini (five-hour)', usedPercent: 82 }, { key: 'gemini-week', label: 'Gemini (week)', usedPercent: 100 }] }),
+    // getAntigravityQuota: async () => ({ source: 'live', windows: [{ key: 'gemini-5h', label: 'Gemini (five-hour)', usedPercent: 82 }, { key: 'gemini-week', label: 'Gemini (week)', usedPercent: 100 }] }),
+    // 75% is under the saved five-hour level of 80%, so only the fixed rule draws it amber.
+    getAntigravityQuota: async () => ({ source: 'live', windows: [{ key: 'gemini-5h', label: 'Gemini (five-hour)', usedPercent: 75 }, { key: 'gemini-week', label: 'Gemini (week)', usedPercent: 100 }] }),
     trayFacts,
     withMeterTones,
     loadSettings: () => ({ thresholds: LEVELS }),

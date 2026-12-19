@@ -51,8 +51,10 @@ test('a meter is green below 70%, amber from 70% and red from 90%, whatever warn
   assert.equal(five(60, { session: 60, week: 85 }), 'ok', 'a warning level of 60% sends its alert at 60% and leaves the meter green');
   assert.deepEqual([five(89, { session: 90, week: 90 }), five(90, { session: 90, week: 90 })], ['warn', 'bad']);
   assert.equal(meterTone({ key: 'week_sonnet', label: 'Week (Sonnet)', usedPercent: 91 }, { session: 80, week: 95 }), 'bad', 'a model\'s own week by the same rule');
+  // Called without the helpers above, whose missing levels would become the defaults.
   for (const th of [undefined, null, {}, { session: 1, week: 100 }]) {
-    assert.deepEqual([five(69, th), five(70, th), week(89, th), week(90, th)], ['ok', 'warn', 'warn', 'bad'], 'no levels, or any levels: the same colours');
+    const tone = (usedPercent) => meterTone({ key: 'week', label: 'Week (all models)', usedPercent }, th);
+    assert.deepEqual([tone(69), tone(70), tone(89), tone(90)], ['ok', 'warn', 'warn', 'bad'], 'no levels, or any levels: the same colours');
   }
   assert.deepEqual([METER_AMBER_AT, METER_RED_AT], [70, 90]);
   assert.equal(meterTone({ key: 'session', usedPercent: null }, DEFAULTS), null, 'no percentage, no colour');

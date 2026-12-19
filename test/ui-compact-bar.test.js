@@ -146,9 +146,6 @@ test('updateAccountBar draws each meter in the tone core sent: amber from 70% an
   // assert.equal(drawn('session', 'Five-hour', 79, defaults), 'ok');
   // assert.equal(drawn('session', 'Five-hour', 80, defaults), 'warn', 'the five-hour warning level');
   // assert.equal(drawn('session', 'Five-hour', 99, defaults), 'warn', 'nearly at the limit still works: amber, not red');
-  // assert.equal(drawn('session', 'Five-hour', 89, defaults), 'warn', 'amber up to 89%');
-  // assert.equal(drawn('session', 'Five-hour', 90, defaults), 'bad', 'red from 90%');
-  // assert.equal(drawn('session', 'Five-hour', 100, defaults), 'bad', 'the limit reached');
   // assert.equal(drawn('week', 'Week (all models)', 84, defaults), 'ok', 'the weekly level is its own, 85% by default');
   // assert.equal(drawn('week', 'Week (all models)', 85, defaults), 'warn');
   // assert.equal(drawn('week', 'Week (all models)', 90, defaults), 'bad');

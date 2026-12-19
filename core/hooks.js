@@ -51,15 +51,7 @@ export function warningLevel(win, thresholds) {
 export const METER_AMBER_AT = 70;
 export const METER_RED_AT = 90;
 
-/**
- * The colour of a usage meter, the one rule the window's meters, the Usage Monitor's and the
- * tray's all draw: green below 70%, amber from 70% and red from 90%, the same on every meter.
- * For a while the colours followed the person's alert levels instead, so with a weekly alert
- * at 95% a week 91% used still drew green; the fixed colours were asked back (2026-12-19), and
- * the alert levels now only decide when an alert is sent. `thresholds` is still taken, so a
- * caller that passes the levels needs no change. A meter with no percentage has no tone (null)
- * and is drawn grey.
- */
+// The rule the fixed colours replaced, kept as the way back (with warningLevel above):
 // export function meterTone(win, thresholds) {
 //   const used = Number(win?.usedPercent);
 //   if (win?.usedPercent == null || !Number.isFinite(used)) return null;
@@ -70,6 +62,15 @@ export const METER_RED_AT = 90;
 //   if (used >= warn) return stateTone('nearly-at-limit');
 //   return stateTone('usage-has-room');
 // }
+/**
+ * The colour of a usage meter, the one rule the window's meters and the Usage Monitor's both
+ * draw: green below 70%, amber from 70% and red from 90%, by the same rule for every limit.
+ * For a while the colours followed the person's alert levels instead, so with a weekly alert
+ * at 95% a week 91% used still drew green; the fixed colours were asked back (2026-12-19), and
+ * the alert levels now only decide when an alert is sent. `thresholds` is still taken, so a
+ * caller that passes the levels needs no change. A meter with no percentage has no tone (null)
+ * and is drawn grey.
+ */
 export function meterTone(win, thresholds) {
   const used = Number(win?.usedPercent);
   if (win?.usedPercent == null || !Number.isFinite(used)) return null;
