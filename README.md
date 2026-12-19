@@ -1288,6 +1288,24 @@ with npm under `~/.local/share/switchboard/pi-ollama`, and backs up T3 settings 
 changing them. Use Node 22.23 or later and an existing T3 settings file. The server sees
 prompts and tool results. Use a trusted network for HTTP.
 
+T3 Code shows an Update button for a tool it knows how to update, and the Pi behind Ollama
+VM is not one to update from there: setup installs one version and checks for it. Two things
+keep that button from replacing it. On Windows the file T3 Code starts is a `pi.cmd` in a
+folder of its own, `~/.local/share/switchboard/pi-ollama/t3`. T3 Code there takes the folder
+a tool's program is in for an npm install whenever the npm package lies beside the program
+(read from T3 Code 0.1.16), and its button then runs `npm install -g --prefix <that folder>`.
+Run on the Pi folder itself, that replaced the Pi setup had installed and wrote npm's own
+`pi.cmd` over the start file, after which Ollama VM started a Pi that no longer read the
+model list Switchboard wrote. And the launcher answers Pi's `update` command itself, with a
+line saying that nothing was changed: that command is what T3 Code runs when it finds no
+package manager to ask, on Windows and elsewhere. Earlier versions kept the Windows start
+file in the Pi folder. Adding the models again moves it (which needs the Ollama server to
+answer, as every add does); the old file is left where it is, because a Pi that T3 Code
+started through it may still be running. Until then the This computer row on Tools, Local
+models says so and is ticked for Add; nothing else reports it. If that button was already
+pressed there, the add stops and says so: it names the folder whose `node_modules` to delete
+before adding again, and does not delete it itself, because a Pi may be running from it.
+
 Once configured, normal T3 setup from the Other places tab or CLI also distributes Pi.
 Use `--ollama-only` to leave account lending alone. Repeat setup after changing the address;
 until then a chosen fallback cannot run on this computer, and `switchboard t3 ollama <url>`
@@ -1319,7 +1337,10 @@ directly as well, from the two things an add here leaves: Pi's model list and T3
 settings. Its row says both models are here only when Pi has them for the saved address and
 T3 Code here lists Ollama VM. When only Pi has them (the add writes Pi's model list first, so
 an add that stopped before its last step, or a T3 Code set up again since, leaves that), the
-row says exactly that and is ticked for Add. The fallback below runs Pi alone, so it reads
+row says exactly that and is ticked for Add. When T3 Code here still starts Pi from inside
+the Pi folder on Windows, where its own Update button would replace Pi (see above), the row
+says that and is ticked for Add, which moves the start file. The fallback below runs Pi
+alone, so it reads
 Pi's model list alone, the same reading as the row. When the last add here did not finish,
 the row says so with the reason. A row whose last try did not finish, of any kind, is
 marked "Last add did not finish" in amber, which the status sentence counts, and is

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HTML, loadPage, makeNode, textOf, buttonNamed, buttonsOf, all } from '../test-support/fake-page.js';
 import path from 'node:path';
-import { localModelsState, rememberOllamaHandover, checkOllama, dropOllamaHandover, mergePi, setOllamaFallback } from '../core/ollama.js';
+import { localModelsState, rememberOllamaHandover, checkOllama, dropOllamaHandover, mergePi, setOllamaFallback, piStartFile } from '../core/ollama.js';
 import { isMarked, windowFailure } from '../core/command-text.js';
 import { writeJsonAtomic } from '../core/paths.js';
 import { tempDir } from '../test-support/tempdir.js';
@@ -937,7 +937,7 @@ test('after choosing a fallback, the minute redraw still moves the ages on, and 
 /** Give a home folder T3 Code settings that carry the Ollama VM entry exactly as setup writes it, and answer the home. */
 function withT3Entry(home) {
   const base = path.join(home, '.local', 'share', 'switchboard', 'pi-ollama');
-  writeJsonAtomic(path.join(home, '.t3', 'userdata', 'settings.json'), mergePi({}, path.join(base, process.platform === 'win32' ? 'pi.cmd' : 'pi.js'), path.join(base, 'pi.js')));
+  writeJsonAtomic(path.join(home, '.t3', 'userdata', 'settings.json'), mergePi({}, piStartFile(home), path.join(base, 'pi.js')));
   return home;
 }
 
@@ -1028,4 +1028,36 @@ test('after Check and save of a new address, rows whose last try failed for the 
     }
     if (opening === 'after the save') await p.renderLocalModels();
   }
+});
+
+// ---- Round 5: an entry T3 Code's own Update button would replace Pi through ----
+
+test('an Ollama VM entry that T3 Code\'s Update button would replace Pi through is said on this computer\'s row with what puts it right, and is ticked for Add', async () => {
+  const home = piHome(ORIGIN);
+  const base = path.join(home, '.local', 'share', 'switchboard', 'pi-ollama');
+  // As an earlier version left a Windows computer: T3 Code starts Pi from inside the Pi
+  // folder, where the npm package lies beside the start file.
+  writeJsonAtomic(path.join(base, 'node_modules', '@earendil-works', 'pi-coding-agent', 'package.json'), { version: '1.10.0' });
+  writeJsonAtomic(path.join(home, '.t3', 'userdata', 'settings.json'), mergePi({}, path.join(base, 'pi.cmd')));
+  const settings = { ollamaEndpoint: ORIGIN };
+  const check = await coreCheck();
+  const shown = page({ settings, local: true, home, check, sb: { localModels: async () => localModelsState({ settings, local: true, home, platform: 'win32' }) } });
+  await shown.renderLocalModels();
+  const row = 'T3 Code here still starts Ollama VM the way an earlier Switchboard set it up, and the Update button that T3 Code has for Ollama VM can replace the Pi that Switchboard installed, after which the models stop working in T3 Code. Add the models again to prevent that.';
+  assert.ok(lineOf(shown.panel, 'This computer').includes(row), lineOf(shown.panel, 'This computer'));
+  assert.equal(ticks(shown.panel).find((t) => t.value === 'local').checked, true, 'ticked for Add');
+  assert.deepEqual(filled(shown.panel).map((b) => b.innerHTML), ['Add the models to T3 Code'], 'and Add is the next step');
+  assert.ok(radios(shown.panel).every((r) => !r.disabled), 'the fallback, which runs Pi alone, is not held back by it');
+  // A last try that did not finish is said in place of the advice, as on every other row.
+  const failed = rememberOllamaHandover(settings, 'local', { ok: false, error: 'npm was not found', origin: ORIGIN }, Date.now());
+  const after = page({ settings: failed, local: true, home, check, sb: { localModels: async () => localModelsState({ settings: failed, local: true, home, platform: 'win32' }) } });
+  await after.renderLocalModels();
+  assert.ok(lineOf(after.panel, 'This computer').includes('after which the models stop working in T3 Code. The last try did not finish (just now): npm was not found'), lineOf(after.panel, 'This computer'));
+  assert.doesNotMatch(lineOf(shown.panel, 'This computer') + lineOf(after.panel, 'This computer'), /Both models are here|Both models added/, 'never said as both models here: the button may already have been pressed');
+  assert.equal(ticks(after.panel).find((t) => t.value === 'local').checked, false, 'never ticked for the person after a failed try');
+  // The same files where T3 Code does not look beside the start file.
+  const elsewhere = page({ settings, local: true, home, check, sb: { localModels: async () => localModelsState({ settings, local: true, home, platform: 'linux' }) } });
+  await elsewhere.renderLocalModels();
+  assert.ok(lineOf(elsewhere.panel, 'This computer').includes('Both models are here, for the saved server address.'), lineOf(elsewhere.panel, 'This computer'));
+  assert.equal(ticks(elsewhere.panel).find((t) => t.value === 'local').checked, false);
 });

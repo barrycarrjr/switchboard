@@ -60,6 +60,39 @@ export function piFolder(home = os.homedir()) {
   return path.join(home, '.local', 'share', 'switchboard', 'pi-ollama');
 }
 
+// The npm package setup installs in that folder, under the name T3 Code looks for it by.
+const PI_PACKAGE = '@earendil-works/pi-coding-agent';
+
+/**
+ * The file T3 Code starts for Ollama VM, as setup writes it into T3 Code's settings (installPi
+ * writes the same, and a test holds the two together): pi.js in the Pi folder, or on Windows a
+ * pi.cmd in a folder of its own under it. The .cmd is kept away from the Pi folder itself
+ * because of what T3 Code does with a program that has an npm package beside it
+ * (t3TakesForNpmInstall).
+ */
+export function piStartFile(home = os.homedir(), platform = process.platform) {
+  const base = piFolder(home);
+  return platform === 'win32' ? path.join(base, 't3', 'pi.cmd') : path.join(base, 'pi.js');
+}
+
+/**
+ * Whether T3 Code would take the folder this start file is in for an npm install of Pi, and so
+ * update it when its own Update button is pressed. Read from T3 Code 0.1.16
+ * (resolveNpmGlobalPrefix): on Windows, when node_modules/<package>/package.json lies beside
+ * the file a provider starts, the button runs `npm install -g --prefix <that folder>
+ * <package>@latest`. In Switchboard's Pi folder that replaces the one version of Pi setup
+ * installs and checks for, and npm writes its own pi.cmd over the start file, so Ollama VM
+ * starts a Pi that no longer reads the model list Switchboard wrote. T3 Code looks beside the
+ * program on Windows only; its other test, on every system, is whether the program itself
+ * lies inside <folder>/lib/node_modules/<package>, which no start file of Switchboard's does.
+ * Earlier versions kept the Windows start file in the Pi folder itself, which is the first
+ * case. `exists` is for tests.
+ */
+export function t3TakesForNpmInstall(startFile, { platform = process.platform, exists = fs.existsSync } = {}) {
+  if (platform !== 'win32' || typeof startFile !== 'string' || !startFile) return false;
+  return exists(path.join(path.dirname(startFile), 'node_modules', ...PI_PACKAGE.split('/'), 'package.json'));
+}
+
 // The command line's words for a Pi on this computer that is missing or set up for another
 // address; runQwen has always said the second.
 const LOCAL_PI_FIX = 'Run t3 setup local --ollama-only first.';
@@ -133,10 +166,14 @@ async function localPiStateWithoutBlocking(value, { home = os.homedir(), readFil
  * this one). Read the way the installer reads them (installPi: `.t3/userdata/settings.json` in
  * the home folder, an object) and the entry taken as the installer takes one already there
  * (mergePi: driver pi, started through this computer's own Pi). A file read only, never a
- * write. `t3` is listed, not-listed (a settings file without that entry) or not-found (no
- * settings file T3 Code could have written, so T3 Code may not be installed here).
+ * write. `t3` is listed, replaceable (listed, but through a start file whose folder T3 Code
+ * takes for an npm install, so its own Update button replaces the Pi Switchboard installed:
+ * t3TakesForNpmInstall; adding the models again moves the start file. Whether that button was
+ * already pressed is not read here, so nothing is said about the models working), not-listed
+ * (a settings file without that entry) or not-found (no settings file T3 Code could have
+ * written, so T3 Code may not be installed here). `platform` and `exists` are for tests.
  */
-export function localT3State({ home = os.homedir() } = {}) {
+export function localT3State({ home = os.homedir(), platform = process.platform, exists = fs.existsSync } = {}) {
   let settings;
   try {
     settings = JSON.parse(fs.readFileSync(t3SettingsFile(home), 'utf8'));
@@ -146,8 +183,11 @@ export function localT3State({ home = os.homedir() } = {}) {
   if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return { t3: 'not-found' };
   const entry = settings.providerInstances?.pi_sb_ollama;
   const binary = entry?.config?.binaryPath;
-  const ours = ['pi.cmd', 'pi.js'].some(name => samePath(binary, path.join(piFolder(home), name)));
-  return { t3: entry?.driver === 'pi' && ours ? 'listed' : 'not-listed' };
+  // Where setup points the entry now, and the two places earlier versions pointed it.
+  const base = piFolder(home);
+  const ours = [piStartFile(home, platform), path.join(base, 'pi.cmd'), path.join(base, 'pi.js')].some(file => samePath(binary, file));
+  if (entry?.driver !== 'pi' || !ours) return { t3: 'not-listed' };
+  return { t3: t3TakesForNpmInstall(binary, { platform, exists }) ? 'replaceable' : 'listed' };
 }
 
 export async function runQwen(value, { lane, prompt }, { execute = spawnSync, request = fetch, home = os.homedir() } = {}) {
@@ -421,21 +461,24 @@ function targetFromId(id) {
  * can never disagree; the fallback runs Pi alone and needs nothing more. `t3` says whether T3
  * Code's own settings here carry the Ollama VM entry (localT3State). `ready`, both models here
  * for T3 Code, needs both: Pi's list is written before T3 Code's entry, so an add that stopped
- * between them, or a T3 Code set up again since, leaves Pi ready and T3 Code without them.
+ * between them, or a T3 Code set up again since, leaves Pi ready and T3 Code without them. An
+ * entry T3 Code's own Update button replaces Pi through (`t3` replaceable) is not ready
+ * either: the models work there only until that button is pressed, and adding them again is
+ * what moves the start file out of its reach.
  *
  * `suggested` marks the ones known to lack both models for the saved address where T3 Code is
  * known to be there: for this computer `here` says so and it was set up, given the models
  * before, holds them for an older address, or has Pi ready while T3 Code's settings here lack
- * the entry; elsewhere the record says the models were added for another address. Never one
- * with no record, and never one whose last try failed, whatever
+ * the entry or carry the replaceable one; elsewhere the record says the models were added for
+ * another address. Never one with no record, and never one whose last try failed, whatever
  * kind of row it is: a failed try says nothing about T3 Code being there (a computer without it
  * would be tried again on every add), so it is offered again but never ticked for the person.
  * `onlyRecord` marks one listed for no reason but Switchboard's record. `dropRecord` says what
  * the window may do with that record alone (dropOllamaHandover): `remove` for a row listed only
- * because of it, `clear` for any other row whose last try failed, else null. `home` exists for
- * tests.
+ * because of it, `clear` for any other row whose last try failed, else null. `home` and
+ * `platform` exist for tests.
  */
-export function localModelsState({ settings, distros = [], local = false, home = os.homedir() }) {
+export function localModelsState({ settings, distros = [], local = false, home = os.homedir(), platform = process.platform }) {
   const endpointNow = settings?.ollamaEndpoint || null;
   const handovers = settings?.ollamaHandovers && typeof settings.ollamaHandovers === 'object' && !Array.isArray(settings.ollamaHandovers)
     ? settings.ollamaHandovers : {};
@@ -452,7 +495,7 @@ export function localModelsState({ settings, distros = [], local = false, home =
   // One reading of this computer's Pi, for its row and for the fallback alike, and of T3
   // Code's settings here for the row only.
   const now = savedFallbackNow(settings, { home });
-  const { t3 } = localT3State({ home });
+  const { t3 } = localT3State({ home, platform });
   const here = { ready: now.can && t3 === 'listed', pi: now.can, reason: now.reason, t3 };
   const targets = [
     ...known,
@@ -471,7 +514,7 @@ export function localModelsState({ settings, distros = [], local = false, home =
       if (!endpointNow || failed) {
         suggested = false;
       } else if (t.kind === 'local') {
-        suggested = !here.ready && (t.setUp || Boolean(handover) || here.reason === 'older' || (here.pi && here.t3 === 'not-listed'));
+        suggested = !here.ready && (t.setUp || Boolean(handover) || here.reason === 'older' || (here.pi && (here.t3 === 'not-listed' || here.t3 === 'replaceable')));
       } else {
         suggested = Boolean(handover) && !handover.current;
       }
@@ -588,12 +631,21 @@ export function dropOllamaHandover(targetId, how, { distros = [], local = false,
   return { ok: true, dropped: true };
 }
 
+/**
+ * T3 Code's settings with the Ollama VM entry pointed at `binaryPath`. An entry already there
+ * is taken over only when it starts Pi through `binaryPath` or through one of the places
+ * setup pointed it before (`previousPath`, one path or a list of them); any other is left for
+ * a person to look at. The paths are compared as localT3State compares them (samePath), so
+ * the row that sends a person to add the models again and the add itself never disagree about
+ * whose entry it is.
+ */
 export function mergePi(settings, binaryPath, previousPath = binaryPath) {
   const key = 'pi_sb_ollama';
   const providers = settings.providerInstances ?? {};
   const prefs = settings.providerModelPreferences ?? {};
   const old = providers[key];
-  if (providers.pi_ollama_vm || (old && (old.driver !== 'pi' || ![binaryPath, previousPath].includes(old.config?.binaryPath))) ||
+  const known = [binaryPath].concat(previousPath);
+  if (providers.pi_ollama_vm || (old && (old.driver !== 'pi' || !known.some(p => samePath(old.config?.binaryPath, p)))) ||
       (!old && prefs[key])) throw new Error('Existing Ollama settings need manual review.');
   const hidden = new Set([...(prefs[key]?.hiddenModels ?? []), 'default']);
   return {
@@ -622,8 +674,13 @@ async function installPi(origin, lanes, extension) {
   for (const item of [settings, settings?.providerInstances, settings?.providerModelPreferences]) {
     if (item !== undefined && (!item || typeof item !== 'object' || Array.isArray(item))) throw new Error('Invalid T3 settings.');
   }
-  const binary = process.platform === 'win32' ? path.join(base, 'pi.cmd') : launcher;
-  const next = mergePi(settings, binary, launcher);
+  // What T3 Code starts (piStartFile). On Windows that is a .cmd in a folder of its own: T3
+  // Code there takes the folder a provider's program is in for an npm install when
+  // node_modules/<package>/package.json lies beside the program, and its Update button then
+  // runs npm on that folder, which replaces this Pi and writes npm's own pi.cmd over the
+  // start file. An entry an earlier version pointed into the Pi folder is pointed here.
+  const binary = process.platform === 'win32' ? path.join(base, 't3', 'pi.cmd') : launcher;
+  const next = mergePi(settings, binary, [launcher, path.join(base, 'pi.cmd')]);
   const marker = path.join(base, '.switchboard');
   if (!fs.existsSync(base)) {
     fs.mkdirSync(base, { recursive: true, mode: 0o700 });
@@ -640,7 +697,13 @@ async function installPi(origin, lanes, extension) {
       { cwd: base, windowsHide: true, timeout: 150000 });
     if (result.status !== 0) throw new Error('Private Pi install failed. Check npm and registry access.');
   }
-  if (JSON.parse(read(manifest)).version !== '1.10.0') throw new Error('Unexpected Pi version.');
+  // Another version here means something replaced the Pi this setup installed, which is what
+  // the Update button of a T3 Code still pointed into this folder does. It is not put back
+  // from here: a Pi may be running from those files. The person is told how instead.
+  const found = JSON.parse(read(manifest)).version;
+  if (found !== '1.10.0') {
+    throw new Error('Unexpected Pi version: ' + base + ' holds Pi ' + found + ', not the 1.10.0 that Switchboard installs there, so something replaced it (the Update button that T3 Code has for Ollama VM does). Close the Ollama VM chats in T3 Code, delete the node_modules folder in ' + base + ', then add the models again.');
+  }
   const ids = lanes.map(l => l.provider + '/' + l.model);
   const provider = {
     baseUrl: origin + '/v1', api: 'openai-completions', apiKey: 'ollama',
@@ -664,14 +727,39 @@ async function installPi(origin, lanes, extension) {
     enabledModels: ids, httpIdleTimeoutMs: 720000,
   }, true);
   put(path.join(agent, 'extensions', 'qwen-tools.ts'), extension);
+  // Pi's "update" is answered here and never reaches Pi: that is what T3 Code runs when its
+  // Update button finds no package manager to ask ("update --self"), and setup installs one
+  // version of Pi and checks for it. Pi takes its command from the first word once any
+  // "--agent-dir <folder>" is taken out, so the same word is looked at here.
   put(launcher, [
     '#!/usr/bin/env node',
+    '// Written by Switchboard (t3 setup). Starts the Pi that Switchboard installed beside this file,',
+    '// with the settings folder beside it. Running the setup again rewrites it.',
     'process.env.PI_CODING_AGENT_DIR = require("node:path").join(__dirname, "agent");',
     'process.env.PI_OFFLINE = "1";',
-    'import("./node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");',
+    'const words = process.argv.slice(2);',
+    'while (words[0] === "--agent-dir") words.splice(0, 2);',
+    'if (words[0] === "update") {',
+    '  process.stderr.write("Switchboard installed this Pi for the Ollama VM models and keeps it at the version it was set up with, so it is not updated from here. Nothing was changed.\\n");',
+    '  process.exitCode = 1;',
+    '} else {',
+    '  import("./node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");',
+    '}',
     '',
   ].join('\n'));
-  if (binary !== launcher) put(binary, '@echo off\r\nnode "%~dp0pi.js" %*\r\n');
+  if (binary !== launcher) {
+    ensureDir(path.dirname(binary));
+    // The pi.cmd an earlier version wrote in the Pi folder is left where it is: a Pi that T3
+    // Code started through it may still be running, and cmd.exe reads its file again when
+    // that Pi ends. Nothing starts it once the entry points here.
+    put(binary, [
+      '@echo off',
+      'rem Written by Switchboard (t3 setup). T3 Code starts Pi for Ollama VM through this file.',
+      'rem It is alone in this folder so that T3 Code does not take the folder for an npm install of Pi.',
+      'node "%~dp0..\\pi.js" %*',
+      '',
+    ].join('\r\n'));
+  }
   const probe = spawnSync('node', [launcher, '--offline', '--list-models', 'qwen2.5-coder'], {
     cwd: base, encoding: 'utf8', timeout: 20000, windowsHide: true,
   });
@@ -730,7 +818,7 @@ function installerModule(origin, extension) {
   return [
     "import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';",
     "import { spawnSync } from 'node:child_process';",
-    ...[ensureDir, writeJsonAtomic, checkModels, mergePi, installPi].map(fn => fn.toString()),
+    ...[ensureDir, writeJsonAtomic, samePath, checkModels, mergePi, installPi].map(fn => fn.toString()),
     'try { console.log(JSON.stringify(await installPi(...' + JSON.stringify([origin, ollamaLanes, extension]) + '))); }',
     'catch (e) { console.error(e.message); process.exitCode = 1; }',
   ].join('\n');
