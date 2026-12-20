@@ -1381,6 +1381,12 @@ npm install of Claude leaves, so each account gets a folder of that shape under
 conversations stay in one place whichever account Switchboard last picked. The entries T3
 already had for this machine's own sign-ins are left as they are.
 
+The `.cmd` in each folder is written line for line as npm writes its own, because T3 Code
+0.1.17 and later find the `cli.js` only by reading that line. The `.cmd` that versions up to
+0.37.9 wrote cannot be read that way, so T3 tried to start the `.cmd` itself and every
+Switchboard entry failed to start a conversation, with "Needs attention" on T3's providers
+page. Every setup, and the tray at start while the gateway is on, writes an older `.cmd` again.
+
 Each of those folders holds exactly two files, the `.cmd` and the `cli.js`, and Switchboard
 keeps it that way, because T3 decides from the folder's contents what to start and what to
 offer. T3 looks for a real Claude (`node_modules/@anthropic-ai/claude-code/bin/claude.exe`)

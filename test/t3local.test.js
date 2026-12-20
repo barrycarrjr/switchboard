@@ -147,7 +147,60 @@ test('a local wrapper names its account in a form read back exactly, and paths c
   assert.ok(text.includes(JSON.stringify(opts.leasePath)));
   assert.equal(localWrapperAccountId(localCliText(null, opts)), '*');
   assert.throws(() => localCliText({ id: 'x"; evil()' }, opts));
-  assert.match(localCmdText(), /node "%~dp0node_modules\\@anthropic-ai\\claude-code\\cli\.js" %\*\r\n$/);
+  assert.match(localCmdText(), /"%_prog%" "%dp0%\\node_modules\\@anthropic-ai\\claude-code\\cli\.js" %\*\r\n$/);
+});
+
+// The two ways T3 Code 0.1.17 reads a launcher .cmd (resolveClaudeSdkExecutablePath in its
+// server bundle), copied as they are. The first is taken only for a real Claude's claude.exe.
+const T3_EXE_LINE = /^@"%~dp0\\([^"%\r\n]+)"[ \t]+%\*[ \t]*\r?$/m;
+const T3_NPM_LINE = /"%_prog%"[ \t]+"%dp0%\\([^"%\r\n]+\.m?js)"[ \t]+%\*/;
+const OLD_CMD_TEXT = [
+  '@echo off',
+  'rem Written by Switchboard (switchboard t3 setup local). T3 Code runs this instead of claude.',
+  'rem The program it starts sits beside it, where an npm install of Claude keeps its own.',
+  'node "%~dp0node_modules\\@anthropic-ai\\claude-code\\cli.js" %*',
+  '',
+].join('\r\n');
+
+test('T3 Code 0.1.17 finds the cli.js beside a wrapper by reading its .cmd, which the earlier layout did not allow', () => {
+  const { p } = makeHome();
+  const w = localWrapperFiles(p.root, 't3-claude-default');
+  const read = (text) => {
+    if (T3_EXE_LINE.test(text)) return undefined;
+    const rel = T3_NPM_LINE.exec(text)?.[1];
+    return rel === undefined ? undefined : path.win32.join(path.win32.dirname(w.cmd), rel);
+  };
+  assert.equal(read(localCmdText()), path.win32.join(w.dir, 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js'));
+  assert.equal(path.win32.normalize(read(localCmdText())), path.win32.normalize(w.cli));
+  assert.equal(read(OLD_CMD_TEXT), undefined, 'the layout up to 0.37.9 left T3 handing the .cmd to the SDK');
+  assert.ok(localCmdText().endsWith('\r\n') && !/[^\r]\n/.test(localCmdText()), 'cmd.exe reads the file with CRLF endings');
+});
+
+test('a wrapper .cmd in the earlier layout marks this machine out of date, and the start-up refresh writes it again', async () => {
+  const broker = await startBroker();
+  try {
+    const { home, p, env } = makeHome();
+    await setupLocalT3Environment(deps(home, env, broker.port));
+    const names = ['t3-claude-default', 't3-claude-account-2', 'switchboard-lease'];
+    for (const file of names) fs.writeFileSync(localWrapperFiles(p.root, file).cmd, OLD_CMD_TEXT);
+    // The wrapper of an account since taken off the list: no account wants it, but a T3 entry
+    // may still start it, and it would otherwise read as out of date at every start.
+    const gone = localWrapperFiles(p.root, 't3-claude-gone');
+    fs.mkdirSync(path.dirname(gone.cli), { recursive: true });
+    fs.writeFileSync(gone.cli, localCliText({ id: 'claude-gone' }, { leasePath: p.lease, root: p.root }));
+    fs.writeFileSync(gone.cmd, OLD_CMD_TEXT);
+    const all = [...names, 't3-claude-gone'].sort();
+    assert.deepEqual(localWrapperFolders(home), { takenOver: [], extras: all });
+
+    const r = await setupLocalT3Environment(deps(home, env, broker.port), { refreshOnly: true });
+    assert.equal(r.error, null, r.steps.join('\n'));
+    assert.equal(r.ok, true);
+    for (const file of all) assert.equal(fs.readFileSync(localWrapperFiles(p.root, file).cmd, 'utf8'), localCmdText(), file);
+    assert.deepEqual(localWrapperFolders(home), { takenOver: [], extras: [] });
+    assert.equal(fs.existsSync(p.aside), false, 'nothing was set aside: the .cmd is rewritten, not moved');
+  } finally {
+    broker.server.close();
+  }
 });
 
 test('setting up this machine writes the wrappers, the lease client and T3 settings, with a backup, and a second run changes nothing', async () => {
