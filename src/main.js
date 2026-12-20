@@ -62,6 +62,7 @@ function effectiveUpdateRepo() {
   return loadSettings().updateRepo ?? pkgMeta.updateRepo ?? null;
 }
 import { freshNotices, planDefaultSwitches } from '../core/watch.js';
+import { codexSignInWarnings, freshCodexSignInWarnings } from '../core/sign-in-lend.js';
 import { accountUseOrder, defaultFollowsLanes, followsLanesNote, ranksByReset, tooFullForDefault } from '../core/lanes.js';
 import { addLane, removeLane, reorderLanes, setLaneBudget, resolveAllAccounts, VENDOR_NAMES } from '../core/lane-admin.js';
 import { accountNote, colorDotBitmap, loginStatesFrom, noteSaysOut, trayFlyoutModel, trayModel, trayTooltip, trayWarningNeeds } from '../core/tray.js';
@@ -1164,6 +1165,8 @@ function everydayChanged() {
 }
 
 let pinNotified = false;
+// What the Codex sign-in warnings have shown, kept here only while the settings file cannot be written.
+let codexNoticedThisRun = null;
 // What the watch has already said (an unchanged suggestion, "no account has room", a
 // threshold alert) is kept on disk, one record for the desktop and one for the hooks,
 // the second shared with `switchboard watch`. See loadAlertMemory and freshNotices.
@@ -1231,6 +1234,24 @@ async function runQuotaWatchOnce() {
         }).on('click', () => showWindow('health')).show();
       }
     }
+
+    // A Codex sign-in on this computer ends 30 days after it was made, and the copies lent to
+    // other machines end with it, so it is said a few days ahead, and again if it runs out or
+    // OpenAI refuses to renew it. Each warning once per sign-in (core/sign-in-lend.js). Only
+    // files are read here; the renewal itself is the two-hourly Codex round's.
+    // A settings file that cannot be written keeps what was shown in memory for this run, so
+    // the notice is neither lost nor repeated every pass.
+    try {
+      const codexReg = registry();
+      const codexWarnings = codexSignInWarnings({ registry: codexReg, settings: loadSettings() });
+      const latest = loadSettings();
+      const before = codexNoticedThisRun ?? latest.codexSignInNoticed ?? {};
+      const { show, memory } = freshCodexSignInWarnings(codexWarnings, before, codexReg.accounts.map((a) => a.id));
+      if (JSON.stringify(memory) !== JSON.stringify(latest.codexSignInNoticed ?? {})) {
+        codexNoticedThisRun = saveSettingsOrSay({ ...latest, codexSignInNoticed: memory }, 'which Codex sign-in warnings were shown') ? null : memory;
+      }
+      for (const w of show) new Notification({ title: w.title, body: w.text }).show();
+    } catch { /* a warning that cannot be worked out is tried again next pass */ }
 
     // Antigravity's CLI no longer updates itself while Switchboard is running, because
     // doing so put a command window on screen several times an hour (core/agy-updates.js

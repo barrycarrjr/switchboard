@@ -12,6 +12,7 @@ import { addLane, removeLane, reorderLanes, setLaneBudget, unknownLaneIds, setLa
 import { laneTokenFor, laneTokenIdentityMatches, validateLaneTokens, mergeLaneTokenResults, extractSetupToken, probeSetupToken, laneTokenState, claudeLanesWithoutToken } from '../core/lane-tokens.js';
 import { readClaudeAccountIdentity } from '../core/quota.js';
 import { planDefaultSwitches, freshNotices } from '../core/watch.js';
+import { codexSignInWarnings } from '../core/sign-in-lend.js';
 import { readUserEnv, readMachineEnv } from '../core/env.js';
 import { selectLaneAsNeeded, narrowPool, lanesCallerCannotDrive, selectionFailure, defaultFollowsLanes, switchedAgainstLanesNote, ordersBySoonestReset, ranksByReset } from '../core/lanes.js';
 import { readHandoff, writeHandoff, fitHandoff, derivedHandoffData, removeHandoff, handoffOrigin, generateHandoffPrompt, generateHandoffNote } from '../core/handoff.js';
@@ -2267,12 +2268,20 @@ async function main() {
         // reading with its age.
         const list = args.includes('--saved') ? currentT3Status() : await liveT3Status();
         if (asJson) { out(JSON.stringify(list, null, 2)); return; }
-        if (!list.length) { out('No T3 environment set up yet. Run: switchboard t3 setup [local|wsl:<distro>|ssh:<host> ...]'); return; }
+        // The same Codex sign-in warnings the tray shows (core/sign-in-lend.js), said even
+        // with no T3 environment set up.
+        const codexWarnings = codexSignInWarnings({ registry: loadRegistry(), settings: loadSettings() });
+        if (!list.length) {
+          out('No T3 environment set up yet. Run: switchboard t3 setup [local|wsl:<distro>|ssh:<host> ...]');
+          for (const w of codexWarnings) out(w.text);
+          return;
+        }
         for (const e of list) {
           out(`${e.id}  ${e.state}  ${e.detail}`);
           for (const x of e.signInsTodo ?? []) out(`    ${x.what}: ${x.how}`);
         }
         if (list.some((e) => e.state !== 'ok')) out('Run "switchboard t3 setup --all" to bring them up to date.');
+        for (const w of codexWarnings) out(w.text);
         return;
       }
       if (sub === 'sign-in') {

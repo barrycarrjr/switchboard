@@ -319,3 +319,93 @@ export function rememberCodexRenewals(settings, outcomes = [], now = Date.now())
   }
   return { ...settings, codexRenewals: all };
 }
+
+/** How long a Codex sign-in lasts, whatever is renewed meanwhile (seen 2026-12-18, see above). */
+export const CODEX_SIGN_IN_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Warn this long before a Codex sign-in on this computer ends. */
+export const CODEX_SIGN_IN_WARN_AHEAD_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** The command that signs one Codex account in again on this computer. */
+function codexLoginCommand(home) {
+  const isDefault = String(home ?? '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() === '.codex';
+  return isDefault ? 'codex login' : `set CODEX_HOME=${home} and run codex login`;
+}
+
+/** The Codex accounts some remembered machine borrows (`settings.t3Environments[*].codexLent`). */
+function lentCodexIds(settings) {
+  return new Set(Object.values(settings?.t3Environments ?? {}).flatMap((e) => e?.codexLent ?? []));
+}
+
+/**
+ * The Codex sign-ins on this computer that need a person: one that ends within
+ * CODEX_SIGN_IN_WARN_AHEAD_MS ('ending'), one that has run out ('ended'), or one OpenAI refused
+ * to renew ('refused', from the last renewal round in `settings.codexRenewals`). A refusal
+ * older than the sign-in in auth.json, or than its last renewal (`last_refresh`, which a new
+ * sign-in also writes), is over, so it is not said. Only files are read, never the network.
+ * Returns [{ id, label, kind, stage, signedInAt, endsAt, title, text }]: `stage` is 'ending'
+ * or 'out' (ended and refused alike), which is what freshCodexSignInWarnings remembers.
+ */
+export function codexSignInWarnings({ registry, settings = {}, now = Date.now(), readFile = fs.readFileSync } = {}) {
+  const warnings = [];
+  const lent = lentCodexIds(settings);
+  for (const acc of registry?.accounts ?? []) {
+    if (acc?.provider !== 'codex' || !acc.home) continue;
+    const facts = codexAuthFacts(readCodexAuth(path.join(acc.home, 'auth.json'), readFile));
+    if (!facts || facts.lent) continue;
+    const label = String(acc.label ?? acc.id);
+    const login = codexLoginCommand(acc.home);
+    const endsAt = facts.signedInAt == null ? null : facts.signedInAt + CODEX_SIGN_IN_LIFETIME_MS;
+    const renewal = settings?.codexRenewals?.[acc.id];
+    const newer = (t) => t != null && t > renewal.at;
+    const refused = renewal?.state === 'refused' && !newer(facts.signedInAt) && !newer(facts.lastRefreshAt);
+    const ran = (endsAt != null && endsAt <= now) || (!facts.renewable && facts.accessExpiresAt != null && facts.accessExpiresAt <= now);
+    let kind = null;
+    if (refused) kind = 'refused';
+    else if (ran) kind = 'ended';
+    else if (endsAt != null && endsAt - now <= CODEX_SIGN_IN_WARN_AHEAD_MS) kind = 'ending';
+    if (!kind) continue;
+    const isLent = lent.has(acc.id);
+    const text = kind === 'ending'
+      ? `The Codex sign-in on this computer (${label}) ends ${new Date(endsAt).toLocaleString()}. Sign in again before then (${login})${isLent ? ', or Codex here and the copies lent to other machines stop working' : ', or Codex here stops working'}.`
+      : `Codex on this computer (${label}) ${kind === 'refused' ? 'was refused a renewal by OpenAI' : 'has run out of its sign-in'}, so it does not work here${isLent ? ', and the copies lent to other machines stop when they run out' : ''}. Sign in again (${login}).`;
+    warnings.push({
+      id: acc.id,
+      label,
+      kind,
+      stage: kind === 'ending' ? 'ending' : 'out',
+      signedInAt: facts.signedInAt,
+      endsAt,
+      title: kind === 'ending' ? 'Switchboard: Codex needs signing in again soon' : 'Switchboard: Codex needs signing in again',
+      text: isLent ? `${text} Switchboard sends the new sign-in to the other machines on its next round.` : text,
+    });
+  }
+  return warnings;
+}
+
+/**
+ * Which of these warnings have not been shown yet, and the memory to save
+ * (`settings.codexSignInNoticed`, { [id]: { signedInAt, shown: [stage] } }). Each stage is
+ * shown once per sign-in, whatever the renewal rounds say in between (a refused round, then a
+ * network failure, then a refusal again is one "needs signing in", not three). A pass with no
+ * warning for an account (signed in again, or auth.json being rewritten that moment) keeps its
+ * memory; a new sign-in starts it afresh, and an account no longer in `accountIds` drops it.
+ */
+export function freshCodexSignInWarnings(warnings = [], memory = {}, accountIds = null) {
+  const next = {};
+  for (const [id, m] of Object.entries(memory ?? {})) {
+    if (!accountIds || accountIds.includes(id)) next[id] = m;
+  }
+  const show = [];
+  for (const w of warnings) {
+    const kept = next[w.id];
+    const m = kept?.signedInAt === w.signedInAt && Array.isArray(kept.shown) ? kept : { signedInAt: w.signedInAt, shown: [] };
+    if (!m.shown.includes(w.stage)) {
+      show.push(w);
+      next[w.id] = { signedInAt: w.signedInAt, shown: [...m.shown, w.stage] };
+    } else {
+      next[w.id] = m;
+    }
+  }
+  return { show, memory: next };
+}
