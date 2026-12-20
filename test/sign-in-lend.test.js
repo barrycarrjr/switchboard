@@ -8,6 +8,7 @@ import {
   LENT_CODEX_REFRESH_TOKEN, CODEX_RENEW_AHEAD_MS, CODEX_RENEW_MIN_GAP_MS, CODEX_RENEW_EXPIRED_GAP_MS,
   codexAuthFacts, codexRenewalDue, lentCodexAuthText, renewCodexSignIn, classifyCodexRenewRefusal,
   localAntigravitySignIn, rememberCodexRenewals,
+  CODEX_SIGN_IN_LIFETIME_MS, CODEX_SIGN_IN_WARN_AHEAD_MS, codexSignInWarnings, freshCodexSignInWarnings,
 } from '../core/sign-in-lend.js';
 import { antigravityProfileName } from '../core/t3env.js';
 
@@ -191,4 +192,119 @@ test('a renewed sign-in that cannot be saved over auth.json is kept beside it, n
   assert.equal(r.state, 'save-failed');
   assert.match(r.message, /copy auth\.json\.switchboard-pending over auth\.json/);
   assert.equal(JSON.parse(fs.readFileSync(`${file}.switchboard-pending`, 'utf8')).tokens.refresh_token, 'rt-new');
+});
+
+// Warnings about a Codex sign-in on this computer that is ending, has ended, or was refused.
+
+function codexHome(auth, folder = '.codex') {
+  const home = path.join(tempDir('sb-signin-lend-'), folder);
+  fs.mkdirSync(home, { recursive: true });
+  if (auth) fs.writeFileSync(path.join(home, 'auth.json'), JSON.stringify(auth, null, 2));
+  return home;
+}
+
+function signedInAt(when, opts = {}) {
+  const auth = authJson({ exp: when + 10 * DAY, ...opts });
+  auth.tokens.id_token = jwt({ auth_time: Math.floor(when / 1000) });
+  return auth;
+}
+
+const codexRegistry = (home, extra = {}) => ({ accounts: [{ id: 'codex-default', provider: 'codex', label: 'Default', home, ...extra }] });
+
+test('a Codex sign-in with weeks left needs no warning', () => {
+  const home = codexHome(signedInAt(NOW - 10 * DAY));
+  assert.deepEqual(codexSignInWarnings({ registry: codexRegistry(home), now: NOW }), []);
+});
+
+test('a Codex sign-in is warned about a few days before its fixed end, with the date and the command to sign in again', () => {
+  const made = NOW - CODEX_SIGN_IN_LIFETIME_MS + CODEX_SIGN_IN_WARN_AHEAD_MS - 60 * 1000;
+  const [w, ...rest] = codexSignInWarnings({ registry: codexRegistry(codexHome(signedInAt(made))), now: NOW });
+  assert.equal(rest.length, 0);
+  assert.equal(w.kind, 'ending');
+  assert.equal(w.endsAt, Math.floor(made / 1000) * 1000 + CODEX_SIGN_IN_LIFETIME_MS);
+  assert.match(w.text, /\(Default\) ends .*codex login/);
+  assert.ok(!w.text.includes('CODEX_HOME'), 'the default Codex folder needs no CODEX_HOME');
+  const early = codexSignInWarnings({ registry: codexRegistry(codexHome(signedInAt(made + 2 * 60 * 1000))), now: NOW });
+  assert.deepEqual(early, [], 'not before the warning window');
+});
+
+test('a Codex sign-in past its end is said to have run out, even while its access key still looks good', () => {
+  const [w] = codexSignInWarnings({ registry: codexRegistry(codexHome(signedInAt(NOW - CODEX_SIGN_IN_LIFETIME_MS - DAY))), now: NOW });
+  assert.equal(w.kind, 'ended');
+  assert.match(w.text, /has run out of its sign-in/);
+});
+
+test('a refusal from the last renewal round is said, until someone signs in again', () => {
+  const home = codexHome(signedInAt(NOW - 10 * DAY, { lastRefresh: NOW - 10 * DAY }));
+  const refused = { codexRenewals: { 'codex-default': { at: NOW - DAY, state: 'refused', message: 'x' } } };
+  const [w] = codexSignInWarnings({ registry: codexRegistry(home), settings: refused, now: NOW });
+  assert.equal(w.kind, 'refused');
+  assert.equal(w.stage, 'out');
+  assert.match(w.text, /refused a renewal/);
+  const after = { codexRenewals: { 'codex-default': { at: NOW - 11 * DAY, state: 'refused', message: 'x' } } };
+  assert.deepEqual(codexSignInWarnings({ registry: codexRegistry(home), settings: after, now: NOW }), [], 'a sign-in newer than the refusal is a good one');
+});
+
+test('a new sign-in that keeps an older identity check still ends the refusal, by its newer last renewal', () => {
+  // codex login can reuse a browser session, so auth_time may predate the refusal; last_refresh
+  // is written by the sign-in itself.
+  const home = codexHome(signedInAt(NOW - 10 * DAY, { lastRefresh: NOW - 60 * 1000 }));
+  const refused = { codexRenewals: { 'codex-default': { at: NOW - DAY, state: 'refused', message: 'x' } } };
+  assert.deepEqual(codexSignInWarnings({ registry: codexRegistry(home), settings: refused, now: NOW }), []);
+});
+
+test('only a Codex account lent to another machine is said to have lent copies', () => {
+  const home = codexHome(signedInAt(NOW - CODEX_SIGN_IN_LIFETIME_MS - DAY));
+  const [alone] = codexSignInWarnings({ registry: codexRegistry(home), now: NOW });
+  assert.ok(!/lent|other machines/.test(alone.text), alone.text);
+  const lentTo = { t3Environments: { 'wsl:Ubuntu': { codexLent: ['codex-default'] } } };
+  const [lent] = codexSignInWarnings({ registry: codexRegistry(home), settings: lentTo, now: NOW });
+  assert.match(lent.text, /copies lent to other machines/);
+  assert.match(lent.text, /sends the new sign-in to the other machines/);
+});
+test('lent copies, missing files and other tools give no Codex warning; a second Codex folder names CODEX_HOME', () => {
+  const old = signedInAt(NOW - CODEX_SIGN_IN_LIFETIME_MS - DAY);
+  const lent = codexHome(JSON.parse(lentCodexAuthText(old)));
+  const none = codexHome(null);
+  const claude = codexHome(old);
+  const reg = { accounts: [
+    { id: 'codex-lent', provider: 'codex', home: lent },
+    { id: 'codex-none', provider: 'codex', home: none },
+    { id: 'claude-x', provider: 'claude', home: claude },
+  ] };
+  assert.deepEqual(codexSignInWarnings({ registry: reg, now: NOW }), []);
+  const second = codexHome(old, 'work');
+  const [w] = codexSignInWarnings({ registry: codexRegistry(second, { id: 'codex-work', label: 'Work' }), now: NOW });
+  assert.match(w.text, new RegExp(`set CODEX_HOME=${second.replace(/\\/g, '\\\\')} and run codex login`));
+});
+
+test('each Codex warning is shown once per sign-in, again when it gets worse, and afresh for a new sign-in', () => {
+  const w = (stage, signedInAt = 1) => ({ id: 'codex-default', stage, signedInAt });
+  const first = freshCodexSignInWarnings([w('ending')], {});
+  assert.deepEqual(first.show, [w('ending')]);
+  assert.deepEqual(freshCodexSignInWarnings([w('ending')], first.memory).show, [], 'not twice');
+  const out = freshCodexSignInWarnings([w('out')], first.memory);
+  assert.deepEqual(out.show, [w('out')], 'running out is said even after the early warning');
+  assert.deepEqual(freshCodexSignInWarnings([w('ending')], out.memory).show, [], 'a round that flips back does not say ending again');
+  assert.deepEqual(freshCodexSignInWarnings([w('ending', 2)], out.memory).show, [w('ending', 2)], 'the next sign-in is warned about again');
+});
+
+test('refused and run out are one Codex warning, however the renewal rounds flip between them', () => {
+  let memory = {};
+  let shown = 0;
+  for (const kind of ['refused', 'ended', 'refused', 'ended']) {
+    const r = freshCodexSignInWarnings([{ id: 'codex-default', kind, stage: 'out', signedInAt: 1 }], memory);
+    shown += r.show.length;
+    memory = r.memory;
+  }
+  assert.equal(shown, 1);
+});
+
+test('a pass with no Codex warning keeps what was shown; an account removed from the registry is forgotten', () => {
+  const first = freshCodexSignInWarnings([{ id: 'codex-default', stage: 'out', signedInAt: 1 }], {}, ['codex-default']);
+  const quiet = freshCodexSignInWarnings([], first.memory, ['codex-default']);
+  assert.deepEqual(quiet.memory, first.memory, 'an unreadable auth.json for one pass does not bring the notice back');
+  assert.deepEqual(freshCodexSignInWarnings([{ id: 'codex-default', stage: 'out', signedInAt: 1 }], quiet.memory).show, []);
+  assert.deepEqual(freshCodexSignInWarnings([], first.memory, []).memory, {});
+  assert.deepEqual(freshCodexSignInWarnings([{ id: 'codex-default', stage: 'out', signedInAt: 1 }], { 'codex-default': 'garbled' }).show.length, 1, 'a damaged record is started afresh');
 });

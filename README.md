@@ -1256,7 +1256,11 @@ OpenAI nor Google offers a token like Claude's setup token:
   instead, sign Codex out there and run the setup again. A Codex sign-in ends 30 days after
   it was made, so lending turns one sign-in per machine a month into one here. When OpenAI
   refuses a renewal here, or the renewed sign-in cannot be saved, Health and `t3 status` say
-  what to do on this computer, before the copies run out.
+  what to do on this computer, before the copies run out. The tray also shows a desktop notice
+  three days before a Codex sign-in here ends, and again if it runs out or OpenAI refuses to
+  renew it, each once per sign-in, with the command that signs it in again; `t3 status` prints
+  the same lines. Signing in again is all it takes: the next two-hourly round sends the new
+  sign-in to the other machines.
 - Antigravity: this computer's T3 sign-in (its `antigravity-oauth-token` file) is copied into
   each enabled Antigravity entry there that has none. Google keeps the same renewal key when
   it is used, so each machine renews its copy for itself. The sign-in carries the whole
