@@ -22,6 +22,11 @@ import { samePath } from './paths.js';
  *   .cmd it uses for its `--version` check. So each account gets a folder of that shape, and the
  *   cli.js in it borrows that account through bin/switchboard-lease.mjs (the Node.js lease
  *   client) instead of being Claude itself.
+ * - From T3 Code 0.1.17 the .cmd text itself must be in npm's own shim layout. T3 reads the
+ *   program out of the line `"%_prog%" "%dp0%\<path>.js" %*` and looks beside the .cmd only
+ *   when it is named claude.cmd, which these are not. A .cmd it cannot read is handed to the
+ *   SDK as it is, Node refuses it (spawn EINVAL), and every Switchboard entry fails to start a
+ *   conversation (seen 2026-12-19, the evening T3 updated itself to 0.1.17).
  * - Only those two files may be in such a folder, because T3 decides what to start, and what to
  *   offer, from what else it finds there (read from T3 Code 0.1.12). It looks for
  *   node_modules/@anthropic-ai/claude-code/bin/claude.exe BEFORE cli.js, so a real Claude put
@@ -91,13 +96,23 @@ export function localLayout(home = os.homedir()) {
   };
 }
 
-/** The .cmd T3 checks with `--version`; it starts the cli.js beside it, as npm's shim does. */
+/**
+ * The .cmd T3 checks with `--version`; it starts the cli.js beside it, as npm's shim does. Its
+ * last line is written as npm writes it, because T3 0.1.17 and later find the cli.js only by
+ * reading that line (see the note at the top of this file). Versions up to 0.37.9 wrote
+ * `node "%~dp0node_modules\...\cli.js" %*`, which T3 0.1.17 cannot read; a .cmd that is not
+ * this text is written again by the setup and by the start-up refresh.
+ */
 export function localCmdText() {
   return [
     '@echo off',
     'rem Written by Switchboard (switchboard t3 setup local). T3 Code runs this instead of claude.',
     'rem The program it starts sits beside it, where an npm install of Claude keeps its own.',
-    'node "%~dp0node_modules\\@anthropic-ai\\claude-code\\cli.js" %*',
+    'rem The last line is laid out as npm\'s own, which is how T3 Code finds that program.',
+    'SETLOCAL',
+    'SET "dp0=%~dp0"',
+    'SET "_prog=node"',
+    '"%_prog%" "%dp0%\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*',
     '',
   ].join('\r\n');
 }
@@ -236,7 +251,9 @@ export function localWrapperContents(root, file) {
  * the Gateway tab, Health and the start-up refresh. Looking at the folders is the only way to
  * know: T3 shows an entry whose wrapper was taken over as healthy, and so did Switchboard's proof.
  *   takenOver  folders where T3 starts a real Claude in the wrapper's place
- *   extras     folders holding anything Switchboard does not write, those above included
+ *   extras     folders holding anything Switchboard does not write, those above included, and
+ *              folders whose .cmd is not the text this Switchboard writes (an earlier layout T3
+ *              may not start), so the start-up refresh writes it again
  */
 export function localWrapperFolders(home = os.homedir()) {
   const { root } = localPaths(home);
@@ -244,9 +261,20 @@ export function localWrapperFolders(home = os.homedir()) {
   for (const name of localWrapperNames(root)) {
     const c = localWrapperContents(root, name);
     if (c.takeover) out.takenOver.push(name);
-    if (c.takeover || c.extras.length || c.retiredManifest) out.extras.push(name);
+    if (c.takeover || c.extras.length || c.retiredManifest || localCmdOutdated(root, name)) out.extras.push(name);
   }
   return out;
+}
+
+/**
+ * True when one of Switchboard's own wrapper folders has a .cmd that is not the text this
+ * Switchboard writes, such as the layout up to 0.37.9 that T3 0.1.17 cannot start. Only a real
+ * folder whose cli.js is Switchboard's is judged: a link to someone's folder, or a folder by a
+ * wrapper's name that holds something else, is not Switchboard's to rewrite.
+ */
+export function localCmdOutdated(root, file) {
+  const f = localWrapperFiles(root, file);
+  return isOwnDir(f.dir) && localWrapperAccountId(readText(f.cli)) !== null && readText(f.cmd) !== localCmdText();
 }
 
 /** A folder under `base` named for this moment, that nothing is in yet. It is not created. */
@@ -645,9 +673,10 @@ export async function setupLocalT3Environment(deps, { prove = true, refreshOnly 
     // What to write is decided from the folders as they are now, after the clearing, not from
     // the earlier reading: a wrapper file that went when something was installed over the
     // wrapper, or that was moved out with the rest (a folder in its place, its name in other
-    // letters), is written again in this same run.
+    // letters), is written again in this same run. A .cmd in an earlier layout is written again
+    // too, because T3 0.1.17 and later cannot start one (see localCmdText).
     const toWrite = wanted
-      .filter((w) => { const f = localWrapperFiles(p.root, w.file); return readText(f.cli) !== w.text || !isFile(f.cmd); })
+      .filter((w) => { const f = localWrapperFiles(p.root, w.file); return readText(f.cli) !== w.text || readText(f.cmd) !== localCmdText(); })
       // The refresh brings the wrapper folders that are there up to date and adds none.
       .filter((w) => !refreshOnly || isDir(localWrapperFiles(p.root, w.file).dir));
     const leaseCurrent = inspected.lease === `file:${sha256(deps.leaseClient)}`;
@@ -662,6 +691,12 @@ export async function setupLocalT3Environment(deps, { prove = true, refreshOnly 
       writeTextAtomic(f.cmd, localCmdText());
       writeTextAtomic(f.cli, w.text);
     }
+    // A wrapper folder no account wants any more (an account taken off the list) may still be
+    // what a T3 entry starts, so its .cmd is brought to the current layout too. Otherwise it
+    // would read as out of date at every start, and the refresh would never put it right.
+    const oldCmds = localWrapperNames(p.root).filter((name) => localCmdOutdated(p.root, name));
+    for (const name of oldCmds) writeTextAtomic(localWrapperFiles(p.root, name).cmd, localCmdText());
+    if (oldCmds.length) step(`Wrote ${oldCmds.length} start script${oldCmds.length === 1 ? '' : 's'} again in the layout T3 Code 0.1.17 and later can start: ${oldCmds.join(', ')}.`);
     step(toWrite.length ? `Wrote ${toWrite.length} account start script${toWrite.length === 1 ? '' : 's'}: ${toWrite.map((w) => w.file).join(', ')}.` : 'The account start scripts here are already up to date.');
 
     // Asked only now, after the wrappers are written, so that every folder that was cleared has

@@ -176,7 +176,9 @@ an address of spaces are refused as they always were.
   client) and one folder per account (plus `switchboard-lease` for "any account"), each holding
   `<name>.cmd` and `node_modules/@anthropic-ai/claude-code/cli.js`, the layout T3 accepts for
   an npm-installed Claude. T3 runs the cli.js with node for conversations and the .cmd for its
-  `--version` check. It needs Node.js and Claude Code (`~/.local/bin/claude.exe` or on PATH),
+  `--version` check. The .cmd is laid out as npm's own (`"%_prog%" "%dp0%\...\cli.js" %*`),
+  because T3 0.1.17 and later find the cli.js only from that line; a .cmd in the layout of
+  0.37.9 or earlier is written again by every setup and by the start-up refresh. It needs Node.js and Claude Code (`~/.local/bin/claude.exe` or on PATH),
   keeps the client key in `~/.config/switchboard/client-key` when the broker accepts it, gives
   new entries `~/.claude` as their config folder, and proves every entry, "any account"
   included, the way T3 starts it.
