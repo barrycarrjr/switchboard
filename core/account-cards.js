@@ -360,6 +360,28 @@ export function antigravityOnAccounts(ag = {}) {
 }
 
 /**
+ * The words on the Antigravity card's sync button. Usage comes from the agy CLI. The plan
+ * name (Pro, Ultra) is extra information that only the desktop app records: the CLI reports
+ * no plan (checked 2026-12-22 with `agy usage --json`, `agy login --status` and `agy models`).
+ * The button always tries the desktop app for the plan, and a missing app is never an error
+ * (the owner, 2026-12-22: the plan "is added on information, which is nice, but it's not
+ * required"). `appInstalled` only sees the per-user install, so it chooses the words, never
+ * whether the app is tried: an install found only on the Start menu is still opened.
+ */
+export function antigravitySync(ag = {}) {
+  if (ag.appInstalled) {
+    return {
+      label: 'Sync plan',
+      title: 'Refresh usage, then open the Antigravity desktop app to read your Google AI plan',
+    };
+  }
+  return {
+    label: 'Refresh usage',
+    title: 'Refresh Antigravity usage from the agy command line. The plan name is shown when the Antigravity desktop app is installed.',
+  };
+}
+
+/**
  * The Antigravity presence the window gets: what was read, where Accounts shows it, and
  * whether its usage is reported (antigravityUsage, the answer its switching list row takes).
  */
@@ -368,5 +390,7 @@ export function antigravityForWindow(ag = {}) {
   // return { ...ag, onAccounts: antigravityOnAccounts(ag), usage: antigravityUsage(ag) };
   // `signIn` is the card's words and tone for the sign-in: grey when it is not signed in, as
   // for every tool whose accounts Switchboard does not switch (core/state-tones.js).
-  return { ...ag, onAccounts: antigravityOnAccounts(ag), usage: antigravityUsage(ag), signIn: otherToolSignIn(ag.signedIn) };
+  // return { ...ag, onAccounts: antigravityOnAccounts(ag), usage: antigravityUsage(ag), signIn: otherToolSignIn(ag.signedIn) };
+  // `sync` is what the card's sync button does (antigravitySync).
+  return { ...ag, onAccounts: antigravityOnAccounts(ag), usage: antigravityUsage(ag), signIn: otherToolSignIn(ag.signedIn), sync: antigravitySync(ag) };
 }

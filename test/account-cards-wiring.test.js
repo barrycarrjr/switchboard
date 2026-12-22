@@ -118,3 +118,19 @@ test('the bridge passes the sign-in options and Stop waiting through', () => {
   has(PRELOAD, "  signin: (accountId, opts) => ipcRenderer.invoke('sb:signin', accountId, opts),\n", 'signin');
   has(PRELOAD, "  stopWaiting: (accountId) => ipcRenderer.invoke('sb:stopWaiting', accountId),\n", 'stopWaiting');
 });
+
+// src/ui/accounts.js runs in the window, so it is read at source like main.js above.
+const ACCOUNTS_UI = withoutComments(fs.readFileSync(new URL('../src/ui/accounts.js', import.meta.url), 'utf8'));
+
+test('the Antigravity sync button: a failed usage read is an error, a missing desktop app is not', () => {
+  has(ACCOUNTS_UI, '  const syncBtn = cardButton(sync.label, async () => {', 'the button is worded by core');
+  has(ACCOUNTS_UI, '  }, { title: sync.title });', 'the hover is worded by core');
+  const handler = ACCOUNTS_UI.slice(ACCOUNTS_UI.indexOf('  const syncBtn = cardButton(sync.label'), ACCOUNTS_UI.indexOf('  }, { title: sync.title });'));
+  has(handler, '    if (res?.error) {', 'the read answers { error } instead of throwing, so the answer is checked');
+  const launchTry = handler.indexOf("    try {\n      await sb.appLaunch('antigravity');\n    } catch {\n");
+  assert.ok(launchTry > handler.indexOf('    if (res?.error) {'), 'the app is tried after the usage check');
+  const noApp = handler.slice(launchTry, handler.indexOf('      return;', launchTry));
+  assert.ok(!noApp.includes("'bad'"), 'a missing or unopened desktop app is not shown as a failure');
+  assert.equal(handler.split("sb.appLaunch('antigravity')").length - 1, 1, 'the app is opened in one place only');
+  assert.ok(!handler.includes('Could not sync Antigravity plan'), 'the old failure message is gone');
+});

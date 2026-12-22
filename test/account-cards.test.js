@@ -10,6 +10,7 @@ import {
   accountCardView,
   accountCardViews,
   antigravityForWindow,
+  antigravitySync,
   antigravityOnAccounts,
   createSignInWaits,
   keepsGivenName,
@@ -483,8 +484,22 @@ test('Antigravity has a card on Accounts only when its app or program is install
   // assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false });
   // assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false, usage: antigravityUsage({}) });
   // With its sign-in's words and tone from core: grey, since Switchboard does not switch it.
-  assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false, usage: antigravityUsage({}), signIn: { text: 'Not signed in', tone: 'off' } });
+  // assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false, usage: antigravityUsage({}), signIn: { text: 'Not signed in', tone: 'off' } });
+  assert.deepEqual(antigravityForWindow({ cliInstalled: false, appInstalled: false, signedIn: false, who: null }), { cliInstalled: false, appInstalled: false, signedIn: false, who: null, onAccounts: false, usage: antigravityUsage({}), signIn: { text: 'Not signed in', tone: 'off' }, sync: antigravitySync({}) });
   // Whether its usage is reported is the answer its switching list row takes.
   assert.deepEqual(antigravityForWindow({ appInstalled: true, cliInstalled: false, signedIn: true }).usage, { reported: false, title: 'Usage not reported', note: ANTIGRAVITY_NO_CLI_NOTE });
   assert.equal(antigravityForWindow({ cliInstalled: true, signedIn: true }).usage.reported, true);
+});
+
+// The owner, 2026-12-22: the plan name is extra information that only the desktop app records,
+// so a computer with the agy CLI and no desktop app must sync usage with no error.
+test('Antigravity sync words say where the plan comes from, and never what is tried', () => {
+  const withApp = antigravitySync({ appInstalled: true, cliInstalled: true });
+  assert.equal(withApp.label, 'Sync plan');
+  const cliOnly = antigravitySync({ appInstalled: false, cliInstalled: true, signedIn: true });
+  assert.equal(cliOnly.label, 'Refresh usage');
+  assert.match(cliOnly.title, /desktop app/, 'the hover says where the plan name would come from');
+  assert.deepEqual(Object.keys(cliOnly).sort(), ['label', 'title'], 'words only: the app is tried either way');
+  assert.equal(antigravitySync().label, 'Refresh usage');
+  assert.deepEqual(antigravityForWindow({ appInstalled: false, cliInstalled: true }).sync, cliOnly, 'the window gets the same words');
 });
