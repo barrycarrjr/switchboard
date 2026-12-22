@@ -819,33 +819,79 @@ function antigravitySection(ag) {
   } else {
     button = antigravityInstallButton();
   }
-  const syncBtn = cardButton('Sync plan', async () => {
+  // const syncBtn = cardButton('Sync plan', async () => {
+  //   syncBtn.disabled = true;
+  //   try {
+  //     if (sb.antigravityQuota) await sb.antigravityQuota(true);
+  //     await sb.appLaunch('antigravity');
+  //     toast('Opened Antigravity to sync Google AI plan...', 'ok');
+  //     const startPlan = ag.plan;
+  //     pollUntil(
+  //       async () => {
+  //         const latest = await sb.antigravity();
+  //         return Boolean(latest && latest.plan && latest.plan !== startPlan);
+  //       },
+  //       (latest) => {
+  //         toast(`Google AI plan updated: ${latest?.plan || 'Ultra'}!`, 'ok');
+  //         renderAccounts();
+  //       },
+  //       async () => {
+  //         const check = await sb.antigravity();
+  //         actionNote(`Google AI plan checked: ${check?.plan || 'Pro'}. Complete any Google login prompt in Antigravity.`);
+  //         syncBtn.disabled = false;
+  //       }
+  //     );
+  //   } catch (e) {
+  //     syncBtn.disabled = false;
+  //     toast('Could not sync Antigravity plan: ' + (e.message || e), 'bad');
+  //   }
+  // }, { title: 'Launch Google Antigravity desktop app to refresh Google AI Ultra subscription status' });
+  // Usage comes from the agy CLI. The plan name is extra information that only the desktop
+  // app records, so the app is tried for it, and a missing app ends the sync quietly
+  // (core/account-cards.js antigravitySync, the owner's rule of 2026-12-22).
+  const sync = ag.sync ?? { label: 'Sync plan', title: '' };
+  const syncBtn = cardButton(sync.label, async () => {
     syncBtn.disabled = true;
+    // The read answers { error } instead of throwing when agy cannot be read.
+    let res = null;
     try {
-      if (sb.antigravityQuota) await sb.antigravityQuota(true);
-      await sb.appLaunch('antigravity');
-      toast('Opened Antigravity to sync Google AI plan...', 'ok');
-      const startPlan = ag.plan;
-      pollUntil(
-        async () => {
-          const latest = await sb.antigravity();
-          return Boolean(latest && latest.plan && latest.plan !== startPlan);
-        },
-        (latest) => {
-          toast(`Google AI plan updated: ${latest?.plan || 'Ultra'}!`, 'ok');
-          renderAccounts();
-        },
-        async () => {
-          const check = await sb.antigravity();
-          actionNote(`Google AI plan checked: ${check?.plan || 'Pro'}. Complete any Google login prompt in Antigravity.`);
-          syncBtn.disabled = false;
-        }
-      );
+      if (sb.antigravityQuota) res = await sb.antigravityQuota(true);
     } catch (e) {
-      syncBtn.disabled = false;
-      toast('Could not sync Antigravity plan: ' + (e.message || e), 'bad');
+      res = { error: ipcErrorText(e) };
     }
-  }, { title: 'Launch Google Antigravity desktop app to refresh Google AI Ultra subscription status' });
+    if (res?.error) {
+      syncBtn.disabled = false;
+      toast('Could not refresh Antigravity usage: ' + res.error, 'bad');
+      renderAccounts();
+      return;
+    }
+    try {
+      await sb.appLaunch('antigravity');
+    } catch {
+      // No desktop app (or one that would not open): the usage refresh was the whole sync.
+      toast('Antigravity usage refreshed.', 'ok');
+      syncBtn.disabled = false;
+      renderAccounts();
+      return;
+    }
+    toast('Opened Antigravity to sync Google AI plan...', 'ok');
+    const startPlan = ag.plan;
+    pollUntil(
+      async () => {
+        const latest = await sb.antigravity();
+        return Boolean(latest && latest.plan && latest.plan !== startPlan);
+      },
+      (latest) => {
+        toast(`Google AI plan updated: ${latest?.plan || 'Ultra'}!`, 'ok');
+        renderAccounts();
+      },
+      async () => {
+        const check = await sb.antigravity();
+        actionNote(`Google AI plan checked: ${check?.plan || 'Pro'}. Complete any Google login prompt in Antigravity.`);
+        syncBtn.disabled = false;
+      }
+    );
+  }, { title: sync.title });
 
   // cardSignIn(card, {
   //   signedIn: ag.signedIn,
