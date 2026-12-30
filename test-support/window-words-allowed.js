@@ -40,6 +40,9 @@ export const ALLOWED = [
   // The start of two outcomes the lending server records, which Recent activity matches to
   // tell Switchboard's own refusals from the AI service's answers. Matched, never shown.
   { file: 'src/ui/other-places.js', texts: ['Use /v1/lease', 'No ready metered'] },
+  // OAuth 2.0's own field names for pre-approved app credentials, and the MCP server toggle
+  // label distinguishing personal interactive runs ("My sessions") from remote workers.
+  { file: 'src/ui/addons.js', strip: /\bClient (ID|Secret)\b|\bMy sessions\b/g },
   // The compact hover text has about 127 characters for every account, so it keeps the
   // short forms; the menu and the Usage Monitor spell them out.
   { file: 'core/tray.js', texts: ['wk out'] },

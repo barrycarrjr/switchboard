@@ -613,6 +613,16 @@ function mcpRow(server, clients, onDone, opts) {
   if (where) bits.push(esc(where));
   // "Actions", because "tools" already means the AI programs on this computer.
   if (server.toolCount > 0) bits.push(mcpActionsLabel(server.toolCount));
+  if (server.hub) {
+    const hPolicy = server.hub.policy;
+    const hOAuth = server.hub.oauth;
+    if (hPolicy && hPolicy.enabled === false) bits.push('Off in My sessions');
+    if (hOAuth && hOAuth.needsSignIn) bits.push('Needs sign-in');
+    else if (hOAuth && hOAuth.signedIn) bits.push('Signed in');
+    if (hPolicy && !hPolicy.localHostOnly && hPolicy.workerMode && hPolicy.workerMode !== 'off') {
+      bits.push('Workers: ' + esc(hPolicy.workerMode));
+    }
+  }
   if (server.note) bits.push(esc(server.note));
   if (server.caveat) bits.push(esc(server.caveat));
   // Browse sorts the suggestions to the top, and saying so is what makes that visible as
@@ -652,6 +662,23 @@ function mcpRow(server, clients, onDone, opts) {
       }
     });
     acts.appendChild(toolsBtn);
+  }
+  if (server.hub && server.hub.oauth && server.hub.oauth.needsSignIn && typeof sb !== 'undefined' && sb.mcpOAuthSignIn) {
+    const resignBtn = el('button', 'btn', 'Re-sign in');
+    resignBtn.type = 'button';
+    resignBtn.title = 'Sign in to ' + (server.label || server.name) + ' again in Switchboard';
+    resignBtn.addEventListener('click', async () => {
+      resignBtn.disabled = true;
+      try {
+        await sb.mcpOAuthSignIn(server.name);
+        toast('Signed in to ' + (server.label || server.name) + '.', 'ok');
+        onDone();
+      } catch (e) {
+        toast(mcpError(e), 'bad');
+        resignBtn.disabled = false;
+      }
+    });
+    acts.appendChild(resignBtn);
   }
   // A server no tool has yet gets the one way in, "Add to my tools"; once a tool has it,
   // the list of tools is where it is turned on for more of them or taken out of one.
@@ -897,6 +924,302 @@ function customizationMarketplaceRow(item, onInstall, onDetails) {
   return card;
 }
 
+/**
+ * Controls inside an MCP server's Details view: OAuth 2.1 sign-in, optional Client ID and
+ * Client Secret, Copy Preset, My sessions toggle, Lend to workers (Off | Read-only | Custom),
+ * direct vs on-demand search tool loading, and per-action checkboxes.
+ */
+function mcpHubControlsSection(server, detail, onChanged) {
+  const policy = (detail && detail.policy) || (server && server.hub && server.hub.policy) || {
+    enabled: true,
+    exposure: 'auto',
+    disabledTools: [],
+    workerMode: 'off',
+    workerAllowedTools: [],
+    localHostOnly: false,
+  };
+  const oauth = (detail && detail.oauth) || (server && server.hub && server.hub.oauth) || {
+    configured: false,
+    signedIn: false,
+    needsSignIn: false,
+    hasCustomClient: false,
+  };
+  const tools = (detail && Array.isArray(detail.tools)) ? detail.tools : [];
+  const isRemoteHttps = Boolean(server && /^https:\/\//i.test(String(server.url || '')) && !policy.localHostOnly);
+  const section = el('div', 'mcp-detail-controls');
+
+  if (isRemoteHttps) {
+    section.appendChild(el('div', 'grouphead', 'Sign-in and team preset'));
+    const authTone = oauth.needsSignIn ? 'warn' : oauth.signedIn ? 'ok' : 'info';
+    const authRow = el('div', 'hc ' + authTone);
+    authRow.appendChild(el('div', 'hi', oauth.needsSignIn ? MARK.warn : oauth.signedIn ? MARK.ok : 'i'));
+    const authLabel = oauth.needsSignIn ? 'Needs sign-in' : oauth.signedIn ? 'Signed in' : 'Not signed in yet';
+    const customBit = oauth.hasCustomClient ? ' &middot; Custom OAuth app saved' : '';
+    authRow.appendChild(el('div', 'hm', esc(authLabel) + '<span>One sign-in in Switchboard serves every AI tool and connected machine' + customBit + '</span>'));
+
+    const clientIdIn = addonsInput(oauth.hasCustomClient ? 'Saved (type to replace)' : 'Optional app ID', '');
+    const clientSecretIn = addonsInput(oauth.hasCustomClient ? 'Saved (type to replace)' : 'Optional app secret', '');
+    clientSecretIn.type = 'password';
+
+    const signInLabel = (oauth.signedIn || oauth.needsSignIn) ? 'Re-sign in' : 'Sign in';
+    const signInBtn = el('button', 'btn', signInLabel);
+    signInBtn.type = 'button';
+    signInBtn.addEventListener('click', async () => {
+      signInBtn.disabled = true;
+      signInBtn.textContent = 'Signing in...';
+      try {
+        const opts = {};
+        if (clientIdIn.value.trim()) opts.clientId = clientIdIn.value.trim();
+        if (clientSecretIn.value.trim()) opts.clientSecret = clientSecretIn.value.trim();
+        await sb.mcpOAuthSignIn(server.name, opts);
+        toast('Signed in to ' + (server.label || server.title || server.name) + '.', 'ok');
+        if (onChanged) onChanged();
+      } catch (e) {
+        toast(mcpError(e), 'bad');
+        signInBtn.disabled = false;
+        signInBtn.textContent = signInLabel;
+      }
+    });
+
+    const copyBtn = el('button', 'btn', 'Copy Preset');
+    copyBtn.type = 'button';
+    copyBtn.addEventListener('click', async () => {
+      copyBtn.disabled = true;
+      try {
+        await sb.mcpPresetCopy(server.name);
+        toast('Preset copied to the clipboard (without your personal sign-in).', 'ok');
+      } catch (e) {
+        toast(mcpError(e), 'bad');
+      } finally {
+        copyBtn.disabled = false;
+      }
+    });
+
+    authRow.append(signInBtn, copyBtn);
+    section.appendChild(authRow);
+
+    const credsFoot = el('div', 'healthfoot');
+    credsFoot.style.flexWrap = 'wrap';
+    credsFoot.style.gap = 'var(--sp-3)';
+    const saveCredsBtn = el('button', 'btn', 'Save credentials');
+    saveCredsBtn.type = 'button';
+    saveCredsBtn.addEventListener('click', async () => {
+      saveCredsBtn.disabled = true;
+      try {
+        await sb.mcpOAuthSave(server.name, {
+          clientId: clientIdIn.value.trim() || null,
+          clientSecret: clientSecretIn.value.trim() || null,
+        });
+        clientIdIn.value = '';
+        clientSecretIn.value = '';
+        toast('Saved OAuth app credentials for ' + (server.label || server.title || server.name) + '.', 'ok');
+        if (onChanged) onChanged();
+      } catch (e) {
+        toast(mcpError(e), 'bad');
+      } finally {
+        saveCredsBtn.disabled = false;
+      }
+    });
+    credsFoot.append(
+      fieldBox('Client ID (optional)', clientIdIn, { flex: '1 1 180px' }),
+      fieldBox('Client Secret (optional)', clientSecretIn, { flex: '1 1 180px' }),
+      saveCredsBtn,
+    );
+    section.appendChild(credsFoot);
+  }
+
+  section.appendChild(el('div', 'grouphead', 'Access and tool loading'));
+  const myOn = policy.enabled !== false;
+  const myRow = el('div', 'hc ' + (myOn ? 'ok' : 'off'));
+  const sw = el('input', 'sw');
+  sw.type = 'checkbox';
+  sw.setAttribute('role', 'switch');
+  sw.checked = myOn;
+  sw.setAttribute('aria-checked', myOn ? 'true' : 'false');
+  sw.setAttribute('aria-label', 'My sessions');
+  sw.addEventListener('change', async () => {
+    sw.disabled = true;
+    try {
+      await sb.mcpHubSetPolicy(server.name, { enabled: sw.checked });
+      if (onChanged) onChanged();
+    } catch (e) {
+      toast(mcpError(e), 'bad');
+      sw.disabled = false;
+    }
+  });
+  myRow.appendChild(sw);
+  myRow.appendChild(el('div', 'hm', 'My sessions<span>Allow this server in your interactive terminals and T3 Code threads on this computer and WSL.</span>'));
+  section.appendChild(myRow);
+
+  const workerBox = el('div');
+  workerBox.appendChild(el('div', 'grouphead', 'Lend to workers'));
+  const workerPills = el('div', 'cust-pills');
+  const curWorkerMode = policy.localHostOnly ? 'off' : (policy.workerMode || 'off');
+  for (const [modeId, modeLabel] of [['off', 'Off'], ['read-only', 'Read-only'], ['custom', 'Custom']]) {
+    const active = curWorkerMode === modeId;
+    const btn = el('button', 'cust-pill' + (active ? ' on' : ''), modeLabel);
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    if (policy.localHostOnly && modeId !== 'off') {
+      btn.disabled = true;
+    } else {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          await sb.mcpHubSetPolicy(server.name, { workerMode: modeId });
+          if (onChanged) onChanged();
+        } catch (e) {
+          toast(mcpError(e), 'bad');
+          btn.disabled = false;
+        }
+      });
+    }
+    workerPills.appendChild(btn);
+  }
+  workerBox.appendChild(workerPills);
+  if (policy.localHostOnly) {
+    workerBox.appendChild(el('div', 'qnote', 'Runs only on this computer, so remote workers cannot reach it.'));
+  }
+  section.appendChild(workerBox);
+
+  const expBox = el('div');
+  expBox.appendChild(el('div', 'grouphead', 'Tool loading'));
+  const expPills = el('div', 'cust-pills');
+  const curExp = policy.exposure || 'auto';
+  for (const [expId, expLabel] of [['auto', 'Automatic'], ['direct', 'Direct'], ['search', 'On-demand search']]) {
+    const active = curExp === expId;
+    const btn = el('button', 'cust-pill' + (active ? ' on' : ''), expLabel);
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        await sb.mcpHubSetPolicy(server.name, { exposure: expId });
+        if (onChanged) onChanged();
+      } catch (e) {
+        toast(mcpError(e), 'bad');
+        btn.disabled = false;
+      }
+    });
+    expPills.appendChild(btn);
+  }
+  expBox.appendChild(expPills);
+  section.appendChild(expBox);
+
+  if (tools.length) {
+    const disabledSet = new Set(Array.isArray(policy.disabledTools) ? policy.disabledTools : []);
+    const workerAllowedSet = new Set(Array.isArray(policy.workerAllowedTools) ? policy.workerAllowedTools : []);
+
+    const ownerBox = el('div');
+    ownerBox.appendChild(el('div', 'grouphead', 'Actions in My sessions (' + tools.length + ')'));
+    const ownerList = el('div', 'mcp-choose');
+    for (const t of tools) {
+      const item = el('label', 'mcp-choose-item');
+      const tick = el('input');
+      tick.type = 'checkbox';
+      tick.value = t.name;
+      tick.checked = !disabledSet.has(t.name);
+      tick.addEventListener('change', async () => {
+        const next = new Set(disabledSet);
+        if (tick.checked) next.delete(t.name);
+        else next.add(t.name);
+        tick.disabled = true;
+        try {
+          await sb.mcpHubSetPolicy(server.name, { disabledTools: [...next] });
+          if (onChanged) onChanged();
+        } catch (e) {
+          toast(mcpError(e), 'bad');
+          tick.disabled = false;
+        }
+      });
+      item.appendChild(tick);
+      const tag = t.readOnly ? ' (read-only)' : '';
+      const desc = t.description ? '<small>' + esc(t.description.slice(0, 110)) + '</small>' : '';
+      item.appendChild(el('span', null, esc(t.name + tag) + desc));
+      ownerList.appendChild(item);
+    }
+    ownerBox.appendChild(ownerList);
+    section.appendChild(ownerBox);
+
+    if (curWorkerMode === 'custom') {
+      const workerToolsBox = el('div');
+      workerToolsBox.appendChild(el('div', 'grouphead', 'Allowed on workers (' + workerAllowedSet.size + ' of ' + tools.length + ')'));
+      const workerList = el('div', 'mcp-choose');
+      for (const t of tools) {
+        const item = el('label', 'mcp-choose-item');
+        const tick = el('input');
+        tick.type = 'checkbox';
+        tick.value = t.name;
+        tick.checked = workerAllowedSet.has(t.name);
+        tick.addEventListener('change', async () => {
+          const next = new Set(workerAllowedSet);
+          if (tick.checked) next.add(t.name);
+          else next.delete(t.name);
+          tick.disabled = true;
+          try {
+            await sb.mcpHubSetPolicy(server.name, { workerAllowedTools: [...next] });
+            if (onChanged) onChanged();
+          } catch (e) {
+            toast(mcpError(e), 'bad');
+            tick.disabled = false;
+          }
+        });
+        item.appendChild(tick);
+        item.appendChild(el('span', null, esc(t.name + (t.readOnly ? ' (read-only)' : ''))));
+        workerList.appendChild(item);
+      }
+      workerToolsBox.appendChild(workerList);
+      section.appendChild(workerToolsBox);
+    }
+  }
+
+  return section;
+}
+
+/**
+ * Folded "Import Preset" form on the MCP servers page so teammates can paste a shared
+ * preset JSON string and click Sign in in one step without committing secrets.
+ */
+function mcpPresetImportBox(onImported) {
+  const wrap = el('div', 'mcp-preset-import');
+  const toggle = foldToggle('Import Preset', { row: false });
+  const body = el('div', 'healthfoot fold-body');
+  body.hidden = true;
+  body.style.flexWrap = 'wrap';
+  body.style.gap = 'var(--sp-3)';
+  const presetIn = addonsInput('Paste a team preset JSON', '');
+  const importBtn = el('button', 'btn', 'Import');
+  importBtn.type = 'button';
+  toggle.addEventListener('click', () => {
+    body.hidden = !body.hidden;
+    toggle.setAttribute('aria-expanded', body.hidden ? 'false' : 'true');
+  });
+  importBtn.addEventListener('click', async () => {
+    const raw = String(presetIn.value || '').trim();
+    if (!raw) {
+      toast('Paste a preset JSON string first.');
+      return;
+    }
+    importBtn.disabled = true;
+    try {
+      const res = await sb.mcpPresetImport(raw);
+      const label = (res && (res.label || res.name)) || 'MCP server';
+      presetIn.value = '';
+      body.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      toast('Imported preset for ' + label + '. Open Details to sign in.', 'ok');
+      if (onImported) onImported();
+    } catch (e) {
+      toast(mcpError(e), 'bad');
+    } finally {
+      importBtn.disabled = false;
+    }
+  });
+  body.append(fieldBox('Team preset JSON', presetIn, { flex: '2 1 280px' }), importBtn);
+  wrap.append(toggle, body);
+  return wrap;
+}
+
 /** Overview for any Browse item, with a tick per tool it can be installed into. */
 function openMarketplaceOverviewModal(item, mcpClients, custClients, onInstalled) {
   const existing = $('#custOverviewModal');
@@ -966,6 +1289,30 @@ function openMarketplaceOverviewModal(item, mcpClients, custClients, onInstalled
       techBox.appendChild(repoBtn);
     }
     body.appendChild(techBox);
+  }
+
+  if (isMcp && typeof mcpHubControlsSection === 'function') {
+    const hubHolder = el('div');
+    const reloadHub = async () => {
+      let detail = null;
+      if (typeof sb !== 'undefined' && sb.mcpHubDetails) {
+        try {
+          detail = await sb.mcpHubDetails(item.name, { live: true });
+        } catch {
+          detail = null;
+        }
+      }
+      hubHolder.replaceChildren(mcpHubControlsSection(item, detail, () => {
+        reloadHub();
+        if (typeof renderMcp === 'function') renderMcp();
+      }));
+    };
+    hubHolder.appendChild(mcpHubControlsSection(item, null, () => {
+      reloadHub();
+      if (typeof renderMcp === 'function') renderMcp();
+    }));
+    body.appendChild(hubHolder);
+    if (typeof sb !== 'undefined' && sb.mcpHubDetails) reloadHub();
   }
 
   const targetBox = el('div');
@@ -1651,6 +1998,9 @@ async function renderMcp() {
       foot.append(fieldBox('Name', nameIn, { flex: '1 1 180px' }), fieldBox('Address or command', urlIn, { flex: '2 1 280px' }), fieldBox('Extra arguments (optional)', argsIn, { flex: '1 1 240px' }));
       foot.appendChild(mcpAddControl(null, usable, mcpOwnServerStart(() => [nameIn.value, urlIn.value, argsIn.value])));
       panel.appendChild(foot);
+      if (typeof mcpPresetImportBox === 'function') {
+        panel.appendChild(mcpPresetImportBox(renderMcp));
+      }
     }
   }
 

@@ -275,6 +275,10 @@ const ROWS = [
   [{ method: 'GET', path: '/v1/models', vendor: 'codex', status: 503, outcome: 'No ready metered codex lane' }, 'The list of models', 'Nothing pay-per-use ready to lend'],
   [{ path: '/v1/chat/completions', vendor: 'codex', accountId: 'codex-team', accountLabel: 'Team API', laneId: 'lane-3', status: 502, outcome: 'Upstream error' }, 'A chat request', 'Could not reach the AI service'],
   [{ path: '/v1/responses/resp_1', vendor: 'codex', accountId: 'codex-team', accountLabel: 'Team API', laneId: 'lane-3', failoverFromLabel: null, status: 404, outcome: '404 Upstream' }, 'A chat request', 'The AI service answered with an error (404)'],
+  [{ path: '/v1/mcp', status: 200, outcome: 'MCP list (2)' }, 'MCP tools', 'Sent the tool list'],
+  [{ path: '/v1/mcp', status: 200, outcome: 'MCP search' }, 'MCP tools', 'Searched tools'],
+  [{ path: '/v1/mcp', status: 200, outcome: 'MCP call: sentry__get_issue' }, 'MCP tools', 'Ran sentry__get_issue'],
+  [{ path: '/v1/mcp/files', status: 200, outcome: 'MCP file uploaded' }, 'An MCP file', 'Transferred the file'],
 ];
 
 test('Recent activity says what each kind of request asked for and what happened, in plain words', () => {
@@ -370,7 +374,7 @@ test('the records a running lending server writes have the shape the table above
   }
   assert.deepEqual(wrong, [], wrong.join('\n'));
   // A new kind of record in the server is a new row here: there are this many places that write one.
-  assert.equal(read('core/gateway.js').split('pushEvent({').length - 1, 13, 'every place the server records a request has its rows in the table above');
+  assert.equal(read('core/gateway.js').split('pushEvent({').length - 1, 16, 'every place the server records a request has its rows in the table above');
 });
 
 test('Recent activity words hold no retired word, and the record is left as it was', () => {

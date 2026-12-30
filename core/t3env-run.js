@@ -18,7 +18,7 @@ import {
   renewCodexSignIn, readCodexAuth, codexAuthFacts, lentCodexAuthText, localAntigravitySignIn, rememberCodexRenewals,
 } from './sign-in-lend.js';
 import {
-  setupLocalT3Environment, readLocalLeaseClient, currentLocalLeaseSha, inspectLocal, localCodexAccounts,
+  setupLocalT3Environment, readLocalLeaseClient, readLocalMcpForwarder, currentLocalLeaseSha, inspectLocal, localCodexAccounts,
   localCodexSignInCommand, localWrapperFolders, localPaths,
 } from './t3local.js';
 
@@ -29,9 +29,14 @@ import {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const LEASE_SCRIPT_PATH = path.join(here, '..', 'bin', 'switchboard-lease');
+export const MCP_FORWARDER_PATH = path.join(here, '..', 'bin', 'switchboard-mcp.mjs');
 
 export function readLeaseScript(file = LEASE_SCRIPT_PATH) {
   return fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+}
+
+export function readMcpForwarderScript(file = MCP_FORWARDER_PATH) {
+  return readLocalMcpForwarder(file);
 }
 
 /** The hash of the lease wrapper this Switchboard ships, or null when it cannot be read. */
@@ -169,6 +174,7 @@ export async function runT3Setup(targets, { ollamaOnly = false, replaceSymlink =
   }
   const leaseScript = readLeaseScript();
   const leaseSha = sha256(leaseScript);
+  const mcpForwarderScript = readMcpForwarderScript();
   // This machine's own T3 runs the Node.js lease client; it is read only when it is needed.
   const localClient = targets.some((t) => t.kind === 'local') ? readLocalLeaseClient() : null;
   // The broker must be on for anything to borrow; turning it on keeps the chosen scope and port.
@@ -200,6 +206,7 @@ export async function runT3Setup(targets, { ollamaOnly = false, replaceSymlink =
           saveSettings,
           canLend: brokerCanLend(loadSettings()),
           leaseClient: localClient,
+          mcpForwarder: mcpForwarderScript,
           port: addresses.port,
           // The quota hub this machine's T3 already shows is usually the LAN address; without a
           // LAN scope it is the loopback one.
@@ -219,6 +226,7 @@ export async function runT3Setup(targets, { ollamaOnly = false, replaceSymlink =
           saveSettings,
           canLend: brokerCanLend(loadSettings()),
           leaseScript,
+          mcpForwarderScript,
           port: addresses.port,
           brokerUrl: addresses.lanUrl,
           wslBrokerUrls: addresses.wslUrls,

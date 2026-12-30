@@ -48,6 +48,8 @@ const GATEWAY_ASKED = {
   'token-count': 'A token count',
   'event-log': "The tool's own event logging",
   models: 'The list of models',
+  mcp: 'MCP tools',
+  'mcp-files': 'An MCP file',
 };
 
 // How a finished job was reported, by the outcome word the other place sends.
@@ -107,6 +109,16 @@ function gatewayEventView(ev) {
   else if (kind === 'status' || kind === 'info') result = 'Answered';
   else if (kind === 't3-accounts') result = 'Sent the account list';
   else if (kind === 't3-usage') result = lent ? `Sent the usage of ${lent}` : 'Sent the usage';
+  else if (kind === 'mcp') {
+    if (status >= 400) result = `Refused (${status})`;
+    else if (outcome.startsWith('MCP list')) result = 'Sent the tool list';
+    else if (outcome === 'MCP search') result = 'Searched tools';
+    else if (outcome.startsWith('MCP call: ')) result = `Ran ${outcome.slice('MCP call: '.length)}`;
+    else if (outcome === 'MCP error') result = 'Tool error';
+    else result = 'Answered';
+  } else if (kind === 'mcp-files') {
+    result = status >= 400 ? `Refused (${status})` : 'Transferred the file';
+  }
   else if (status === 404) result = 'Refused: not something Switchboard offers';
   else result = status >= 400 ? `Refused (${status})` : 'Answered';
   return { from, place, asked, tool, lent, result };
