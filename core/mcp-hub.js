@@ -981,6 +981,8 @@ export function resolveHubServers({
     const fromCatalog = knownCatalog.find((s) => s.name === name);
     if (fromCatalog && !isSwitchboardSelfServer(fromCatalog)) {
       byName.set(name, { ...fromCatalog });
+    } else if (hubState.oauth?.[name]?.serverUrl) {
+      byName.set(name, { name, url: hubState.oauth[name].serverUrl, label: name });
     }
   }
 

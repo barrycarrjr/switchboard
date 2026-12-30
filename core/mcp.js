@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { accountsFile, mcpFile, mcpHubFile, samePath, writeJsonAtomic } from './paths.js';
 import { readUserEnv } from './env.js';
 import { findOnPath } from './path-lookup.js';
-import { getServerHubPolicy, isSwitchboardSelfServer, loadMcpHubState } from './mcp-hub.js';
+import { getServerHubPolicy, isSwitchboardSelfServer, loadMcpHubState, updateServerHubPolicy } from './mcp-hub.js';
 import { publicMcpOAuthStatus } from './mcp-oauth.js';
 
 const run = promisify(execFile);
@@ -915,11 +915,51 @@ function enrichDiscoveredStdioServer(server, clientIds, capture) {
  * The catalogue has to be part of that, and once was not: every browse row outside the
  * six suggestions failed with "no such server" the moment its button was clicked.
  */
-export function resolveServerByName(name, registry = loadServers(), clientIds = Object.keys(CLIENTS), read = registeredServers, capture = captureClientEntry) {
-  const found = browseServers(registry).find((s) => s.name === name)
+export function isHubRoutedServer(server) {
+  return Boolean(server?.hubRouted === true || server?.hub?.oauth?.configured === true);
+}
+
+function enrichWithHubState(server, hubState) {
+  if (!server || isSwitchboardSelfServer(server) || !hubState) return server;
+  const oauth = publicMcpOAuthStatus(hubState?.oauth?.[server.name]);
+  if (!oauth.configured && !server.hubRouted) return server;
+  const policy = getServerHubPolicy(hubState, server);
+  const next = { ...server };
+  delete next.only;
+  delete next.caveat;
+  next.hubRouted = true;
+  next.hub = { policy, oauth };
+  return next;
+}
+
+function ensureLocalForwarderScript(home = os.homedir()) {
+  const dest = path.join(home, '.local', 'share', 'switchboard', 't3', 'switchboard-mcp.mjs');
+  const src = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'switchboard-mcp.mjs');
+  try {
+    const body = fs.readFileSync(src, 'utf8').replace(/\r\n/g, '\n');
+    let existing = null;
+    try { existing = fs.readFileSync(dest, 'utf8'); } catch { existing = null; }
+    if (existing !== body) {
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      const tmp = `${dest}.tmp-${process.pid}`;
+      fs.writeFileSync(tmp, body, { encoding: 'utf8', mode: 0o755 });
+      fs.renameSync(tmp, dest);
+    }
+  } catch { /* if source read fails in an atypical layout, fall back to dest path */ }
+  return dest;
+}
+
+export function resolveServerByName(name, registry = loadServers(), clientIds = Object.keys(CLIENTS), read = registeredServers, capture = captureClientEntry, hubState = undefined) {
+  const resolvedHubState = hubState !== undefined
+    ? hubState
+    : (read === registeredServers ? loadMcpHubState() : null);
+  let found = browseServers(registry).find((s) => s.name === name)
     ?? activeServers(registry, clientIds, read).find((s) => s.name === name);
+  if (!found && resolvedHubState?.oauth?.[name]?.serverUrl) {
+    found = { name, url: resolvedHubState.oauth[name].serverUrl, label: name };
+  }
   if (!found) throw new Error(`no such server: ${name}`);
-  return enrichDiscoveredStdioServer(found, clientIds, capture);
+  return enrichWithHubState(enrichDiscoveredStdioServer(found, clientIds, capture), resolvedHubState);
 }
 
 function client(clientId) {
@@ -1038,6 +1078,9 @@ export function cannotAddReason(server, clientId) {
  * answer is unknown, never a guess either way.
  */
 export function signInState(server, clientId, readAuth = authorizedUrls) {
+  if (isHubRoutedServer(server)) {
+    return server?.hub?.oauth?.signedIn ? 'signed-in' : 'needed';
+  }
   if (!isValidHttpUrl(server?.url)) return 'none';
   const urls = readAuth(clientId);
   if (urls === null || urls === undefined) return 'unknown';
@@ -1051,7 +1094,9 @@ export function signInState(server, clientId, readAuth = authorizedUrls) {
 export function addOutcomeLine(result) {
   const who = result.clientName;
   const signIn = {
-    needed: `. Sign in to it inside ${who} the first time it connects.`,
+    needed: result.hubRouted
+      ? '. Sign in to it inside Switchboard so it can connect.'
+      : `. Sign in to it inside ${who} the first time it connects.`,
     unknown: ', sign-in not known.',
     'signed-in': ', and already signed in.',
     none: '.',
@@ -1110,6 +1155,7 @@ export function addFailureReason(kind, clientName) {
  * config file; `env` stands for the environment the command inherits.
  */
 export async function registerAndConfirm(clientId, server, { register = registerServer, readList = readServerNames, env = process.env } = {}) {
+  const hubRouted = isHubRoutedServer(server);
   const res = await register(clientId, server);
   const name = CLIENTS[clientId]?.name ?? String(clientId);
   const readBack = (...args) => {
@@ -1117,7 +1163,9 @@ export async function registerAndConfirm(clientId, server, { register = register
   };
   const own = commandConfigFiles(clientId, env);
   const reads = [readBack(), ...(own.length ? [readBack(own)] : [])];
-  if (reads.some((r) => r.names.includes(server.name))) return { ...res, confirmed: true };
+  if (reads.some((r) => r.names.includes(server.name) || (hubRouted && r.names.includes('switchboard')))) {
+    return { ...res, confirmed: true };
+  }
   if (reads.some((r) => r.unreadable)) {
     return { ...res, confirmed: null, reason: `${name} said it added it, but its config could not be read afterwards.` };
   }
@@ -1144,10 +1192,13 @@ export async function addServerToClients(server, clientIds, {
   readAuth = authorizedUrls,
   env = process.env,
 } = {}) {
+  const hubRouted = isHubRoutedServer(server);
+  const hubDisabled = hubRouted && server?.hub?.policy?.enabled === false;
+  const featuredEntry = hubRouted ? FEATURED.find((f) => f.name === server?.name) : null;
   const results = [];
   for (const id of clientIds) {
     const clientName = CLIENTS[id]?.name ?? String(id);
-    const base = { clientId: id, clientName };
+    const base = { clientId: id, clientName, ...(hubRouted ? { hubRouted: true } : {}) };
     const reason = cannotAddReason(server, id);
     let result;
     if (reason) {
@@ -1155,7 +1206,18 @@ export async function addServerToClients(server, clientIds, {
     } else {
       let before = null;
       try { before = readList(id); } catch { before = null; }
-      if (before && before.names.includes(server.name)) {
+      const hasIncompatibleDirect = Boolean(
+        hubRouted
+        && Array.isArray(featuredEntry?.only)
+        && !featuredEntry.only.includes(id)
+        && before?.names.includes(server.name),
+      );
+      const alreadyPresent = before && (
+        hubRouted
+          ? (!hubDisabled && !hasIncompatibleDirect && (before.names.includes('switchboard') || before.names.includes(server.name)))
+          : before.names.includes(server.name)
+      );
+      if (alreadyPresent) {
         result = { ...base, outcome: 'already', signIn: signInState(server, id, readAuth) };
       } else {
         try {
@@ -1484,7 +1546,7 @@ function removeFromClientMirrorFiles(clientId, name, files = clientConfigFiles(c
  * `run` and `files` exist for the tests, as for unregisterServer: the client's CLI and the
  * lists it reads can be replaced, so no real CLI or config is reached.
  */
-export async function registerServer(clientId, server, { run = runMcpCli, files } = {}) {
+export async function registerServer(clientId, server, { run = runMcpCli, files, home = os.homedir(), hubFile = mcpHubFile() } = {}) {
   const c = client(clientId);
   try {
     assertValidServer(server);
@@ -1493,6 +1555,48 @@ export async function registerServer(clientId, server, { run = runMcpCli, files 
   }
   if (!supportsClient(server, c.id)) {
     throw withKind(new Error(`${server.label ?? server.name} cannot be used from ${c.name}.`), 'cannot');
+  }
+  if (isHubRoutedServer(server)) {
+    const forwarderPath = ensureLocalForwarderScript(home);
+    const forwarder = { name: 'switchboard', command: 'node', args: [forwarderPath] };
+    const primary = files ? files[0] : c.configFile();
+    const lists = files ?? clientConfigFiles(c.id);
+    const targets = [primary];
+    for (const f of lists) {
+      if (!targets.some((t) => samePath(t, f)) && fs.existsSync(f)) targets.push(f);
+    }
+    const featuredEntry = FEATURED.find((f) => f.name === server.name);
+    const stripIncompatibleDirect = Array.isArray(featuredEntry?.only) && !featuredEntry.only.includes(c.id);
+
+    for (const target of targets) {
+      const isPrimary = samePath(target, primary);
+      try {
+        if (c.format === 'toml') {
+          let next = upsertCodexServer(readIfPresent(target), 'switchboard', forwarder);
+          if (stripIncompatibleDirect) next = deleteCodexServer(next, server.name).out;
+          writeConfig(target, next);
+        } else {
+          if (c.id === 'antigravity' && path.basename(target) === 'mcp_config.json' && fs.existsSync(target)) {
+            repairEmptyMcpConfigFile(target, { rootKey: c.rootKey });
+          }
+          let next = upsertJsonServer(readIfPresent(target), c.rootKey, 'switchboard', c.entry(forwarder));
+          if (stripIncompatibleDirect) {
+            const removed = deleteJsonServer(next, c.rootKey, server.name);
+            if (removed.changed) next = removed.out;
+          }
+          writeConfig(target, next);
+        }
+      } catch (e) {
+        if (isPrimary) throw withKind(e, 'config');
+      }
+    }
+    try {
+      const currentHub = loadMcpHubState(hubFile);
+      if (getServerHubPolicy(currentHub, server).enabled === false) {
+        updateServerHubPolicy(server.name, { enabled: true }, { file: hubFile, server });
+      }
+    } catch { /* non-fatal policy update */ }
+    return { ok: true, client: c.id, server: server.name, output: `Connected ${server.name} in ${c.name} through Switchboard` };
   }
   if (c.via === 'file') {
     const file = files ? files[0] : c.configFile();
@@ -1545,6 +1649,36 @@ export async function unregisterServer(clientId, server, { run = runMcpCli, file
     throw new Error(`invalid server name: ${server?.name}`);
   }
   const lists = files ?? clientConfigFiles(c.id);
+  if (isHubRoutedServer(server)) {
+    const primary = files ? files[0] : c.configFile();
+    const targets = [primary];
+    for (const f of lists) {
+      if (!targets.some((t) => samePath(t, f))) targets.push(f);
+    }
+    let changedAny = false;
+    for (const target of targets) {
+      if (!fs.existsSync(target)) continue;
+      let text = readIfPresent(target);
+      let fileChanged = false;
+      for (const candidate of [server.name, 'switchboard']) {
+        const res = c.format === 'toml'
+          ? deleteCodexServer(text, candidate)
+          : deleteJsonServer(text, c.rootKey, candidate);
+        if (res.changed) {
+          text = res.out;
+          fileChanged = true;
+        }
+      }
+      if (fileChanged) {
+        writeConfig(target, text);
+        changedAny = true;
+      }
+    }
+    if (registeredNames(c.id, lists).includes('switchboard') || registeredNames(c.id, lists).includes(server.name)) {
+      throw new Error(`${c.name} could not remove ${server.name}: it is still listed in one of its config files`);
+    }
+    return { ok: true, client: c.id, server: server.name, output: changedAny ? `Removed ${server.name} from ${c.name}` : 'Nothing to remove.' };
+  }
   if (c.via === 'file') {
     const file = files ? files[0] : c.configFile();
     const { changed, out } = deleteJsonServer(readIfPresent(file), c.rootKey, server.name);
@@ -2006,22 +2140,53 @@ export function withCannotReasons(rows, clientIds = Object.keys(CLIENTS)) {
  * when they are shared across accounts first; a failure there must not stop the page from
  * opening. `sync` and `read` exist for the tests.
  */
-function withHubServerDetails(rows, hubState) {
+function withHubServerDetails(rows, hubState, usable = [], readNames = null) {
+  const forwarderClients = new Set();
+  if (typeof readNames === 'function') {
+    for (const id of usable) {
+      try {
+        if (readNames(id).includes('switchboard')) forwarderClients.add(id);
+      } catch { /* unreadable lists are marked separately */ }
+    }
+  }
   return (rows ?? []).map((s) => {
     if (isSwitchboardSelfServer(s)) return s;
     const policy = getServerHubPolicy(hubState, s);
     const oauth = publicMcpOAuthStatus(hubState?.oauth?.[s.name]);
     const hubRouted = Boolean(s.hubRouted || oauth.configured);
+    const baseRow = { ...s };
+    if (hubRouted) {
+      delete baseRow.only;
+      delete baseRow.caveat;
+      baseRow.hubRouted = true;
+      baseRow.addable = true;
+    }
+    if (hubRouted && baseRow.state && typeof baseRow.state === 'object') {
+      const nextState = { ...baseRow.state };
+      const hubEnabled = !baseRow.disabled && policy.enabled !== false;
+      for (const id of usable) {
+        if (forwarderClients.has(id)) {
+          nextState[id] = hubEnabled
+            ? (oauth.signedIn ? 'ready' : 'needs-auth')
+            : 'off';
+        } else if (nextState[id] !== 'off' && nextState[id] !== 'unknown' && !baseRow.disabled) {
+          nextState[id] = hubEnabled
+            ? (oauth.signedIn ? 'ready' : 'needs-auth')
+            : 'off';
+        }
+      }
+      baseRow.state = nextState;
+    }
     return {
-      ...s,
-      ...(hubRouted ? { hubRouted: true } : {}),
+      ...baseRow,
       hub: { policy, oauth },
     };
   });
 }
 
 function activeServersWithHub(registry, usable, readServersFn, hubState) {
-  const base = activeServers(registry, usable, readServersFn);
+  const base = activeServers(registry, usable, readServersFn)
+    .filter((s) => !isSwitchboardSelfServer(s));
   const known = [...FEATURED, ...catalogServers()];
   const byName = new Set(base.map((s) => s.name));
   const extra = [];
@@ -2058,7 +2223,7 @@ export function mcpWindowState({
   // be read alike. A caller's own readers (the tests') are used as given.
   const read = { ...onePassReaders(configFiles), ...given };
   const active = activeServersWithHub(registry, usable, read.servers ?? registeredServers, resolvedHubState);
-  const rows = withHubServerDetails(registrationMatrix(active, usable, read), resolvedHubState);
+  const rows = withHubServerDetails(registrationMatrix(active, usable, read), resolvedHubState, usable, read.names ?? registeredNames);
   const unreadable = unreadableConfigLines(usable, read.list ?? readServerNames);
   return {
     // servers: withUnknownTools(withCannotReasons(rows, usable), unreadable.map((u) => u.clientId)),
@@ -2127,7 +2292,7 @@ export function mcpBrowseState({
   const usable = (Array.isArray(clients) ? clients : []).filter((c) => c.available).map((c) => c.id);
   const matched = searchCatalog(all, { query, category });
   const unreadable = unreadableConfigLines(usable, read.list ?? readServerNames);
-  const rows = withHubServerDetails(registrationMatrix(matched, usable, read), resolvedHubState);
+  const rows = withHubServerDetails(registrationMatrix(matched, usable, read), resolvedHubState, usable, read.names ?? registeredNames);
   return {
     total: all.length,
     matched: matched.length,
@@ -2587,11 +2752,16 @@ export async function disableServer(name, {
   registry = loadServers(),
   clientIds = Object.keys(CLIENTS),
   file = mcpFile(),
+  hubFile = undefined,
   read = registeredNames,
   capture = captureClientEntry,
   remove = unregisterServer,
 } = {}) {
   if (!isRemovableServerName(name)) throw new Error(`invalid server name: ${name}`);
+  const resolvedHubFile = hubFile ?? (read === registeredNames ? mcpHubFile() : null);
+  const hubState = resolvedHubFile ? loadMcpHubState(resolvedHubFile) : null;
+  const hubOAuth = hubState ? publicMcpOAuthStatus(hubState?.oauth?.[name]) : null;
+  const hubRouted = Boolean(hubOAuth?.configured);
   const kept = {};
   const failed = [];
   for (const id of clientIds) {
@@ -2614,25 +2784,36 @@ export async function disableServer(name, {
       failed.push(`${CLIENTS[id].name}: ${cleanCliError(e?.stderr || e?.message || e)}`);
     }
   }
-  if (!Object.keys(kept).length) {
+  if (!Object.keys(kept).length && !hubRouted) {
     throw new Error(failed.length ? failed.join('; ') : `${name} is not turned on for any tool`);
   }
+  if (hubRouted && resolvedHubFile) {
+    updateServerHubPolicy(name, { enabled: false }, { file: resolvedHubFile });
+  }
+  const forwarderClients = hubRouted
+    ? clientIds.filter((id) => CLIENTS[id] && read(id).includes('switchboard'))
+    : [];
+  const affectedClients = [...new Set([...Object.keys(kept), ...forwarderClients])];
   const previous = (registry.disabled ?? []).find((d) => d.name === name);
   registry.disabled = [...(registry.disabled ?? []).filter((d) => d.name !== name), {
     name,
     at: new Date().toISOString(),
+    ...(hubRouted ? { hubRouted: true } : {}),
     // Anything already held for a client this run did not touch is kept, so switching a
     // server off twice in a row cannot strand the first half.
     clients: { ...(previous?.clients ?? {}), ...kept },
   }];
   saveServers(registry, file);
-  return { ok: true, name, clients: Object.keys(kept), failed };
+  return { ok: true, name, clients: affectedClients, failed };
 }
 
 /** Switch one server back on, putting each client's own entry back where it came from. */
-export function enableServer(name, { registry = loadServers(), file = mcpFile(), restore = restoreClientEntry } = {}) {
+export function enableServer(name, { registry = loadServers(), file = mcpFile(), hubFile = undefined, restore = restoreClientEntry } = {}) {
   const held = (registry.disabled ?? []).find((d) => d.name === name);
   if (!held) throw new Error(`${name} is not switched off`);
+  const resolvedHubFile = hubFile ?? (restore === restoreClientEntry ? mcpHubFile() : null);
+  const hubState = resolvedHubFile ? loadMcpHubState(resolvedHubFile) : null;
+  const hubRouted = Boolean(held.hubRouted || (hubState && publicMcpOAuthStatus(hubState?.oauth?.[name]).configured));
   const restored = [];
   const failed = [];
   const remaining = {};
@@ -2646,14 +2827,22 @@ export function enableServer(name, { registry = loadServers(), file = mcpFile(),
       remaining[id] = stash;
     }
   }
-  if (!restored.length) throw new Error(failed.length ? failed.join('; ') : `nothing was kept for ${name}`);
+  if (!restored.length && !hubRouted) {
+    throw new Error(failed.length ? failed.join('; ') : `nothing was kept for ${name}`);
+  }
+  if (hubRouted && resolvedHubFile) {
+    updateServerHubPolicy(name, { enabled: true }, { file: resolvedHubFile });
+  }
+  const affectedClients = restored.length
+    ? restored
+    : (hubRouted ? Object.keys(CLIENTS).filter((id) => registeredNames(id).includes('switchboard')) : []);
   // A client that refused keeps its copy, so the button can be pressed again. Throwing
   // away the only copy of an entry because one write failed is not a trade worth making.
   registry.disabled = (registry.disabled ?? [])
     .filter((d) => d.name !== name)
     .concat(Object.keys(remaining).length ? [{ ...held, clients: remaining }] : []);
   saveServers(registry, file);
-  return { ok: true, name, clients: restored, failed };
+  return { ok: true, name, clients: affectedClients, failed };
 }
 
 /**
