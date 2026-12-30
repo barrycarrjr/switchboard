@@ -1151,7 +1151,7 @@ export function importMcpServerPreset(presetInput, {
   };
 }
 
-// ---- Slack Companion Read Tools (`slack_read_canvas_comments` & `slack_download_file`) ----
+// ---- Slack Companion Tools (`slack_read_canvas_comments`, `slack_download_file`, `slack_update_message`, `slack_delete_message`) ----
 
 /**
  * Derive Slack's synthetic canvas comment conversation (`F...` -> `C...`), also accepting
@@ -1244,7 +1244,57 @@ export const SLACK_COMPANION_TOOLS = Object.freeze([
       additionalProperties: false,
     },
   },
+  {
+    name: 'slack_update_message',
+    description: 'Edit an existing Slack message sent by the signed-in user (calls Slack chat.update).',
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        channel_id: {
+          type: 'string',
+          description: 'Slack channel or conversation ID (for example C0123456789).',
+        },
+        message_ts: {
+          type: 'string',
+          description: 'Timestamp (ts) of the message to edit (for example 1735580000.123456).',
+        },
+        message: {
+          type: 'string',
+          description: 'Updated Slack mrkdwn message text (or pass text).',
+        },
+        text: {
+          type: 'string',
+          description: 'Alias for message: updated Slack mrkdwn message text.',
+        },
+      },
+      required: ['channel_id', 'message_ts'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'slack_delete_message',
+    description: 'Delete a Slack message sent by the signed-in user (calls Slack chat.delete).',
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        channel_id: {
+          type: 'string',
+          description: 'Slack channel or conversation ID (for example C0123456789).',
+        },
+        message_ts: {
+          type: 'string',
+          description: 'Timestamp (ts) of the message to delete (for example 1735580000.123456).',
+        },
+      },
+      required: ['channel_id', 'message_ts'],
+      additionalProperties: false,
+    },
+  },
 ]);
+
+const SLACK_COMPANION_TOOL_NAMES = new Set(SLACK_COMPANION_TOOLS.map((t) => t.name));
 
 /**
  * Build the Slack companion tool provider powered by Switchboard's stored `xoxp` OAuth token.
@@ -1272,6 +1322,22 @@ export function createSlackCompanionProvider({
     });
     const json = await res.json();
     return json;
+  }
+
+  async function slackApiPost(methodName, bodyParams, token) {
+    const base = slackApiBase.replace(/\/+$/, '');
+    const url = `${base}/${methodName}`;
+    const res = await fetchImpl(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json; charset=utf-8',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(bodyParams ?? {}),
+      signal: AbortSignal.timeout(20_000),
+    });
+    return res.json();
   }
 
   async function openAuthenticatedSlackFileStream(downloadUrl, token) {
@@ -1350,7 +1416,7 @@ export function createSlackCompanionProvider({
       return [...SLACK_COMPANION_TOOLS];
     },
     canHandleTool(toolName) {
-      return toolName === 'slack_read_canvas_comments' || toolName === 'slack_download_file';
+      return SLACK_COMPANION_TOOL_NAMES.has(toolName);
     },
     async callTool({ server, toolName, args, keyId, fileStore }) {
       let token = await getValidMcpAccessToken(server, {
@@ -1383,6 +1449,27 @@ export function createSlackCompanionProvider({
           if (refreshed && refreshed !== token) {
             token = refreshed;
             resp = await slackApiGet(methodName, queryParams, token);
+          }
+          if (!resp?.ok && isSlackAuthFailure(resp?.error)) {
+            markMcpServerNeedsSignIn(server, `Slack API refused token (${resp.error})`, { hubFile, nowFn });
+          }
+        }
+        return resp;
+      }
+
+      async function slackApiPostWithRefresh(methodName, bodyParams) {
+        let resp = await slackApiPost(methodName, bodyParams, token);
+        if (!resp?.ok && isSlackAuthFailure(resp?.error)) {
+          const refreshed = await getValidMcpAccessToken(server, {
+            hubFile,
+            fetchImpl,
+            allowHttpLoopback,
+            forceRefresh: true,
+            nowFn,
+          });
+          if (refreshed && refreshed !== token) {
+            token = refreshed;
+            resp = await slackApiPost(methodName, bodyParams, token);
           }
           if (!resp?.ok && isSlackAuthFailure(resp?.error)) {
             markMcpServerNeedsSignIn(server, `Slack API refused token (${resp.error})`, { hubFile, nowFn });
@@ -1524,6 +1611,73 @@ export function createSlackCompanionProvider({
             }, null, 2),
           }],
           _switchboardFiles: [registered],
+        };
+      }
+
+      if (toolName === 'slack_update_message') {
+        const channelId = String(args?.channel_id ?? args?.channel ?? '').trim();
+        const messageTs = String(args?.message_ts ?? args?.ts ?? '').trim();
+        const nextText = typeof args?.message === 'string' && args.message.length > 0
+          ? args.message
+          : (typeof args?.text === 'string' ? args.text : '');
+        if (!channelId || !messageTs || !nextText.trim()) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: 'slack_update_message requires "channel_id", "message_ts", and non-empty "message" (or "text").' }],
+          };
+        }
+        const updated = await slackApiPostWithRefresh('chat.update', {
+          channel: channelId,
+          ts: messageTs,
+          text: nextText,
+        });
+        if (!updated?.ok) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: `Slack chat.update failed for ${channelId} (${messageTs}): ${updated?.error || 'unknown_error'}` }],
+          };
+        }
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              ok: true,
+              channelId: updated.channel || channelId,
+              messageTs: updated.ts || messageTs,
+              text: updated.text ?? nextText,
+            }, null, 2),
+          }],
+        };
+      }
+
+      if (toolName === 'slack_delete_message') {
+        const channelId = String(args?.channel_id ?? args?.channel ?? '').trim();
+        const messageTs = String(args?.message_ts ?? args?.ts ?? '').trim();
+        if (!channelId || !messageTs) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: 'slack_delete_message requires both "channel_id" and "message_ts".' }],
+          };
+        }
+        const deleted = await slackApiPostWithRefresh('chat.delete', {
+          channel: channelId,
+          ts: messageTs,
+        });
+        if (!deleted?.ok) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: `Slack chat.delete failed for ${channelId} (${messageTs}): ${deleted?.error || 'unknown_error'}` }],
+          };
+        }
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              ok: true,
+              channelId: deleted.channel || channelId,
+              deletedTs: deleted.ts || messageTs,
+            }, null, 2),
+          }],
         };
       }
 

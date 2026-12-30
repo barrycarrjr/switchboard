@@ -239,7 +239,7 @@ test('moving, restarting, maximising, restoring or closing the compact Usage Mon
 
     // eslint-disable-next-line no-new-func
     const env = new Function(
-      'BrowserWindow', 'path', 'here', 'screen', 'tray', 'loadSettings', 'saveSettings', 'hideFlyout', 'setTimeout', 'clearTimeout',
+      'BrowserWindow', 'path', 'here', 'screen', 'tray', 'loadSettings', 'saveSettings', 'hideFlyout', 'setTimeout', 'clearTimeout', 'windowIconImage',
       `let flyoutWin = null;
       ${flyoutSrc}
       const scope = {
@@ -261,7 +261,7 @@ test('moving, restarting, maximising, restoring or closing the compact Usage Mon
         setTimeout, clearTimeout,
       };
       return scope;`,
-    )(FakeBrowserWindow, path, path.join(root, 'src'), screen, tray, loadSettings, saveSettings, () => {}, fakeSetTimeout, fakeClearTimeout);
+    )(FakeBrowserWindow, path, path.join(root, 'src'), screen, tray, loadSettings, saveSettings, () => {}, fakeSetTimeout, fakeClearTimeout, () => 'patch-cord-s-icon');
 
     const proxyScope = new Proxy(env, {
       has: (target, prop) => prop in target,

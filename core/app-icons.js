@@ -1,6 +1,6 @@
-// Pure PNG and ICO icon drawing for Switchboard's blue-and-white "S" emblem, shared by
-// scripts/make-icons.js (at build time) and src/main.js (as an in-memory fallback if an
-// unpacked checkout starts before icon files were generated on disk).
+// Pure PNG and ICO icon drawing for Switchboard's blue-and-white Patch-Cord "S" emblem,
+// shared by scripts/make-icons.js (at build time) and src/main.js (as an in-memory fallback
+// if an unpacked checkout starts before icon files were generated on disk).
 import zlib from 'node:zlib';
 
 const CRC_TABLE = (() => {
@@ -47,8 +47,71 @@ export function encodePng(size, rgba) {
   ]);
 }
 
-// 5x7 "S" glyph.
-const S = ['.XXXX', 'X....', 'X....', '.XXX.', '....X', '....X', 'XXXX.'];
+function clamp01(t) {
+  return t <= 0 ? 0 : (t >= 1 ? 1 : t);
+}
+
+function cubicPoint(x0, y0, x1, y1, x2, y2, x3, y3, t) {
+  const mt = 1 - t;
+  const mt2 = mt * mt;
+  const t2 = t * t;
+  const a = mt2 * mt;
+  const b = 3 * mt2 * t;
+  const c = 3 * mt * t2;
+  const d = t2 * t;
+  return [
+    a * x0 + b * x1 + c * x2 + d * x3,
+    a * y0 + b * y1 + c * y2 + d * y3,
+  ];
+}
+
+// Precomputed 20-step polyline segments for the Patch-Cord S path:
+// M 62 27 L 42 27 C 27.5 27, 27.5 50, 43.5 50 L 56.5 50 C 72.5 50, 72.5 73, 58 73 L 38 73
+const CABLE_SEGMENTS = (() => {
+  const pts = [
+    [62, 27],
+    [42, 27],
+  ];
+  for (let i = 1; i <= 20; i++) {
+    pts.push(cubicPoint(42, 27, 27.5, 27, 27.5, 50, 43.5, 50, i / 20));
+  }
+  pts.push([56.5, 50]);
+  for (let i = 1; i <= 20; i++) {
+    pts.push(cubicPoint(56.5, 50, 72.5, 50, 72.5, 73, 58, 73, i / 20));
+  }
+  pts.push([38, 73]);
+
+  const segs = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i];
+    const [bx, by] = pts[i + 1];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq > 0) segs.push({ ax, ay, dx, dy, lenSq });
+  }
+  return segs;
+})();
+
+function minCableDistSq(u, v) {
+  let best = Infinity;
+  for (let i = 0; i < CABLE_SEGMENTS.length; i++) {
+    const seg = CABLE_SEGMENTS[i];
+    const t = clamp01(((u - seg.ax) * seg.dx + (v - seg.ay) * seg.dy) / seg.lenSq);
+    const ex = u - (seg.ax + t * seg.dx);
+    const ey = v - (seg.ay + t * seg.dy);
+    const d2 = ex * ex + ey * ey;
+    if (d2 < best) best = d2;
+  }
+  return best;
+}
+
+const BG_TOP = [13, 123, 224]; // #0d7be0
+const BG_BOT = [0, 85, 163]; // #0055a3
+const PIN_BLUE = [0, 93, 168]; // #005da8
+const CABLE_HALF_WIDTH = 5.25;
+const JACK_OUTER_R = 9.5;
+const JACK_PIN_R = 3.8;
 
 // The amber of the window's "Needs you" state (--warn-fill in the dark theme), bright
 // enough to read on a light or a dark taskbar.
@@ -56,35 +119,57 @@ const AMBER = [0xf5, 0x9e, 0x0b];
 
 export function drawIcon(size, { attention = false } = {}) {
   const px = Buffer.alloc(size * size * 4);
-  const radius = Math.round(size * 0.22);
-  const inCorner = (x, y) => {
-    const cx = x < radius ? radius : x >= size - radius ? size - radius - 1 : null;
-    const cy = y < radius ? radius : y >= size - radius ? size - radius - 1 : null;
-    if (cx === null || cy === null) return false;
-    return (x - cx) ** 2 + (y - cy) ** 2 > radius ** 2;
-  };
+  const scale = 100 / size;
+
   for (let y = 0; y < size; y++) {
+    const v = (y + 0.5) * scale;
+    const qy = Math.abs(v - 50) - 28;
+    const oy = qy > 0 ? qy : 0;
+    const gradT = clamp01(v / 100);
+    const baseR = BG_TOP[0] + (BG_BOT[0] - BG_TOP[0]) * gradT;
+    const baseG = BG_TOP[1] + (BG_BOT[1] - BG_TOP[1]) * gradT;
+    const baseB = BG_TOP[2] + (BG_BOT[2] - BG_TOP[2]) * gradT;
+
     for (let x = 0; x < size; x++) {
-      if (inCorner(x, y)) continue; // transparent corner
-      const i = (y * size + x) * 4;
-      px[i] = 0x00; px[i + 1] = 0x67; px[i + 2] = 0xc0; px[i + 3] = 0xff; // #0067c0
-    }
-  }
-  // Center the glyph at ~60% height.
-  const cell = Math.max(1, Math.floor((size * 0.6) / 7));
-  const gw = cell * 5, gh = cell * 7;
-  const ox = Math.floor((size - gw) / 2), oy = Math.floor((size - gh) / 2);
-  for (let r = 0; r < 7; r++) {
-    for (let c = 0; c < 5; c++) {
-      if (S[r][c] !== 'X') continue;
-      for (let dy = 0; dy < cell; dy++) {
-        for (let dx = 0; dx < cell; dx++) {
-          const i = ((oy + r * cell + dy) * size + (ox + c * cell + dx)) * 4;
-          px[i] = 0xff; px[i + 1] = 0xff; px[i + 2] = 0xff; px[i + 3] = 0xff;
-        }
+      const u = (x + 0.5) * scale;
+      const qx = Math.abs(u - 50) - 28;
+      const ox = qx > 0 ? qx : 0;
+      const inside = Math.min(Math.max(qx, qy), 0);
+      const dCorner = Math.hypot(ox, oy) + inside - 22;
+      const bgAlpha = clamp01(0.5 - dCorner / scale);
+      if (bgAlpha <= 0) continue;
+
+      let r = baseR;
+      let g = baseG;
+      let b = baseB;
+
+      const dTopCenter = Math.hypot(u - 68, v - 27);
+      const dBotCenter = Math.hypot(u - 32, v - 73);
+      const dCable = Math.sqrt(minCableDistSq(u, v)) - CABLE_HALF_WIDTH;
+      const dWhite = Math.min(dCable, dTopCenter - JACK_OUTER_R, dBotCenter - JACK_OUTER_R);
+      const whiteCov = clamp01(0.5 - dWhite / scale);
+      if (whiteCov > 0) {
+        r += (255 - r) * whiteCov;
+        g += (255 - g) * whiteCov;
+        b += (255 - b) * whiteCov;
       }
+
+      const dPin = Math.min(dTopCenter, dBotCenter) - JACK_PIN_R;
+      const pinCov = clamp01(0.5 - dPin / scale);
+      if (pinCov > 0) {
+        r += (PIN_BLUE[0] - r) * pinCov;
+        g += (PIN_BLUE[1] - g) * pinCov;
+        b += (PIN_BLUE[2] - b) * pinCov;
+      }
+
+      const i = (y * size + x) * 4;
+      px[i] = Math.round(r);
+      px[i + 1] = Math.round(g);
+      px[i + 2] = Math.round(b);
+      px[i + 3] = Math.round(bgAlpha * 255);
     }
   }
+
   if (attention) drawAttentionDot(px, size);
   return px;
 }

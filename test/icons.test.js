@@ -41,6 +41,34 @@ test('the attention icon is the plain icon with something added in its lower rig
   assert.deepEqual([...dot.subarray(at(26, 26), at(26, 26) + 3)], [0xf5, 0x9e, 0x0b], 'the corner is amber');
 });
 
+test('Patch-Cord S geometry draws rounded gradient square, white S-cable and jack rims, and blue pin holes', () => {
+  const size = 256;
+  const px = drawIcon(size);
+  const rgbaAt = (uNorm, vNorm) => {
+    const x = Math.min(size - 1, Math.max(0, Math.floor((uNorm / 100) * size)));
+    const y = Math.min(size - 1, Math.max(0, Math.floor((vNorm / 100) * size)));
+    const i = (y * size + x) * 4;
+    return [px[i], px[i + 1], px[i + 2], px[i + 3]];
+  };
+
+  // 1. Outer corners are transparent; straight edges are opaque with top-to-bottom blue gradient.
+  assert.equal(rgbaAt(1, 1)[3], 0, 'outer corner outside radius 22 is transparent');
+  const topEdge = rgbaAt(50, 2);
+  const botEdge = rgbaAt(50, 98);
+  assert.equal(topEdge[3], 255, 'top straight edge is opaque');
+  assert.equal(botEdge[3], 255, 'bottom straight edge is opaque');
+  assert.ok(topEdge[2] > botEdge[2] && topEdge[1] > botEdge[1], 'vertical blue gradient is brighter at top than bottom');
+
+  // 2. Center of the S-cable (50, 50) and outer jack rims (68, 20) and (32, 80) are pure white.
+  assert.deepEqual(rgbaAt(50, 50), [255, 255, 255, 255], 'middle of Patch-Cord S cable is white');
+  assert.deepEqual(rgbaAt(68, 20), [255, 255, 255, 255], 'upper patch jack outer rim is white');
+  assert.deepEqual(rgbaAt(32, 80), [255, 255, 255, 255], 'lower patch jack outer rim is white');
+
+  // 3. Both patch jack center pin holes at (68, 27) and (32, 73) are #005da8 ([0, 93, 168]).
+  assert.deepEqual(rgbaAt(68, 27), [0, 93, 168, 255], 'upper patch jack pin hole is #005da8');
+  assert.deepEqual(rgbaAt(32, 73), [0, 93, 168, 255], 'lower patch jack pin hole is #005da8');
+});
+
 test('package.json wires make-icons into electron-builder beforeBuild, prestart, and predist so no build can ship without icons', async () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
