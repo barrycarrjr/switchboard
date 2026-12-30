@@ -22,7 +22,7 @@ import { parseRunArgs, loadRunSpec, resolveSpecArgv, drivableHarnesses, childStd
 import { checkThresholds, dispatchNotification, buildNotificationPayload, formatNotificationText, DEFAULT_THRESHOLDS, loadAlertMemory, saveAlertMemory } from '../core/hooks.js';
 import { recordPipedInput } from '../core/piped-input.js';
 import { matchT3Colors, readT3Instances } from '../core/t3colors.js';
-import { CLIENTS as MCP_CLIENTS, activeServers, loadServers, saveServers, addServer, removeServer, resolveServerByName, registerServer, registerAndConfirm, unregisterServer, disableServer, enableServer, registrationMatrix, registeredNames, clientAvailable, syncClientAccountMirrors, parseMcpAddArgs, supportsClient, unreadableConfigLines, withUnknownTools } from '../core/mcp.js';
+import { CLIENTS as MCP_CLIENTS, activeServers, loadServers, saveServers, addServer, removeServer, resolveServerByName, registerServer, registerAndConfirm, unregisterServer, disableServer, enableServer, registrationMatrix, registeredNames, clientAvailable, syncClientAccountMirrors, parseMcpAddArgs, supportsClient, unreadableConfigLines, withUnknownTools, isHubRoutedServer } from '../core/mcp.js';
 import { EXPOSURE_MODES, WORKER_MODES, createMcpHub, getServerHubPolicy, loadMcpHubState, mcpHubServerDetails, updateServerHubPolicy } from '../core/mcp-hub.js';
 import { configureMcpServerOAuth, exportMcpServerPreset, importMcpServerPreset, publicMcpOAuthStatus, signInMcpServer } from '../core/mcp-oauth.js';
 import {
@@ -1757,7 +1757,10 @@ async function main() {
         // script calling it can tell.
         const failures = [];
         for (const id of ids) {
-          if (target === 'all' && registeredNames(id).includes(server.name)) {
+          const alreadyHas = isHubRoutedServer(server)
+            ? (server?.hub?.policy?.enabled !== false && (registeredNames(id).includes('switchboard') || registeredNames(id).includes(server.name)))
+            : registeredNames(id).includes(server.name);
+          if (target === 'all' && alreadyHas) {
             out(`${id}: already has ${server.name}`);
             continue;
           }

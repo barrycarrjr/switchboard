@@ -12,11 +12,20 @@ import { createGatewayKey } from '../core/gateway-keys.js';
 import { createGatewayServer } from '../core/gateway.js';
 import {
   FEATURED,
+  addServerToTools,
+  disableServer,
+  enableServer,
+  loadServers,
   mcpBrowseState,
   mcpNeeds,
   mcpWindowState,
+  readServerNames,
+  registerServer,
+  registeredNames,
+  resolveServerByName,
   saveServers,
   supportsClient,
+  unregisterServer,
 } from '../core/mcp.js';
 import {
   createJsonRpcFrameParser,
@@ -904,4 +913,172 @@ test('buildOAuthAuthorizationUrl encodes PKCE S256 and space-delimited scopes cl
   assert.equal(parsed.searchParams.get('code_challenge_method'), 'S256');
   assert.equal(parsed.searchParams.get('scope'), 'canvases:read files:read');
   assert.equal(FEATURED.find((s) => s.name === 'slack').url, SLACK_MCP_URL);
+});
+
+test('hub-routed OAuth servers (Slack) add to Codex and Antigravity through switchboard-mcp.mjs, show ready, and toggle cleanly', async () => {
+  const root = tempDir('sb-mcp-oauth-');
+  const fakeHome = path.join(root, 'home');
+  fs.mkdirSync(fakeHome, { recursive: true });
+  const serversFile = path.join(root, 'mcp.json');
+  const hubFile = path.join(root, 'mcp-hub.json');
+
+  // Seed Slack OAuth sign-in in mcp-hub.json and policy enabled=false initially to prove adding re-enables it.
+  saveMcpHubState({
+    policies: {
+      slack: { enabled: false, exposure: 'search', workerMode: 'off', disabledTools: [], workerAllowedTools: [] },
+    },
+    toolSchemasCache: {},
+    oauth: {
+      slack: {
+        serverUrl: SLACK_MCP_URL,
+        clientId: '111222333.444555666',
+        clientSecret: 'sample-confidential-secret',
+        accessToken: 'sample-user-access-token',
+        refreshToken: 'sample-user-refresh-token',
+        expiresAt: Date.now() + 3600_000,
+      },
+    },
+  }, hubFile);
+  saveServers({ servers: [], disabled: [] }, serversFile);
+
+  const codexToml = path.join(fakeHome, '.codex', 'config.toml');
+  const agMain = path.join(fakeHome, '.gemini', 'config', 'mcp_config.json');
+  const agZeroMirror = path.join(fakeHome, '.t3', 'userdata', 'providers', 'antigravity', 'p1', 'config', 'mcp_config.json');
+  const claudeJson = path.join(fakeHome, '.claude.json');
+  fs.mkdirSync(path.dirname(codexToml), { recursive: true });
+  fs.mkdirSync(path.dirname(agMain), { recursive: true });
+  fs.mkdirSync(path.dirname(agZeroMirror), { recursive: true });
+
+  // Seed a stale broken direct Slack URL in Codex and Antigravity, plus a 0-byte Antigravity mirror,
+  // and switchboard forwarder already present in Claude.
+  fs.writeFileSync(codexToml, '[mcp_servers.slack]\nurl = "https://mcp.slack.com/mcp"\n', 'utf8');
+  fs.writeFileSync(agMain, JSON.stringify({ mcpServers: { slack: { serverUrl: SLACK_MCP_URL } } }, null, 2), 'utf8');
+  fs.writeFileSync(agZeroMirror, '', 'utf8');
+  fs.writeFileSync(claudeJson, JSON.stringify({
+    mcpServers: {
+      switchboard: {
+        type: 'stdio',
+        command: 'node',
+        args: [path.join(fakeHome, '.local', 'share', 'switchboard', 't3', 'switchboard-mcp.mjs')],
+      },
+    },
+  }, null, 2), 'utf8');
+
+  const filesMap = {
+    claude: [claudeJson],
+    codex: [codexToml],
+    antigravity: [agMain, agZeroMirror],
+  };
+  const clients = [
+    { id: 'claude', name: 'Claude Code', available: true },
+    { id: 'codex', name: 'Codex', available: true },
+    { id: 'antigravity', name: 'Antigravity', available: true },
+  ];
+
+  // 1. resolveServerByName enriches Slack from mcp-hub.json, lifting `only: ['claude']` and `caveat`.
+  const resolved = resolveServerByName('slack', { servers: [], disabled: [] }, ['claude', 'codex', 'antigravity'], () => [], () => null, loadMcpHubState(hubFile));
+  assert.equal(resolved.hubRouted, true);
+  assert.equal(resolved.only, undefined);
+  assert.equal(resolved.caveat, undefined);
+  assert.equal(resolved.hub.oauth.signedIn, true);
+
+  // 2. Adding Slack to Codex and Antigravity NEVER runs vendor CLIs, installs switchboard-mcp.mjs,
+  // removes stale raw https://mcp.slack.com/mcp entries, repairs 0-byte mcp_config.json, and flips policy.enabled on.
+  const added = await addServerToTools(resolved, clients, ['codex', 'antigravity'], {
+    register: (id, srv) => registerServer(id, srv, {
+      run: async () => { throw new Error('vendor CLI must not be spawned for hub-routed servers'); },
+      files: filesMap[id],
+      home: fakeHome,
+      hubFile,
+    }),
+    readList: (id) => readServerNames(id, filesMap[id]),
+    readAuth: () => null,
+    env: {},
+  });
+  assert.deepEqual(added.results.map((r) => ({ id: r.clientId, outcome: r.outcome, signIn: r.signIn, line: r.line })), [
+    { id: 'codex', outcome: 'added', signIn: 'signed-in', line: 'Codex: added, and already signed in.' },
+    { id: 'antigravity', outcome: 'added', signIn: 'signed-in', line: 'Antigravity: added, and already signed in.' },
+  ]);
+
+  const installedForwarder = path.join(fakeHome, '.local', 'share', 'switchboard', 't3', 'switchboard-mcp.mjs');
+  assert.equal(fs.existsSync(installedForwarder), true, 'forwarder script installed automatically');
+  const codexAfter = fs.readFileSync(codexToml, 'utf8');
+  assert.ok(codexAfter.includes('[mcp_servers.switchboard]'), 'Codex receives switchboard stdio forwarder');
+  assert.ok(!codexAfter.includes('mcp.slack.com'), 'stale broken raw Slack URL stripped from Codex');
+  const agAfter = JSON.parse(fs.readFileSync(agMain, 'utf8'));
+  assert.ok(agAfter.mcpServers.switchboard, 'Antigravity receives switchboard stdio forwarder');
+  assert.equal(agAfter.mcpServers.slack, undefined, 'stale raw Slack URL stripped from Antigravity');
+  const agMirrorAfter = JSON.parse(fs.readFileSync(agZeroMirror, 'utf8'));
+  assert.ok(agMirrorAfter.mcpServers.switchboard, '0-byte Antigravity mirror repaired and updated');
+  assert.equal(loadMcpHubState(hubFile).policies.slack.enabled, true, 'hub policy enabled turned on');
+
+  // 3. mcpWindowState hides internal `switchboard` row and shows `slack` as `ready` across Claude, Codex, and Antigravity.
+  const winState = mcpWindowState({
+    registry: loadServers(serversFile),
+    clients,
+    sync: () => {},
+    configFiles: (id) => filesMap[id] ?? [],
+    hubState: loadMcpHubState(hubFile),
+  });
+  assert.equal(winState.servers.some((s) => s.name === 'switchboard'), false, 'internal switchboard forwarder row is hidden');
+  const slackRow = winState.servers.find((s) => s.name === 'slack');
+  assert.ok(slackRow);
+  assert.deepEqual(slackRow.state, { claude: 'ready', codex: 'ready', antigravity: 'ready' });
+  assert.equal(slackRow.row.level, 'ok');
+  assert.deepEqual(slackRow.cannot, {});
+
+  const browseState = mcpBrowseState({
+    registry: loadServers(serversFile),
+    clients,
+    query: 'slack',
+    read: {
+      names: (id) => registeredNames(id, filesMap[id] ?? []),
+      auth: () => null,
+      tools: () => 38,
+      list: (id) => readServerNames(id, filesMap[id] ?? []),
+    },
+    hubState: loadMcpHubState(hubFile),
+  });
+  assert.deepEqual(browseState.servers.find((s) => s.name === 'slack').state, {
+    claude: 'ready',
+    codex: 'ready',
+    antigravity: 'ready',
+  });
+
+  // 4. disableServer / enableServer toggle Slack cleanly even when tools only list `switchboard`.
+  const reg = loadServers(serversFile);
+  const dis = await disableServer('slack', {
+    registry: reg,
+    clientIds: ['claude', 'codex', 'antigravity'],
+    file: serversFile,
+    hubFile,
+    read: (id) => registeredNames(id, filesMap[id] ?? []),
+  });
+  assert.equal(dis.ok, true);
+  assert.deepEqual(dis.clients, ['claude', 'codex', 'antigravity']);
+  assert.equal(loadMcpHubState(hubFile).policies.slack.enabled, false);
+
+  const en = enableServer('slack', {
+    registry: loadServers(serversFile),
+    file: serversFile,
+    hubFile,
+    restore: () => {},
+  });
+  assert.equal(en.ok, true);
+  assert.equal(loadMcpHubState(hubFile).policies.slack.enabled, true);
+
+  // 5. Removing Slack from Codex unregisters `switchboard` from Codex cleanly so Codex flips back to `off`.
+  await unregisterServer('codex', resolved, { files: filesMap.codex });
+  const afterRemoveState = mcpWindowState({
+    registry: loadServers(serversFile),
+    clients,
+    sync: () => {},
+    configFiles: (id) => filesMap[id] ?? [],
+    hubState: loadMcpHubState(hubFile),
+  });
+  assert.deepEqual(afterRemoveState.servers.find((s) => s.name === 'slack').state, {
+    claude: 'ready',
+    codex: 'off',
+    antigravity: 'ready',
+  });
 });

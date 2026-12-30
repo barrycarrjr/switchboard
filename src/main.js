@@ -2706,9 +2706,17 @@ ipcMain.handle('sb:mcpList', (_e, clientId) => listRegistered(clientId));
  * Switching a whole server off and on again. The renderer sends a name only; which
  * clients hold it, and what each of their entries says, is read here and kept here.
  */
-ipcMain.handle('sb:mcpDisable', (_e, name) => disableServer(name));
+ipcMain.handle('sb:mcpDisable', async (_e, name) => {
+  const res = await disableServer(name);
+  afterMcpHubChange(name);
+  return res;
+});
 
-ipcMain.handle('sb:mcpEnable', (_e, name) => enableServer(name));
+ipcMain.handle('sb:mcpEnable', (_e, name) => {
+  const res = enableServer(name);
+  afterMcpHubChange(name);
+  return res;
+});
 
 ipcMain.handle('sb:mcpServerTools', (_e, name) => listServerTools(name));
 

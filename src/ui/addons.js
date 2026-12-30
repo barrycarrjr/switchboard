@@ -70,6 +70,9 @@ function mcpAddPayload(name, target, rawArgs) {
  */
 function mcpRemoveQuestion(server, client) {
   const question = 'Remove "' + server.name + '" from ' + client.name + '?';
+  if (server && server.hubRouted) {
+    return question + '\n\n' + client.name + ' reaches it through Switchboard, so this disconnects Switchboard\'s MCP servers from ' + client.name + ' until you add one back.';
+  }
   if (server.addable !== false) return question;
   return question + '\n\nSwitchboard cannot put it back: it was set up inside ' + client.name + ' itself.';
 }

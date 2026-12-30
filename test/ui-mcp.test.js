@@ -195,6 +195,10 @@ test('removing a server that cannot be put back says so', () => {
 
   const ordinary = mcpRemoveQuestion({ name: 'sentry', url: 'https://mcp.sentry.dev/mcp', addable: true }, CLIENTS[0]);
   assert.equal(ordinary, 'Remove "sentry" from Claude Code?', 'nothing extra when it can simply be added again');
+
+  const routed = mcpRemoveQuestion({ name: 'slack', url: 'https://mcp.slack.com/mcp', addable: true, hubRouted: true }, CLIENTS[1]);
+  assert.ok(routed.includes('Remove "slack" from Codex?'));
+  assert.ok(routed.includes('reaches it through Switchboard'));
 });
 
 // ---- Switching a whole server off from its mark ----
