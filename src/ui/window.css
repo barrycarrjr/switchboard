@@ -55,6 +55,7 @@
   body{background:var(--winbg);color:var(--ink);font:var(--fs-lg)/1.5 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column}
   .titlebar{display:flex;align-items:center;gap:var(--sp-4);padding:var(--sp-5) var(--sp-5) var(--sp-3);background:var(--card)}
   .appicon{width:24px;height:24px;border-radius:6px;background:var(--accent-fill);color:var(--on-accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:var(--fs-md)}
+  .appicon svg{width:100%;height:100%;display:block}
   .titlebar .name{font-weight:600;font-size:var(--fs-xl)}
   .titlebar-spacer{flex:1}
   /* The appearance switch beside ?: steps through Light, Dark and Match Windows. */

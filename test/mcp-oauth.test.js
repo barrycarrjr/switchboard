@@ -31,7 +31,9 @@ import {
   createJsonRpcFrameParser,
   createMcpHub,
   isReadOnlyTool,
+  isReadOnlyToolName,
   loadMcpHubState,
+  mcpHubServerDetails,
   saveMcpHubState,
   updateServerHubPolicy,
 } from '../core/mcp-hub.js';
@@ -659,8 +661,17 @@ test('Slack companion tools: canvas comment derivation, conversations.history + 
     deriveSlackCanvasCommentChannel('https://workspace.slack.com/docs/T01TEAM/F09DOC12345'),
     { canvasId: 'F09DOC12345', channelId: 'C09DOC12345' },
   );
+  const readOnlyNames = new Set(['slack_read_canvas_comments', 'slack_download_file']);
+  const writeNames = new Set(['slack_update_message', 'slack_delete_message']);
   for (const tool of SLACK_COMPANION_TOOLS) {
-    assert.equal(isReadOnlyTool(tool), true, `${tool.name} is read-only so workers in read-only mode can use it`);
+    if (readOnlyNames.has(tool.name)) {
+      assert.equal(isReadOnlyTool(tool), true, `${tool.name} is read-only so workers in read-only mode can use it`);
+      assert.equal(isReadOnlyToolName(tool.name), true);
+    } else {
+      assert.equal(writeNames.has(tool.name), true, `unexpected companion tool ${tool.name}`);
+      assert.equal(isReadOnlyTool(tool), false, `${tool.name} is non-read-only so read-only workers cannot use it`);
+      assert.equal(isReadOnlyToolName(tool.name), false, `isReadOnlyToolName classifies ${tool.name} as non-read-only`);
+    }
   }
 
   const dir = tempDir('sb-mcp-oauth-');
@@ -853,6 +864,15 @@ test('Slack companion tools: canvas comment derivation, conversations.history + 
     assert.ok(names.includes('slack__slack_read_canvas_comments'));
     assert.ok(names.includes('slack__slack_download_file'));
     assert.ok(!names.includes('slack__slack_send_message'));
+    assert.ok(!names.includes('slack__slack_update_message'), 'slack_update_message hidden from read-only worker');
+    assert.ok(!names.includes('slack__slack_delete_message'), 'slack_delete_message hidden from read-only worker');
+
+    const deniedDelete = await forwarder.call('tools/call', {
+      name: 'slack__slack_delete_message',
+      arguments: { channel_id: 'C08CANVAS99', message_ts: '1700000001.000100' },
+    });
+    assert.equal(deniedDelete.result.isError, true);
+    assert.match(deniedDelete.result.content[0].text, /not permitted for this caller/);
 
     // 1. Read canvas comments (`F08CANVAS99` -> `C08CANVAS99`)
     const commentsRes = await forwarder.call('tools/call', {
@@ -1081,4 +1101,229 @@ test('hub-routed OAuth servers (Slack) add to Codex and Antigravity through swit
     codex: 'off',
     antigravity: 'ready',
   });
+});
+
+test('Slack write companion tools: slack_update_message (chat.update) and slack_delete_message (chat.delete) enforce owner checkboxes, read-only workers, and custom worker allowlists', async () => {
+  const dir = tempDir('sb-mcp-oauth-');
+  const hubFile = path.join(dir, 'mcp-hub.json');
+  const serversFile = path.join(dir, 'mcp.json');
+
+  const updatesSeen = [];
+  const deletesSeen = [];
+
+  const fakeSlack = await startLocalHttpServer(async (req, res) => {
+    const reqUrl = new URL(req.url, `http://${req.headers.host}`);
+    if (req.headers.authorization !== 'Bearer sample-slack-write-tok') {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: 'invalid_auth' }));
+      return;
+    }
+
+    if (reqUrl.pathname === '/mcp' && req.method === 'POST') {
+      const rpc = JSON.parse(await readReqBody(req));
+      if (rpc.method === 'initialize') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          jsonrpc: '2.0',
+          id: rpc.id,
+          result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'slack', version: '1.0.0' } },
+        }));
+        return;
+      }
+      if (rpc.method === 'tools/list') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          jsonrpc: '2.0',
+          id: rpc.id,
+          result: {
+            tools: [
+              { name: 'slack_send_message', description: 'Send message' },
+            ],
+          },
+        }));
+        return;
+      }
+      res.writeHead(202);
+      res.end();
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/chat.update' && req.method === 'POST') {
+      const payload = JSON.parse(await readReqBody(req));
+      updatesSeen.push(payload);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        channel: payload.channel,
+        ts: payload.ts,
+        text: payload.text,
+      }));
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/chat.delete' && req.method === 'POST') {
+      const payload = JSON.parse(await readReqBody(req));
+      deletesSeen.push(payload);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        channel: payload.channel,
+        ts: payload.ts,
+      }));
+      return;
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+
+  saveServers({
+    servers: [{ name: 'slack', url: `${fakeSlack.origin}/mcp`, label: 'Slack', slackCompanion: true }],
+    disabled: [],
+  }, serversFile);
+
+  saveMcpHubState({
+    policies: {
+      slack: {
+        enabled: true,
+        exposure: 'direct',
+        disabledTools: [],
+        workerMode: 'read-only',
+        workerAllowedTools: [],
+      },
+    },
+    toolSchemasCache: {},
+    oauth: {
+      slack: {
+        serverUrl: `${fakeSlack.origin}/mcp`,
+        clientId: 'sample-client-id',
+        clientSecret: 'sample-client-secret',
+        accessToken: 'sample-slack-write-tok',
+        refreshToken: 'sample-slack-refresh-tok',
+        expiresAt: Date.now() + 3600_000,
+      },
+    },
+  }, hubFile);
+
+  const companion = createSlackCompanionProvider({
+    hubFile,
+    slackApiBase: `${fakeSlack.origin}/api`,
+    allowHttpLoopback: true,
+  });
+
+  const hub = createMcpHub({
+    serversFile,
+    hubFile,
+    includeClientConfigs: false,
+    allowHttpLoopback: true,
+    companionProviders: [companion],
+  });
+
+  try {
+    // 1. Owner sees and calls both slack_update_message and slack_delete_message.
+    const ownerTools = await hub.listTools({ callerKind: 'owner' });
+    const ownerNames = ownerTools.tools.map((t) => t.name);
+    assert.ok(ownerNames.includes('slack__slack_update_message'));
+    assert.ok(ownerNames.includes('slack__slack_delete_message'));
+
+    const upd1 = await hub.callTool({
+      name: 'slack__slack_update_message',
+      arguments: { channel_id: 'C01TEST999', message_ts: '1735580001.100200', message: 'Updated text v1' },
+      callerKind: 'owner',
+    });
+    assert.ok(!upd1.isError, JSON.stringify(upd1));
+    assert.deepEqual(JSON.parse(upd1.content[0].text), {
+      ok: true,
+      channelId: 'C01TEST999',
+      messageTs: '1735580001.100200',
+      text: 'Updated text v1',
+    });
+
+    // Verify `text` alias also works seamlessly.
+    const upd2 = await hub.callTool({
+      name: 'slack__slack_update_message',
+      arguments: { channel_id: 'C01TEST999', message_ts: '1735580001.100200', text: 'Updated text v2' },
+      callerKind: 'owner',
+    });
+    assert.ok(!upd2.isError);
+    assert.equal(updatesSeen.length, 2);
+    assert.deepEqual(updatesSeen[1], {
+      channel: 'C01TEST999',
+      ts: '1735580001.100200',
+      text: 'Updated text v2',
+    });
+
+    const del1 = await hub.callTool({
+      name: 'slack__slack_delete_message',
+      arguments: { channel_id: 'C01TEST999', message_ts: '1735580001.100200' },
+      callerKind: 'owner',
+    });
+    assert.ok(!del1.isError, JSON.stringify(del1));
+    assert.deepEqual(JSON.parse(del1.content[0].text), {
+      ok: true,
+      channelId: 'C01TEST999',
+      deletedTs: '1735580001.100200',
+    });
+    assert.deepEqual(deletesSeen, [{ channel: 'C01TEST999', ts: '1735580001.100200' }]);
+
+    // 2. Per-tool checkbox in My sessions (`disabledTools`) blocks slack_delete_message for owner while slack_update_message stays on.
+    updateServerHubPolicy('slack', { disabledTools: ['slack_delete_message'] }, { file: hubFile });
+    hub.invalidateCache('slack');
+    const blockedOwnerDel = await hub.callTool({
+      name: 'slack__slack_delete_message',
+      arguments: { channel_id: 'C01TEST999', message_ts: '1735580002.000001' },
+      callerKind: 'owner',
+    });
+    assert.equal(blockedOwnerDel.isError, true);
+    assert.match(blockedOwnerDel.content[0].text, /not permitted for this caller/);
+    assert.equal(deletesSeen.length, 1, 'blocked delete never reached Slack API');
+
+    // 3. Remote worker in `read-only` mode cannot see or call either mutation tool.
+    const roWorkerTools = await hub.listTools({ callerKind: 'worker' });
+    const roNames = roWorkerTools.tools.map((t) => t.name);
+    assert.ok(!roNames.includes('slack__slack_update_message'));
+    assert.ok(!roNames.includes('slack__slack_delete_message'));
+
+    // 4. Remote worker in `custom` mode with explicit allowlist `['slack_update_message']` can update, but still cannot delete!
+    updateServerHubPolicy('slack', {
+      disabledTools: [],
+      workerMode: 'custom',
+      workerAllowedTools: ['slack_update_message'],
+    }, { file: hubFile });
+    hub.invalidateCache('slack');
+
+    const customWorkerUpd = await hub.callTool({
+      name: 'slack__slack_update_message',
+      arguments: { channel_id: 'C01TEST999', message_ts: '1735580003.000001', message: 'Worker allowed edit' },
+      callerKind: 'worker',
+    });
+    assert.ok(!customWorkerUpd.isError);
+    assert.equal(updatesSeen.length, 3);
+
+    const customWorkerDel = await hub.callTool({
+      name: 'slack__slack_delete_message',
+      arguments: { channel_id: 'C01TEST999', message_ts: '1735580003.000001' },
+      callerKind: 'worker',
+    });
+    assert.equal(customWorkerDel.isError, true);
+    assert.match(customWorkerDel.content[0].text, /not permitted for this caller/);
+    assert.equal(deletesSeen.length, 1);
+
+    // 5. Server Details metadata marks both write tools `readOnly: false` for UI checkboxes.
+    saveServers({
+      servers: [{ name: 'slack', url: SLACK_MCP_URL, label: 'Slack' }],
+      disabled: [],
+    }, serversFile);
+    const details = await mcpHubServerDetails('slack', { serversFile, hubFile });
+    const byTool = Object.fromEntries(details.tools.map((t) => [t.name, t]));
+    assert.equal(byTool.slack_read_canvas_comments.readOnly, true);
+    assert.equal(byTool.slack_download_file.readOnly, true);
+    assert.equal(byTool.slack_update_message.readOnly, false);
+    assert.equal(byTool.slack_update_message.enabledForWorkers, true);
+    assert.equal(byTool.slack_delete_message.readOnly, false);
+    assert.equal(byTool.slack_delete_message.enabledForWorkers, false);
+  } finally {
+    await hub.close();
+    await fakeSlack.close();
+  }
 });

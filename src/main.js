@@ -687,6 +687,7 @@ function createFlyoutWindow() {
   }
   flyoutWin = new BrowserWindow({
     title: 'Usage Monitor',
+    icon: windowIconImage(),
     width: initial.width,
     height: initial.height,
     ...(initial.userMoved ? { x: initial.x, y: initial.y } : {}),

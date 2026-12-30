@@ -365,6 +365,10 @@ export function isReadOnlyTool(tool) {
   return tokens.some((t) => READ_TOKENS.has(t));
 }
 
+export function isReadOnlyToolName(toolName) {
+  return isReadOnlyTool({ name: String(toolName ?? '') });
+}
+
 /**
  * Determine whether a tool on a server is visible and callable by `callerKind` ('owner' | 'worker').
  */

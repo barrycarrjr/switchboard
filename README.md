@@ -754,10 +754,12 @@ actions ("26 actions"). On Skills & plugins, a tool that several accounts share 
   while **Lend to workers** (`Off | Read-only | Custom`) controls what remote SSH workers
   can see (`Read-only` hides write, send, delete, and private direct-message actions;
   loopback IDE servers stay locked to `Off`). When signed in to `https://mcp.slack.com/mcp`,
-  Switchboard also provides two read-only companion tools powered by the stored user OAuth
-  token: `slack_read_canvas_comments` (deriving the `F...` to `C...` comment thread
-  channel) and `slack_download_file` (streaming private files through `/v1/mcp/files` into
-  the caller machine's own temp folder).
+  Switchboard also provides four companion tools powered by the stored user OAuth token:
+  two read-only tools (`slack_read_canvas_comments`, deriving the `F...` to `C...` comment
+  thread channel, and `slack_download_file`, streaming private files through `/v1/mcp/files`
+  into the caller machine's own temp folder) plus two write tools (`slack_update_message`
+  via `chat.update` and `slack_delete_message` via `chat.delete`, both hidden from
+  `Read-only` workers and controllable via per-action checkboxes).
 - A local server's command, arguments and environment values may not contain any of
   `` " ' ` < > | & ; $ ( ) % ^ ``. On Windows the tools' own commands run through the
   command prompt, and those are the characters that could make a value start a second
