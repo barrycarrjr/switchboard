@@ -1095,8 +1095,8 @@ export function applyScript({
     const pyB64 = B64(posixMcpClientSyncPythonCode(mcpClientSync));
     lines.push(
       'mcpres=""',
-      `if node -e 0 >/dev/null 2>&1; then mcpres="$(printf '%s' ${shq(jsB64)} | base64 -d | node - </dev/null 2>/dev/null)";`,
-      `elif python3 -I -c 0 >/dev/null 2>&1; then mcpres="$(printf '%s' ${shq(pyB64)} | base64 -d | python3 -I - </dev/null 2>/dev/null)"; fi`,
+      `if node -e 0 >/dev/null 2>&1; then mcpres="$(printf '%s' ${shq(jsB64)} | base64 -d | node - 2>/dev/null)";`,
+      `elif python3 -I -c 0 >/dev/null 2>&1; then mcpres="$(printf '%s' ${shq(pyB64)} | base64 -d | python3 -I - 2>/dev/null)"; fi`,
       '[ -n "$mcpres" ] && emit mcpsync "$mcpres"',
     );
   }

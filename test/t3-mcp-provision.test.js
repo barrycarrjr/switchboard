@@ -417,6 +417,7 @@ test('setupT3Environment on wsl and ssh installs ~/.local/bin/switchboard-mcp.mj
     },
   });
 
+  assert.doesNotMatch(generatedApply, /\| (?:node|python3[^\n]*) - <\/dev\/null/, 'stdin pipe is never overridden by </dev/null');
   const b64Match = /printf '%s' '([A-Za-z0-9+/=]+)' \| base64 -d \| node -/.exec(generatedApply);
   assert.ok(b64Match, 'applyScript embeds base64 Node MCP sync payload');
   const syncJs = Buffer.from(b64Match[1], 'base64').toString('utf8');
