@@ -8,6 +8,7 @@ import { detectAll, detectInstalled, detectToolById, forgetInstalledTools, check
 import { runChecks, runChecksWithoutBlocking, accountLoginState, verifiedAccountLoginState, claudePlanName, readClaudeRateLimitTier } from '../core/doctor.js';
 // import { lendingAttention, oneRunAtATime, statusView, trayIconFile } from '../core/attention.js';
 import { keptAnswers, oneRunAtATime, passOneAtATime, sharedUntilWritten, statusKeeper, trayIconFile, TRAY_PASS_MS } from '../core/attention.js';
+import { drawIcon, encodePng } from '../core/app-icons.js';
 import { isMarked, windowFailure } from '../core/command-text.js';
 import { accountBadge } from '../core/state-tones.js';
 import { answerFromListings, readEnvironmentHives, READING_KEPT_MS } from '../core/env.js';
@@ -541,6 +542,12 @@ function rememberBounds() {
   }, 500);
 }
 
+function windowIconImage() {
+  const fromDisk = nativeImage.createFromPath(path.join(here, '..', 'assets', 'icon-256.png'));
+  if (!fromDisk.isEmpty()) return fromDisk;
+  return nativeImage.createFromBuffer(encodePng(256, drawIcon(256)));
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 560,
@@ -550,7 +557,7 @@ function createWindow() {
     minHeight: 560,
     show: false,
     autoHideMenuBar: true,
-    icon: path.join(here, '..', 'assets', 'icon-256.png'),
+    icon: windowIconImage(),
     webPreferences: {
       preload: path.join(here, 'preload.cjs'),
       contextIsolation: true,
@@ -1078,7 +1085,12 @@ function accountSignature() {
  */
 function trayIconImage(file) {
   const image = nativeImage.createFromPath(path.join(here, '..', 'assets', file));
-  return image.isEmpty() && file !== 'tray.png' ? nativeImage.createFromPath(path.join(here, '..', 'assets', 'tray.png')) : image;
+  if (!image.isEmpty()) return image;
+  if (file !== 'tray.png') {
+    const fallback = nativeImage.createFromPath(path.join(here, '..', 'assets', 'tray.png'));
+    if (!fallback.isEmpty()) return fallback;
+  }
+  return nativeImage.createFromBuffer(encodePng(32, drawIcon(32, { attention: file === 'tray-attention.png' })));
 }
 
 /** The plain icon, or the one with the amber dot while something needs the person. */
