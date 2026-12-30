@@ -4,9 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { accountsFile, mcpFile, samePath, writeJsonAtomic } from './paths.js';
+import { accountsFile, mcpFile, mcpHubFile, samePath, writeJsonAtomic } from './paths.js';
 import { readUserEnv } from './env.js';
 import { findOnPath } from './path-lookup.js';
+import { getServerHubPolicy, isSwitchboardSelfServer, loadMcpHubState } from './mcp-hub.js';
+import { publicMcpOAuthStatus } from './mcp-oauth.js';
 
 const run = promisify(execFile);
 
@@ -364,9 +366,34 @@ export function antigravityAllConfigFiles({ envReader = readUserEnv, home = os.h
   return uniquePaths(candidates);
 }
 
+/**
+ * Every Codex `config.toml` on the machine: the active `CODEX_HOME`, the default `~/.codex`,
+ * each Codex account folder in Switchboard's list, and any `~/.codex-t3/<name>` folders T3
+ * Code uses for extra Codex accounts.
+ */
+export function codexAllConfigFiles({ envReader = readUserEnv, home = os.homedir(), accounts = accountsFile() } = {}) {
+  const candidates = [codexConfigFile(envReader, home), path.join(home, '.codex', 'config.toml')];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(accounts, 'utf8'));
+    for (const acc of parsed?.accounts ?? []) {
+      if (acc?.provider === 'codex' && typeof acc.home === 'string' && fs.existsSync(acc.home)) {
+        candidates.push(path.join(acc.home, 'config.toml'));
+      }
+    }
+  } catch { /* no accounts file yet */ }
+  const t3CodexRoot = path.join(home, '.codex-t3');
+  try {
+    for (const d of fs.readdirSync(t3CodexRoot, { withFileTypes: true })) {
+      if (d.isDirectory()) candidates.push(path.join(t3CodexRoot, d.name, 'config.toml'));
+    }
+  } catch { /* no T3 Codex shadow folders */ }
+  return uniquePaths(candidates);
+}
+
 /** The files a multi-home client's servers can live in. Every other client has one. */
 function clientConfigFiles(clientId) {
   if (clientId === 'claude') return claudeAllConfigFiles();
+  if (clientId === 'codex') return codexAllConfigFiles();
   if (clientId === 'antigravity') return antigravityAllConfigFiles();
   return [client(clientId).configFile()];
 }
@@ -972,6 +999,7 @@ export function canRegister(server) {
 
 /** Whether a server can work in a given client at all. No `only` list means anywhere. */
 export function supportsClient(server, clientId) {
+  if (server?.hubRouted === true || server?.hub?.oauth?.configured === true) return true;
   const only = server?.only;
   return !Array.isArray(only) || only.includes(clientId);
 }
@@ -1300,14 +1328,91 @@ function shareAcross(clientId, files, skipNames, summary) {
  * on from whichever list still had a copy. The lists to work on can be handed in, which
  * is how the tests keep away from the real ones.
  */
-export function syncClientAccountMirrors(registry = loadServers(), {
-  claudeFiles = claudeAllConfigFiles(),
-  antigravityFiles = antigravityAllConfigFiles(),
-} = {}) {
+/**
+ * Back up and repair a 0-byte empty `mcp_config.json` (which blocks Antigravity CLI from
+ * starting) by saving the 0-byte file to `.bak-<stamp>` and writing `{ "mcpServers": {} }`.
+ * Non-empty broken JSON is never touched.
+ */
+export function repairEmptyMcpConfigFile(file, { rootKey = 'mcpServers', keep = BACKUPS_KEPT } = {}) {
+  let st;
+  try {
+    st = fs.statSync(file);
+  } catch {
+    return { repaired: false, file };
+  }
+  if (!st.isFile()) return { repaired: false, file };
+  if (st.size > 0) {
+    try {
+      const raw = fs.readFileSync(file, 'utf8');
+      if (raw.trim().length > 0 || path.basename(file) !== 'mcp_config.json') {
+        return { repaired: false, file };
+      }
+    } catch {
+      return { repaired: false, file };
+    }
+  }
+  writeConfig(file, JSON.stringify({ [rootKey]: {} }, null, 2) + '\n', keep);
+  return { repaired: true, file };
+}
+
+function shareCodexAcross(files, skipNames, summary) {
+  const read = [];
+  for (const file of files) {
+    let text;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch (e) {
+      if (e?.code !== 'ENOENT') summary.skipped.push({ file, reason: 'it could not be read' });
+      continue;
+    }
+    read.push({ file, text, names: new Set(parseCodexServerNames(text)) });
+  }
+  const merged = new Map();
+  for (const r of read) {
+    for (const name of r.names) {
+      if (skipNames.has(name) || merged.has(name)) continue;
+      const block = extractCodexServerBlock(r.text, name);
+      if (block) merged.set(name, block);
+    }
+  }
+  for (const r of read) {
+    let nextText = r.text;
+    let changed = false;
+    for (const [name, block] of merged) {
+      if (!r.names.has(name)) {
+        nextText = appendCodexServerBlock(nextText, block);
+        changed = true;
+      }
+    }
+    if (!changed) continue;
+    try {
+      writeConfig(r.file, nextText);
+      summary.codex.push(r.file);
+    } catch (e) {
+      summary.skipped.push({ file: r.file, reason: `it could not be written: ${e?.message ?? e}` });
+    }
+  }
+}
+
+export function syncClientAccountMirrors(registry = loadServers(), opts = {}) {
+  const explicitLists = Object.hasOwn(opts, 'claudeFiles')
+    || Object.hasOwn(opts, 'antigravityFiles')
+    || Object.hasOwn(opts, 'codexFiles');
+  const claudeFiles = opts.claudeFiles ?? (explicitLists ? [] : claudeAllConfigFiles());
+  const antigravityFiles = opts.antigravityFiles ?? (explicitLists ? [] : antigravityAllConfigFiles());
+  const codexFiles = opts.codexFiles ?? (explicitLists ? [] : codexAllConfigFiles());
+
+  for (const file of antigravityFiles) {
+    if (path.basename(file) === 'mcp_config.json') {
+      try { repairEmptyMcpConfigFile(file); } catch { /* reported below if still unreadable */ }
+    }
+  }
+
   const skipNames = new Set((registry.disabled ?? []).map((d) => d.name));
-  const summary = { claude: [], antigravity: [], skipped: [] };
+  const summary = { claude: [], antigravity: [], codex: [], skipped: [] };
   shareAcross('claude', claudeFiles, skipNames, summary);
   shareAcross('antigravity', antigravityFiles, skipNames, summary);
+  shareCodexAcross(codexFiles, skipNames, summary);
   return summary;
 }
 
@@ -1320,8 +1425,21 @@ export function syncClientAccountMirrors(registry = loadServers(), {
  */
 function addToClientMirrorFiles(clientId, name, entry, files = clientConfigFiles(clientId)) {
   const c = client(clientId);
+  if (clientId === 'codex' && c.format === 'toml') {
+    const block = typeof entry === 'string' ? entry : formatCodexServerBlock(name, entry);
+    for (const file of files) {
+      let text;
+      try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
+      if (parseCodexServerNames(text).includes(name)) continue;
+      try { writeConfig(file, appendCodexServerBlock(text, block)); } catch { /* best effort */ }
+    }
+    return;
+  }
   if (c.format !== 'json' || (clientId !== 'claude' && clientId !== 'antigravity')) return;
   for (const file of files) {
+    if (clientId === 'antigravity' && path.basename(file) === 'mcp_config.json') {
+      try { repairEmptyMcpConfigFile(file); } catch { /* ignore */ }
+    }
     const r = readServerMap(file, c.rootKey);
     if (!r.map || Object.hasOwn(r.map, name)) continue;
     try {
@@ -1337,6 +1455,16 @@ function addToClientMirrorFiles(clientId, name, entry, files = clientConfigFiles
  */
 function removeFromClientMirrorFiles(clientId, name, files = clientConfigFiles(clientId)) {
   const c = client(clientId);
+  if (clientId === 'codex' && c.format === 'toml') {
+    for (const file of files) {
+      try {
+        if (!fs.existsSync(file)) continue;
+        const { changed, out } = deleteCodexServer(readIfPresent(file), name);
+        if (changed) writeConfig(file, out);
+      } catch { /* leave unreadable files alone */ }
+    }
+    return;
+  }
   if (c.format !== 'json' || (clientId !== 'claude' && clientId !== 'antigravity')) return;
   for (const file of files) {
     try {
@@ -1385,6 +1513,9 @@ export async function registerServer(clientId, server, { run = runMcpCli, files 
   try {
     const { stdout, stderr } = await run(c.bin, c.addArgs(server));
     if (c.entry) addToClientMirrorFiles(c.id, server.name, c.entry(server), lists);
+    else if (c.id === 'codex' && lists.length > 1 && registeredNames('codex', lists).includes(server.name)) {
+      addToClientMirrorFiles('codex', server.name, server, lists);
+    }
     return { ok: true, client: c.id, server: server.name, output: `${stdout ?? ''}${stderr ?? ''}`.trim() };
   } catch (e) {
     if (!wasThere && registeredNames(c.id, lists).includes(server.name) && c.removeArgs) {
@@ -1430,7 +1561,7 @@ export async function unregisterServer(clientId, server, { run = runMcpCli, file
     // The CLI only sees the active account's list, and fails when the server lives in
     // another one. The lists are removed from directly below either way, so for a client
     // that keeps several, that failure is not the answer.
-    if (c.id !== 'claude' && c.id !== 'antigravity') throw e;
+    if (c.id !== 'claude' && c.id !== 'antigravity' && c.id !== 'codex') throw e;
   }
   removeFromClientMirrorFiles(c.id, server.name, lists);
   if (registeredNames(c.id, lists).includes(server.name)) {
@@ -1508,12 +1639,15 @@ export function pruneBackups(file, keep = BACKUPS_KEPT, fsImpl = fs) {
 export function registeredServers(clientId, files = clientConfigFiles(clientId), reads = readsOnce({ keep: false })) {
   const c = client(clientId);
   if (c.format === 'toml') {
-    try {
-      // return parseCodexServerEntries(fs.readFileSync(files[0], 'utf8'));
-      return parseCodexServerEntries(reads.text(files[0]));
-    } catch {
-      return []; // no config yet, or unreadable: nothing is registered as far as we can tell
+    const byName = new Map();
+    for (const file of files) {
+      try {
+        for (const entry of parseCodexServerEntries(reads.text(file))) {
+          if (!byName.has(entry.name)) byName.set(entry.name, entry);
+        }
+      } catch { /* no config yet, or unreadable */ }
     }
+    return [...byName.values()];
   }
   const byName = new Map();
   for (const file of files) {
@@ -1582,7 +1716,7 @@ export function readServerNames(clientId, files = clientConfigFiles(clientId), r
   const names = new Set();
   let unreadableCount = 0;
   let read = 0;
-  for (const file of c.format === 'toml' ? files.slice(0, 1) : files) {
+  for (const file of files) {
     let text;
     try {
       // text = fs.readFileSync(file, 'utf8');
@@ -1789,10 +1923,19 @@ function getServerToolsIndex(home) {
  * brain sessions) so Switchboard can show tool counts and tool descriptions without
  * spawning the server itself.
  */
-export function listServerTools(serverName, { home = os.homedir() } = {}) {
+export function listServerTools(serverName, { home = os.homedir(), hubFile = mcpHubFile() } = {}) {
   if (!serverName || typeof serverName !== 'string') return { count: 0, tools: [] };
   const idx = getServerToolsIndex(home);
-  return idx.get(serverName) ?? { count: 0, tools: [] };
+  const found = idx.get(serverName);
+  if (found && found.count > 0) return found;
+  try {
+    const hubState = loadMcpHubState(hubFile);
+    const cached = hubState?.toolSchemasCache?.[serverName];
+    if (cached && Array.isArray(cached.tools) && cached.tools.length > 0) {
+      return { count: cached.tools.length, tools: cached.tools };
+    }
+  } catch { /* ignore */ }
+  return found ?? { count: 0, tools: [] };
 }
 
 /**
@@ -1863,7 +2006,49 @@ export function withCannotReasons(rows, clientIds = Object.keys(CLIENTS)) {
  * when they are shared across accounts first; a failure there must not stop the page from
  * opening. `sync` and `read` exist for the tests.
  */
-export function mcpWindowState({ registry = loadServers(), clients = [], sync = syncClientAccountMirrors, read: given = {}, configFiles = clientConfigFiles } = {}) {
+function withHubServerDetails(rows, hubState) {
+  return (rows ?? []).map((s) => {
+    if (isSwitchboardSelfServer(s)) return s;
+    const policy = getServerHubPolicy(hubState, s);
+    const oauth = publicMcpOAuthStatus(hubState?.oauth?.[s.name]);
+    const hubRouted = Boolean(s.hubRouted || oauth.configured);
+    return {
+      ...s,
+      ...(hubRouted ? { hubRouted: true } : {}),
+      hub: { policy, oauth },
+    };
+  });
+}
+
+function activeServersWithHub(registry, usable, readServersFn, hubState) {
+  const base = activeServers(registry, usable, readServersFn);
+  const known = [...FEATURED, ...catalogServers()];
+  const byName = new Set(base.map((s) => s.name));
+  const extra = [];
+  for (const [name, entry] of Object.entries(hubState?.oauth ?? {})) {
+    if (byName.has(name) || !entry) continue;
+    const fromCat = known.find((k) => k.name === name);
+    if (fromCat) {
+      extra.push({ ...fromCat });
+      byName.add(name);
+    } else if (entry.serverUrl) {
+      extra.push({ name, url: entry.serverUrl, label: name });
+      byName.add(name);
+    }
+  }
+  if (!extra.length) return base;
+  return [...base, ...extra].sort((a, b) => displayName(a).localeCompare(displayName(b), undefined, { sensitivity: 'base' }));
+}
+
+export function mcpWindowState({
+  registry = loadServers(),
+  clients = [],
+  sync = syncClientAccountMirrors,
+  read: given = {},
+  configFiles = clientConfigFiles,
+  hubState = undefined,
+} = {}) {
+  const resolvedHubState = hubState ?? (Object.keys(given).length ? { policies: {}, toolSchemasCache: {}, oauth: {} } : loadMcpHubState());
   try { sync(registry); } catch { /* the page still shows what each file has */ }
   // Only the tools that are here are asked about: reading a config for a tool that is
   // not installed would report nothing anyway.
@@ -1872,7 +2057,8 @@ export function mcpWindowState({ registry = loadServers(), clients = [], sync = 
   // files once, for the rows, the switched-on states and the lines for lists that cannot
   // be read alike. A caller's own readers (the tests') are used as given.
   const read = { ...onePassReaders(configFiles), ...given };
-  const rows = registrationMatrix(activeServers(registry, usable, read.servers ?? registeredServers), usable, read);
+  const active = activeServersWithHub(registry, usable, read.servers ?? registeredServers, resolvedHubState);
+  const rows = withHubServerDetails(registrationMatrix(active, usable, read), resolvedHubState);
   const unreadable = unreadableConfigLines(usable, read.list ?? readServerNames);
   return {
     // servers: withUnknownTools(withCannotReasons(rows, usable), unreadable.map((u) => u.clientId)),
@@ -1891,8 +2077,8 @@ export function mcpWindowState({ registry = loadServers(), clients = [], sync = 
  * reads the lists again only when it changed (src/main.js statusExtras), so a run with
  * nothing changed parses none of them on the main process.
  */
-export async function mcpFilesStamp(clientIds, { serversFile = mcpFile() } = {}) {
-  const files = [serversFile];
+export async function mcpFilesStamp(clientIds, { serversFile = mcpFile(), hubFile = mcpHubFile() } = {}) {
+  const files = [hubFile, serversFile];
   for (const id of Array.isArray(clientIds) ? clientIds : []) {
     try { files.push(...clientConfigFiles(id)); } catch { /* an unknown tool has no files */ }
     try { if (CLIENTS[id]?.authFile) files.push(CLIENTS[id].authFile()); } catch { /* no sign-in file */ }
@@ -1928,17 +2114,26 @@ function onePassReaders(configFiles = clientConfigFiles) {
  * It was once capped at sixty, which hid four servers behind a search box on a screen
  * whose whole job is to show what is available.
  */
-export function mcpBrowseState({ registry = loadServers(), clients = [], query = '', category = '', read = {} } = {}) {
+export function mcpBrowseState({
+  registry = loadServers(),
+  clients = [],
+  query = '',
+  category = '',
+  read = {},
+  hubState = undefined,
+} = {}) {
+  const resolvedHubState = hubState ?? (Object.keys(read).length ? { policies: {}, toolSchemasCache: {}, oauth: {} } : loadMcpHubState());
   const all = browseServers(registry);
   const usable = (Array.isArray(clients) ? clients : []).filter((c) => c.available).map((c) => c.id);
   const matched = searchCatalog(all, { query, category });
   const unreadable = unreadableConfigLines(usable, read.list ?? readServerNames);
+  const rows = withHubServerDetails(registrationMatrix(matched, usable, read), resolvedHubState);
   return {
     total: all.length,
     matched: matched.length,
     categories: categoriesOf(all),
     // servers: withUnknownTools(withCannotReasons(registrationMatrix(matched, usable, read), usable), unreadable.map((u) => u.clientId)),
-    servers: withRowStates(withUnknownTools(withCannotReasons(registrationMatrix(matched, usable, read), usable), unreadable.map((u) => u.clientId)), usable),
+    servers: withRowStates(withUnknownTools(withCannotReasons(rows, usable), unreadable.map((u) => u.clientId)), usable),
     unreadable,
   };
 }
@@ -2052,7 +2247,277 @@ export function restoreClientEntry(clientId, name, stash, file, mirrors) {
     writeConfig(target, out);
   }
   if (stash.format === 'json') addToClientMirrorFiles(clientId, name, entry, lists);
+  else if (stash.format === 'toml') addToClientMirrorFiles('codex', name, stash.block, lists);
   return { ok: true, client: c.id, server: name, output: present ? `${name} is already in ${target}` : `Put ${name} back into ${target}` };
+}
+
+function tomlTableSegment(name) {
+  return /^[A-Za-z0-9_-]+$/.test(name) ? name : JSON.stringify(String(name));
+}
+
+export function formatCodexServerBlock(name, server) {
+  const seg = tomlTableSegment(name);
+  const lines = [`[mcp_servers.${seg}]`];
+  if (server?.url) {
+    lines.push(`url = ${JSON.stringify(String(server.url))}`);
+  } else {
+    lines.push(`command = ${JSON.stringify(String(server?.command ?? ''))}`);
+    if (Array.isArray(server?.args) && server.args.length > 0) {
+      lines.push(`args = [${server.args.map((a) => JSON.stringify(String(a))).join(', ')}]`);
+    }
+    if (server?.env && typeof server.env === 'object' && Object.keys(server.env).length > 0) {
+      lines.push('', `[mcp_servers.${seg}.env]`);
+      for (const [k, v] of Object.entries(server.env)) {
+        lines.push(`${k} = ${JSON.stringify(String(v))}`);
+      }
+    }
+  }
+  return lines.join('\n') + '\n';
+}
+
+export function deleteCodexServer(toml, name) {
+  const lines = String(toml ?? '').split(/\r?\n/);
+  const kept = [];
+  let skipping = false;
+  let changed = false;
+  for (const line of lines) {
+    const header = line.match(/^\s*\[(.+)\]\s*$/);
+    if (header) {
+      const table = header[1].trim().match(/^mcp_servers\.(.+)$/);
+      skipping = Boolean(table) && firstTomlKey(table[1].trim()) === name;
+      if (skipping) changed = true;
+    }
+    if (!skipping) kept.push(line);
+  }
+  if (!changed) return { changed: false, out: String(toml ?? '') };
+  const cleaned = kept.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '');
+  return { changed: true, out: cleaned ? `${cleaned}\n` : '' };
+}
+
+export function upsertCodexServer(toml, name, server) {
+  const { out } = deleteCodexServer(toml, name);
+  return appendCodexServerBlock(out, formatCodexServerBlock(name, server));
+}
+
+/**
+ * Provision the local `switchboard` stdio MCP forwarder (`node <forwarderPath>`) across
+ * all Claude account homes, all Codex account homes (`CODEX_HOME` + `.codex-t3/<name>`),
+ * Antigravity (`~/.gemini/config/mcp_config.json`, backing up and repairing any 0-byte
+ * empty file, plus `~/.t3/userdata/providers/antigravity/<id>/config/mcp_config.json`),
+ * and Junie / VS Code where installed.
+ */
+export function provisionSwitchboardMcpClients({
+  forwarderPath,
+  home = os.homedir(),
+  envReader = readUserEnv,
+  accountsList = null,
+  accounts = accountsFile(),
+  appData = undefined,
+  antigravityEnabled = false,
+  antigravityProfileNames = [],
+} = {}) {
+  if (!forwarderPath || typeof forwarderPath !== 'string') {
+    throw new Error('forwarderPath is required');
+  }
+  const server = {
+    name: 'switchboard',
+    command: 'node',
+    args: [forwarderPath],
+  };
+
+  let registeredAccounts = [];
+  if (Array.isArray(accountsList)) {
+    registeredAccounts = accountsList;
+  } else {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(accounts, 'utf8'));
+      if (Array.isArray(parsed?.accounts)) registeredAccounts = parsed.accounts;
+    } catch { /* no accounts file */ }
+  }
+
+  const updated = [];
+  const repaired = [];
+  const unchanged = [];
+  const skipped = [];
+
+  function ensureJsonMcpEntry(file, rootKey, desiredEntry, { repairZeroByte = false } = {}) {
+    if (repairZeroByte && fs.existsSync(file)) {
+      try {
+        const rep = repairEmptyMcpConfigFile(file, { rootKey });
+        if (rep.repaired) repaired.push(file);
+      } catch (e) {
+        skipped.push({ file, reason: String(e?.message || e) });
+        return;
+      }
+    }
+
+    let existingText = '';
+    const exists = fs.existsSync(file);
+    if (exists) {
+      try {
+        existingText = fs.readFileSync(file, 'utf8');
+      } catch (e) {
+        skipped.push({ file, reason: String(e?.message || e) });
+        return;
+      }
+      if (!existingText.trim() && !repairZeroByte) {
+        skipped.push({ file, reason: 'it is empty' });
+        return;
+      }
+    }
+
+    let doc = {};
+    if (existingText.trim()) {
+      try {
+        doc = parseJsonObject(existingText);
+      } catch (e) {
+        skipped.push({ file, reason: e.message });
+        return;
+      }
+    }
+    const map = doc[rootKey];
+    if (map !== undefined && (!map || typeof map !== 'object' || Array.isArray(map))) {
+      skipped.push({ file, reason: `its ${rootKey} is not a list of servers` });
+      return;
+    }
+    const currentEntry = map?.[server.name];
+    if (currentEntry && JSON.stringify(currentEntry) === JSON.stringify(desiredEntry)) {
+      unchanged.push(file);
+      return;
+    }
+    try {
+      const nextDoc = { ...doc, [rootKey]: { ...(map ?? {}), [server.name]: desiredEntry } };
+      writeConfig(file, JSON.stringify(nextDoc, null, 2) + '\n');
+      updated.push(file);
+    } catch (e) {
+      skipped.push({ file, reason: String(e?.message || e) });
+    }
+  }
+
+  function ensureTomlMcpEntry(file) {
+    let existingText = '';
+    if (fs.existsSync(file)) {
+      try {
+        const st = fs.statSync(file);
+        if (!st.isFile()) {
+          skipped.push({ file, reason: 'not a file' });
+          return;
+        }
+        existingText = fs.readFileSync(file, 'utf8');
+      } catch (e) {
+        skipped.push({ file, reason: String(e?.message || e) });
+        return;
+      }
+    }
+    const wantedBlock = formatCodexServerBlock(server.name, server);
+    const existingBlock = extractCodexServerBlock(existingText, server.name);
+    if (existingBlock && existingBlock.trim() === wantedBlock.trim()) {
+      unchanged.push(file);
+      return;
+    }
+    try {
+      const nextText = upsertCodexServer(existingText, server.name, server);
+      writeConfig(file, nextText);
+      updated.push(file);
+    } catch (e) {
+      skipped.push({ file, reason: String(e?.message || e) });
+    }
+  }
+
+  // 1. All Claude Code account homes
+  const claudeTargets = [];
+  const homeClaudeJson = path.join(home, '.claude.json');
+  const hasClaudePresence = fs.existsSync(homeClaudeJson)
+    || fs.existsSync(path.join(home, '.claude'))
+    || fs.existsSync(path.join(home, '.local', 'bin', 'claude.exe'))
+    || fs.existsSync(path.join(home, '.local', 'bin', 'claude'))
+    || registeredAccounts.some((a) => a?.provider === 'claude');
+  if (hasClaudePresence) claudeTargets.push(homeClaudeJson);
+  const envClaudeDir = envReader('CLAUDE_CONFIG_DIR');
+  if (envClaudeDir && fs.existsSync(envClaudeDir)) {
+    claudeTargets.push(path.join(envClaudeDir, '.claude.json'));
+  }
+  for (const acc of registeredAccounts) {
+    if (acc?.provider === 'claude' && typeof acc.home === 'string' && fs.existsSync(acc.home)) {
+      claudeTargets.push(path.join(acc.home, '.claude.json'));
+    }
+  }
+  const claudeEntry = CLIENTS.claude.entry(server);
+  for (const file of uniquePaths(claudeTargets)) {
+    ensureJsonMcpEntry(file, 'mcpServers', claudeEntry);
+  }
+
+  // 2. All Codex account homes (CODEX_HOME, default ~/.codex, registered accounts, and ~/.codex-t3/*)
+  const codexTargets = [];
+  const defaultCodexDir = path.join(home, '.codex');
+  const hasCodexPresence = fs.existsSync(defaultCodexDir)
+    || registeredAccounts.some((a) => a?.provider === 'codex');
+  if (hasCodexPresence) codexTargets.push(path.join(defaultCodexDir, 'config.toml'));
+  const envCodexDir = envReader('CODEX_HOME');
+  if (envCodexDir && fs.existsSync(envCodexDir)) {
+    codexTargets.push(path.join(envCodexDir, 'config.toml'));
+  }
+  for (const acc of registeredAccounts) {
+    if (acc?.provider === 'codex' && typeof acc.home === 'string' && acc.home.trim()) {
+      codexTargets.push(path.join(acc.home, 'config.toml'));
+    }
+  }
+  const t3CodexRoot = path.join(home, '.codex-t3');
+  try {
+    for (const d of fs.readdirSync(t3CodexRoot, { withFileTypes: true })) {
+      if (d.isDirectory()) codexTargets.push(path.join(t3CodexRoot, d.name, 'config.toml'));
+    }
+  } catch { /* no T3 Codex shadow folders */ }
+  for (const file of uniquePaths(codexTargets)) {
+    ensureTomlMcpEntry(file);
+  }
+
+  // 3. Antigravity (~/.gemini/config/mcp_config.json with 0-byte repair + IDE + T3 profiles)
+  const agTargets = [];
+  const t3AgRoot = path.join(home, '.t3', 'userdata', 'providers', 'antigravity');
+  const existingT3Profiles = [];
+  try {
+    for (const d of fs.readdirSync(t3AgRoot, { withFileTypes: true })) {
+      if (d.isDirectory()) existingT3Profiles.push(d.name);
+    }
+  } catch { /* none yet */ }
+  const allAgProfiles = [...new Set([...existingT3Profiles, ...(antigravityProfileNames ?? [])].filter(Boolean))];
+  const hasAgPresence = antigravityEnabled
+    || allAgProfiles.length > 0
+    || fs.existsSync(path.join(home, '.gemini'))
+    || Boolean(envReader('GEMINI_HOME'));
+
+  if (hasAgPresence) {
+    agTargets.push(antigravityConfigFile(envReader, home));
+    agTargets.push(path.join(home, '.gemini', 'config', 'mcp_config.json'));
+  }
+  const agIdeDir = path.join(home, '.gemini', 'antigravity-ide');
+  if (fs.existsSync(agIdeDir)) agTargets.push(path.join(agIdeDir, 'mcp_config.json'));
+  for (const prof of allAgProfiles) {
+    agTargets.push(path.join(t3AgRoot, prof, 'config', 'mcp_config.json'));
+  }
+  const agEntry = CLIENTS.antigravity.entry(server);
+  for (const file of uniquePaths(agTargets)) {
+    ensureJsonMcpEntry(file, 'mcpServers', agEntry, { repairZeroByte: true });
+  }
+
+  // 4. Junie and VS Code where installed
+  if (fs.existsSync(path.join(home, '.junie'))) {
+    ensureJsonMcpEntry(path.join(home, '.junie', 'mcp', 'mcp.json'), 'mcpServers', CLIENTS.junie.entry(server));
+  }
+  const resolvedAppData = appData !== undefined ? appData : path.join(home, 'AppData', 'Roaming');
+  const codeDirs = uniquePaths([
+    ...(resolvedAppData ? [path.join(resolvedAppData, 'Code')] : []),
+    path.join(home, '.config', 'Code'),
+    path.join(home, 'Library', 'Application Support', 'Code'),
+  ]);
+  for (const codeDir of codeDirs) {
+    if (fs.existsSync(codeDir)) {
+      ensureJsonMcpEntry(path.join(codeDir, 'User', 'mcp.json'), 'servers', CLIENTS.vscode.entry(server));
+    }
+  }
+
+  return { updated, repaired, unchanged, skipped };
 }
 
 /**
@@ -2227,10 +2692,15 @@ export function mcpRowState(server, clientIds = []) {
   const off = Boolean(server?.disabled);
   const still = off ? ids.filter((id) => state[id] === 'on-despite-disabled') : [];
   const pending = ids.filter((id) => state[id] === 'needs-auth');
-  const anyOn = ids.some((id) => !['off', 'unknown'].includes(state[id] || 'off'));
+  const hubOAuth = server?.hub?.oauth;
+  const hubEnabled = server?.hub?.policy ? server.hub.policy.enabled !== false : true;
+  const hubNeedsSignIn = Boolean(!off && hubEnabled && hubOAuth?.needsSignIn);
+  const hubSignedIn = Boolean(!off && hubEnabled && hubOAuth?.signedIn);
+  const anyOn = hubSignedIn || ids.some((id) => !['off', 'unknown'].includes(state[id] || 'off'));
   if (still.length) return { level: 'warn', still, pending: [] };
   if (off) return { level: 'off', still: [], pending: [] };
-  if (pending.length) return { level: 'warn', still: [], pending };
+  if (hubNeedsSignIn) return { level: 'warn', still: [], pending: [], hubSignIn: true };
+  if (pending.length && !hubSignedIn) return { level: 'warn', still: [], pending };
   return { level: anyOn ? 'ok' : 'info', still: [], pending: [] };
 }
 
@@ -2254,9 +2724,13 @@ export function mcpNeeds(state) {
     const row = mcpRowState(server, ids);
     if (row.level !== 'warn') continue;
     const name = server.label || server.name;
-    needs.push(row.still.length
-      ? { id: `mcp-still-on-${server.name}`, level: 'warn', title: `MCP server ${name} is switched off, but still on in ${names(row.still)}`, place }
-      : { id: `mcp-sign-in-${server.name}`, level: 'warn', title: `MCP server ${name} is waiting for a sign-in in ${names(row.pending)}`, place });
+    if (row.still.length) {
+      needs.push({ id: `mcp-still-on-${server.name}`, level: 'warn', title: `MCP server ${name} is switched off, but still on in ${names(row.still)}`, place });
+    } else if (row.hubSignIn) {
+      needs.push({ id: `mcp-hub-sign-in-${server.name}`, level: 'warn', title: `MCP server ${name} needs sign-in`, place });
+    } else {
+      needs.push({ id: `mcp-sign-in-${server.name}`, level: 'warn', title: `MCP server ${name} is waiting for a sign-in in ${names(row.pending)}`, place });
+    }
   }
   return needs;
 }

@@ -16,6 +16,7 @@ import { lastSharedQuota, sharedProviderQuota } from './quota-cache.js';
 import { matchT3Colors, readT3Instances } from './t3colors.js';
 import { toolName } from './providers.js';
 import { requestState, stateTone } from './state-tones.js';
+import { classifyMcpCaller, createMcpHub } from './mcp-hub.js';
 import {
   DEFAULT_GATEWAY_PORT,
   DEFAULT_GATEWAY_SCOPE,
@@ -59,6 +60,8 @@ export function routeVendorForPath(urlPath) {
   if (clean === '/v1/switchboard/status' || clean === '/v1/switchboard/routes') return 'status';
   if (clean === '/v1/lease') return 'lease';
   if (clean === '/v1/lease/report') return 'report';
+  if (clean === '/v1/mcp') return 'mcp';
+  if (clean === '/v1/mcp/files' || clean.startsWith('/v1/mcp/files/')) return 'mcp-files';
   if (clean.startsWith('/v0/management/')) return 'management';
   if (
     clean === '/v1/messages'
@@ -92,7 +95,9 @@ export function routeVendorForPath(urlPath) {
 export function gatewayRequestKind(urlPath) {
   const clean = String(urlPath ?? '').split('?')[0];
   const route = routeVendorForPath(clean);
-  if (route === 'lease' || route === 'report' || route === 'status' || route === 'info') return { kind: route, passThrough: false };
+  if (route === 'lease' || route === 'report' || route === 'status' || route === 'info' || route === 'mcp' || route === 'mcp-files') {
+    return { kind: route, passThrough: false };
+  }
   if (route === 'management') {
     if (clean === '/v0/management/auth-files') return { kind: 't3-accounts', passThrough: false };
     if (clean === '/v0/management/api-call') return { kind: 't3-usage', passThrough: false };
@@ -1027,6 +1032,7 @@ export function createGatewayServer({
   upstreamTargets = UPSTREAM_TARGETS,
   requestFn = null,
   fetchImpl = fetch,
+  mcpHub = null,
   nowFn = () => Date.now(),
 } = {}) {
   let server = null;
@@ -1034,6 +1040,7 @@ export function createGatewayServer({
   let listeningHost = null;
   const sockets = new Set();
   const events = [];
+  const hub = mcpHub ?? createMcpHub({ fetchImpl, nowFn });
 
   function pushEvent(ev) {
     const scope = ev.scope ?? (ev.remoteAddress ? classifyRemoteAddress(ev.remoteAddress) : 'local');
@@ -1444,6 +1451,206 @@ export function createGatewayServer({
       });
     }
 
+    // 4c. MCP Tool Relay (/v1/mcp) & Streaming File Transfer (/v1/mcp/files)
+    if (routeKind === 'mcp') {
+      if (method !== 'POST') {
+        return sendJson(res, 405, {
+          ok: false,
+          error: { type: 'method_not_allowed', message: 'Use POST for /v1/mcp' },
+        });
+      }
+      let rpcPayload;
+      try {
+        const rawBody = await readRequestBody(req, 8 * 1024 * 1024);
+        rpcPayload = JSON.parse(rawBody.toString('utf8'));
+      } catch (err) {
+        return sendJson(res, err.status || 400, {
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32700, message: String(err.message || err) },
+        });
+      }
+
+      const callerKind = classifyMcpCaller({
+        key: verification.key,
+        remoteAddress,
+        settings,
+      });
+      const gw = normalizeGatewaySettings(settings.gateway);
+      const activePort = listeningPort ?? gw.port ?? DEFAULT_GATEWAY_PORT;
+      const rawHostHeader = typeof req.headers.host === 'string' ? req.headers.host.trim() : '';
+      const hostHeader = /^[A-Za-z0-9._:\-[\]]+$/.test(rawHostHeader)
+        ? rawHostHeader
+        : `127.0.0.1:${activePort}`;
+      const baseUrl = `http://${hostHeader}`;
+
+      if (Array.isArray(rpcPayload)) {
+        const replies = [];
+        let lastSummary = null;
+        for (const item of rpcPayload) {
+          const handled = await hub.handleJsonRpc(item, {
+            callerKind,
+            keyId: verification.key.id,
+            baseUrl,
+          });
+          if (handled.response) replies.push(handled.response);
+          if (handled.summary) lastSummary = handled.summary;
+        }
+        if (lastSummary) {
+          pushEvent({
+            time: now,
+            keyId: verification.key.id,
+            keyLabel: verification.key.label,
+            remoteAddress,
+            method,
+            path: '/v1/mcp',
+            userAgent,
+            vendor: null,
+            accountId: null,
+            accountLabel: null,
+            laneId: null,
+            failoverFromLaneId: null,
+            status: 200,
+            outcome: lastSummary,
+          });
+        }
+        if (!replies.length) return sendJson(res, 202, { ok: true });
+        return sendJson(res, 200, replies);
+      }
+
+      const handled = await hub.handleJsonRpc(rpcPayload, {
+        callerKind,
+        keyId: verification.key.id,
+        baseUrl,
+      });
+
+      if (rpcPayload?.method === 'tools/call') {
+        try {
+          const latest = getSettings();
+          setSettings(recordGatewayKeyUse(latest, verification.key.id, {
+            from: classifyRemoteAddress(remoteAddress),
+            now,
+          }));
+        } catch { /* best-effort counter */ }
+      }
+
+      if (handled.summary && handled.summary !== 'MCP initialize') {
+        pushEvent({
+          time: now,
+          keyId: verification.key.id,
+          keyLabel: verification.key.label,
+          remoteAddress,
+          method,
+          path: '/v1/mcp',
+          userAgent,
+          vendor: null,
+          accountId: null,
+          accountLabel: null,
+          laneId: null,
+          failoverFromLaneId: null,
+          status: 200,
+          outcome: handled.summary,
+        });
+      }
+
+      if (!handled.response) {
+        return sendJson(res, 202, { ok: true });
+      }
+      return sendJson(res, 200, handled.response);
+    }
+
+    if (routeKind === 'mcp-files') {
+      const cleanPath = urlPath.split('?')[0];
+      if (method === 'POST' && cleanPath === '/v1/mcp/files') {
+        const rawName = String(req.headers['x-switchboard-filename'] ?? 'upload.bin');
+        const mimeType = String(req.headers['content-type'] ?? 'application/octet-stream');
+        try {
+          const staged = await hub.fileStore.stageUpload(req, {
+            fileName: rawName,
+            mimeType,
+            keyId: verification.key.id,
+          });
+          pushEvent({
+            time: now,
+            keyId: verification.key.id,
+            keyLabel: verification.key.label,
+            remoteAddress,
+            method,
+            path: cleanPath,
+            userAgent,
+            vendor: null,
+            accountId: null,
+            accountLabel: null,
+            laneId: null,
+            failoverFromLaneId: null,
+            status: 200,
+            outcome: 'MCP file uploaded',
+          });
+          return sendJson(res, 200, {
+            ok: true,
+            fileId: staged.fileId,
+            fileName: staged.fileName,
+            mimeType: staged.mimeType,
+            bytes: staged.bytes,
+            url: staged.url,
+          });
+        } catch (err) {
+          return sendJson(res, err.status || 400, {
+            ok: false,
+            error: { type: 'invalid_request_error', message: String(err.message || err) },
+          });
+        }
+      }
+
+      if (method === 'GET' && cleanPath.startsWith('/v1/mcp/files/')) {
+        let fileId;
+        try {
+          fileId = decodeURIComponent(cleanPath.slice('/v1/mcp/files/'.length));
+        } catch {
+          return sendJson(res, 400, {
+            ok: false,
+            error: { type: 'invalid_request_error', message: 'Invalid file stream path.' },
+          });
+        }
+        const opened = await hub.fileStore.openForRead(fileId, verification.key.id);
+        if (!opened) {
+          return sendJson(res, 404, {
+            ok: false,
+            error: { type: 'not_found_error', message: 'MCP file stream not found or expired.' },
+          });
+        }
+        if (opened.forbidden) {
+          return sendJson(res, 403, {
+            ok: false,
+            error: { type: 'permission_error', message: 'This file stream belongs to another access key.' },
+          });
+        }
+        const headers = {
+          'content-type': opened.mimeType || 'application/octet-stream',
+          'content-disposition': `attachment; filename="${String(opened.fileName || 'file.bin').replace(/["\r\n]/g, '_')}"`,
+          'cache-control': 'no-store',
+        };
+        if (Number.isFinite(opened.contentLength) && opened.contentLength >= 0) {
+          headers['content-length'] = String(opened.contentLength);
+        }
+        res.writeHead(200, headers);
+        opened.stream.on('error', () => {
+          try { res.destroy(); } catch { /* ignore */ }
+          opened.cleanup?.();
+        });
+        res.on('close', () => {
+          opened.cleanup?.();
+        });
+        opened.stream.pipe(res);
+        return;
+      }
+
+      return sendJson(res, 405, {
+        ok: false,
+        error: { type: 'method_not_allowed', message: 'Use POST /v1/mcp/files or GET /v1/mcp/files/<id>' },
+      });
+    }
+
     // 5. Metered-only pass-through (/v1/messages for claude, /v1/responses for codex).
     // Subscription lanes are never proxied here so consumer OAuth headers are never rewritten.
     const vendor = routeKind;
@@ -1706,6 +1913,7 @@ export function createGatewayServer({
       try { socket.destroy(); } catch { /* ignore */ }
     }
     sockets.clear();
+    await hub.close().catch(() => {});
     await new Promise((resolve) => {
       srv.close(() => resolve());
     });
@@ -1752,6 +1960,7 @@ export function createGatewayServer({
     status,
     isRunning: () => Boolean(server),
     events: () => [...events],
+    mcpHub: hub,
   };
 }
 

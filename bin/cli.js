@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // The scriptable core. Everything the tray can do, headless.
+import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { loadRegistry, saveRegistry, addAccount, createAccount, envValueForHome, removeAccount, setAccountColor, detectDefaults, detectCandidates, activeAccount, activeHome, setActive, normalizeHome, PROVIDERS, accountScopedEnv, configuredClaudeCredentialOverrides } from '../core/accounts.js';
 import { detectAll, detectInstalled, offPathNote, TOOLS, toolExecutable } from '../core/providers.js';
@@ -22,6 +23,8 @@ import { checkThresholds, dispatchNotification, buildNotificationPayload, format
 import { recordPipedInput } from '../core/piped-input.js';
 import { matchT3Colors, readT3Instances } from '../core/t3colors.js';
 import { CLIENTS as MCP_CLIENTS, activeServers, loadServers, saveServers, addServer, removeServer, resolveServerByName, registerServer, registerAndConfirm, unregisterServer, disableServer, enableServer, registrationMatrix, registeredNames, clientAvailable, syncClientAccountMirrors, parseMcpAddArgs, supportsClient, unreadableConfigLines, withUnknownTools } from '../core/mcp.js';
+import { EXPOSURE_MODES, WORKER_MODES, createMcpHub, getServerHubPolicy, loadMcpHubState, mcpHubServerDetails, updateServerHubPolicy } from '../core/mcp-hub.js';
+import { configureMcpServerOAuth, exportMcpServerPreset, importMcpServerPreset, publicMcpOAuthStatus, signInMcpServer } from '../core/mcp-oauth.js';
 import {
   customizationsSnapshot,
   loadMarketplaceCatalog,
@@ -1806,7 +1809,295 @@ async function main() {
         share();
         return;
       }
-      throw new Error(`unknown mcp subcommand: ${sub}. Use list|add|remove|register|unregister|disable|enable|sync`);
+      if (sub === 'policy') {
+        const name = args[1];
+        if (!name || name.startsWith('--')) {
+          throw new Error('usage: switchboard mcp policy <name> [--my-sessions on|off] [--exposure auto|direct|search] [--workers off|read-only|custom] [--enable-tool <tool>] [--disable-tool <tool>] [--allow-worker-tool <tool>] [--deny-worker-tool <tool>] [--json]');
+        }
+        const asJson = args.includes('--json');
+        let server;
+        try {
+          server = resolveServerByName(name, reg);
+        } catch {
+          const hubState = loadMcpHubState();
+          if (hubState.policies?.[name] || hubState.oauth?.[name]) {
+            server = { name, url: hubState.oauth?.[name]?.serverUrl ?? null };
+          } else {
+            throw new Error(`unknown MCP server: ${name}`);
+          }
+        }
+        let policy = getServerHubPolicy(loadMcpHubState(), server);
+        const patch = {};
+        const disabledSet = new Set(policy.disabledTools);
+        const workerSet = new Set(policy.workerAllowedTools);
+        let mutated = false;
+        const rest = args.slice(2);
+        for (let i = 0; i < rest.length; i += 1) {
+          const flag = rest[i];
+          if (flag === '--json') continue;
+          const val = rest[i + 1];
+          if (flag === '--my-sessions') {
+            if (!['on', 'off', 'true', 'false'].includes(String(val ?? '').toLowerCase())) {
+              throw new Error('--my-sessions expects on or off');
+            }
+            patch.enabled = ['on', 'true'].includes(String(val).toLowerCase());
+            mutated = true;
+            i += 1;
+          } else if (flag === '--exposure') {
+            if (!EXPOSURE_MODES.includes(val)) {
+              throw new Error(`--exposure expects one of: ${EXPOSURE_MODES.join(', ')}`);
+            }
+            patch.exposure = val;
+            mutated = true;
+            i += 1;
+          } else if (flag === '--workers') {
+            if (!WORKER_MODES.includes(val)) {
+              throw new Error(`--workers expects one of: ${WORKER_MODES.join(', ')}`);
+            }
+            patch.workerMode = val;
+            mutated = true;
+            i += 1;
+          } else if (flag === '--disable-tool' && val) {
+            disabledSet.add(val);
+            patch.disabledTools = [...disabledSet];
+            mutated = true;
+            i += 1;
+          } else if (flag === '--enable-tool' && val) {
+            disabledSet.delete(val);
+            patch.disabledTools = [...disabledSet];
+            mutated = true;
+            i += 1;
+          } else if (flag === '--allow-worker-tool' && val) {
+            workerSet.add(val);
+            patch.workerAllowedTools = [...workerSet];
+            mutated = true;
+            i += 1;
+          } else if (flag === '--deny-worker-tool' && val) {
+            workerSet.delete(val);
+            patch.workerAllowedTools = [...workerSet];
+            mutated = true;
+            i += 1;
+          } else {
+            throw new Error(`unknown mcp policy flag: ${flag}`);
+          }
+        }
+        if (mutated) {
+          policy = updateServerHubPolicy(server.name, patch, { server });
+        }
+        if (asJson) {
+          out(JSON.stringify({ name: server.name, policy }, null, 2));
+          return;
+        }
+        out(`MCP policy for ${server.name}:`);
+        out(`  My sessions: ${policy.enabled ? 'on' : 'off'}`);
+        out(`  Tool loading: ${policy.exposure}`);
+        out(`  Lend to workers: ${policy.localHostOnly ? 'off (local-host only)' : policy.workerMode}`);
+        out(`  Disabled tools: ${policy.disabledTools.length ? policy.disabledTools.join(', ') : 'none'}`);
+        out(`  Worker allowed tools: ${policy.workerAllowedTools.length ? policy.workerAllowedTools.join(', ') : 'none'}`);
+        return;
+      }
+      if (sub === 'oauth') {
+        const name = args[1];
+        if (!name || name.startsWith('--')) {
+          throw new Error('usage: switchboard mcp oauth <name> [--client-id <id|none>] [--client-secret <secret|none>] [--scopes <s1,s2|none>] [--redirect-uri <uri|none>] [--json]');
+        }
+        const asJson = args.includes('--json');
+        let server;
+        try {
+          server = resolveServerByName(name, reg);
+        } catch {
+          const hubState = loadMcpHubState();
+          if (hubState.oauth?.[name]) {
+            server = { name, url: hubState.oauth[name].serverUrl ?? null };
+          } else {
+            throw new Error(`unknown MCP server: ${name}`);
+          }
+        }
+        const creds = {};
+        let mutated = false;
+        const rest = args.slice(2);
+        for (let i = 0; i < rest.length; i += 1) {
+          const flag = rest[i];
+          if (flag === '--json') continue;
+          const val = rest[i + 1];
+          if (flag === '--client-id' && val !== undefined) {
+            creds.clientId = val === 'none' ? null : val;
+            mutated = true;
+            i += 1;
+          } else if (flag === '--client-secret' && val !== undefined) {
+            creds.clientSecret = val === 'none' ? null : val;
+            mutated = true;
+            i += 1;
+          } else if (flag === '--scopes' && val !== undefined) {
+            creds.scopes = val === 'none' ? [] : val;
+            mutated = true;
+            i += 1;
+          } else if (flag === '--redirect-uri' && val !== undefined) {
+            creds.redirectUri = val === 'none' ? null : val;
+            mutated = true;
+            i += 1;
+          } else {
+            throw new Error(`unknown mcp oauth flag: ${flag}`);
+          }
+        }
+        const oauth = mutated
+          ? configureMcpServerOAuth(server.name, { ...creds, serverUrl: server.url || null })
+          : publicMcpOAuthStatus(loadMcpHubState().oauth?.[server.name]);
+        if (asJson) {
+          out(JSON.stringify({ name: server.name, url: server.url ?? null, oauth }, null, 2));
+          return;
+        }
+        const stateText = oauth.signedIn ? 'signed in' : oauth.needsSignIn ? 'needs sign-in' : 'not signed in';
+        out(`MCP OAuth for ${server.name}: ${stateText}${oauth.hasCustomClient ? ' (custom OAuth app saved)' : ''}`);
+        if (oauth.scopes?.length) out(`  Scopes: ${oauth.scopes.join(', ')}`);
+        if (oauth.redirectUri) out(`  Redirect URI: ${oauth.redirectUri}`);
+        return;
+      }
+      if (sub === 'sign-in') {
+        const name = args[1];
+        if (!name || name.startsWith('--')) {
+          throw new Error('usage: switchboard mcp sign-in <name> [--client-id <id>] [--client-secret <secret>] [--scopes <s1,s2>] [--redirect-uri <uri>] [--no-open] [--json]');
+        }
+        const asJson = args.includes('--json');
+        const noOpen = args.includes('--no-open');
+        const tell = asJson ? (msg) => process.stderr.write(msg + '\n') : out;
+        const server = resolveServerByName(name, reg);
+        if (!server.url) {
+          throw new Error(`MCP server "${server.name}" does not have an https URL to sign in to`);
+        }
+        let clientId;
+        let clientSecret;
+        let scopes;
+        let redirectUri;
+        const rest = args.slice(2);
+        for (let i = 0; i < rest.length; i += 1) {
+          const flag = rest[i];
+          if (flag === '--json' || flag === '--no-open') continue;
+          const val = rest[i + 1];
+          if (flag === '--client-id' && val !== undefined) { clientId = val; i += 1; }
+          else if (flag === '--client-secret' && val !== undefined) { clientSecret = val; i += 1; }
+          else if (flag === '--scopes' && val !== undefined) { scopes = val; i += 1; }
+          else if (flag === '--redirect-uri' && val !== undefined) { redirectUri = val; i += 1; }
+          else throw new Error(`unknown mcp sign-in flag: ${flag}`);
+        }
+        const openExternalUrl = (url) => {
+          if (!/^https:\/\//i.test(url)) return;
+          if (process.platform === 'win32') {
+            spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+          } else if (process.platform === 'darwin') {
+            spawn('open', [url], { detached: true, stdio: 'ignore' }).unref();
+          } else {
+            spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+          }
+        };
+        const res = await signInMcpServer({
+          serverName: server.name,
+          serverUrl: server.url,
+          clientId,
+          clientSecret,
+          scopes,
+          redirectUri,
+          openBrowser: (url) => {
+            tell(`Finish signing in to ${server.name} in your browser:\n  ${url}`);
+            if (!noOpen) openExternalUrl(url);
+          },
+        });
+        if (asJson) {
+          out(JSON.stringify({ ok: res.ok, serverName: res.serverName, status: res.status }, null, 2));
+          return;
+        }
+        out(`Signed in to MCP server ${res.serverName}.`);
+        return;
+      }
+      if (sub === 'preset') {
+        const action = args[1];
+        const target = args[2];
+        const asJson = args.includes('--json');
+        if (action === 'export') {
+          if (!target || target.startsWith('--')) throw new Error('usage: switchboard mcp preset export <name>');
+          const exported = exportMcpServerPreset(target);
+          out(exported.json);
+          return;
+        }
+        if (action === 'import') {
+          if (!target || target.startsWith('--')) throw new Error('usage: switchboard mcp preset import <json-or-file> [--json]');
+          const raw = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : target;
+          const imported = importMcpServerPreset(raw);
+          if (asJson) {
+            out(JSON.stringify(imported, null, 2));
+            return;
+          }
+          out(`Imported MCP preset for ${imported.name} (${imported.url}). Run: switchboard mcp sign-in ${imported.name}`);
+          return;
+        }
+        throw new Error('usage: switchboard mcp preset <export|import> <name|json-or-file> [--json]');
+      }
+      if (sub === 'tools') {
+        const asJson = args.includes('--json');
+        const asWorker = args.includes('--worker');
+        const callerKind = asWorker ? 'worker' : 'owner';
+        let searchQuery = null;
+        let serverName = null;
+        const rest = args.slice(1);
+        for (let i = 0; i < rest.length; i += 1) {
+          const a = rest[i];
+          if (a === '--json' || a === '--worker') continue;
+          if (a === '--search' && rest[i + 1] !== undefined) {
+            searchQuery = rest[i + 1];
+            i += 1;
+          } else if (!a.startsWith('--') && !serverName) {
+            serverName = a;
+          } else {
+            throw new Error(`unknown mcp tools argument: ${a}`);
+          }
+        }
+        const hub = createMcpHub();
+        try {
+          if (searchQuery !== null) {
+            const found = await hub.searchTools({ query: searchQuery, server: serverName || '', callerKind });
+            const textBlock = Array.isArray(found?.content) ? found.content[0]?.text : null;
+            const payload = textBlock ? JSON.parse(textBlock) : { servers: [], totalMatches: 0, tools: [] };
+            if (asJson) {
+              out(JSON.stringify(payload, null, 2));
+              return;
+            }
+            for (const s of payload.servers ?? []) {
+              out(`Server ${s.server}: ${s.availableToolCount} permitted tools (${s.exposure})`);
+            }
+            for (const t of payload.tools ?? []) {
+              out(`  ${t.namespacedName}: ${t.description || ''}`);
+            }
+            return;
+          }
+          if (serverName) {
+            const detail = await mcpHubServerDetails(serverName, { mcpHub: hub, live: true });
+            if (asJson) {
+              out(JSON.stringify(detail, null, 2));
+              return;
+            }
+            out(`Tools on ${detail.name} (${detail.tools.length}):`);
+            for (const t of detail.tools) {
+              const mark = (asWorker ? t.enabledForWorkers : t.enabledForOwner) ? 'on ' : 'off';
+              const ro = t.readOnly ? ' [read-only]' : '';
+              out(`  [${mark}] ${t.name}${ro}${t.description ? ` - ${t.description}` : ''}`);
+            }
+            return;
+          }
+          const listed = await hub.listTools({ callerKind });
+          if (asJson) {
+            out(JSON.stringify(listed, null, 2));
+            return;
+          }
+          out(`Exposed MCP tools (${listed.tools.length}, caller=${callerKind}):`);
+          for (const t of listed.tools) {
+            out(`  ${t.name}${t.description ? ` - ${t.description.slice(0, 90)}` : ''}`);
+          }
+          return;
+        } finally {
+          await hub.close();
+        }
+      }
+      throw new Error(`unknown mcp subcommand: ${sub}. Use list|add|remove|register|unregister|disable|enable|sync|policy|oauth|sign-in|preset|tools`);
     }
     case 'customizations':
     case 'skills':
@@ -2465,9 +2756,12 @@ async function main() {
       out('  keys [list|create|update|revoke]   manage client keys (sb-key-...) for the gateway');
       out('  watch [--once] [--interval <minutes>] [--mode notify|auto] [--json]   the quota watch, without the tray');
       out('  notify [--webhook <url>] [--command <cmd>] [--threshold <w=pct>] [--test] [--json]   manage notification hooks');
-      out('  mcp [list|add|remove|register|unregister|disable|enable|sync]   manage MCP servers across clients and accounts');
+      out('  mcp [list|add|remove|register|unregister|disable|enable|sync|policy|oauth|sign-in|preset|tools]   manage MCP servers, OAuth 2.1 sign-ins, presets and worker lending');
       out('    mcp add <name> <https url>  |  mcp add <name> [-e KEY=VALUE ...] --stdio <command> [args...]');
       out('    mcp register <name> [client|all]   mcp unregister <name> [client|all]   mcp disable|enable <name>');
+      out('    mcp sign-in <name> [--client-id <id>] [--client-secret <secret>]   mcp preset export <name> | import <json-or-file>');
+      out('    mcp policy <name> [--my-sessions on|off] [--exposure auto|direct|search] [--workers off|read-only|custom]');
+      out('    mcp tools [name] [--worker] [--search <query>] [--json]');
       out('  customizations [list|marketplace|install|enable-skill|disable-skill]   manage plugins, skills, rules, agents & MCPs');
       out('  skills sync [--dry-run] [--json]   copy the skills in the shared AI folder\'s skills folder into every tool and account');
       out('  rules [status|sources <file> [file ...]|sources --clear|sync] [--dry-run] [--json]   build every tool\'s global rules file from one list of files');

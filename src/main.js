@@ -31,6 +31,8 @@ import { terminalRows, terminalChips } from '../core/terminals.js';
 import { matchT3Colors, readT3Instances } from '../core/t3colors.js';
 import { checkAppUpdate, downloadUpdate, validRepoSlug } from '../core/updatecheck.js';
 import { CLIENTS as MCP_CLIENTS, activeServers, browseServers, resolveServerByName, searchCatalog, categoriesOf, loadServers, saveServers, addServer, removeServer, registerServer, unregisterServer, listRegistered, clientAvailable, registrationMatrix, disableServer, enableServer, syncClientAccountMirrors, listServerTools, registerAndConfirm, addServerToTools, mcpWindowState, mcpBrowseState, mcpNeeds, mcpFilesStamp } from '../core/mcp.js';
+import { mcpHubServerDetails, updateServerHubPolicy } from '../core/mcp-hub.js';
+import { configureMcpServerOAuth, exportMcpServerPreset, importMcpServerPreset, signInMcpServer } from '../core/mcp-oauth.js';
 import {
   MARKETPLACE_SOURCES,
   customizationsSnapshot,
@@ -2709,6 +2711,64 @@ ipcMain.handle('sb:mcpDisable', (_e, name) => disableServer(name));
 ipcMain.handle('sb:mcpEnable', (_e, name) => enableServer(name));
 
 ipcMain.handle('sb:mcpServerTools', (_e, name) => listServerTools(name));
+
+function afterMcpHubChange(serverName = null) {
+  gatewayServer.mcpHub.invalidateCache(serverName);
+  attention.recheckSoon();
+}
+
+ipcMain.handle('sb:mcpHubDetails', (_e, name, opts = {}) => mcpHubServerDetails(name, {
+  mcpHub: gatewayServer.mcpHub,
+  live: Boolean(opts?.live),
+}));
+
+ipcMain.handle('sb:mcpHubSetPolicy', (_e, name, patch = {}) => {
+  const server = resolveServer(name);
+  const policy = updateServerHubPolicy(server.name, patch, { server });
+  afterMcpHubChange(server.name);
+  return { ok: true, policy };
+});
+
+ipcMain.handle('sb:mcpOAuthSave', (_e, name, creds = {}) => {
+  const server = resolveServer(name);
+  const oauth = configureMcpServerOAuth(server.name, {
+    ...creds,
+    serverUrl: server.url || null,
+  });
+  afterMcpHubChange(server.name);
+  return { ok: true, oauth };
+});
+
+ipcMain.handle('sb:mcpOAuthSignIn', async (_e, name, opts = {}) => {
+  const server = resolveServer(name);
+  const res = await signInMcpServer({
+    serverName: server.name,
+    serverUrl: server.url,
+    clientId: opts?.clientId,
+    clientSecret: opts?.clientSecret,
+    scopes: opts?.scopes,
+    redirectUri: opts?.redirectUri,
+    openBrowser: (url) => shell.openExternal(url),
+  });
+  afterMcpHubChange(server.name);
+  return res;
+});
+
+ipcMain.handle('sb:mcpPresetCopy', (_e, name) => {
+  const exported = exportMcpServerPreset(String(name ?? ''));
+  clipboard.writeText(exported.json);
+  return {
+    ok: true,
+    name: exported.preset.name,
+    hasCustomClient: Boolean(exported.preset.oauth),
+  };
+});
+
+ipcMain.handle('sb:mcpPresetImport', (_e, jsonText) => {
+  const imported = importMcpServerPreset(String(jsonText ?? ''));
+  afterMcpHubChange(imported.name);
+  return imported;
+});
 
 /**
  * Customizations control plane: Plugins, Skills, Global Rules, Custom Agents, and

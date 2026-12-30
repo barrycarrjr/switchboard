@@ -378,3 +378,245 @@ test('Choose tools ticks every tool that can take the server, and greys one that
   claude.children[0].checked = false;
   assert.deepEqual(ticks.chosen(), [], 'unticking leaves nothing chosen');
 });
+
+// ---- MCP Hub detail controls, OAuth sign-in, worker lending, tool loading, and presets ----
+
+function loadHubUi(sbOverrides = {}) {
+  const calls = {
+    policies: [],
+    oauthSaves: [],
+    oauthSignIns: [],
+    presetCopies: [],
+    presetImports: [],
+    toasts: [],
+  };
+  const sb = {
+    mcpHubSetPolicy: async (name, patch) => {
+      calls.policies.push([name, patch]);
+      return { ok: true, policy: patch };
+    },
+    mcpOAuthSave: async (name, creds) => {
+      calls.oauthSaves.push([name, creds]);
+      return { ok: true };
+    },
+    mcpOAuthSignIn: async (name, opts) => {
+      calls.oauthSignIns.push([name, opts]);
+      return { ok: true, serverName: name };
+    },
+    mcpPresetCopy: async (name) => {
+      calls.presetCopies.push(name);
+      return { ok: true, name };
+    },
+    mcpPresetImport: async (raw) => {
+      calls.presetImports.push(raw);
+      return { ok: true, name: 'team-slack', label: 'Team Slack' };
+    },
+    ...sbOverrides,
+  };
+  const toast = (msg, tone = '') => { calls.toasts.push([msg, tone]); };
+  const { document } = makeDom();
+  const names = [
+    'MARK',
+    'CARD_CHEVRON',
+    'foldToggle',
+    'fieldBox',
+    'addonsInput',
+    'mcpError',
+    'mcpHubControlsSection',
+    'mcpPresetImportBox',
+  ];
+  const src = [
+    lift('el'),
+    lift('esc'),
+    ...names.map(lift),
+    'return { mcpHubControlsSection, mcpPresetImportBox };',
+  ].join('\n');
+  const ui = new Function('document', 'sb', 'toast', src)(document, sb, toast);
+  return { ...ui, calls };
+}
+
+const treeText = (node) => [
+  node.innerHTML || node.textContent || '',
+  ...((node.children || []).map(treeText)),
+].join(' ');
+
+test('mcpHubControlsSection renders Sign in, Client ID and Client Secret inputs, Copy Preset, My sessions, Lend to workers, Tool loading, and per-action checkboxes', async () => {
+  const { mcpHubControlsSection, calls } = loadHubUi();
+  const server = { name: 'slack', label: 'Slack', url: 'https://mcp.slack.com/mcp' };
+  const detail = {
+    policy: {
+      enabled: true,
+      exposure: 'auto',
+      disabledTools: ['slack_send_message'],
+      workerMode: 'custom',
+      workerAllowedTools: ['slack_read_canvas_comments'],
+      localHostOnly: false,
+    },
+    oauth: {
+      configured: false,
+      signedIn: false,
+      needsSignIn: false,
+      hasCustomClient: false,
+    },
+    tools: [
+      { name: 'slack_read_canvas_comments', description: 'Read canvas comment threads', readOnly: true },
+      { name: 'slack_send_message', description: 'Post a live message', readOnly: false },
+    ],
+  };
+
+  let changedCount = 0;
+  const section = mcpHubControlsSection(server, detail, () => { changedCount += 1; });
+  const words = treeText(section);
+  assert.ok(words.includes('Client ID (optional)'));
+  assert.ok(words.includes('Client Secret (optional)'));
+  assert.ok(words.includes('My sessions'));
+  assert.ok(words.includes('Lend to workers'));
+  assert.ok(words.includes('Tool loading'));
+  assert.ok(words.includes('Actions in My sessions (2)'));
+  assert.ok(words.includes('Allowed on workers (1 of 2)'));
+  assert.ok(words.includes('slack_read_canvas_comments (read-only)'));
+
+  const buttons = findAll(section, (n) => n.tag === 'button');
+  assert.ok(!buttons.some((b) => /primary/.test(b.className)), 'no primary blue button inside detail controls');
+
+  const inputs = findAll(section, (n) => n.tag === 'input');
+  const clientIdIn = inputs.find((i) => i.placeholder === 'Optional app ID');
+  const clientSecretIn = inputs.find((i) => i.placeholder === 'Optional app secret');
+  assert.ok(clientIdIn && clientSecretIn);
+  assert.equal(clientSecretIn.type, 'password');
+
+  clientIdIn.value = 'app-client-123';
+  clientSecretIn.value = 'app-secret-456';
+  const signInBtn = buttons.find((b) => b.innerHTML === 'Sign in');
+  assert.ok(signInBtn);
+  await signInBtn.handlers.click[0]();
+  assert.deepEqual(calls.oauthSignIns, [['slack', { clientId: 'app-client-123', clientSecret: 'app-secret-456' }]]);
+  assert.equal(changedCount, 1);
+
+  clientIdIn.value = 'saved-id';
+  clientSecretIn.value = 'saved-secret';
+  const saveBtn = buttons.find((b) => b.innerHTML === 'Save credentials');
+  await saveBtn.handlers.click[0]();
+  assert.deepEqual(calls.oauthSaves, [['slack', { clientId: 'saved-id', clientSecret: 'saved-secret' }]]);
+
+  const copyBtn = buttons.find((b) => b.innerHTML === 'Copy Preset');
+  await copyBtn.handlers.click[0]();
+  assert.deepEqual(calls.presetCopies, ['slack']);
+
+  // Toggle My sessions switch
+  const mySwitch = inputs.find((i) => i.attrs.role === 'switch');
+  assert.equal(mySwitch.checked, true);
+  mySwitch.checked = false;
+  await mySwitch.handlers.change[0]();
+  assert.deepEqual(calls.policies[0], ['slack', { enabled: false }]);
+
+  // Switch Lend to workers to Read-only and Tool loading to On-demand search
+  const readOnlyBtn = buttons.find((b) => b.innerHTML === 'Read-only');
+  await readOnlyBtn.handlers.click[0]();
+  assert.deepEqual(calls.policies[1], ['slack', { workerMode: 'read-only' }]);
+
+  const searchModeBtn = buttons.find((b) => b.innerHTML === 'On-demand search');
+  await searchModeBtn.handlers.click[0]();
+  assert.deepEqual(calls.policies[2], ['slack', { exposure: 'search' }]);
+
+  // Per-tool checkboxes: first two checkboxes after the switch are Actions in My sessions, next two are Allowed on workers
+  const checkboxes = inputs.filter((i) => i.type === 'checkbox' && i.attrs.role !== 'switch');
+  assert.equal(checkboxes.length, 4);
+  assert.equal(checkboxes[0].checked, true, 'slack_read_canvas_comments enabled in My sessions');
+  assert.equal(checkboxes[1].checked, false, 'slack_send_message disabled in My sessions');
+  checkboxes[1].checked = true;
+  await checkboxes[1].handlers.change[0]();
+  assert.deepEqual(calls.policies[3], ['slack', { disabledTools: [] }]);
+
+  assert.equal(checkboxes[2].checked, true, 'slack_read_canvas_comments allowed on workers');
+  assert.equal(checkboxes[3].checked, false, 'slack_send_message not allowed on workers');
+  checkboxes[3].checked = true;
+  await checkboxes[3].handlers.change[0]();
+  assert.deepEqual(calls.policies[4], ['slack', { workerAllowedTools: ['slack_read_canvas_comments', 'slack_send_message'] }]);
+});
+
+test('mcpHubControlsSection offers Re-sign in when already signed in, and locks worker lending to Off for localHostOnly servers', () => {
+  const { mcpHubControlsSection } = loadHubUi();
+  const signedInSection = mcpHubControlsSection(
+    { name: 'sentry', url: 'https://mcp.sentry.dev/mcp' },
+    {
+      policy: { enabled: true, exposure: 'direct', disabledTools: [], workerMode: 'read-only', workerAllowedTools: [], localHostOnly: false },
+      oauth: { configured: true, signedIn: true, needsSignIn: false, hasCustomClient: true },
+      tools: [],
+    },
+    () => {},
+  );
+  const signedBtns = findAll(signedInSection, (n) => n.tag === 'button');
+  assert.ok(signedBtns.some((b) => b.innerHTML === 'Re-sign in'));
+  assert.ok(treeText(signedInSection).includes('Custom OAuth app saved'));
+
+  const localOnlySection = mcpHubControlsSection(
+    { name: 'phpstorm', url: 'http://127.0.0.1:64410/stream' },
+    {
+      policy: { enabled: true, exposure: 'auto', disabledTools: [], workerMode: 'off', workerAllowedTools: [], localHostOnly: true },
+      oauth: { configured: false, signedIn: false, needsSignIn: false, hasCustomClient: false },
+      tools: [],
+    },
+    () => {},
+  );
+  const localBtns = findAll(localOnlySection, (n) => n.tag === 'button');
+  assert.ok(!localBtns.some((b) => b.innerHTML === 'Sign in' || b.innerHTML === 'Copy Preset'), 'local loopback servers have no OAuth or preset block');
+  assert.equal(localBtns.find((b) => b.innerHTML === 'Read-only').disabled, true);
+  assert.equal(localBtns.find((b) => b.innerHTML === 'Custom').disabled, true);
+  assert.ok(treeText(localOnlySection).includes('Runs only on this computer'));
+});
+
+test('mcpPresetImportBox folds open and imports a pasted team preset JSON string', async () => {
+  const { mcpPresetImportBox, calls } = loadHubUi();
+  let importedCount = 0;
+  const box = mcpPresetImportBox(() => { importedCount += 1; });
+  const buttons = findAll(box, (n) => n.tag === 'button');
+  const foldBtn = buttons.find((b) => b.className === 'fold');
+  const importBtn = buttons.find((b) => b.innerHTML === 'Import');
+  assert.ok(foldBtn && importBtn);
+  assert.equal(box.children[1].hidden, true);
+
+  foldBtn.handlers.click[0]();
+  assert.equal(box.children[1].hidden, false);
+
+  const input = findAll(box, (n) => n.tag === 'input')[0];
+  input.value = ' {"name":"team-slack","url":"https://mcp.slack.com/mcp"} ';
+  await importBtn.handlers.click[0]();
+  assert.deepEqual(calls.presetImports, ['{"name":"team-slack","url":"https://mcp.slack.com/mcp"}']);
+  assert.equal(importedCount, 1);
+  assert.equal(box.children[1].hidden, true, 'folds back up after import');
+});
+
+test('mcpRow displays hub OAuth and worker lending status and offers an outlined Re-sign in button when needed', async () => {
+  const { document } = makeDom();
+  let reSigned = 0;
+  const sb = { mcpOAuthSignIn: async () => { reSigned += 1; return { ok: true }; } };
+  const src = [
+    lift('el'),
+    lift('esc'),
+    ...rowParts.map(lift),
+    'return { mcpRow };',
+  ].join('\n');
+  const { mcpRow } = new Function('document', 'sb', 'toast', src)(document, sb, () => {});
+
+  const row = mcpRow(withRow({
+    name: 'slack',
+    label: 'Slack',
+    url: 'https://mcp.slack.com/mcp',
+    addable: true,
+    state: { claude: 'ready', codex: 'ready' },
+    hub: {
+      policy: { enabled: true, exposure: 'search', disabledTools: [], workerMode: 'read-only', workerAllowedTools: [], localHostOnly: false },
+      oauth: { configured: true, signedIn: false, needsSignIn: true, hasCustomClient: true },
+    },
+  }), CLIENTS, () => {});
+
+  const { text, buttons } = readRow(row);
+  assert.ok(text.includes('Needs sign-in'));
+  assert.ok(text.includes('Workers: read-only'));
+  const resignBtn = buttons.find((b) => b.innerHTML === 'Re-sign in');
+  assert.ok(resignBtn, 'Re-sign in button is offered on the row');
+  assert.equal(resignBtn.className, 'btn', 'outlined, never primary blue on a row');
+  await resignBtn.handlers.click[0]();
+  assert.equal(reSigned, 1);
+});

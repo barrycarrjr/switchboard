@@ -24,6 +24,11 @@ export function mcpFile() {
   return path.join(dataDir(), 'mcp.json');
 }
 
+/** Per-server MCP relay policies, cached tool lists, and encrypted MCP OAuth tokens. */
+export function mcpHubFile() {
+  return path.join(dataDir(), 'mcp-hub.json');
+}
+
 /** Root directory for Switchboard-managed plugins, skills, rules, and custom agents. */
 export function customizationsDir() {
   return path.join(dataDir(), 'customizations');

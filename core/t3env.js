@@ -499,6 +499,8 @@ export function inspectScript({ brokerUrls = [], defaultRoutePort = null, codexH
     'command -v curl >/dev/null 2>&1 && emit curl yes || emit curl no',
     'p="$HOME/.local/bin/switchboard-lease"',
     'if [ -L "$p" ]; then emit lease "symlink:$(readlink -f "$p")"; elif [ -f "$p" ]; then emit lease "file:$(sha256sum "$p" | cut -d" " -f1)"; else emit lease missing; fi',
+    'mp="$HOME/.local/bin/switchboard-mcp.mjs"',
+    'if [ -L "$mp" ]; then emit mcpforwarder "symlink:$(readlink -f "$mp")"; elif [ -f "$mp" ]; then emit mcpforwarder "file:$(sha256sum "$mp" | cut -d" " -f1)"; else emit mcpforwarder missing; fi',
     'kf="$HOME/.config/switchboard/client-key"',
     'gw="$(ip route 2>/dev/null | awk \'/default/ {print $3; exit}\')"',
     // The key's hash, never the key, so a key that is kept can be matched to the stored key it is.
@@ -633,6 +635,7 @@ export function parseInspect(text) {
     json: raw.json,
     curl: raw.curl === 'yes',
     lease: raw.lease,
+    mcpForwarder: raw.mcpforwarder ?? 'missing',
     key: raw.key,
     keySha: /^[0-9a-f]{64}$/.test(raw.keysha ?? '') ? raw.keysha : null,
     broker: answered,
@@ -745,11 +748,314 @@ export function parseLendOutput(text) {
   return { done: raw.done === '1', error: raw.error ?? null, codex: split(raw.codexlend), antigravity: split(raw.aglend) };
 }
 
+function posixMcpClientSyncNodeCode(spec) {
+  const cfgJson = JSON.stringify({
+    codexHomes: spec.codexHomes ?? [],
+    antigravityProfiles: spec.antigravityProfiles ?? [],
+    antigravityEnabled: Boolean(spec.antigravityEnabled),
+    backupSuffix: spec.backupSuffix || 'bak',
+  });
+  return `
+const fs = require('node:fs');
+const path = require('node:path');
+const home = process.env.HOME;
+if (!home) { console.log('0 0'); process.exit(0); }
+const cfg = ${cfgJson};
+const forwarder = path.join(home, '.local', 'bin', 'switchboard-mcp.mjs');
+let updated = 0;
+let repaired = 0;
+
+function writeWithBackup(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (fs.existsSync(file)) {
+    const bak = file + '.' + cfg.backupSuffix;
+    try { fs.copyFileSync(file, bak); } catch {}
+    try {
+      const base = path.basename(file) + '.bak-';
+      const old = fs.readdirSync(path.dirname(file)).filter((n) => n.startsWith(base)).sort().slice(0, -3);
+      for (const n of old) { try { fs.unlinkSync(path.join(path.dirname(file), n)); } catch {} }
+    } catch {}
+  }
+  const tmp = file + '.tmp-' + process.pid;
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
+}
+
+function upsertJson(file, rootKey, entry, repairEmpty) {
+  let raw = '';
+  if (fs.existsSync(file)) {
+    const st = fs.statSync(file);
+    if (!st.isFile()) return;
+    raw = fs.readFileSync(file, 'utf8');
+    if ((st.size === 0 || !raw.trim()) && repairEmpty) {
+      writeWithBackup(file, JSON.stringify({ [rootKey]: {} }, null, 2) + '\\n');
+      raw = fs.readFileSync(file, 'utf8');
+      repaired += 1;
+    } else if (!raw.trim()) {
+      return;
+    }
+  }
+  let doc = {};
+  if (raw.trim()) {
+    try { doc = JSON.parse(raw); } catch { return; }
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return;
+  }
+  const map = doc[rootKey];
+  if (map !== undefined && (!map || typeof map !== 'object' || Array.isArray(map))) return;
+  const cur = map && map.switchboard;
+  if (cur && JSON.stringify(cur) === JSON.stringify(entry)) return;
+  const next = { ...doc, [rootKey]: { ...(map || {}), switchboard: entry } };
+  writeWithBackup(file, JSON.stringify(next, null, 2) + '\\n');
+  updated += 1;
+}
+
+function upsertToml(file) {
+  let raw = '';
+  if (fs.existsSync(file)) {
+    const st = fs.statSync(file);
+    if (!st.isFile()) return;
+    raw = fs.readFileSync(file, 'utf8');
+  }
+  const block = '[mcp_servers.switchboard]\\ncommand = "node"\\nargs = [' + JSON.stringify(forwarder) + ']\\n';
+  const lines = raw.split(/\\r?\\n/);
+  const kept = [];
+  const existing = [];
+  let mine = false;
+  for (const line of lines) {
+    const h = line.match(/^\\s*\\[(.+)\\]\\s*$/);
+    if (h) {
+      const m = h[1].trim().match(/^mcp_servers\\.(.+)$/);
+      const seg = m ? m[1].trim().replace(/^["']|["']$/g, '').split('.')[0] : '';
+      mine = seg === 'switchboard';
+    }
+    if (mine) existing.push(line);
+    else kept.push(line);
+  }
+  while (existing.length && !existing[existing.length - 1].trim()) existing.pop();
+  if (existing.length && (existing.join('\\n') + '\\n') === block) return;
+  const body = kept.join('\\n').replace(/\\n{3,}/g, '\\n\\n').replace(/\\s+$/, '');
+  const next = (body ? body + '\\n\\n' : '') + block;
+  writeWithBackup(file, next);
+  updated += 1;
+}
+
+const uniq = (arr) => [...new Set(arr)];
+
+// 1. Claude homes
+const claudeFiles = [path.join(home, '.claude.json')];
+try {
+  for (const d of fs.readdirSync(home, { withFileTypes: true })) {
+    if (d.isDirectory() && d.name.startsWith('.claude')) {
+      claudeFiles.push(path.join(home, d.name, '.claude.json'));
+    }
+  }
+} catch {}
+for (const f of uniq(claudeFiles)) {
+  upsertJson(f, 'mcpServers', { type: 'stdio', command: 'node', args: [forwarder] }, false);
+}
+
+// 2. Codex homes
+const codexFiles = [];
+if (fs.existsSync(path.join(home, '.codex')) || cfg.codexHomes.includes('.codex')) {
+  codexFiles.push(path.join(home, '.codex', 'config.toml'));
+}
+for (const rel of cfg.codexHomes) {
+  if (/^\\.codex(-t3\\/[a-z0-9_]+)?$/.test(rel)) codexFiles.push(path.join(home, rel, 'config.toml'));
+}
+try {
+  for (const d of fs.readdirSync(path.join(home, '.codex-t3'), { withFileTypes: true })) {
+    if (d.isDirectory()) codexFiles.push(path.join(home, '.codex-t3', d.name, 'config.toml'));
+  }
+} catch {}
+for (const f of uniq(codexFiles)) upsertToml(f);
+
+// 3. Antigravity
+const agRoot = home + '/.t3/userdata/providers/antigravity';
+const agProfs = new Set(cfg.antigravityProfiles);
+try {
+  for (const d of fs.readdirSync(agRoot, { withFileTypes: true })) {
+    if (d.isDirectory()) agProfs.add(d.name);
+  }
+} catch {}
+const agFiles = [];
+if (cfg.antigravityEnabled || agProfs.size > 0 || fs.existsSync(path.join(home, '.gemini'))) {
+  agFiles.push(path.join(home, '.gemini', 'config', 'mcp_config.json'));
+}
+if (fs.existsSync(path.join(home, '.gemini', 'antigravity-ide'))) {
+  agFiles.push(path.join(home, '.gemini', 'antigravity-ide', 'mcp_config.json'));
+}
+for (const p of agProfs) agFiles.push(path.join(agRoot, p, 'config', 'mcp_config.json'));
+for (const f of uniq(agFiles)) {
+  upsertJson(f, 'mcpServers', { command: 'node', args: [forwarder], disabled: false }, true);
+}
+
+// 4. Junie and VS Code where installed
+if (fs.existsSync(path.join(home, '.junie'))) {
+  upsertJson(path.join(home, '.junie', 'mcp', 'mcp.json'), 'mcpServers', { command: 'node', args: [forwarder] }, false);
+}
+for (const codeDir of [path.join(home, '.config', 'Code'), path.join(home, 'Library', 'Application Support', 'Code')]) {
+  if (fs.existsSync(codeDir)) {
+    upsertJson(path.join(codeDir, 'User', 'mcp.json'), 'servers', { type: 'stdio', command: 'node', args: [forwarder] }, false);
+  }
+}
+
+console.log(updated + ' ' + repaired);
+`.trim();
+}
+
+function posixMcpClientSyncPythonCode(spec) {
+  const cfgJson = JSON.stringify({
+    codexHomes: spec.codexHomes ?? [],
+    antigravityProfiles: spec.antigravityProfiles ?? [],
+    antigravityEnabled: Boolean(spec.antigravityEnabled),
+    backupSuffix: spec.backupSuffix || 'bak',
+  });
+  return `
+import json, os, re, shutil
+home = os.environ.get('HOME', '')
+if not home:
+    print('0 0')
+    raise SystemExit(0)
+cfg = json.loads(${JSON.stringify(cfgJson)})
+forwarder = os.path.join(home, '.local', 'bin', 'switchboard-mcp.mjs')
+updated = 0
+repaired = 0
+
+def write_with_backup(file_path, text):
+    d = os.path.dirname(file_path)
+    os.makedirs(d, exist_ok=True)
+    if os.path.exists(file_path):
+        try: shutil.copy2(file_path, file_path + '.' + cfg['backupSuffix'])
+        except Exception: pass
+        try:
+            pref = os.path.basename(file_path) + '.bak-'
+            baks = sorted([n for n in os.listdir(d) if n.startswith(pref)])
+            for n in baks[:-3]:
+                try: os.unlink(os.path.join(d, n))
+                except Exception: pass
+        except Exception: pass
+    tmp = file_path + '.tmp-' + str(os.getpid())
+    with open(tmp, 'w', encoding='utf-8') as f:
+        f.write(text)
+    os.replace(tmp, file_path)
+
+def upsert_json(file_path, root_key, entry, repair_empty):
+    global updated, repaired
+    raw = ''
+    if os.path.exists(file_path):
+        if not os.path.isfile(file_path): return
+        with open(file_path, 'r', encoding='utf-8') as f:
+            raw = f.read()
+        if (os.path.getsize(file_path) == 0 or not raw.strip()) and repair_empty:
+            write_with_backup(file_path, json.dumps({root_key: {}}, indent=2) + '\\n')
+            with open(file_path, 'r', encoding='utf-8') as f:
+                raw = f.read()
+            repaired += 1
+        elif not raw.strip():
+            return
+    doc = {}
+    if raw.strip():
+        try: doc = json.loads(raw)
+        except Exception: return
+        if not isinstance(doc, dict): return
+    mp = doc.get(root_key)
+    if mp is not None and not isinstance(mp, dict): return
+    if isinstance(mp, dict) and mp.get('switchboard') == entry: return
+    nxt = dict(doc)
+    nxt_map = dict(mp or {})
+    nxt_map['switchboard'] = entry
+    nxt[root_key] = nxt_map
+    write_with_backup(file_path, json.dumps(nxt, indent=2) + '\\n')
+    updated += 1
+
+def upsert_toml(file_path):
+    global updated
+    raw = ''
+    if os.path.exists(file_path):
+        if not os.path.isfile(file_path): return
+        with open(file_path, 'r', encoding='utf-8') as f:
+            raw = f.read()
+    block = '[mcp_servers.switchboard]\\ncommand = "node"\\nargs = [' + json.dumps(forwarder) + ']\\n'
+    kept, existing, mine = [], [], False
+    for line in raw.splitlines():
+        m = re.match(r'^\\s*\\[(.+)\\]\\s*$', line)
+        if m:
+            tm = re.match(r'^mcp_servers\\.(.+)$', m.group(1).strip())
+            seg = tm.group(1).strip().strip('"\\\'').split('.')[0] if tm else ''
+            mine = (seg == 'switchboard')
+        if mine: existing.append(line)
+        else: kept.append(line)
+    while existing and not existing[-1].strip(): existing.pop()
+    if existing and ('\\n'.join(existing) + '\\n') == block: return
+    body = re.sub(r'\\n{3,}', '\\n\\n', '\\n'.join(kept)).rstrip()
+    nxt = (body + '\\n\\n' if body else '') + block
+    write_with_backup(file_path, nxt)
+    updated += 1
+
+def uniq(seq):
+    seen = set()
+    out = []
+    for x in seq:
+        if x not in seen:
+            seen.add(x)
+            out.append(x)
+    return out
+
+claude_files = [os.path.join(home, '.claude.json')]
+try:
+    for n in os.listdir(home):
+        p = os.path.join(home, n)
+        if n.startswith('.claude') and os.path.isdir(p):
+            claude_files.append(os.path.join(p, '.claude.json'))
+except Exception: pass
+for f in uniq(claude_files):
+    upsert_json(f, 'mcpServers', {'type': 'stdio', 'command': 'node', 'args': [forwarder]}, False)
+
+codex_files = []
+if os.path.isdir(os.path.join(home, '.codex')) or '.codex' in cfg['codexHomes']:
+    codex_files.append(os.path.join(home, '.codex', 'config.toml'))
+for rel in cfg['codexHomes']:
+    if re.match(r'^\\.codex(-t3/[a-z0-9_]+)?$', rel):
+        codex_files.append(os.path.join(home, rel, 'config.toml'))
+t3c = os.path.join(home, '.codex-t3')
+if os.path.isdir(t3c):
+    for n in os.listdir(t3c):
+        if os.path.isdir(os.path.join(t3c, n)):
+            codex_files.append(os.path.join(t3c, n, 'config.toml'))
+for f in uniq(codex_files): upsert_toml(f)
+
+ag_root = home + '/.t3/userdata/providers/antigravity'
+ag_profs = set(cfg['antigravityProfiles'])
+if os.path.isdir(ag_root):
+    for n in os.listdir(ag_root):
+        if os.path.isdir(os.path.join(ag_root, n)): ag_profs.add(n)
+ag_files = []
+if cfg['antigravityEnabled'] or ag_profs or os.path.isdir(os.path.join(home, '.gemini')):
+    ag_files.append(os.path.join(home, '.gemini', 'config', 'mcp_config.json'))
+if os.path.isdir(os.path.join(home, '.gemini', 'antigravity-ide')):
+    ag_files.append(os.path.join(home, '.gemini', 'antigravity-ide', 'mcp_config.json'))
+for p in sorted(ag_profs):
+    ag_files.append(os.path.join(ag_root, p, 'config', 'mcp_config.json'))
+for f in uniq(ag_files):
+    upsert_json(f, 'mcpServers', {'command': 'node', 'args': [forwarder], 'disabled': False}, True)
+
+if os.path.isdir(os.path.join(home, '.junie')):
+    upsert_json(os.path.join(home, '.junie', 'mcp', 'mcp.json'), 'mcpServers', {'command': 'node', 'args': [forwarder]}, False)
+for cd in [os.path.join(home, '.config', 'Code'), os.path.join(home, 'Library', 'Application Support', 'Code')]:
+    if os.path.isdir(cd):
+        upsert_json(os.path.join(cd, 'User', 'mcp.json'), 'servers', {'type': 'stdio', 'command': 'node', 'args': [forwarder]}, False)
+
+print(f'{updated} {repaired}')
+`.trim();
+}
+
 export function applyScript({
   key = null,
   brokerUrl = null,
   brokerPort = null,
   leaseScript = null,
+  mcpForwarderScript = null,
+  mcpClientSync = null,
   replaceSymlink = false,
   wrappers = [],
   settingsText = null,
@@ -775,6 +1081,23 @@ export function applyScript({
       'p="$bin/switchboard-lease"',
       `if [ -L "$p" ] && [ ${replaceSymlink ? 1 : 0} = 0 ]; then emit lease "symlink-kept $(readlink -f "$p")";`,
       `else [ -L "$p" ] && rm -f "$p"; put "$p" 755 ${shq(B64(leaseScript))}; emit lease written; fi`,
+    );
+  }
+  if (mcpForwarderScript) {
+    lines.push(
+      'mp="$bin/switchboard-mcp.mjs"',
+      `if [ -L "$mp" ] && [ ${replaceSymlink ? 1 : 0} = 0 ]; then emit mcpforwarder "symlink-kept $(readlink -f "$mp")";`,
+      `else [ -L "$mp" ] && rm -f "$mp"; put "$mp" 755 ${shq(B64(mcpForwarderScript))}; emit mcpforwarder written; fi`,
+    );
+  }
+  if (mcpClientSync) {
+    const jsB64 = B64(posixMcpClientSyncNodeCode(mcpClientSync));
+    const pyB64 = B64(posixMcpClientSyncPythonCode(mcpClientSync));
+    lines.push(
+      'mcpres=""',
+      `if node -e 0 >/dev/null 2>&1; then mcpres="$(printf '%s' ${shq(jsB64)} | base64 -d | node - </dev/null 2>/dev/null)";`,
+      `elif python3 -I -c 0 >/dev/null 2>&1; then mcpres="$(printf '%s' ${shq(pyB64)} | base64 -d | python3 -I - </dev/null 2>/dev/null)"; fi`,
+      '[ -n "$mcpres" ] && emit mcpsync "$mcpres"',
     );
   }
   for (const w of wrappers) {
@@ -1079,6 +1402,8 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
       .filter((w) => !refreshOnly || w.file in (inspected.wrapperTexts ?? {}))
       .map((w) => ({ ...w, backup: merged.adoptedFiles.includes(w.file) && wrapperAccountId(inspected.wrapperTexts[w.file]) !== null && inspected.wrapperTexts[w.file].trimEnd() !== w.text.trimEnd() }));
     const leaseCurrent = inspected.lease === `file:${sha256(deps.leaseScript)}`;
+    const mcpForwarderCurrent = !deps.mcpForwarderScript
+      || inspected.mcpForwarder === `file:${sha256(deps.mcpForwarderScript)}`;
     const settingsText = !refreshOnly && merged.changes.length ? `${JSON.stringify(merged.settings, null, 2)}\n` : null;
     const stamp = new Date(now).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
     const xdgOpen = target.kind === 'wsl' ? inspected.xdgOpen : null;
@@ -1087,6 +1412,15 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
     const xdgOpenOutdated = xdgOpen?.state === 'ours' && xdgOpen.sha !== sha256(WSL_XDG_OPEN_SCRIPT);
     const writeXdgOpen = xdgOpenOutdated || (!refreshOnly && wantAntigravity && xdgOpen?.state === 'none');
     const lend = refreshOnly ? null : lendPlan(inspected, merged.settings, codexAccounts, deps, wantAntigravity);
+    const agIds = enabledAntigravityIds(merged.settings);
+    const mcpClientSync = !refreshOnly && deps.mcpForwarderScript
+      ? {
+        codexHomes: codexAccounts.map((a) => a.relHome),
+        antigravityProfiles: agIds.map(antigravityProfileName),
+        antigravityEnabled: wantAntigravity || agIds.length > 0,
+        backupSuffix: `bak-${stamp}`,
+      }
+      : null;
     const script = applyScript({
       key: keySecret,
       brokerUrl: target.kind === 'ssh' && inspected.brokerFile !== deps.brokerUrl ? deps.brokerUrl : null,
@@ -1094,6 +1428,8 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
       // saved for it, because the address itself changes with each WSL start.
       brokerPort: target.kind === 'wsl' && port !== 8318 ? port : null,
       leaseScript: leaseCurrent ? null : deps.leaseScript,
+      mcpForwarderScript: mcpForwarderCurrent ? null : deps.mcpForwarderScript,
+      mcpClientSync,
       replaceSymlink,
       wrappers: toWrite,
       settingsText,
@@ -1130,6 +1466,18 @@ export async function setupT3Environment(target, deps, { replaceSymlink = false,
     if (out.lease === 'written') step('Installed the switchboard-lease command (~/.local/bin/switchboard-lease).');
     else if (out.lease?.startsWith('symlink-kept')) step(`Left the switchboard-lease command alone: it is a link to ${out.lease.slice('symlink-kept '.length)}. Pass --replace-symlink to install a copy.`);
     if (leaseCurrent) step('The switchboard-lease command there is already this version.');
+    if (out.mcpforwarder === 'written') step('Installed switchboard-mcp.mjs (~/.local/bin/switchboard-mcp.mjs).');
+    else if (out.mcpforwarder?.startsWith('symlink-kept')) step(`Left switchboard-mcp.mjs alone: it is a link to ${out.mcpforwarder.slice('symlink-kept '.length)}. Pass --replace-symlink to install a copy.`);
+    else if (deps.mcpForwarderScript && mcpForwarderCurrent) step('The switchboard-mcp.mjs file there is already this version.');
+    if (out.mcpsync) {
+      const [updCount, repCount] = out.mcpsync.trim().split(/\s+/).map((n) => Number(n) || 0);
+      if (updCount > 0 || repCount > 0) {
+        const repNote = repCount > 0 ? ` (repaired ${repCount} empty config${repCount === 1 ? '' : 's'})` : '';
+        step(`Added the switchboard MCP entry to ${updCount} tool config${updCount === 1 ? '' : 's'}${repNote}.`);
+      } else {
+        step('Every tool config there already had the switchboard MCP entry.');
+      }
+    }
     step(out.wrapper.length ? `Wrote ${out.wrapper.length} account start script${out.wrapper.length === 1 ? '' : 's'}: ${out.wrapper.join(', ')}.` : 'The account start scripts there are already up to date.');
     for (const b of out.wrapperbackup) step(`Kept a copy of the hand-written start script it replaced: ~/.local/bin/${b}.`);
     if (out.xdgopen === 'written') step('Installed a browser opener (~/.local/bin/xdg-open), so T3\'s Antigravity sign-in opens in the Windows browser.');

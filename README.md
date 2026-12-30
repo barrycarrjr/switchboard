@@ -722,12 +722,42 @@ actions ("26 actions"). On Skills & plugins, a tool that several accounts share 
   starting `https://`, or a command with its arguments in the box beside it, and adds it
   to Switchboard's list and to your tools in the same press. Environment values, and an
   argument with a space in it, need the terminal (see below).
-- For a remote server, Switchboard stores a name and an https address, nothing more. **No
-  sign-in ever passes through it, and it opens no port and proxies nothing.** Each tool
-  still signs in for itself and keeps its own credentials, exactly as it does today. A
-  local server's environment values often hold an API key, so be aware they are kept in
-  `%APPDATA%\Switchboard\mcp.json` and written into each tool you add the server to,
-  just as that tool would keep them if you set it up there by hand.
+- Switchboard also runs an MCP Tool Hub on its existing `:8318` lending server
+  (`POST /v1/mcp` and streaming file transfers on `GET/POST /v1/mcp/files`), paired with
+  a zero-dependency stdio forwarder (`bin/switchboard-mcp.mjs`). Every AI tool on Windows,
+  WSL, and remote SSH workers connects through that single standard stdio command, reading
+  `~/.config/switchboard/client-key` and caching the last good `tools/list` response in
+  `~/.cache/switchboard/mcp-tools.json` so brief restarts stay seamless. Inside automated
+  bot runs (`SWITCHBOARD_MCP_DISABLED` or unattended runner environment markers in
+  `process.env`, `WSLENV`, or Linux `/proc` ancestors), the forwarder serves zero tools so
+  unattended jobs never inherit personal user MCP access.
+- Local stdio MCP servers run in a warm host pool (`core/mcp-hub.js`) with at most one
+  shared child process per enabled server, lazy startup, serialized 30-second JSON-RPC
+  calls, crash recovery, and automatic shutdown after 15 minutes idle. Small or pinned
+  servers (`<= 30` actions, or `exposure: 'direct'`) appear directly in `tools/list` as
+  `<server>__<tool>`, while large tool packs (`> 30` actions, or `exposure: 'search'`)
+  stay behind two compact live tools (`switchboard_tool_search` and
+  `switchboard_tool_call`), preventing context-window token bloat and making newly enabled
+  servers immediately usable inside open threads.
+- Remote OAuth 2.1 MCP servers can sign in once inside Switchboard (`core/mcp-oauth.js`,
+  supporting RFC 9728 / RFC 8414 discovery, PKCE `S256` loopback callback, automatic
+  Dynamic Client Registration, and pre-approved `Client ID` + `Client Secret` apps via
+  `client_secret_post` such as `https://mcp.slack.com/mcp`). `clientId`, `clientSecret`,
+  `accessToken`, `refreshToken`, and `expiresAt` are encrypted at rest in
+  `%APPDATA%\Switchboard\mcp-hub.json` via `core/vault.js`, tokens refresh silently before
+  expiry, and an attention notice (`Needs sign-in`) appears only when refresh fails and a
+  token is rejected. Team presets (**Copy Preset** / **Import Preset**, or `switchboard mcp
+  preset export|import`) share a server's URL, scopes, policy defaults, and custom app
+  credentials without ever exporting personal access or refresh tokens.
+- In each server's Details view (and `switchboard mcp policy`), **My sessions** toggles
+  the server for interactive sessions on this computer and WSL with per-action checkboxes,
+  while **Lend to workers** (`Off | Read-only | Custom`) controls what remote SSH workers
+  can see (`Read-only` hides write, send, delete, and private direct-message actions;
+  loopback IDE servers stay locked to `Off`). When signed in to `https://mcp.slack.com/mcp`,
+  Switchboard also provides two read-only companion tools powered by the stored user OAuth
+  token: `slack_read_canvas_comments` (deriving the `F...` to `C...` comment thread
+  channel) and `slack_download_file` (streaming private files through `/v1/mcp/files` into
+  the caller machine's own temp folder).
 - A local server's command, arguments and environment values may not contain any of
   `` " ' ` < > | & ; $ ( ) % ^ ``. On Windows the tools' own commands run through the
   command prompt, and those are the characters that could make a value start a second
@@ -797,6 +827,17 @@ switchboard mcp unregister <name> [client|all]      take it out of one client, o
 switchboard mcp disable <name>                      switch it off everywhere, keeping a copy
 switchboard mcp enable <name>                       put it back from that copy
 switchboard mcp sync [--json]                       share servers across accounts now
+switchboard mcp sign-in <name> [--client-id <id>] [--client-secret <secret>] [--no-open]
+                                                    sign in once via OAuth 2.1 + PKCE S256
+switchboard mcp oauth <name> [--client-id <id>] [--client-secret <secret>] [--scopes <s1,s2>]
+                                                    save or inspect OAuth app configuration
+switchboard mcp policy <name> [--my-sessions on|off] [--exposure auto|direct|search]
+                              [--workers off|read-only|custom] [--disable-tool <t>]
+                              [--enable-tool <t>] [--allow-worker-tool <t>] [--json]
+switchboard mcp preset export <name>                export shareable preset (no personal tokens)
+switchboard mcp preset import <json-or-file>        import a team preset ready for sign-in
+switchboard mcp tools [name] [--worker] [--search <query>] [--json]
+                                                    inspect or search exposed hub tools live
 ```
 
 `<client>` is one of `claude`, `codex`, `antigravity`, `junie` or `vscode`; leaving it out
@@ -1265,6 +1306,13 @@ OpenAI nor Google offers a token like Claude's setup token:
   each enabled Antigravity entry there that has none. Google keeps the same renewal key when
   it is used, so each machine renews its copy for itself. The sign-in carries the whole
   Google account's access (Google Cloud included), as a sign-in made on that machine would.
+- MCP forwarder: `switchboard t3 setup` on `local`, `wsl:<distro>`, and `ssh:<host>` also
+  installs `switchboard-mcp.mjs` beside `switchboard-lease` and registers the `switchboard`
+  stdio MCP entry across every registered Claude account home, every Codex account home
+  (`CODEX_HOME`, `~/.codex`, and `~/.codex-t3/*`), Antigravity (`~/.gemini/config/mcp_config.json`,
+  backing up and repairing a 0-byte empty file automatically, plus
+  `~/.t3/userdata/providers/antigravity/*/config/mcp_config.json`), and Junie / VS Code
+  where installed.
 
 What could not be lent is listed as a sign-in still missing on that machine;
 `switchboard t3 sign-in <target>` runs Codex's one-time device-code sign-in there, and

@@ -7,8 +7,9 @@ import { findRealClaude } from '../bin/switchboard-lease.mjs';
 import {
   LOCAL_TARGET, PROOF_PROMPT, OTHER_SIGN_INS_NOTE, lendableClaudeAccounts, mergeT3EnvironmentSettings,
   t3HubSecretFileName, sha256, signInsFor, enabledAntigravityIds, codexAccountsFor,
-  ANTIGRAVITY_TOKEN_FILES, antigravityTokenStore, signedInAntigravityProfiles,
+  ANTIGRAVITY_TOKEN_FILES, antigravityTokenStore, signedInAntigravityProfiles, antigravityProfileName,
 } from './t3env.js';
+import { provisionSwitchboardMcpClients } from './mcp.js';
 import { samePath } from './paths.js';
 
 /**
@@ -45,8 +46,13 @@ import { samePath } from './paths.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const LOCAL_LEASE_CLIENT_PATH = path.join(here, '..', 'bin', 'switchboard-lease.mjs');
+export const LOCAL_MCP_FORWARDER_PATH = path.join(here, '..', 'bin', 'switchboard-mcp.mjs');
 
 export function readLocalLeaseClient(file = LOCAL_LEASE_CLIENT_PATH) {
+  return fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+}
+
+export function readLocalMcpForwarder(file = LOCAL_MCP_FORWARDER_PATH) {
   return fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 }
 
@@ -63,6 +69,7 @@ export function localPaths(home = os.homedir()) {
     home,
     root,
     lease: path.join(root, 'switchboard-lease.mjs'),
+    mcp: path.join(root, 'switchboard-mcp.mjs'),
     // Beside the wrappers, not among them, and on the same drive, so moving is a rename.
     aside: path.join(home, '.local', 'share', 'switchboard', 't3-set-aside'),
     userdata,
@@ -399,7 +406,7 @@ export async function inspectLocal({ home = os.homedir(), env = process.env, bro
   const out = {
     home, claude: findRealClaude({ env, home, skipDir: p.root }), node: findOnPath(['node.exe', 'node'], env),
     t3: isDir(p.userdata), settings: null, settingsError: null, settingsSha: 'none', settingsText: null,
-    wrappers: {}, wrapperTexts: {}, wrapperExtras: {}, lease: 'missing', key: 'missing', keyText: null, broker: null, probes: [],
+    wrappers: {}, wrapperTexts: {}, wrapperExtras: {}, lease: 'missing', mcp: 'missing', key: 'missing', keyText: null, broker: null, probes: [],
     hubSecrets: [], codexBin: null, codexStatus: {}, antigravityTokenProfiles: [], antigravityRuntime: null,
     antigravityKeyring: null, nodeState: null, osFamily: '', missingTools: [],
   };
@@ -414,6 +421,8 @@ export async function inspectLocal({ home = os.homedir(), env = process.env, bro
 
   const lease = readText(p.lease);
   if (lease != null) out.lease = `file:${sha256(lease.replace(/\r\n/g, '\n'))}`;
+  const mcp = readText(p.mcp);
+  if (mcp != null) out.mcp = `file:${sha256(mcp.replace(/\r\n/g, '\n'))}`;
 
   let names = [];
   try { names = fs.readdirSync(p.root); } catch { names = []; }
@@ -686,6 +695,16 @@ export async function setupLocalT3Environment(deps, { prove = true, refreshOnly 
     } else {
       step('The switchboard-lease command here is already this version.');
     }
+    const mcpForwarder = deps.mcpForwarder === undefined ? readLocalMcpForwarder() : deps.mcpForwarder;
+    if (mcpForwarder) {
+      const mcpCurrent = inspected.mcp === `file:${sha256(mcpForwarder)}`;
+      if (!mcpCurrent) {
+        writeTextAtomic(p.mcp, mcpForwarder);
+        step(`Installed switchboard-mcp.mjs (${p.mcp}).`);
+      } else {
+        step('The switchboard-mcp.mjs file here is already this version.');
+      }
+    }
     for (const w of toWrite) {
       const f = localWrapperFiles(p.root, w.file);
       writeTextAtomic(f.cmd, localCmdText());
@@ -741,6 +760,36 @@ export async function setupLocalT3Environment(deps, { prove = true, refreshOnly 
     break;
   }
   if (!applied) return fail('T3 kept changing its settings here; try again in a moment.');
+
+  if (!refreshOnly && (deps.mcpForwarder === undefined || deps.mcpForwarder)) {
+    const agIds = enabledAntigravityIds(applied.merged.settings);
+    const envReader = (name) => {
+      const key = Object.keys(env ?? {}).find((k) => k.toUpperCase() === name.toUpperCase());
+      return key && env[key] ? String(env[key]) : null;
+    };
+    const combinedAccounts = [
+      ...(deps.registry?.accounts ?? []),
+      ...codexAccounts.map((c) => ({ provider: 'codex', home: c.absHome })),
+    ];
+    const mcpSync = provisionSwitchboardMcpClients({
+      forwarderPath: p.mcp,
+      home,
+      envReader,
+      accountsList: combinedAccounts,
+      appData: envReader('APPDATA') ?? path.join(home, 'AppData', 'Roaming'),
+      antigravityEnabled: wantAntigravity || agIds.length > 0,
+      antigravityProfileNames: agIds.map(antigravityProfileName),
+    });
+    report.mcpClients = mcpSync;
+    if (mcpSync.updated.length || mcpSync.repaired.length) {
+      const repairNote = mcpSync.repaired.length
+        ? ` (repaired ${mcpSync.repaired.length} empty config${mcpSync.repaired.length === 1 ? '' : 's'})`
+        : '';
+      step(`Added the switchboard MCP entry to ${mcpSync.updated.length} tool config${mcpSync.updated.length === 1 ? '' : 's'}${repairNote}.`);
+    } else {
+      step('Every tool config here already had the switchboard MCP entry.');
+    }
+  }
 
   report.notes = [OTHER_SIGN_INS_NOTE];
   if (!refreshOnly) {
