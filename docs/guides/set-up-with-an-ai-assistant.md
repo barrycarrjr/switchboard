@@ -318,8 +318,8 @@ keep their own.
    Then, for each one: `switchboard mcp register <name> all` (allow up to 5 minutes). If it
    ends with an error that names one client, the other clients still got the server: tell
    me which client could not add it, with the reason the error gives, and carry on.
-3. Some servers are built in, so nothing needs adding first: `atlassian` (Jira and
-   Confluence), `sentry`, `linear`, `notion`, `zapier`, and `slack` (Claude Code only). Ask
+3. Some servers are built in, so nothing needs adding first: `atlassian` (Jira,
+   Confluence and Bitbucket), `sentry`, `linear`, `notion`, `zapier`, and `slack` (Claude Code only). Ask
    me whether I want any of them. For example: `switchboard mcp register atlassian all`,
    or `switchboard mcp register slack claude`. Each client still signs in for itself.
 4. Do not add a local server that needs an API key unless I ask for it by name.

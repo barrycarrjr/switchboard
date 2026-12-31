@@ -742,7 +742,10 @@ actions ("26 actions"). On Skills & plugins, a tool that several accounts share 
 - Remote OAuth 2.1 MCP servers can sign in once inside Switchboard (`core/mcp-oauth.js`,
   supporting RFC 9728 / RFC 8414 discovery, PKCE `S256` loopback callback, automatic
   Dynamic Client Registration, and pre-approved `Client ID` + `Client Secret` apps via
-  `client_secret_post` such as `https://mcp.slack.com/mcp`). `clientId`, `clientSecret`,
+  `client_secret_post` such as `https://mcp.slack.com/mcp`). Atlassian is used at its
+  version 2 address, which covers Jira, Confluence and Bitbucket; a tool whose config still
+  names the version 1 address is recognised as the same server. The Bitbucket workspace has
+  to be linked to the Atlassian organization, or its actions do not appear. `clientId`, `clientSecret`,
   `accessToken`, `refreshToken`, and `expiresAt` are encrypted at rest in
   `%APPDATA%\Switchboard\mcp-hub.json` via `core/vault.js`, tokens refresh silently before
   expiry, and an attention notice (`Needs sign-in`) appears only when refresh fails and a

@@ -30,6 +30,7 @@ import {
 export const SWITCHBOARD_MCP_SERVER_NAME = 'switchboard';
 export const DEFAULT_STDIO_CALL_TIMEOUT_MS = 30_000;
 export const DEFAULT_STDIO_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+const MAX_TOOL_LIST_PAGES = 50;
 export const DEFAULT_SEARCH_TOOL_THRESHOLD = 30;
 export const DEFAULT_TOOLS_CACHE_TTL_MS = 30_000;
 
@@ -1329,16 +1330,29 @@ export function createMcpHub({
       return [...cached.tools, ...companionToolsFor(server, hubState)];
     }
 
-    let result;
+    let upstream;
     if (server.url) {
-      result = await remote.request(server, 'tools/list', {});
+      upstream = remote;
     } else if (server.command) {
-      result = await pool.request(server, 'tools/list', {});
+      upstream = pool;
     } else {
       return [];
     }
 
-    const rawTools = Array.isArray(result?.tools) ? result.tools.filter((t) => t && typeof t.name === 'string') : [];
+    // A long list arrives in pages, each naming the next with a cursor. Reading only the
+    // first would hide the rest without a word. A server that repeats a cursor, or never
+    // stops handing out new ones, must not keep this going for ever.
+    const rawTools = [];
+    const seenCursors = new Set();
+    let cursor = null;
+    for (let page = 0; page < MAX_TOOL_LIST_PAGES; page += 1) {
+      const result = await upstream.request(server, 'tools/list', cursor === null ? {} : { cursor });
+      if (Array.isArray(result?.tools)) rawTools.push(...result.tools.filter((t) => t && typeof t.name === 'string'));
+      const next = result?.nextCursor;
+      if (typeof next !== 'string' || !next || seenCursors.has(next)) break;
+      seenCursors.add(next);
+      cursor = next;
+    }
     liveToolsCache.set(server.name, { at: now, sig, tools: rawTools });
 
     // Best-effort persist tool summaries so UI per-tool checkboxes work without respawning idle servers.

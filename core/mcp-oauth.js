@@ -3,6 +3,7 @@ import http from 'node:http';
 import { Readable } from 'node:stream';
 import { mcpFile, mcpHubFile } from './paths.js';
 import {
+  ATLASSIAN_MCP_URL,
   FEATURED,
   catalogServers,
   isValidHttpUrl,
@@ -47,6 +48,34 @@ export const DEFAULT_SLACK_MCP_SCOPES = Object.freeze([
   'search:read.users',
   'users:read',
 ]);
+
+// What Atlassian is asked for when nobody chose scopes: reading, searching and writing in
+// Jira, Confluence and Bitbucket. Its delete and manage scopes are left out on purpose.
+// `offline_access` is what makes it hand over a refresh token at all.
+export const DEFAULT_ATLASSIAN_MCP_SCOPES = Object.freeze([
+  'read:me',
+  'read:account',
+  'offline_access',
+  'read:jira:agent-interface',
+  'write:jira:agent-interface',
+  'search:jira:agent-interface',
+  'read:confluence:agent-interface',
+  'write:confluence:agent-interface',
+  'search:confluence:agent-interface',
+  'read:bitbucket:agent-interface',
+  'write:bitbucket:agent-interface',
+  'search:rovo:agent-interface',
+]);
+
+/** The scopes to ask for when the person chose none, for the services that need naming them. */
+function defaultScopesFor(serverUrl) {
+  if (sameEndpoint(serverUrl, SLACK_MCP_URL)) return [...DEFAULT_SLACK_MCP_SCOPES];
+  // Only version 2 knows these names; an entry someone keeps on version 1 asks for none.
+  if (sameEndpoint(serverUrl, ATLASSIAN_MCP_URL) && new URL(serverUrl).pathname.startsWith('/v2/')) {
+    return [...DEFAULT_ATLASSIAN_MCP_SCOPES];
+  }
+  return [];
+}
 
 function isAllowedOAuthEndpointUrl(urlStr, { allowHttpLoopback = false } = {}) {
   if (typeof urlStr !== 'string' || !urlStr.trim()) return false;
@@ -314,6 +343,7 @@ export function buildOAuthAuthorizationUrl({
   codeChallenge,
   state,
   scopes = [],
+  resource = null,
 } = {}) {
   const url = new URL(authorizationEndpoint);
   url.searchParams.set('response_type', 'code');
@@ -327,6 +357,7 @@ export function buildOAuthAuthorizationUrl({
   if (cleanScopes.length > 0) {
     url.searchParams.set('scope', cleanScopes.join(' '));
   }
+  if (resource) url.searchParams.set('resource', String(resource));
   return url.href;
 }
 
@@ -559,12 +590,14 @@ export async function exchangeOAuthCode({
   clientId,
   clientSecret = null,
   codeVerifier,
+  resource = null,
   fetchImpl = fetch,
   timeoutMs = DEFAULT_DISCOVERY_TIMEOUT_MS,
   now = Date.now(),
 } = {}) {
   const params = new URLSearchParams();
   params.set('grant_type', 'authorization_code');
+  if (resource) params.set('resource', String(resource));
   params.set('code', String(code));
   params.set('redirect_uri', String(redirectUri));
   params.set('client_id', String(clientId));
@@ -664,7 +697,8 @@ export function configureMcpServerOAuth(serverName, {
     clientSecret: nextClientSecret,
     ...(scopes !== null && scopes !== undefined ? { scopes: normalizeOAuthScopes(scopes) } : {}),
     ...(redirectUri !== undefined ? { redirectUri: redirectUri ? String(redirectUri).trim() : null } : {}),
-    ...(credentialsChanged ? { accessToken: null, refreshToken: null, expiresAt: null, needsSignIn: true } : {}),
+    // The issuer goes too: it named the server that knew the app before this one.
+    ...(credentialsChanged ? { accessToken: null, refreshToken: null, expiresAt: null, issuer: null, needsSignIn: true } : {}),
   };
   saveMcpHubState(state, hubFile);
   return publicMcpOAuthStatus(state.oauth[cleanName]);
@@ -741,11 +775,21 @@ export async function signInMcpServer({
   }
 
   const stateBefore = loadMcpHubState(hubFile);
-  const existing = stateBefore.oauth[cleanName] ?? {};
   const metadata = await discoverMcpOAuthMetadata(serverUrl, {
     fetchImpl,
     allowHttpLoopback,
   });
+  let existing = stateBefore.oauth[cleanName] ?? {};
+  // A service that moved to another sign-in server does not know the app the old one
+  // registered, nor its tokens or scopes. An app that was typed in or came with a preset
+  // carries no issuer until its first sign-in, so it is never dropped here.
+  if (metadata.supportsDcr && existing.issuer && metadata.issuer && existing.issuer !== metadata.issuer
+    && clientId === undefined) {
+    existing = { redirectUri: existing.redirectUri, ...(scopes !== undefined ? { scopes: existing.scopes } : {}) };
+  }
+  // Slack registers no apps by itself and takes no `resource`; the services that do
+  // register one follow the MCP sign-in rules, which want to be told what it is for.
+  const resource = metadata.supportsDcr ? metadata.resource : null;
 
   const pkce = generatePkceChallenge();
   const listener = await startOAuthCallbackListener({
@@ -774,9 +818,7 @@ export async function signInMcpServer({
     }
 
     let wantedScopes = normalizeOAuthScopes(existing.scopes);
-    if (!wantedScopes.length && sameEndpoint(serverUrl, SLACK_MCP_URL)) {
-      wantedScopes = [...DEFAULT_SLACK_MCP_SCOPES];
-    }
+    if (!wantedScopes.length) wantedScopes = defaultScopesFor(serverUrl);
 
     const authorizationUrl = buildOAuthAuthorizationUrl({
       authorizationEndpoint: metadata.authorizationEndpoint,
@@ -785,6 +827,7 @@ export async function signInMcpServer({
       codeChallenge: pkce.codeChallenge,
       state: pkce.state,
       scopes: wantedScopes,
+      resource,
     });
 
     if (typeof openBrowser === 'function') {
@@ -799,6 +842,7 @@ export async function signInMcpServer({
       clientId: activeClientId,
       clientSecret: activeClientSecret,
       codeVerifier: pkce.codeVerifier,
+      resource,
       fetchImpl,
       now: nowFn(),
     });
@@ -1130,6 +1174,7 @@ export function importMcpServerPreset(presetInput, {
     ...prevOAuth,
     serverUrl: url,
     ...(clientId ? { clientId } : {}),
+    ...(clientId && clientId !== prevOAuth.clientId ? { issuer: null } : {}),
     ...(clientSecret ? { clientSecret } : {}),
     ...(redirectUri ? { redirectUri } : {}),
     ...(scopes.length ? { scopes } : {}),
