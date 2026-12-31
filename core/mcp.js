@@ -41,11 +41,36 @@ const run = promisify(execFile);
  * public MCP catalogue. It is data, not a dependency: Docker is not needed to read it, or
  * to run anything. Regenerate it with `npm run catalog` when it goes stale.
  */
+// Version 2 is where Bitbucket lives, beside Jira and Confluence. Without `tools=all` the
+// server shows a short list and hides the rest behind its own search and execute actions;
+// with it every action has its own name, so Switchboard's search finds it and Lend to
+// workers can allow or hide it one by one.
+export const ATLASSIAN_MCP_URL = 'https://mcp.atlassian.com/v2/mcp?tools=all';
+
+/**
+ * Addresses a service has moved away from, and where it answers now. A client config or
+ * the public catalogue can go on naming an old one long after the move, and both have to
+ * be recognised as the same service or it is listed twice.
+ */
+const MOVED_ENDPOINTS = new Map([
+  ['https://mcp.atlassian.com/v1/mcp', ATLASSIAN_MCP_URL],
+  ['https://mcp.atlassian.com/v1/mcp/authv2', ATLASSIAN_MCP_URL],
+  ['https://mcp.atlassian.com/v1/sse', ATLASSIAN_MCP_URL],
+  ['https://mcp.atlassian.com/v2/mcp', ATLASSIAN_MCP_URL],
+]);
+
+const normalEndpoint = (u) => String(u ?? '').trim().toLowerCase().replace(/\/+$/, '');
+
+/** Where a service answers now: its new address if it is known to have moved. */
+export function currentEndpoint(url) {
+  return MOVED_ENDPOINTS.get(normalEndpoint(url)) ?? url;
+}
+
 export const FEATURED = [
   {
     name: 'atlassian',
-    label: 'Atlassian (Jira, Confluence)',
-    url: 'https://mcp.atlassian.com/v1/mcp',
+    label: 'Atlassian (Jira, Confluence, Bitbucket)',
+    url: ATLASSIAN_MCP_URL,
     note: 'Signs in by itself, with no secret to set up first.',
   },
   {
@@ -91,7 +116,7 @@ export function catalogServers() {
   try {
     const file = path.join(path.dirname(fileURLToPath(import.meta.url)), 'catalog-remote.json');
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-    catalogCache = Array.isArray(parsed) ? parsed.map((s) => ({ ...s, featured: false })) : [];
+    catalogCache = Array.isArray(parsed) ? parsed.map((s) => ({ ...s, url: currentEndpoint(s.url), featured: false })) : [];
   } catch {
     catalogCache = [];
   }
@@ -830,9 +855,9 @@ export function displayName(server) {
   return String(server?.label ?? server?.title ?? server?.name ?? '');
 }
 
-/** Trailing slashes and casing differ between sources; the endpoint is what matters. */
+/** Trailing slashes, casing and a since-moved address differ between sources; the service is what matters. */
 export function sameEndpoint(a, b) {
-  const norm = (u) => String(u ?? '').trim().toLowerCase().replace(/\/+$/, '');
+  const norm = (u) => normalEndpoint(currentEndpoint(u));
   return Boolean(norm(a)) && norm(a) === norm(b);
 }
 
@@ -1084,7 +1109,7 @@ export function signInState(server, clientId, readAuth = authorizedUrls) {
   if (!isValidHttpUrl(server?.url)) return 'none';
   const urls = readAuth(clientId);
   if (urls === null || urls === undefined) return 'unknown';
-  return urls.includes(server.url) ? 'signed-in' : 'needed';
+  return urls.some((u) => sameEndpoint(u, server.url)) ? 'signed-in' : 'needed';
 }
 
 /**
@@ -2112,7 +2137,8 @@ export function registrationMatrix(servers, clientIds = Object.keys(CLIENTS), re
       // loopback address, has nothing to sign in to, so reporting it as awaiting sign-in
       // would be a warning about nothing.
       if (auth[id] === null || !isValidHttpUrl(s.url)) return [id, 'on'];
-      return [id, auth[id].has(s.url) ? 'ready' : 'needs-auth'];
+      // By service, not by exact address: a tool can be signed in at one since moved.
+      return [id, [...auth[id]].some((u) => sameEndpoint(u, s.url)) ? 'ready' : 'needs-auth'];
     })),
   }));
 }

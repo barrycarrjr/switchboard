@@ -11,6 +11,7 @@ import { attentionSummary } from '../core/attention.js';
 import { createGatewayKey } from '../core/gateway-keys.js';
 import { createGatewayServer } from '../core/gateway.js';
 import {
+  ATLASSIAN_MCP_URL,
   FEATURED,
   addServerToTools,
   disableServer,
@@ -1326,4 +1327,103 @@ test('Slack write companion tools: slack_update_message (chat.update) and slack_
     await hub.close();
     await fakeSlack.close();
   }
+});
+
+test('signing in to Atlassian asks for Jira, Confluence and Bitbucket, says what the sign-in is for, and forgets an app an older sign-in server made', async () => {
+  const dir = tempDir('sb-mcp-oauth-');
+  const hubFile = path.join(dir, 'mcp-hub.json');
+  const issuer = 'https://auth.atlassian.com/tenant';
+  const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  let registered = 0;
+  let tokenBody = null;
+  const fetchImpl = async (input, init = {}) => {
+    const u = String(input);
+    if (u === 'https://mcp.atlassian.com/.well-known/oauth-protected-resource/v2/mcp') {
+      return reply({ resource: 'https://mcp.atlassian.com/v2/mcp', authorization_servers: [issuer] });
+    }
+    if (u === 'https://auth.atlassian.com/.well-known/oauth-authorization-server/tenant') {
+      return reply({
+        issuer,
+        authorization_endpoint: 'https://auth.atlassian.com/authorize',
+        token_endpoint: 'https://auth.atlassian.com/oauth/token',
+        registration_endpoint: `${issuer}/dcr/register`,
+      });
+    }
+    if (u === `${issuer}/dcr/register`) {
+      registered += 1;
+      return reply({ client_id: 'new-app' }, 201);
+    }
+    if (u === 'https://auth.atlassian.com/oauth/token') {
+      tokenBody = new URLSearchParams(String(init.body));
+      return reply({ access_token: 'new-token', expires_in: 3600, token_type: 'Bearer' });
+    }
+    return reply({}, 404);
+  };
+
+  // What a sign-in to version 1 left behind.
+  const before = loadMcpHubState(hubFile);
+  before.oauth.atlassian = {
+    serverUrl: 'https://mcp.atlassian.com/v1/mcp',
+    issuer: 'https://mcp.atlassian.com',
+    clientId: 'old-app',
+    accessToken: 'old-token',
+    refreshToken: 'old-refresh',
+    scopes: ['old:scope'],
+  };
+  saveMcpHubState(before, hubFile);
+
+  let asked = null;
+  const result = await signInMcpServer({
+    serverName: 'atlassian',
+    serverUrl: ATLASSIAN_MCP_URL,
+    hubFile,
+    fetchImpl,
+    openBrowser: async (authUrl) => {
+      asked = new URL(authUrl).searchParams;
+      const cb = await fetch(`${asked.get('redirect_uri')}?code=c1&state=${encodeURIComponent(asked.get('state'))}`);
+      assert.equal(cb.status, 200);
+    },
+  });
+  assert.equal(result.ok, true);
+
+  assert.equal(registered, 1, 'the old app is unknown to the new sign-in server');
+  assert.equal(asked.get('client_id'), 'new-app');
+  assert.equal(asked.get('resource'), 'https://mcp.atlassian.com/v2/mcp');
+  assert.equal(tokenBody.get('resource'), 'https://mcp.atlassian.com/v2/mcp');
+  const scopes = asked.get('scope').split(' ');
+  for (const s of ['read:jira:agent-interface', 'read:confluence:agent-interface', 'read:bitbucket:agent-interface', 'write:bitbucket:agent-interface', 'offline_access']) {
+    assert.ok(scopes.includes(s), s);
+  }
+  assert.ok(!scopes.some((s) => /^(delete|manage|old):/.test(s)), 'nothing that deletes or manages, and nothing left over');
+
+  const entry = loadMcpHubState(hubFile).oauth.atlassian;
+  assert.equal(entry.serverUrl, ATLASSIAN_MCP_URL);
+  assert.equal(entry.clientId, 'new-app');
+  assert.equal(entry.accessToken, 'new-token');
+  assert.ok(!entry.refreshToken, 'the old refresh token is not carried over');
+
+  // An app someone types in, or gets with a preset, after a version 1 sign-in is theirs to keep.
+  for (const [how, give] of [
+    ['typed in', () => configureMcpServerOAuth('atlassian', { clientId: 'my-app', clientSecret: 'my-secret', scopes: ['my:scope'] }, { hubFile })],
+    ['from a preset', () => importMcpServerPreset(
+      { format: 'switchboard-mcp-preset', version: 1, name: 'atlassian', url: ATLASSIAN_MCP_URL, clientId: 'my-app', clientSecret: 'my-secret', scopes: ['my:scope'] },
+      { hubFile, serversFile: path.join(dir, 'mcp.json') },
+    )],
+  ]) {
+    saveMcpHubState(before, hubFile);
+    give();
+    await signInMcpServer({
+      serverName: 'atlassian',
+      serverUrl: ATLASSIAN_MCP_URL,
+      hubFile,
+      fetchImpl,
+      openBrowser: async (authUrl) => {
+        asked = new URL(authUrl).searchParams;
+        await fetch(`${asked.get('redirect_uri')}?code=c2&state=${encodeURIComponent(asked.get('state'))}`);
+      },
+    });
+    assert.equal(asked.get('client_id'), 'my-app', how);
+    assert.equal(asked.get('scope'), 'my:scope', how);
+  }
+  assert.equal(registered, 1, 'no second app was registered');
 });

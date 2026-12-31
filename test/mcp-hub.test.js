@@ -671,3 +671,38 @@ test('bot isolation guard detects env markers, WSLENV markers, and Linux /proc/<
   ].join('\n');
   assert.equal(parseLinuxDefaultGateway(sampleRoute), '172.20.16.1');
 });
+
+test('a tool list that arrives in pages is read to the end, and a server that never ends one is stopped', async () => {
+  const dir = tempDir('sb-mcp-hub-');
+  const hubFile = path.join(dir, 'mcp-hub.json');
+  const pages = {
+    '': { tools: [{ name: 'get_one' }], nextCursor: 'p2' },
+    p2: { tools: [{ name: 'get_two' }], nextCursor: 'p3' },
+    p3: { tools: [{ name: 'get_three' }] },
+  };
+  const asked = { paged: [], looping: [], endless: [] };
+  const hub = createMcpHub({
+    getServers: () => Object.keys(asked).map((name) => ({ name, url: `https://${name}.example.com/mcp` })),
+    getHubState: () => loadMcpHubState(hubFile),
+    saveHubState: (st) => saveMcpHubState(st, hubFile),
+    remoteTransport: {
+      async request(server, method, params) {
+        assert.equal(method, 'tools/list');
+        asked[server.name].push(params);
+        if (server.name === 'paged') return pages[params.cursor ?? ''];
+        if (server.name === 'looping') return { tools: [], nextCursor: 'same' };
+        return { tools: [], nextCursor: `c${asked.endless.length}` };
+      },
+      close() {},
+    },
+  });
+  try {
+    const names = (await hub.listTools({ callerKind: 'owner' })).tools.map((t) => t.name);
+    for (const n of ['paged__get_one', 'paged__get_two', 'paged__get_three']) assert.ok(names.includes(n), n);
+    assert.deepEqual(asked.paged, [{}, { cursor: 'p2' }, { cursor: 'p3' }]);
+    assert.equal(asked.looping.length, 2, 'a repeated cursor ends it');
+    assert.equal(asked.endless.length, 50, 'and there is a limit');
+  } finally {
+    await hub.close();
+  }
+});

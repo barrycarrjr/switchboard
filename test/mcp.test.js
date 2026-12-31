@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tempDir } from '../test-support/tempdir.js';
-import {
+import { ATLASSIAN_MCP_URL, currentEndpoint,
   mcpFilesStamp,
   readsOnce,
   FEATURED,
@@ -22,6 +22,7 @@ import {
   allServers,
   browseServers,
   sameEndpoint,
+  signInState,
   supportsClient,
   cleanCliError,
   registerServer,
@@ -220,7 +221,7 @@ test('a locally added server wins over both featured and catalogue in browse', (
 // was the one their clients were not registered against.
 test('the same endpoint under two names appears once', () => {
   const rows = browseServers({ servers: [] });
-  const atlassians = rows.filter((r) => sameEndpoint(r.url, 'https://mcp.atlassian.com/v1/mcp'));
+  const atlassians = rows.filter((r) => sameEndpoint(r.url, ATLASSIAN_MCP_URL));
   assert.equal(atlassians.length, 1, 'one Atlassian, not two');
   assert.equal(atlassians[0].name, 'atlassian', 'the featured entry is the one kept');
 });
@@ -259,7 +260,26 @@ test('merging does not mutate the source lists', () => {
 test('a featured server is findable by text that only the catalogue carries', () => {
   const rows = searchCatalog(browseServers({ servers: [] }), { query: 'jira' });
   assert.ok(rows.length >= 1, 'searching "jira" must find something');
-  assert.ok(rows.some((r) => sameEndpoint(r.url, 'https://mcp.atlassian.com/v1/mcp')), 'and it must be Atlassian');
+  assert.ok(rows.some((r) => sameEndpoint(r.url, ATLASSIAN_MCP_URL)), 'and it must be Atlassian');
+});
+
+// Atlassian moved to version 2, where Bitbucket is. Client configs and the public catalogue
+// go on naming the old address, and each has to be read as the same service.
+test('an address Atlassian has moved away from is still Atlassian, and the new one is what gets used', () => {
+  for (const old of [
+    'https://mcp.atlassian.com/v1/mcp',
+    'https://mcp.atlassian.com/v1/mcp/',
+    'https://mcp.atlassian.com/v1/mcp/authv2',
+    'https://mcp.atlassian.com/v1/sse',
+    'https://mcp.atlassian.com/v2/mcp',
+  ]) {
+    assert.equal(currentEndpoint(old), ATLASSIAN_MCP_URL, old);
+    assert.ok(sameEndpoint(old, ATLASSIAN_MCP_URL), old);
+  }
+  assert.equal(currentEndpoint('https://mcp.example.com/v1/mcp'), 'https://mcp.example.com/v1/mcp', 'nothing else moves');
+  assert.ok(browseServers({ servers: [] }).every((r) => !/atlassian\.com\/v1\//.test(r.url ?? '')), 'no row offers the old address');
+  const rows = activeServers({ servers: [] }, ['codex'], () => [{ name: 'my-jira', url: 'https://mcp.atlassian.com/v1/mcp' }]);
+  assert.deepEqual(rows.map((r) => [r.name, r.url]), [['atlassian', ATLASSIAN_MCP_URL]]);
 });
 
 test('endpoint comparison ignores trailing slashes and case', () => {
@@ -353,7 +373,7 @@ test('a registered suggestion is described in the curated wording', () => {
     codex: [{ name: 'atlassian', url: 'https://mcp.atlassian.com/v1/mcp' }],
   }));
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].label, 'Atlassian (Jira, Confluence)', 'not the bare name from the config');
+  assert.equal(rows[0].label, 'Atlassian (Jira, Confluence, Bitbucket)', 'not the bare name from the config');
   assert.equal(rows[0].note, 'Signs in by itself, with no secret to set up first.');
 });
 
@@ -383,7 +403,7 @@ test('the active list is ordered by name, not by which client was read first', (
   }));
   assert.deepEqual(
     rows.map((r) => r.label ?? r.name),
-    ['Atlassian (Jira, Confluence)', 'middle', 'zed-tool'],
+    ['Atlassian (Jira, Confluence, Bitbucket)', 'middle', 'zed-tool'],
     'sorted by the name shown on screen, ignoring case',
   );
 });
@@ -460,6 +480,14 @@ test('a remote server the client has not signed in to still reports it', () => {
     { names: () => ['sentry'], auth: () => [] },
   );
   assert.equal(rows[0].state.claude, 'needs-auth');
+});
+
+test('a client still signed in at Atlassian\'s old address is not told to sign in', () => {
+  const server = { name: 'atlassian', url: ATLASSIAN_MCP_URL };
+  const old = () => ['https://mcp.atlassian.com/v1/mcp'];
+  const rows = registrationMatrix([server], ['claude'], { names: () => ['atlassian'], auth: old });
+  assert.equal(rows[0].state.claude, 'ready');
+  assert.equal(signInState(server, 'claude', old), 'signed-in');
 });
 
 // ---- Reading a client's own config ----
@@ -1722,7 +1750,7 @@ test('a switched-off server keeps the catalogue description of what it is', () =
     disabled: [{ name: 'atlassian', at: '2026-01-01T00:00:00.000Z', clients: { claude: { format: 'json', entry: { url: 'https://mcp.atlassian.com/v1/mcp' } } } }],
   };
   const [row] = disabledServers(registry);
-  assert.equal(row.label, 'Atlassian (Jira, Confluence)');
+  assert.equal(row.label, 'Atlassian (Jira, Confluence, Bitbucket)');
   assert.equal(row.disabled, true);
 });
 
